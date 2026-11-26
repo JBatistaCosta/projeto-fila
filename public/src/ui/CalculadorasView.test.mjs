@@ -7,14 +7,21 @@ import { calcular } from '../utils/calculadoras.js';
 test('busca por nome, finalidade ou especialidade, sem acento', () => {
     assert.deepEqual(filtrarCalculadoras('apendicite').map(c => c.id), ['alvarado']);
     assert.deepEqual(filtrarCalculadoras('PNEUMONIA').map(c => c.id), ['curb65']);
-    assert.deepEqual(filtrarCalculadoras('nefrologia').map(c => c.id), ['ckdepi2021']);
-    assert.equal(filtrarCalculadoras('').length, 3);
+    assert.deepEqual(filtrarCalculadoras('nefrologia').map(c => c.id), ['ckdepi2021', 'gpa-2022', 'mpa-2022']);
+    assert.equal(filtrarCalculadoras('').length, 30);
+    assert.deepEqual(filtrarCalculadoras('gota').map(c => c.id), ['gota']);
+    assert.deepEqual(filtrarCalculadoras('behcet').map(c => c.id), ['behcet-icbd', 'behcet-isg']);
+    assert.deepEqual(filtrarCalculadoras('lupus').map(c => c.id), ['les-2019']);
+    assert.deepEqual(filtrarCalculadoras('sepse').map(c => c.id), ['qsofa']);
     assert.equal(filtrarCalculadoras('xyz').length, 0);
 });
 
 test('lista mostra todas e avisa "a conferir"; sem resultado mostra mensagem', () => {
     const h = htmlListaCalculadoras({});
-    assert.equal((h.match(/data-calc-abrir/g) || []).length, 3);
+    assert.equal((h.match(/data-calc-abrir/g) || []).length, 10, 'primeira página: 10 por página');
+    assert.match(h, /data-pag="calc:2"/);
+    assert.equal((htmlListaCalculadoras({ pagina: 2 }).match(/data-calc-abrir/g) || []).length, 10);
+    assert.equal((htmlListaCalculadoras({ pagina: 3 }).match(/data-calc-abrir/g) || []).length, 10);
     assert.match(h, /a conferir/);
     assert.match(htmlListaCalculadoras({ busca: 'xyz' }), /Nenhuma calculadora encontrada/);
 });
@@ -41,4 +48,18 @@ test('campo vindo do cadastro é marcado; resultado completo mostra faixa e bot�
     assert.match(h, /Risco alto/);
     assert.match(h, /id="calc-copiar"/);
     assert.match(htmlResultado(c, calcular(c, { fr: '999', idade: '70' })), /fora do esperado/);
+});
+
+test('gota: critério de entrada e critério suficiente escondem o total; pontos negativos e decimais aparecem formatados', async () => {
+    const g = calculadoraPorId('gota');
+    const semEntrada = htmlResultado(g, calcular(g, {}));
+    assert.match(semEntrada, /Critério de entrada não atendido/);
+    assert.doesNotMatch(semEntrada, /calc-valor/);
+    const h = htmlResultado(g, calcular(g, { entrada: true, urato: 'menor4', sinovial: 'negativo', eritema: true }));
+    assert.match(h, /<b>-4<\/b>/);
+    const w = calculadoraPorId('wells-tep');
+    assert.match(htmlResultado(w, calcular(w, { fc: true })), /1,5 <small>de 12,5/);
+    const tela = htmlCalculadora(g, estadoCalcInicial());
+    assert.doesNotMatch(tela, /Escolha…/, 'campo com padrão não pede escolha');
+    assert.match(tela, /Notas|Cuidados/);
 });

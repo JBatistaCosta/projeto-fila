@@ -41,21 +41,39 @@ export function valoresDoPaciente(calc, paciente, hoje = hojeSaoPaulo()) {
 
 const comparar = (cmp, a, b) => ({ '>=': a >= b, '>': a > b, '<=': a <= b, '<': a < b }[cmp] || false);
 
+const regrasDoCampo = (c) => c.regras || (c.regra ? [c.regra] : []);
+const pontosDasOpcoes = (c) => (c.opcoes || []).map(o => o.pontos || 0);
+
 /** Pontuação máxima possível, somada dos campos (conferida contra `pontuacaoMaxima` no teste). */
 export function pontuacaoMaximaDosCampos(calc) {
     return calc.campos.reduce((s, c) => {
-        if (c.tipo === 'sim_nao') return s + (c.pontos || 0);
-        if (c.tipo === 'numero') return s + (c.regra?.pontos || 0);
-        if (c.tipo === 'escolha') return s + Math.max(0, ...(c.opcoes || []).map(o => o.pontos || 0));
+        if (c.tipo === 'sim_nao') return s + Math.max(0, c.pontos || 0);
+        if (c.tipo === 'numero') return s + Math.max(0, ...regrasDoCampo(c).map(r => r.pontos || 0));
+        if (c.tipo === 'escolha') return s + Math.max(...pontosDasOpcoes(c));
         return s;
     }, 0);
 }
 
+/** Pontuação mínima possível (há itens que subtraem pontos, como o ácido úrico baixo na gota). */
+export function pontuacaoMinimaDosCampos(calc) {
+    return calc.campos.reduce((s, c) => {
+        if (c.tipo === 'sim_nao') return s + Math.min(0, c.pontos || 0);
+        if (c.tipo === 'numero') return s + Math.min(0, ...regrasDoCampo(c).map(r => r.pontos || 0));
+        if (c.tipo === 'escolha') return s + Math.min(...pontosDasOpcoes(c));
+        return s;
+    }, 0);
+}
+
+/** Número em português (vírgula), sem zeros sobrando: 7 -> "7", 7.5 -> "7,5". */
+export const formatarNumero = (n) => Number(n).toLocaleString('pt-BR', { maximumFractionDigits: 2 });
+/** Pontos com sinal: "+2", "-1". */
+export const formatarPontos = (n) => (n > 0 ? '+' : '') + formatarNumero(n);
+
 function acharFaixa(calc, v) {
     if (calc.tipo === 'formula') {
-        return [...calc.faixas].sort((a, b) => b.de - a.de).find(f => v >= f.de) || null;   // do maior para o menor, sem buracos
+        return [...(calc.faixas || [])].sort((a, b) => b.de - a.de).find(f => v >= f.de) || null;   // do maior para o menor, sem buracos
     }
-    return calc.faixas.find(f => v >= f.de && v <= f.ate) || null;
+    return [...(calc.faixas || [])].sort((a, b) => b.de - a.de).find(f => v >= f.de) || null;   // escore: pelo limite inferior (aceita meio ponto)
 }
 
 /**
@@ -78,8 +96,9 @@ export function calcular(calc, valores = {}) {
             }
             lidos[c.id] = n;
         } else if (c.tipo === 'escolha') {
-            if (!(c.opcoes || []).some(o => o.valor === bruto)) { r.faltando.push(c.rotulo); continue; }
-            lidos[c.id] = bruto;
+            const v = (bruto === undefined || bruto === '') && c.padrao !== undefined ? c.padrao : bruto;
+            if (!(c.opcoes || []).some(o => o.valor === v)) { r.faltando.push(c.rotulo); continue; }
+            lidos[c.id] = v;
         }
     }
     if (r.faltando.length || r.erros.length) return r;
@@ -97,16 +116,21 @@ export function calcular(calc, valores = {}) {
     }
 
     let total = 0;
+    const ptsPorCampo = {};
     for (const c of calc.campos) {
         let pts = 0;
         if (c.tipo === 'sim_nao' && lidos[c.id]) pts = c.pontos || 0;
-        else if (c.tipo === 'numero' && c.regra && comparar(c.regra.cmp, lidos[c.id], c.regra.valor)) pts = c.regra.pontos || 0;
+        else if (c.tipo === 'numero') pts = (regrasDoCampo(c).find(g => comparar(g.cmp, lidos[c.id], g.valor)) || {}).pontos || 0;
         else if (c.tipo === 'escolha') pts = (c.opcoes.find(o => o.valor === lidos[c.id]) || {}).pontos || 0;
         if (pts) r.marcados.push({ rotulo: c.rotulo, pontos: pts });
+        ptsPorCampo[c.id] = pts;
         total += pts;
     }
     r.total = total;
     r.faixa = acharFaixa(calc, total);
+    // Critérios de entrada ou suficientes (ex.: gota): decidem a classificação antes ou além da soma
+    const desvio = (calc.desvios || []).find(d => d.quando(lidos, ptsPorCampo, total));
+    if (desvio) { r.faixa = desvio.faixa; if (desvio.ocultarTotal) r.semTotal = true; }
     return r;
 }
 
@@ -115,10 +139,10 @@ export function textoResultado(calc, r) {
     if (!r?.completo) return '';
     const cab = calc.tipo === 'formula'
         ? `${calc.nome}: ${r.valorTexto}`
-        : `${calc.nome}: ${r.total}/${calc.pontuacaoMaxima}`;
+        : r.semTotal ? calc.nome : `${calc.nome}: ${formatarNumero(r.total)}/${formatarNumero(calc.pontuacaoMaxima)}`;
     const linhas = [r.faixa ? `${cab} — ${r.faixa.rotulo}.` : `${cab}.`];
     if (r.faixa?.interpretacao) linhas.push(r.faixa.interpretacao);
-    if (r.marcados.length) linhas.push('Itens que pontuaram: ' + r.marcados.map(m => `${m.rotulo} (+${m.pontos})`).join('; ') + '.');
+    if (r.marcados.length) linhas.push('Itens que pontuaram: ' + r.marcados.map(m => `${m.rotulo} (${formatarPontos(m.pontos)})`).join('; ') + '.');
     for (const a of r.avisos) linhas.push('Atenção: ' + a);
     linhas.push(`Fonte: ${calc.fontes[0].citacao} (versão ${calc.versao}, ${calc.atualizadoEm}).`);
     linhas.push(calc.aviso || MARCA_AVISO);
@@ -135,7 +159,7 @@ export function validarCalculadora(calc) {
     if (!/a conferir/i.test(calc.aviso || '') || !/apoio à decisão/i.test(calc.aviso || '')) p.push(`${calc.id}: aviso deve dizer "apoio à decisão" e "a conferir"`);
     if (!Array.isArray(calc.fontes) || !calc.fontes.length || calc.fontes.some(f => !f.citacao || !/^https:\/\//.test(f.link || ''))) p.push(`${calc.id}: toda fonte precisa de citação e link https`);
     if (!Array.isArray(calc.campos) || !calc.campos.length) falta('campos');
-    if (!Array.isArray(calc.faixas) || !calc.faixas.length) falta('faixas');
+    if (calc.tipo === 'escore' && (!Array.isArray(calc.faixas) || !calc.faixas.length)) falta('faixas');
     if (!Array.isArray(calc.casosTeste) || !calc.casosTeste.length) falta('casosTeste');
     const ids = new Set();
     for (const c of calc.campos || []) {
@@ -146,11 +170,15 @@ export function validarCalculadora(calc) {
         if (c.tipo === 'escolha' && !(c.opcoes || []).length) p.push(`${calc.id}: campo ${c.id} sem opções`);
     }
     if (calc.tipo === 'escore') {
+        const min = calc.pontuacaoMinima ?? 0;
         if (pontuacaoMaximaDosCampos(calc) !== calc.pontuacaoMaxima) p.push(`${calc.id}: pontuação máxima declarada (${calc.pontuacaoMaxima}) difere da soma dos campos (${pontuacaoMaximaDosCampos(calc)})`);
+        if (pontuacaoMinimaDosCampos(calc) !== min) p.push(`${calc.id}: pontuação mínima declarada (${min}) difere da soma dos campos (${pontuacaoMinimaDosCampos(calc)})`);
         const f = [...(calc.faixas || [])].sort((a, b) => a.de - b.de);
-        let esperado = 0;
-        for (const x of f) { if (x.de !== esperado) p.push(`${calc.id}: faixas com buraco ou sobreposição em ${x.de}`); esperado = x.ate + 1; }
-        if (f.length && esperado - 1 !== calc.pontuacaoMaxima) p.push(`${calc.id}: as faixas não cobrem até a pontuação máxima`);
+        if (f.length && f[0].de !== min) p.push(`${calc.id}: a primeira faixa deve começar na pontuação mínima (${min})`);
+        f.forEach((x, i) => { if (i && x.de <= f[i - 1].de) p.push(`${calc.id}: faixas repetidas em ${x.de}`); if (x.de > calc.pontuacaoMaxima) p.push(`${calc.id}: faixa começa acima da pontuação máxima`); });
+    }
+    for (const c of calc.campos || []) {
+        if (c.tipo === 'escolha' && c.padrao !== undefined && !c.opcoes.some(o => o.valor === c.padrao)) p.push(`${calc.id}: padrão do campo ${c.id} não é uma das opções`);
     }
     if (calc.tipo === 'formula' && typeof calc.calcular !== 'function') falta('calcular()');
     return p;

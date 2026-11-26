@@ -160,3 +160,48 @@ João gosta da abordagem do MDCalc. Vale **a ideia de organização**, não o co
 - **Copiar texto para o prontuário:** resultado, itens que pontuaram, fonte, versão e aviso. **Sem nome ou dado do paciente.**
 - **Ainda não feito:** levar o resultado para a justificativa do pedido de exames/atestado, sugestão de CID, as outras 7 calculadoras da primeira leva, favoritos.
 - **Pontos para o João conferir nas 3 calculadoras:** (1) Alvarado: temperatura "acima de 37,3 °C" e faixas 0-4 / 5-6 / 7-10; (2) CURB-65: limite de ureia (7 mmol/L, escrito como cerca de 42 mg/dL de ureia ou nitrogênio ureico acima de 19 mg/dL) e faixas 0-1 / 2 / 3-5 (sem percentuais de mortalidade, de propósito); (3) CKD-EPI 2021: estágios KDIGO G1-G5 (a classificação só vale com marcador de lesão por mais de 3 meses nos estágios G1 e G2).
+
+## 11. Segunda leva feita (26/11/2026): as outras 7 da primeira leva (8 calculadoras)
+Arquivos novos em `public/src/data/calculadoras/`: `gota.js` (ACR/EULAR 2015), `wells-tep.js`, `chads-vasc.js`, `qsofa.js`, `glasgow.js`, `imc.js` e `superficie-corporal.js` (Mosteller; o IMC e a superfície corporal são duas calculadoras), `centor-mcisaac.js`. Agora são **11** calculadoras; a lista tem 10 por página. Todas `a_conferir`, sem percentuais de risco e sem conduta.
+
+Recursos novos do motor (`utils/calculadoras.js`), todos testados: pontos **negativos** (`pontuacaoMinima`; ácido úrico baixo na gota, idade na Centor/McIsaac), pontos **decimais** (Wells, escritos com vírgula), `padrao` em campos de escolha (campo que não precisa ser escolhido), `regras` em ordem (idade no CHA2DS2-VASc e no McIsaac: vale a primeira que bater), `desvios` (critério de entrada e critério suficiente da gota decidem a classificação sem mostrar total), `notas`, e fórmulas sem faixas (superfície corporal). As faixas do escore passaram a valer pelo limite inferior (`de`).
+
+**Pontos para o João conferir (conteúdo clínico):**
+1. **Gota:** pesos de cada item e corte 8; critério de entrada; **critério suficiente** (cristais de urato no líquido sinovial **ou em tofo**) classificando sem somar; pontos do ácido úrico (<4 = -4; 4 a <6 = 0; 6 a <8 = 2; 8 a <10 = 3; ≥10 = 4) e líquido sinovial negativo = -2. São critérios de **classificação**, não de diagnóstico (avisado na tela).
+2. **Wells (EP):** pesos (3; 3; 1,5; 1,5; 1,5; 1; 1), faixas <2, 2 a 6, >6 (no código: 0, 2 e 6,5 como limites) e a nota do modelo de dois níveis (corte 4).
+3. **CHA2DS2-VASc:** pesos, idade 65-74 = 1 e ≥75 = 2, sexo feminino = 1; faixas 0 / 1 / ≥2 e a frase sobre o ponto do sexo feminino isolado (diretriz ESC 2020). Sem texto de anticoagulação (sem conduta).
+4. **qSOFA:** limites FR ≥22, PAS ≤100 mmHg e alteração de consciência (Glasgow <15); corte ≥2.
+5. **Glasgow:** descrições das respostas (palavras próprias) e faixas 3-8 / 9-12 / 13-15.
+6. **IMC:** pontos de corte da OMS (18,5; 25; 30; 35; 40). **Superfície corporal:** Mosteller (raiz de peso × altura / 3600); altura em cm, como no cadastro do paciente.
+7. **Centor/McIsaac:** idade 3-14 = +1, 15-44 = 0, ≥45 = -1; faixas (-1 a 1 / 2-3 / ≥4) são rótulos qualitativos meus, sem percentuais; aviso para menor de 3 anos.
+Pendente (conferir quando cada uma for revisada): os links são buscas no PubMed pelo título; trocar por DOI/PMID quando o João confirmar.
+
+## 12. Pedido do João (26/11/2026): Wells para TVP e critérios de classificação reumatológicos
+Pesquisa feita nas fontes abertas (resumos e texto de artigos). **Verificado diretamente em texto de artigo:** LES 2019 (pesos de todos os itens, 51 pontos, corte 10) e Wells TVP (tabela dos itens e das faixas). **Confirmado só por resumos de buscas (várias fontes concordando):** AR 2010 (pesos, corte 6) e Behçet ICBD 2014 (pesos 2/2/2/1/1/1 e patergia 1, corte 4). **Não consegui abrir o texto completo** dos artigos de AR 2010 e ICBD 2014 (o site bloqueia robôs; não contornei): os detalhes de definição (limites de "positivo baixo/alto" na AR; exemplos de lesões no Behçet) vêm de memória e de resumos, por isso estão marcados "a conferir". Para fechar com certeza, o João pode baixar os PDFs à mão.
+
+Calculadoras novas (agora 16): `wells-tvp.js`, `ar-2010.js`, `behcet-icbd.js`, `behcet-isg.js` (critério clássico de 1990: úlcera oral obrigatória + 2 de 4) e `les-2019.js`. Motor: `desvios` passam a receber os pontos por campo e o total (usado no LES: 10 pontos sem nenhum critério clínico não classifica).
+
+**Pontos para o João conferir:**
+1. **Wells TVP:** usei os 10 itens da versão de 2003 (inclui "TVP já documentada"; a de 1997 tinha 9) e faixas ≤0 / 1-2 / ≥3. A versão em dois níveis (provável/improvável) **não foi encontrada** nas fontes e não está incluída.
+2. **AR 2010:** pontos das articulações (1 grande = 0; 2-10 grandes = 1; 1-3 pequenas = 2; 4-10 pequenas = 3; >10 com ≥1 pequena = 5), sorologia (0/2/3; alto = mais de 3x o limite superior), provas inflamatórias (0/1), duração ≥6 semanas (1), corte 6; critério de entrada (sinovite) e a regra da doença erosiva típica classificando sem somar.
+3. **Behçet ICBD 2014:** pesos e corte 4; patergia opcional. **ISG 1990:** úlcera oral recorrente (≥3 vezes em 12 meses) obrigatória mais 2 de 4.
+4. **LES 2019:** pesos de todos os domínios (somam 51), FAN ≥1:80 como entrada e corte 10. **Atenção (já confirmada na seção 13):** a exigência de "pelo menos 1 critério clínico" é a minha lembrança do quadro oficial; a leitura automática do artigo não mostrou essa frase. Conferir no PDF.
+
+**Outras doenças reumatológicas (proposta, ainda não feitas):** SLICC 2012 (LES, alternativa), Sjögren ACR/EULAR 2016, esclerose sistêmica ACR/EULAR 2013, artrite psoriásica CASPAR 2006, espondiloartrite axial ASAS 2009, polimialgia reumática EULAR/ACR 2012, arterite de células gigantes ACR/EULAR 2022, miopatias inflamatórias EULAR/ACR 2017, síndrome antifosfolípide ACR/EULAR 2023, vasculites ANCA ACR/EULAR 2022, fibromialgia ACR 2016, SAPHO/Kawasaki fora por ora. Cada uma exige pesquisar a fonte e conferir; o João escolhe quais primeiro.
+
+## 13. Critérios mais recentes do ACR/EULAR (26/11/2026)
+O João lembrou que existem critérios mais novos (páginas do Colégio Americano de Reumatologia e da Sociedade de Reumatologia do DF). Conferi **diretamente nos PDFs oficiais do ACR** (baixados e lidos como texto):
+
+**Versões já eram as atuais (conferidas contra o PDF):** AR 2010 (tabela e notas), LES 2019 (pesos, 51 pontos, corte 10), gota 2015 (tabela). **Confirmado:** o LES exige **pelo menos 1 critério clínico** além dos 10 pontos (Figura 2 do artigo); a nota "a conferir" foi trocada.
+
+**Calculadoras novas (agora 25):** `ssc-2013` (esclerose sistêmica, corte 9, maior valor por categoria, critério suficiente de 9), `sjogren-2016` (corte 4, entrada e exclusões), `pmr-2012` (polimialgia, corte 4 ou 5 com ultrassom opcional, idade ≥50, ombros e PCR/VHS obrigatórios), `gca-2022` (arterite de células gigantes, ≥50 anos, corte 6), `takayasu-2022` (≤60 anos e imagem obrigatórias, corte 5), `gpa-2022` (corte 5), `mpa-2022` (corte 5), `egpa-2022` (corte 6) e `saf-2023` (síndrome antifosfolípide: entrada clínica + aPL, e **≥3 pontos clínicos E ≥3 laboratoriais**, o motor usa dois subtotais).
+
+**Valores com sinal negativo (vasculites 2022), lidos no resumo do artigo:** GPA: p-ANCA/anti-MPO −1 e eosinófilos ≥1×10⁹/L −4; MPA: sinais sinonasais −3, c-ANCA/anti-PR3 −1, eosinófilos −4; EGPA: c-ANCA/anti-PR3 −3, hematuria −1. Pré-requisito das vasculites: diagnóstico de vasculite de pequenos/médios vasos depois de excluir imitadores (campo obrigatório na calculadora).
+
+**Para o João conferir:** (1) Takayasu: a correspondência 1, 2 e ≥3 territórios = +1, +2, +3 vem do resumo ("+1 a +3") e da lógica da tabela; confirmar na tabela do artigo. (2) GPA/MPA/EGPA/GCA/Takayasu: as tabelas completas estão em figuras (imagem) no PDF; os pesos vieram do resumo oficial. (3) SAF: perfis de alto risco de trombose (Tabela 2) ficam como o médico avaliar; a janela de 3 anos e a persistência (≥12 semanas) estão na nota. (4) Todas seguem `a_conferir`; só o João marca "revisado".
+
+**Ainda não feitas (disponíveis na lista do ACR):** CPPD 2023, doença relacionada ao IgG4 2019, miopatias inflamatórias 2017, fibromialgia, SLICC 2012, CASPAR, ASAS, Still do adulto, Kawasaki, entre outras. Basta o João escolher.
+
+## 14. Lipídios e HOMA (pedido do João, 26/11/2026): 30 calculadoras
+Novas: `ldl-friedewald` (LDL = CT − HDL − TG/5; aviso e não vale com TG ≥ 400), `ldl-sampson` (equação NIH 2020, até TG 800), `nao-hdl` (CT − HDL; VLDL = TG/5 na nota), `homa-ir` (glicose mg/dL × insulina / 405) e `homa-beta` (360 × insulina / (glicose − 63), só com glicemia > 63). Nova especialidade "Endocrinologia".
+**Para o João conferir:** (1) as faixas de LDL e não-HDL são as de referência populacional (NCEP ATP III); metas por risco cardiovascular **não** são calculadas (seria conduta). (2) Os coeficientes da equação de Sampson foram escritos de memória e precisam ser conferidos no artigo (JAMA Cardiol 2020). (3) HOMA-IR: não há corte universal; usei 2,5 e citei que estudos brasileiros usam perto de 2,7. (4) HOMA-beta: 100% é a referência do modelo original. Fórmula de Martin/Hopkins não entrou (depende de tabela grande de fatores). Todas `a_conferir`.

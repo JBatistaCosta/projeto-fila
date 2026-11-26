@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { parseNumero, idadeEmAnos, valoresDoPaciente, calcular, textoResultado, validarCalculadora, pontuacaoMaximaDosCampos } from './calculadoras.js';
+import { parseNumero, idadeEmAnos, valoresDoPaciente, calcular, textoResultado, validarCalculadora, pontuacaoMaximaDosCampos, pontuacaoMinimaDosCampos } from './calculadoras.js';
 import { CALCULADORAS, calculadoraPorId } from '../data/calculadoras/index.js';
 
 const hoje = { year: 2026, month: 11, day: 26 };
@@ -31,7 +31,7 @@ test('valoresDoPaciente só preenche campos que pedem e ignora sexo indeterminad
 
 test('todo arquivo de dados está completo e coerente', () => {
     for (const c of CALCULADORAS) assert.deepEqual(validarCalculadora(c), [], c.id);
-    assert.deepEqual(CALCULADORAS.map(c => c.id), ['alvarado', 'curb65', 'ckdepi2021']);
+    assert.deepEqual(CALCULADORAS.map(c => c.id), ['alvarado', 'curb65', 'ckdepi2021', 'gota', 'wells-tep', 'chads-vasc', 'qsofa', 'glasgow', 'imc', 'superficie-corporal', 'centor-mcisaac', 'wells-tvp', 'ar-2010', 'behcet-icbd', 'behcet-isg', 'les-2019', 'ssc-2013', 'sjogren-2016', 'pmr-2012', 'gca-2022', 'takayasu-2022', 'gpa-2022', 'mpa-2022', 'egpa-2022', 'saf-2023', 'ldl-friedewald', 'ldl-sampson', 'nao-hdl', 'homa-ir', 'homa-beta']);
     assert.equal(new Set(CALCULADORAS.map(c => c.id)).size, CALCULADORAS.length);
 });
 
@@ -100,4 +100,40 @@ test('validarCalculadora acusa dado incompleto', () => {
     assert.ok(p.some(s => /fonte precisa/.test(s)));
     assert.ok(p.some(s => /pontuação máxima/.test(s)));
     assert.ok(p.some(s => /falta casosTeste/.test(s)));
+});
+
+test('motor: pontos negativos, decimais, padrão de escolha, regras em ordem e desvios', () => {
+    const g = calculadoraPorId('gota');
+    assert.equal(pontuacaoMaximaDosCampos(g), 23);
+    assert.equal(pontuacaoMinimaDosCampos(g), -6);
+    // escolha sem valor usa o padrão (não fica incompleto)
+    assert.equal(calcular(g, { entrada: true }).completo, true);
+    // critério suficiente decide sem mostrar total
+    const r = calcular(g, { entrada: true, cristais: true });
+    assert.equal(r.semTotal, true);
+    assert.match(textoResultado(g, r), /^Gota: critérios ACR\/EULAR 2015 — Classificada como gota/);
+    // texto com pontos negativos
+    assert.match(textoResultado(g, calcular(g, { entrada: true, urato: 'menor4' })), /\(-4\)/);
+    // Wells: meio ponto no texto e no limite das faixas (6 = intermediária, 6,5 = alta)
+    const w = calculadoraPorId('wells-tep');
+    assert.match(textoResultado(w, calcular(w, { fc: true })), /Escore de Wells \(embolia pulmonar\): 1,5\/12,5/);
+    assert.equal(calcular(w, { diag: true, fc: true, imob: true }).faixa.rotulo, 'Probabilidade intermediária');
+    assert.equal(calcular(w, { diag: true, fc: true, imob: true, previo: true }).faixa.rotulo, 'Probabilidade alta');
+    // idade com várias regras: vale a primeira que bater (75 → 2 pontos, não 1)
+    const c = calculadoraPorId('chads-vasc');
+    assert.equal(calcular(c, { idade: '75', sexo: 'M' }).total, 2);
+    assert.equal(calcular(c, { idade: '65', sexo: 'M' }).total, 1);
+    // fórmula sem faixas (superfície corporal) funciona
+    const sc = calculadoraPorId('superficie-corporal');
+    const rs = calcular(sc, { peso: '70', altura: '170' });
+    assert.equal(rs.completo, true);
+    assert.equal(rs.faixa, null);
+    assert.match(textoResultado(sc, rs), /1,82 m²/);
+    // Glasgow: mínimo 3 e máximo 15 vêm das opções
+    const gl = calculadoraPorId('glasgow');
+    assert.equal(pontuacaoMinimaDosCampos(gl), 3);
+    assert.equal(pontuacaoMaximaDosCampos(gl), 15);
+    // arquivo com padrão inválido é acusado
+    const ruim = { ...calculadoraPorId('gota'), campos: [{ id: 'x', rotulo: 'X', tipo: 'escolha', padrao: 'z', opcoes: [{ valor: 'a', rotulo: 'A', pontos: 0 }] }], pontuacaoMaxima: 0, pontuacaoMinima: 0, faixas: [{ de: 0, rotulo: 'r' }] };
+    assert.ok(validarCalculadora(ruim).some(s => /padrão do campo x/.test(s)));
 });
