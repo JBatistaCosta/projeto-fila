@@ -5,6 +5,8 @@ import { RACAS_LME, PREENCHIDO_POR, MAX_MEDICAMENTOS, MESES, montarLme, faltando
 import { LmeView } from './LmeView.js';
 import { PrintUtils } from './PrintUtils.js';
 import { perguntar } from './dialogos.js';
+import { fichasDoMedicamento, fichaPorCid, rotuloFicha } from '../utils/ceafFichas.js';
+import { blocoFichaHtml, listaImpressaHtml } from './CeafFichaView.js';
 
 const hojeISO = () => new Date().toLocaleDateString('en-CA', { timeZone: 'America/Sao_Paulo' });
 
@@ -60,6 +62,7 @@ export function abrirLmeDialog(ctx = {}) {
             ${meds.length ? '' : '<div class="text-[11px] text-amber-700 bg-amber-50 border border-amber-200 rounded px-2 py-1">Nenhum medicamento da receita tem o selo LME; digite abaixo.</div>'}
             <div class="space-y-1" id="lme-meds">${linhasMed}</div>
           </section>
+          <section id="lme-fichas" class="border border-teal-200 rounded-lg p-3 bg-teal-50/40"></section>
           <section class="grid grid-cols-1 sm:grid-cols-3 gap-2">
             <div class="sm:col-span-3 text-xs font-black text-teal-700 uppercase">Diagnóstico e história (9 a 12)</div>
             ${inp('lme-cid', '9 - CID-10', ctx.cid || '', 'maxlength="12"')}
@@ -107,6 +110,36 @@ export function abrirLmeDialog(ctx = {}) {
     q('lme-doctipo').onchange = () => { docs[tipoAtual] = q('lme-docnum').value; tipoAtual = q('lme-doctipo').value; q('lme-docnum').value = docs[tipoAtual] || ''; };
     q('lme-docnum').oninput = () => { docs[tipoAtual] = q('lme-docnum').value; };
     q('lme-medcns').oninput = () => { try { localStorage.setItem('apacMedicoCns', soDigitos(q('lme-medcns').value)); } catch { /* sem armazenamento: segue */ } };
+    // Documentos exigidos (ficha da SES-SP do medicamento): escolhe a ficha pelo CID digitado; o médico vê grupo, dose, CIDs e a lista de documentos
+    let fichaId = ''; let quando = 'primeira';
+    const ativoDaLinha = (i) => { const v = q(`lme-med-${i}`).value.trim(); return (meds[i] && v === meds[i].nome && meds[i].ativo) ? meds[i].ativo : v; };
+    const fichasAtuais = () => {
+        const vistos = new Set(); const r = [];
+        for (let i = 0; i < MAX_MEDICAMENTOS; i++) for (const f of fichasDoMedicamento(ativoDaLinha(i))) if (!vistos.has(f.id)) { vistos.add(f.id); r.push(f); }
+        return r;
+    };
+    const desenharFichas = (escolher = false) => {
+        const box = q('lme-fichas'); const fichas = fichasAtuais();
+        if (!fichas.length) { box.innerHTML = '<div class="text-xs text-gray-500">Sem ficha de documentos para este medicamento (por enquanto só algumas fichas da SES-SP foram importadas).</div>'; return; }
+        const porCid = fichaPorCid(fichas, q('lme-cid').value);
+        if (escolher || !fichas.some((f) => f.id === fichaId)) fichaId = (porCid || fichas[0]).id;
+        const f = fichas.find((x) => x.id === fichaId);
+        box.innerHTML = `
+          <div class="flex flex-wrap items-center gap-2 mb-2"><div class="text-xs font-black text-teal-700 uppercase">Documentos exigidos (SES-SP, a conferir)</div>
+            <select id="lme-ficha" class="text-xs border border-gray-300 rounded px-1.5 py-1 max-w-full">${fichas.map((x) => `<option value="${esc(x.id)}" ${x.id === fichaId ? 'selected' : ''}>${esc(rotuloFicha(x))}</option>`).join('')}</select>
+            <select id="lme-quando" class="text-xs border border-gray-300 rounded px-1.5 py-1"><option value="primeira" ${quando === 'primeira' ? 'selected' : ''}>1ª solicitação</option><option value="renovacao" ${quando === 'renovacao' ? 'selected' : ''}>Renovação</option></select>
+            <button type="button" id="lme-lista-imp" class="text-xs px-2 py-1 border border-teal-300 text-teal-700 rounded hover:bg-teal-50" title="Imprime a lista de documentos para o paciente levar à farmácia">🖨 Imprimir lista</button></div>
+          <div class="text-[11px] mb-2"><b>CIDs contemplados</b> (clique para usar no LME): ${f.cids.map((c) => `<button type="button" data-cid="${esc(c)}" class="px-1.5 py-0.5 mr-0.5 mb-0.5 border border-gray-300 rounded hover:bg-teal-100 font-mono">${esc(c)}</button>`).join('')}</div>
+          ${blocoFichaHtml(f, quando)}`;
+        box.querySelector('#lme-ficha').onchange = (e) => { fichaId = e.target.value; desenharFichas(); };
+        box.querySelector('#lme-quando').onchange = (e) => { quando = e.target.value; desenharFichas(); };
+        box.querySelector('#lme-lista-imp').onclick = () => PrintUtils.openPrintWindow(listaImpressaHtml(f, quando, { paciente: q('lme-nome').value }));
+        box.querySelectorAll('[data-cid]').forEach((b) => { b.onclick = () => { q('lme-cid').value = b.dataset.cid; if (!q('lme-diag').value.trim()) q('lme-diag').value = f.condicao; }; });
+    };
+    for (let i = 0; i < MAX_MEDICAMENTOS; i++) q(`lme-med-${i}`).addEventListener('input', () => desenharFichas());
+    q('lme-cid').addEventListener('input', () => { const f = fichaPorCid(fichasAtuais(), q('lme-cid').value); if (f && f.id !== fichaId) { fichaId = f.id; desenharFichas(); } });
+    desenharFichas(true);
+
     q('lme-repetir').onclick = () => {
         for (let i = 0; i < MAX_MEDICAMENTOS; i++) { const v = q(`lme-q-${i}-0`).value; if (v) for (let k = 1; k < MESES; k++) q(`lme-q-${i}-${k}`).value = v; }
     };

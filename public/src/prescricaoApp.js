@@ -1136,7 +1136,7 @@ async function abrirLme(snapshot = {}) {
             nome: nomeParaImpressao(snapshot.name || c?.name || '', modoNomeImpressao(app.profissional)), mae: c?.nomeMae || '', peso: snapshot.weight || c?.weight || '', altura: snapshot.height || c?.height || '',
             telefone: c?.telefone || '', email: c?.email || '', cpf: snapshot.cpf || c?.cpf || '', cns: c?.cns || '',
         },
-        medicamentos: linhasDeMedicamentos(snapshot.items || [], (i) => !!altoCustoLmeDoItem(i)),
+        medicamentos: linhasDeMedicamentos(snapshot.items || [], (i) => !!altoCustoLmeDoItem(i), (i) => altoCustoLmeDoItem(i) || ''),
         config: state.config || {},
         medico: { nome: info.doctorName },
     });
