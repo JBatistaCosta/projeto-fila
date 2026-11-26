@@ -3,6 +3,7 @@
 import { receitaParaTexto } from './receitaTexto.js';
 import { normalizarEmail } from './envioDigital.js';
 import { tokenize, scoreFields, phoneticKey, editDistance, maxEdits } from './medFuzzy.js';
+import { normalizarEndereco, enderecoEmLinha, validarEndereco } from './enderecoMedico.js';
 
 const txt = (v) => String(v ?? '').trim();
 const digitos = (v) => String(v ?? '').replace(/\D/g, '');
@@ -25,6 +26,7 @@ export function cpfValido(cpf) {
 
 /** Campos guardados do paciente (nascimento no formato AAAA-MM-DD, o mesmo da tela de receita). */
 export function normalizarPaciente(p = {}) {
+    const enderecoDet = normalizarEndereco(p.enderecoDet);
     return {
         name: txt(p.name),
         birthdate: txt(p.birthdate),
@@ -39,8 +41,15 @@ export function normalizarPaciente(p = {}) {
         height: txt(p.height),
         alturaData: /^\d{4}-\d{2}-\d{2}$/.test(txt(p.alturaData)) ? txt(p.alturaData) : '',
         allergies: txt(p.allergies),
-        address: txt(p.address),
+        // Endereço em campos (`enderecoDet`); a linha `address` é montada deles. Sem campos, vale o texto antigo.
+        enderecoDet,
+        address: enderecoEmLinha(enderecoDet) || txt(p.address),
         telefone: txt(p.telefone),
+        telefoneWhatsapp: p.telefoneWhatsapp === true,
+        // Contato de recado ou responsável (útil para crianças)
+        contatoNome: txt(p.contatoNome),
+        contatoParentesco: txt(p.contatoParentesco),
+        contatoTelefone: txt(p.contatoTelefone),
         email: normalizarEmail(p.email),
         usoContinuo: normalizarUsoContinuo(p.usoContinuo),
         arquivado: p.arquivado === true,
@@ -277,6 +286,11 @@ export function validarPaciente(p) {
     if (n.cns && n.cns.length !== 15) erros.push('CNS deve ter 15 dígitos.');
     if (n.birthdate && !/^\d{4}-\d{2}-\d{2}$/.test(n.birthdate)) erros.push('Data de nascimento inválida.');
     if (txt(p && p.email) && !n.email) erros.push('E-mail inválido. Confira ou deixe em branco.');
+    erros.push(...validarEndereco(n.enderecoDet));
+    for (const [valor, nome] of [[n.telefone, 'Telefone'], [n.contatoTelefone, 'Telefone do contato']]) {
+        const d = digitos(valor);
+        if (d && (d.length < 8 || d.length > 11)) erros.push(`${nome} incompleto: confira os números.`);   // aceita 8 a 11 (cadastros antigos podem estar sem DDD)
+    }
     return erros;
 }
 
@@ -322,7 +336,7 @@ export function buscarPacientes(lista = [], termo = '', { arquivados = false, mi
         if (palavras.every((w) => inicios.some((n) => n.startsWith(w)))) nota = 100;       // começa a palavra do nome
         else if (palavras.every((w) => (w.length >= 3 ? nome.includes(w) : inicios.some((n) => n.startsWith(w))))) nota = 95;   // trecho no meio
         else if (nasc && p.birthdate === nasc) nota = 100;                                  // data de nascimento completa
-        else if (nums.length >= minDigitos && [p.cpf, p.cns, p.telefone, p.passaporte].some((x) => digitos(x).includes(nums))) nota = 100;
+        else if (nums.length >= minDigitos && [p.cpf, p.cns, p.telefone, p.contatoTelefone, p.passaporte].some((x) => digitos(x).includes(nums))) nota = 100;
         else if (p.nomeMae && palavras.every((w) => semAcento(p.nomeMae).split(/\s+/).some((n) => n.startsWith(w)))) nota = 90;   // nome da mãe
         else if (consulta.length) nota = scoreFields(consulta, [{ text: p.name, weight: 1 }]);
         if (nota >= 50) achados.push({ p, nota });

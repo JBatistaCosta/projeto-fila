@@ -7,6 +7,7 @@ import { ligarBuscaAlergia } from './AlergiaPicker.js';
 import { aprimorarCampoData, primeiraDataInvalida } from './CampoData.js';
 import { validarPaciente } from '../utils/pacientesMedico.js';
 import { ligarMascara } from './MascaraCampo.js';
+import { htmlCamposEndereco, htmlCamposContato, ligarCamposEndereco, lerEnderecoDosCampos, lerContatoDosCampos } from './CamposEndereco.js';
 
 const ID = 'painel-paciente';
 
@@ -43,13 +44,14 @@ export function abrirPainelPaciente({ nome = '', salvar, aoSalvar, aoFechar = ()
                 <div class="largo">${campo('mae', 'Nome da mãe (ajuda a separar homônimos)')}</div>
                 ${campo('cpf', 'CPF', '', 'inputmode="numeric" placeholder="000.000.000-00"')}
                 ${campo('cns', 'CNS (cartão SUS)', '', 'inputmode="numeric"')}
-                ${campo('tel', 'Telefone', '', 'type="tel" placeholder="(00) 00000-0000"')}
                 ${campo('email', 'E-mail (para enviar documentos)', '', 'type="email" placeholder="paciente@exemplo.com" autocomplete="off"')}
                 ${campo('weight', 'Peso (kg)')}
                 ${campo('height', 'Altura (cm)')}
                 <div class="largo">${campo('allergies', 'Alergias', '', 'placeholder="Ex.: dipirona, penicilina" style="color:#b91c1c;font-weight:600"')}</div>
-                <div class="largo">${campo('address', 'Endereço')}</div>
             </div>
+            <details style="margin-top:10px"><summary style="cursor:pointer;font-size:12px;font-weight:700;color:#1d4ed8">Telefone, endereço e contato de recado (opcional)</summary>
+                <div class="grade" style="margin-top:8px">${htmlCamposContato('pp')}${htmlCamposEndereco('pp')}</div>
+            </details>
             <p class="ajuda">Só o nome é obrigatório. Dá para completar depois na aba Pacientes.</p>
         </div>
         <div style="display:flex;gap:8px;padding:12px 16px;border-top:1px solid #e2e8f0">
@@ -60,7 +62,8 @@ export function abrirPainelPaciente({ nome = '', salvar, aoSalvar, aoFechar = ()
     const q = (id) => painel.querySelector('#pp-' + id);
     ligarBuscaAlergia(q('allergies'));
     aprimorarCampoData(q('birth'), { nascimento: true, mostrarIdade: true });
-    [['cpf', 'cpf'], ['cns', 'cns'], ['tel', 'telefone']].forEach(([id, tipo]) => ligarMascara(q(id), tipo));
+    [['cpf', 'cpf'], ['cns', 'cns']].forEach(([id, tipo]) => ligarMascara(q(id), tipo));
+    ligarCamposEndereco(painel, 'pp');
     let salvo = false;
     const fechar = () => { document.removeEventListener('keydown', aoTecla, true); fecharPainelPaciente(); if (!salvo) aoFechar(); };
     const aoTecla = (ev) => { if (ev.key === 'Escape') { ev.stopPropagation(); fechar(); } };
@@ -69,7 +72,7 @@ export function abrirPainelPaciente({ nome = '', salvar, aoSalvar, aoFechar = ()
     q('salvar').onclick = async () => {
         const dados = {
             name: q('name').value, birthdate: q('birth').value, gender: q('gender').value, nomeMae: q('mae').value, cpf: q('cpf').value, cns: q('cns').value,
-            telefone: q('tel').value, email: q('email').value, weight: q('weight').value, height: q('height').value, allergies: q('allergies').value, address: q('address').value,
+            ...lerContatoDosCampos(painel, 'pp'), enderecoDet: lerEnderecoDosCampos(painel, 'pp'), email: q('email').value, weight: q('weight').value, height: q('height').value, allergies: q('allergies').value,
         };
         const dataRuim = primeiraDataInvalida(painel);
         if (dataRuim) return Toast.error(dataRuim);

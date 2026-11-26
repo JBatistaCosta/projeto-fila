@@ -28,7 +28,9 @@ import { ligarBuscaPacienteNoCampo } from './ui/PacienteLookup.js';
 import { abrirPainelPaciente } from './ui/PainelPaciente.js';
 import { aprimorarCampoData, primeiraDataInvalida } from './ui/CampoData.js';
 import { validarPaciente, normalizarPaciente, buscarPacientes, buscaPacienteValida, acharPorNome, idadeTexto, dataBR, registroReceita, registroAtestado, registroExame, nomesDosExames, resumoItens, incluirUsoContinuo, resolverUsoContinuo, editarUsoContinuo, acharDuplicatas, buscarGruposDuplicatas, MOTIVOS_DUPLICATA, atualizarDatasMedidas, avisoPesoAntigo, MINIMOS_ABA, detalhePaciente, cpfParaExibir, formatarNomePessoa, modoNomeImpressao } from './utils/pacientesMedico.js';
+import { htmlCamposEndereco, htmlCamposContato, ligarCamposEndereco, lerEnderecoDosCampos, lerContatoDosCampos } from './ui/CamposEndereco.js';
 import { ligarMascara } from './ui/MascaraCampo.js';
+import { mascaraCep } from './utils/enderecoMedico.js';
 import { paginar } from './utils/paginacao.js';
 import { perguntar } from './ui/dialogos.js';
 
@@ -90,7 +92,7 @@ function htmlLocais() {
         <div class="local ${l.id === app.localId ? 'ativo' : ''}">
             <div><b>${esc(l.nome)}</b>
                 <span>${esc(l.endereco)}${l.cidade ? ' — ' + esc(l.cidade) : ''}${l.uf ? '/' + esc(l.uf) : ''}</span>
-                <span>Tel.: ${esc(l.contato1)}${l.contato2 ? ' · ' + esc(l.contato2) : ''}${l.cnes ? ' · CNES ' + esc(l.cnes) : ''}</span>
+                <span>${l.cep ? 'CEP ' + esc(mascaraCep(l.cep)) + ' · ' : ''}Tel.: ${esc(l.contato1)}${l.contato1Whats ? ' (WhatsApp)' : ''}${l.contato2 ? ' · ' + esc(l.contato2) + (l.contato2Whats ? ' (WhatsApp)' : '') : ''}${l.cnes ? ' · CNES ' + esc(l.cnes) : ''}</span>
                 ${l.logoEsquerda || l.logoDireita ? `<span class="miniaturas">${[l.logoEsquerda, l.logoDireita].filter(Boolean).map(u => `<img src="${esc(u)}" alt="Imagem do cabeçalho">`).join('')}</span>` : ''}</div>
             <div class="linhas" style="margin:0">
                 ${l.id === app.localId ? '<b style="color:#1d4ed8;font-size:12px">Em uso</b>' : `<button class="btn" data-usar="${esc(l.id)}">Usar</button>`}
@@ -102,12 +104,12 @@ function htmlLocais() {
     const form = e ? `<div style="margin-top:12px">
         <div class="grade">
             ${campo('l-nome', 'Nome do local *', e.nome, 'placeholder="Ex.: Consultório Centro"')}
-            <div class="largo">${campo('l-endereco', 'Endereço *', e.endereco)}</div>
-            ${campo('l-cidade', 'Cidade', e.cidade)}
-            ${campo('l-uf', 'UF', e.uf, 'maxlength="2"')}
-            ${campo('l-contato1', 'Telefone *', e.contato1)}
-            ${campo('l-contato2', 'Outro telefone', e.contato2)}
-            ${campo('l-cnes', 'CNES (se houver)', e.cnes)}
+            ${campo('l-cnes', 'CNES (7 números, se houver)', e.cnes, 'inputmode="numeric" maxlength="7"')}
+            ${htmlCamposEndereco('lc', { cep: e.cep, logradouro: e.logradouro, numero: e.numero, complemento: e.complemento, bairro: e.bairro, cidade: e.cidade, uf: e.uf }, e.endereco)}
+            ${campo('l-contato1', 'Telefone *', e.contato1, 'type="tel" placeholder="(00) 00000-0000"')}
+            <label style="display:flex;gap:6px;align-items:center;font-size:12px;color:#334155;align-self:end;padding-bottom:8px"><input type="checkbox" id="l-contato1-whats" ${e.contato1Whats ? 'checked' : ''}> Tem WhatsApp</label>
+            ${campo('l-contato2', 'Outro telefone (opcional)', e.contato2, 'type="tel" placeholder="(00) 00000-0000"')}
+            <label style="display:flex;gap:6px;align-items:center;font-size:12px;color:#334155;align-self:end;padding-bottom:8px"><input type="checkbox" id="l-contato2-whats" ${e.contato2Whats ? 'checked' : ''}> Tem WhatsApp</label>
             ${campo('l-mantenedora', 'Linha superior do cabeçalho (opcional)', e.mantenedora)}
             ${campo('l-secundaria', 'Segunda linha do cabeçalho (opcional)', e.secundaria)}
         </div>
@@ -531,8 +533,9 @@ function htmlPacientes() {
             <div class="largo">${[sel.pesoData && sel.weight ? `Peso de ${dataBR(sel.pesoData)}` : '', sel.alturaData && sel.height ? `altura de ${dataBR(sel.alturaData)}` : ''].filter(Boolean).length ? `<p class="ajuda">${[sel.pesoData && sel.weight ? `Peso de ${dataBR(sel.pesoData)}` : '', sel.alturaData && sel.height ? `altura de ${dataBR(sel.alturaData)}` : ''].filter(Boolean).join(' · ')}.</p>` : ''}
                 ${avisoPesoAntigo(sel) ? `<div class="aviso">⚠ ${esc(avisoPesoAntigo(sel))}</div>` : ''}</div>
             <div class="largo">${campo('pc-allergies', 'Alergias', sel.allergies, 'placeholder="Ex.: dipirona, penicilina" style="color:#b91c1c;font-weight:600"')}</div>
-            <div class="largo">${campo('pc-address', 'Endereço', sel.address)}</div>
-            ${campo('pc-tel', 'Telefone', sel.telefone, 'type="tel" placeholder="(00) 00000-0000"')}
+            ${htmlCamposContato('pc', sel)}
+            <div class="largo" style="margin-top:4px"><b style="font-size:12px">Endereço</b></div>
+            ${htmlCamposEndereco('pc', sel.enderecoDet, sel.address)}
             ${campo('pc-email', 'E-mail (para enviar documentos)', sel.email, 'type="email" placeholder="paciente@exemplo.com" autocomplete="off"')}
         </div>
         <div class="linhas">
@@ -612,7 +615,7 @@ function lerPaciente() {
     return normalizarPaciente({
         name: el('pc-name').value, birthdate: el('pc-birth').value, gender: el('pc-gender').value, cpf: el('pc-cpf').value,
         cns: el('pc-cns').value, weight: el('pc-weight').value, height: el('pc-height').value, allergies: el('pc-allergies').value,
-        address: el('pc-address').value, telefone: el('pc-tel').value, email: el('pc-email').value,
+        ...lerContatoDosCampos(document, 'pc'), enderecoDet: lerEnderecoDosCampos(document, 'pc'), email: el('pc-email').value,
         nomeMae: el('pc-mae').value, passaporte: el('pc-passaporte').value, passaportePais: el('pc-passaporte-pais').value,
         arquivado: app.pacientes.find(x => x.id === app.pacienteSel)?.arquivado === true,
         pesoData: app.pacientes.find(x => x.id === app.pacienteSel)?.pesoData, alturaData: app.pacientes.find(x => x.id === app.pacienteSel)?.alturaData,
@@ -801,7 +804,8 @@ function ligar() {
         const p = app.pacientes.find(x => x.id === app.pacienteSel);
         if (p) exportarPaciente(p);
     });
-    [['pc-cpf', 'cpf'], ['pc-cns', 'cns'], ['pc-tel', 'telefone']].forEach(([id, tipo]) => ligarMascara(el(id), tipo));
+    [['pc-cpf', 'cpf'], ['pc-cns', 'cns']].forEach(([id, tipo]) => ligarMascara(el(id), tipo));
+    ligarCamposEndereco(document, 'pc');
     el('btn-arquivar-pac')?.addEventListener('click', async (ev) => {
         const p = app.pacientes.find(x => x.id === app.pacienteSel);
         if (!p) return;
@@ -880,6 +884,12 @@ function ligar() {
         const entrada = el(`img-${lado}`); if (entrada) entrada.value = '';
         mostrarPrevia(lado, '');
     }));
+    if (el('l-nome')) {   // formulário do local aberto: máscaras de CEP/telefones e CNES só com números
+        ligarCamposEndereco(document, 'lc');
+        ligarMascara(el('l-contato1'), 'telefone');
+        ligarMascara(el('l-contato2'), 'telefone');
+        el('l-cnes').addEventListener('input', () => { el('l-cnes').value = el('l-cnes').value.replace(/\D/g, '').slice(0, 7); });
+    }
     el('btn-salvar-local')?.addEventListener('click', salvarLocalDoForm);
     document.querySelectorAll('[data-usar]').forEach(b => b.addEventListener('click', () => { app.localId = b.dataset.usar; lembrarLocal(); desenhar(); }));
     document.querySelectorAll('[data-editar]').forEach(b => b.addEventListener('click', () => { app.editandoId = b.dataset.editar; app.imgForm = imgForm(); desenhar(); }));
@@ -904,8 +914,9 @@ function mostrarPrevia(lado, url) {
 /** Salva os campos do local e, depois, envia/remove as imagens dos cantos (o id do local só existe depois do primeiro salvamento). */
 async function salvarLocalDoForm() {
     const dados = normalizarLocal({
-        nome: el('l-nome').value, endereco: el('l-endereco').value, cidade: el('l-cidade').value, uf: el('l-uf').value,
+        nome: el('l-nome').value, ...lerEnderecoDosCampos(document, 'lc'), endereco: '',
         contato1: el('l-contato1').value, contato2: el('l-contato2').value, cnes: el('l-cnes').value,
+        contato1Whats: el('l-contato1-whats').checked, contato2Whats: el('l-contato2-whats').checked,
         mantenedora: el('l-mantenedora').value, secundaria: el('l-secundaria').value,
     });
     const problemas = validarLocal(dados);

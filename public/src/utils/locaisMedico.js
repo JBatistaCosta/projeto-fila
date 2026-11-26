@@ -2,10 +2,15 @@
 // O local só personaliza o cabeçalho e os dados obrigatórios da receita (nome, endereço, telefone);
 // não dá acesso a catálogo, fila nem prontuário de nenhuma unidade.
 
+import { normalizarEndereco, ruaDoLocal } from './enderecoMedico.js';
+
 const txt = (v) => String(v ?? '').replace(/\s+/g, ' ').trim();
+const digitos = (v) => String(v ?? '').replace(/\D/g, '');
 
 /** Campos gravados em cada local. */
 export const CAMPOS_LOCAL = ['nome', 'mantenedora', 'secundaria', 'cnes', 'endereco', 'cidade', 'uf', 'contato1', 'contato2'];
+/** Endereço em partes (além de `endereco`, `cidade` e `uf`). `endereco` continua sendo a linha "rua, número, complemento — bairro" que a receita lê. */
+export const CAMPOS_ENDERECO_LOCAL = ['cep', 'logradouro', 'numero', 'complemento', 'bairro'];
 
 /** Imagens do cabeçalho: uma em cada canto (URL de download e caminho no Storage, para poder apagar a antiga). */
 export const CAMPOS_IMAGEM = ['logoEsquerda', 'logoEsquerdaPath', 'logoDireita', 'logoDireitaPath'];
@@ -18,6 +23,13 @@ export function normalizarLocal(raw = {}) {
     const out = {};
     for (const k of CAMPOS_LOCAL) out[k] = txt(raw[k]);
     out.uf = out.uf.toUpperCase();
+    const det = normalizarEndereco({ ...raw, cidade: out.cidade, uf: out.uf });
+    for (const k of CAMPOS_ENDERECO_LOCAL) out[k] = det[k];
+    // Com a rua preenchida, a linha do endereço é montada das partes; local antigo (só `endereco`) segue como está
+    if (det.logradouro) out.endereco = ruaDoLocal(det);
+    if (/^[\d.\s-]*$/.test(out.cnes)) out.cnes = digitos(out.cnes);   // só números (tira pontos e traços)
+    out.contato1Whats = !!raw.contato1Whats;
+    out.contato2Whats = !!raw.contato2Whats;
     out.logoEsquerda = urlSegura(raw.logoEsquerda);
     out.logoDireita = urlSegura(raw.logoDireita);
     out.logoEsquerdaPath = out.logoEsquerda ? caminhoSeguro(raw.logoEsquerdaPath) : '';
@@ -33,6 +45,8 @@ export function validarLocal(raw = {}) {
     if (!l.endereco) problemas.push('Informe o endereço do local.');
     if (!l.contato1) problemas.push('Informe um telefone de contato do local.');
     if (l.uf && !/^[A-Z]{2}$/.test(l.uf)) problemas.push('A UF deve ter 2 letras (ex.: SP).');
+    if (l.cep && l.cep.length !== 8) problemas.push('CEP deve ter 8 números.');
+    if (l.cnes && !/^\d{7}$/.test(l.cnes)) problemas.push('O CNES tem 7 números (deixe em branco se não tiver).');
     return problemas;
 }
 
@@ -53,6 +67,9 @@ export function localParaConfig(raw = {}) {
         uf: l.uf,
         contato1: l.contato1,
         contato2: l.contato2,
+        cep: l.cep,
+        contato1Whats: l.contato1Whats,
+        contato2Whats: l.contato2Whats,
         // A receita já lê estes dois nomes: logo2_url fica no canto esquerdo e logo1_url no direito
         logo2_url: l.logoEsquerda,
         logo1_url: l.logoDireita,
