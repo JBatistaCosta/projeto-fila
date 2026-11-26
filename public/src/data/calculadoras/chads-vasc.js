@@ -1,0 +1,46 @@
+// CHA2DS2-VASc (risco tromboembólico na fibrilação atrial). Texto próprio. Status: a conferir.
+export default {
+    id: 'chads-vasc',
+    nome: 'CHA2DS2-VASc (fibrilação atrial)',
+    tipo: 'escore',
+    especialidades: ['cardiologia', 'clinica_medica'],
+    finalidade: 'Estimar o risco de AVC e tromboembolismo em pessoas com fibrilação atrial.',
+    populacao: 'Adultos com fibrilação atrial não valvar (sem estenose mitral importante nem prótese valvar mecânica).',
+    naoUsarSe: [
+        'Não vale para fibrilação atrial com estenose mitral moderada a grave ou prótese valvar mecânica: nesses casos a indicação de anticoagulação não depende do escore.',
+        'O escore não mede o risco de sangramento; ele é avaliado à parte (por exemplo, com o HAS-BLED).',
+    ],
+    campos: [
+        { id: 'ic', rotulo: 'Insuficiência cardíaca ou disfunção de ventrículo esquerdo', tipo: 'sim_nao', pontos: 1 },
+        { id: 'has', rotulo: 'Hipertensão arterial', tipo: 'sim_nao', pontos: 1 },
+        { id: 'idade', rotulo: 'Idade', tipo: 'numero', unidade: 'anos', min: 0, max: 120, passo: 1, doPaciente: 'idade', regras: [{ cmp: '>=', valor: 75, pontos: 2 }, { cmp: '>=', valor: 65, pontos: 1 }], dica: '65 a 74 anos = 1 ponto; 75 anos ou mais = 2 pontos.' },
+        { id: 'dm', rotulo: 'Diabetes mellitus', tipo: 'sim_nao', pontos: 1 },
+        { id: 'avc', rotulo: 'AVC, AIT ou tromboembolismo prévios', tipo: 'sim_nao', pontos: 2 },
+        { id: 'vasc', rotulo: 'Doença vascular (infarto prévio, doença arterial periférica ou placa aórtica)', tipo: 'sim_nao', pontos: 1 },
+        { id: 'sexo', rotulo: 'Sexo ao nascimento', tipo: 'escolha', doPaciente: 'sexo', dica: 'Sexo feminino soma 1 ponto.', opcoes: [{ valor: 'M', rotulo: 'Masculino', pontos: 0 }, { valor: 'F', rotulo: 'Feminino', pontos: 1 }] },
+    ],
+    pontuacaoMaxima: 9,
+    faixas: [
+        { de: 0, rotulo: 'Risco baixo', interpretacao: 'Pontuação 0: risco tromboembólico baixo pelo escore.' },
+        { de: 1, rotulo: 'Risco intermediário', interpretacao: 'Pontuação 1: risco intermediário. Em mulher, o ponto do sexo feminino sozinho não é considerado fator de risco nas diretrizes mais recentes (a conferir).' },
+        { de: 2, rotulo: 'Risco alto', interpretacao: 'Pontuação 2 ou mais: risco tromboembólico alto pelo escore.' },
+    ],
+    notas: ['As diretrizes recentes tratam o escore de forma diferente para homens e mulheres (o ponto do sexo feminino só conta como modificador). Conferir a diretriz vigente.'],
+    cid10Sugeridos: ['I48'],
+    fontes: [
+        { citacao: 'Lip GYH et al. Refining clinical risk stratification for predicting stroke and thromboembolism in atrial fibrillation using a novel risk factor-based approach: the Euro Heart Survey on Atrial Fibrillation. Chest 2010;137(2):263-272.', link: 'https://pubmed.ncbi.nlm.nih.gov/?term=Refining+clinical+risk+stratification+predicting+stroke+thromboembolism+atrial+fibrillation+Euro+Heart+Survey' },
+        { citacao: 'Hindricks G et al. 2020 ESC Guidelines for the diagnosis and management of atrial fibrillation. Eur Heart J 2021;42(5):373-498.', link: 'https://pubmed.ncbi.nlm.nih.gov/?term=2020+ESC+Guidelines+diagnosis+management+atrial+fibrillation' },
+    ],
+    versao: '1', atualizadoEm: '2026-11-26',
+    aviso: 'Apoio à decisão clínica. Não substitui o julgamento do médico. Conteúdo a conferir.',
+    licenca: 'Critérios publicados no artigo original; rótulos e textos escritos com palavras próprias.',
+    status: 'a_conferir',
+    casosTeste: [
+        { valores: { idade: '50', sexo: 'M' }, total: 0, faixa: 'Risco baixo' },
+        { valores: { idade: '50', sexo: 'F' }, total: 1, faixa: 'Risco intermediário' },
+        { valores: { idade: '66', sexo: 'M', has: true }, total: 2, faixa: 'Risco alto' },
+        { valores: { idade: '75', sexo: 'F', ic: true, has: true, dm: true }, total: 2 + 1 + 1 + 1 + 1, faixa: 'Risco alto' },
+        { valores: { idade: '80', sexo: 'F', ic: true, has: true, dm: true, avc: true, vasc: true }, total: 9, faixa: 'Risco alto' },
+        { valores: { idade: '64', sexo: 'M' }, total: 0, faixa: 'Risco baixo' },
+    ],
+};

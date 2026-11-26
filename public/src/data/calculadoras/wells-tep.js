@@ -1,0 +1,45 @@
+// Escore de Wells para embolia pulmonar (EP). Texto próprio. Status: a conferir.
+export default {
+    id: 'wells-tep',
+    nome: 'Escore de Wells (embolia pulmonar)',
+    tipo: 'escore',
+    especialidades: ['urgencia', 'clinica_medica'],
+    finalidade: 'Estimar a probabilidade pré-teste de embolia pulmonar em quem tem suspeita clínica.',
+    populacao: 'Adultos com suspeita de embolia pulmonar, antes de pedir exames confirmatórios.',
+    naoUsarSe: [
+        'Não diagnostica nem exclui embolia pulmonar sozinho; serve para escolher o caminho de investigação junto com o julgamento clínico.',
+        'O item "EP é o diagnóstico mais provável" é subjetivo: depende da avaliação do médico.',
+    ],
+    campos: [
+        { id: 'tvp', rotulo: 'Sinais e sintomas de trombose venosa profunda (inchaço de perna, dor à palpação venosa profunda)', tipo: 'sim_nao', pontos: 3 },
+        { id: 'diag', rotulo: 'Embolia pulmonar é o diagnóstico mais provável, ou tão provável quanto outro', tipo: 'sim_nao', pontos: 3 },
+        { id: 'fc', rotulo: 'Frequência cardíaca acima de 100 bpm', tipo: 'sim_nao', pontos: 1.5 },
+        { id: 'imob', rotulo: 'Imobilização por 3 dias ou mais, ou cirurgia nas últimas 4 semanas', tipo: 'sim_nao', pontos: 1.5 },
+        { id: 'previo', rotulo: 'Embolia pulmonar ou trombose venosa profunda prévias', tipo: 'sim_nao', pontos: 1.5 },
+        { id: 'hemoptise', rotulo: 'Hemoptise (tosse com sangue)', tipo: 'sim_nao', pontos: 1 },
+        { id: 'cancer', rotulo: 'Câncer ativo (em tratamento nos últimos 6 meses ou em cuidados paliativos)', tipo: 'sim_nao', pontos: 1 },
+    ],
+    pontuacaoMaxima: 12.5,
+    faixas: [
+        { de: 0, rotulo: 'Probabilidade baixa', interpretacao: 'Pontuação abaixo de 2: probabilidade clínica baixa de embolia pulmonar.' },
+        { de: 2, rotulo: 'Probabilidade intermediária', interpretacao: 'Pontuação de 2 a 6: probabilidade clínica intermediária.' },
+        { de: 6.5, rotulo: 'Probabilidade alta', interpretacao: 'Pontuação acima de 6: probabilidade clínica alta.' },
+    ],
+    notas: ['No modelo de dois níveis do mesmo escore, 4 pontos ou menos = embolia "improvável" e acima de 4 = "provável".'],
+    cid10Sugeridos: ['I26'],
+    fontes: [
+        { citacao: 'Wells PS et al. Derivation of a simple clinical model to categorize patients probability of pulmonary embolism: increasing the models utility with the SimpliRED D-dimer. Thromb Haemost 2000;83(3):416-420.', link: 'https://pubmed.ncbi.nlm.nih.gov/?term=Derivation+simple+clinical+model+categorize+patients+probability+pulmonary+embolism+SimpliRED+D-dimer' },
+    ],
+    versao: '1', atualizadoEm: '2026-11-26',
+    aviso: 'Apoio à decisão clínica. Não substitui o julgamento do médico. Conteúdo a conferir.',
+    licenca: 'Critérios publicados no artigo original; rótulos e textos escritos com palavras próprias.',
+    status: 'a_conferir',
+    casosTeste: [
+        { valores: {}, total: 0, faixa: 'Probabilidade baixa' },
+        { valores: { fc: true }, total: 1.5, faixa: 'Probabilidade baixa' },
+        { valores: { fc: true, hemoptise: true }, total: 2.5, faixa: 'Probabilidade intermediária' },
+        { valores: { diag: true, fc: true, imob: true }, total: 6, faixa: 'Probabilidade intermediária' },
+        { valores: { diag: true, fc: true, imob: true, hemoptise: true }, total: 7, faixa: 'Probabilidade alta' },
+        { valores: { tvp: true, diag: true, fc: true, imob: true, previo: true, hemoptise: true, cancer: true }, total: 12.5, faixa: 'Probabilidade alta' },
+    ],
+};

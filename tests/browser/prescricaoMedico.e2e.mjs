@@ -1478,7 +1478,10 @@ step('exames de imagem: modelos pessoais (salvar com CID e justificativa, só os
   await pg.evaluate(async () => { const { chavesIndice } = await import('./src/utils/indiceBusca.js'); const p = { name: 'Calculadora Teste Silva', birthdate: '1950-03-04', gender: 'Feminino' }; globalThis.__fs.set('user_profiles/u1/pacientes/calc1', { ...p, buscaChaves: chavesIndice(p) }); });
   const antes = await pg.evaluate(() => [...globalThis.__fs.keys()].length);
   await aba('Calculadoras');
-  assert.equal(await pg.locator('[data-calc-abrir]').count(), 3);
+  assert.equal(await pg.locator('[data-calc-abrir]').count(), 10, 'primeira página: 10 por página');
+  await pg.click('[data-pag="calc:2"]');
+  assert.equal(await pg.locator('[data-calc-abrir]').count(), 1);
+  await aba('Receita'); await aba('Calculadoras');
   await pg.fill('#calc-busca', 'pneumonia');
   assert.equal(await pg.locator('[data-calc-abrir]').count(), 1);
   await pg.click('[data-calc-abrir="curb65"]');
@@ -1502,7 +1505,18 @@ step('exames de imagem: modelos pessoais (salvar com CID e justificativa, só os
   await pg.fill('[data-calc-campo="creatinina"]', '1,0'); await pg.fill('[data-calc-campo="idade"]', '50'); await pg.selectOption('[data-calc-campo="sexo"]', 'M');
   assert.match(await pg.locator('#calc-resultado').innerText(), /92 mL\/min\/1,73 m²/);
   await aba('Receita'); await aba('Calculadoras');
-  assert.equal(await pg.locator('[data-calc-abrir]').count(), 3, 'reabrir a aba começa limpo');
+  assert.equal(await pg.locator('[data-calc-abrir]').count(), 10, 'reabrir a aba começa limpo');
+  // gota: sem critério de entrada não há total; com entrada e crise típica soma pontos (inclui negativos e campo com padrão)
+  await pg.fill('#calc-busca', 'gota'); await pg.click('[data-calc-abrir="gota"]');
+  assert.match(await pg.locator('#calc-resultado').innerText(), /Critério de entrada não atendido/);
+  await pg.check('[data-calc-campo="entrada"]'); await pg.selectOption('[data-calc-campo="articulacao"]', 'mtf1'); await pg.selectOption('[data-calc-campo="tempo"]', 'recorrente'); await pg.selectOption('[data-calc-campo="urato"]', '8a10');
+  await pg.check('[data-calc-campo="eritema"]'); await pg.check('[data-calc-campo="toque"]');
+  const gota = await pg.locator('#calc-resultado').innerText();
+  assert.match(gota, /9\s*de 23/); assert.match(gota, /Classificada como gota \(8 ou mais\)/);
+  // Wells: meio ponto aparece com vírgula
+  await pg.click('#calc-voltar'); await pg.fill('#calc-busca', 'wells'); await pg.click('[data-calc-abrir="wells-tep"]'); await pg.check('[data-calc-campo="fc"]');
+  assert.match(await pg.locator('#calc-resultado').innerText(), /1,5\s*de 12,5/);
+  await aba('Receita'); await aba('Calculadoras');
   assert.equal(await pg.evaluate(() => [...globalThis.__fs.keys()].length), antes, 'nada foi gravado no banco');
 }
 step('calculadoras: busca, resultado ao vivo, preenchimento pelo cadastro, copiar texto sem nome, nada gravado');

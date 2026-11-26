@@ -160,3 +160,18 @@ João gosta da abordagem do MDCalc. Vale **a ideia de organização**, não o co
 - **Copiar texto para o prontuário:** resultado, itens que pontuaram, fonte, versão e aviso. **Sem nome ou dado do paciente.**
 - **Ainda não feito:** levar o resultado para a justificativa do pedido de exames/atestado, sugestão de CID, as outras 7 calculadoras da primeira leva, favoritos.
 - **Pontos para o João conferir nas 3 calculadoras:** (1) Alvarado: temperatura "acima de 37,3 °C" e faixas 0-4 / 5-6 / 7-10; (2) CURB-65: limite de ureia (7 mmol/L, escrito como cerca de 42 mg/dL de ureia ou nitrogênio ureico acima de 19 mg/dL) e faixas 0-1 / 2 / 3-5 (sem percentuais de mortalidade, de propósito); (3) CKD-EPI 2021: estágios KDIGO G1-G5 (a classificação só vale com marcador de lesão por mais de 3 meses nos estágios G1 e G2).
+
+## 11. Segunda leva feita (26/11/2026): as outras 7 da primeira leva (8 calculadoras)
+Arquivos novos em `public/src/data/calculadoras/`: `gota.js` (ACR/EULAR 2015), `wells-tep.js`, `chads-vasc.js`, `qsofa.js`, `glasgow.js`, `imc.js` e `superficie-corporal.js` (Mosteller; o IMC e a superfície corporal são duas calculadoras), `centor-mcisaac.js`. Agora são **11** calculadoras; a lista tem 10 por página. Todas `a_conferir`, sem percentuais de risco e sem conduta.
+
+Recursos novos do motor (`utils/calculadoras.js`), todos testados: pontos **negativos** (`pontuacaoMinima`; ácido úrico baixo na gota, idade na Centor/McIsaac), pontos **decimais** (Wells, escritos com vírgula), `padrao` em campos de escolha (campo que não precisa ser escolhido), `regras` em ordem (idade no CHA2DS2-VASc e no McIsaac: vale a primeira que bater), `desvios` (critério de entrada e critério suficiente da gota decidem a classificação sem mostrar total), `notas`, e fórmulas sem faixas (superfície corporal). As faixas do escore passaram a valer pelo limite inferior (`de`).
+
+**Pontos para o João conferir (conteúdo clínico):**
+1. **Gota:** pesos de cada item e corte 8; critério de entrada; **critério suficiente** (cristais de urato no líquido sinovial **ou em tofo**) classificando sem somar; pontos do ácido úrico (<4 = -4; 4 a <6 = 0; 6 a <8 = 2; 8 a <10 = 3; ≥10 = 4) e líquido sinovial negativo = -2. São critérios de **classificação**, não de diagnóstico (avisado na tela).
+2. **Wells (EP):** pesos (3; 3; 1,5; 1,5; 1,5; 1; 1), faixas <2, 2 a 6, >6 (no código: 0, 2 e 6,5 como limites) e a nota do modelo de dois níveis (corte 4).
+3. **CHA2DS2-VASc:** pesos, idade 65-74 = 1 e ≥75 = 2, sexo feminino = 1; faixas 0 / 1 / ≥2 e a frase sobre o ponto do sexo feminino isolado (diretriz ESC 2020). Sem texto de anticoagulação (sem conduta).
+4. **qSOFA:** limites FR ≥22, PAS ≤100 mmHg e alteração de consciência (Glasgow <15); corte ≥2.
+5. **Glasgow:** descrições das respostas (palavras próprias) e faixas 3-8 / 9-12 / 13-15.
+6. **IMC:** pontos de corte da OMS (18,5; 25; 30; 35; 40). **Superfície corporal:** Mosteller (raiz de peso × altura / 3600); altura em cm, como no cadastro do paciente.
+7. **Centor/McIsaac:** idade 3-14 = +1, 15-44 = 0, ≥45 = -1; faixas (-1 a 1 / 2-3 / ≥4) são rótulos qualitativos meus, sem percentuais; aviso para menor de 3 anos.
+Pendente (conferir quando cada uma for revisada): os links são buscas no PubMed pelo título; trocar por DOI/PMID quando o João confirmar.
