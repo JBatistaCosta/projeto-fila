@@ -33,6 +33,7 @@ import { ligarMascara } from './ui/MascaraCampo.js';
 import { mascaraCep } from './utils/enderecoMedico.js';
 import { paginar } from './utils/paginacao.js';
 import { perguntar } from './ui/dialogos.js';
+import { carregarConfigClinica } from './services/configClinicaService.js';
 import { ligarCamposNumericos } from './ui/padroesCampos.js';
 import { htmlListaCalculadoras, htmlCalculadora, htmlResultado, estadoCalcInicial } from './ui/CalculadorasView.js';
 import { calculadoraPorId } from './data/calculadoras/index.js';
@@ -345,7 +346,7 @@ async function reenviarEnvio(e) {
 /** Aba "Calculadoras": lista ou a calculadora aberta (apoio à decisão; nada é gravado). */
 function htmlAbaCalculadoras() {
     const calc = app.calc.id && calculadoraPorId(app.calc.id);
-    return calc ? htmlCalculadora(calc, app.calc) : htmlListaCalculadoras({ busca: app.calc.busca, pagina: app.pag.calc });
+    return calc ? htmlCalculadora(calc, app.calc, app.cfgClinica) : htmlListaCalculadoras({ busca: app.calc.busca, pagina: app.pag.calc });
 }
 
 /** Liga a aba Calculadoras. Digitar atualiza só o resultado (o foco não se perde). */
@@ -368,15 +369,15 @@ function ligarCalculadoras() {
     el('calc-voltar')?.addEventListener('click', () => { app.calc = estadoCalcInicial(); desenhar(); });
     const atualizar = () => {
         const r = calcularCalc(calc, app.calc.valores);
-        el('calc-resultado').innerHTML = htmlResultado(calc, r);
+        el('calc-resultado').innerHTML = htmlResultado(calc, r, app.cfgClinica);
         el('calc-copiar')?.addEventListener('click', async () => {
-            try { await navigator.clipboard.writeText(textoCalc(calc, r)); Toast.success('Resultado copiado em texto.'); }
+            try { await navigator.clipboard.writeText(textoCalc(calc, r, app.cfgClinica)); Toast.success('Resultado copiado em texto.'); }
             catch { Toast.error('Não foi possível copiar. Selecione o texto e copie à mão.'); }
         });
     };
     el('calc-copiar')?.addEventListener('click', async () => {
         const r = calcularCalc(calc, app.calc.valores);
-        try { await navigator.clipboard.writeText(textoCalc(calc, r)); Toast.success('Resultado copiado em texto.'); }
+        try { await navigator.clipboard.writeText(textoCalc(calc, r, app.cfgClinica)); Toast.success('Resultado copiado em texto.'); }
         catch { Toast.error('Não foi possível copiar. Selecione o texto e copie à mão.'); }
     });
     document.querySelectorAll('[data-calc-campo]').forEach(inp => {
@@ -657,6 +658,7 @@ async function abrirAba(aba) {
     app.calc = estadoCalcInicial();   // cada abertura começa limpa: nenhum paciente ou valor anterior fica
     desenhar();
     try {
+        if (aba === 'calculadoras') { app.cfgClinica = await carregarConfigClinica(); if (app.aba === 'calculadoras' && !app.calc.id) desenhar(); }
         if (aba === 'atestado') { app.atestados = await listarAtestadosRecentes(app.user.uid, LIMITE_HISTORICO); if (app.aba === 'atestado') desenhar(); }
         if (aba === 'exames') { app.exames = await listarExamesRecentes(app.user.uid, LIMITE_HISTORICO); if (app.aba === 'exames') desenhar(); }
         if (aba === 'envios') { await carregarEnvios(); }

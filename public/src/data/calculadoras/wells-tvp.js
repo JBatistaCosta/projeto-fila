@@ -25,11 +25,12 @@ export default {
     pontuacaoMinima: -2,
     pontuacaoMaxima: 9,
     faixas: [
-        { de: -2, rotulo: 'Probabilidade baixa', interpretacao: 'Pontuação de 0 ou menos: probabilidade clínica baixa de trombose venosa profunda.' },
-        { de: 1, rotulo: 'Probabilidade intermediária', interpretacao: 'Pontuação de 1 a 2: probabilidade clínica intermediária.' },
-        { de: 3, rotulo: 'Probabilidade alta', interpretacao: 'Pontuação de 3 ou mais: probabilidade clínica alta.' },
+        { de: -2, rotulo: 'Probabilidade baixa', recomendacao: 'D-dímero: se negativo, afasta trombose venosa profunda.', interpretacao: 'Pontuação de 0 ou menos: probabilidade clínica baixa de trombose venosa profunda.' },
+        { de: 1, rotulo: 'Probabilidade intermediária', recomendacao: 'D-dímero; se positivo, ultrassonografia com Doppler venoso.', interpretacao: 'Pontuação de 1 a 2: probabilidade clínica intermediária.' },
+        { de: 3, rotulo: 'Probabilidade alta', recomendacao: 'Ultrassonografia com Doppler venoso; D-dímero isolado não afasta o diagnóstico.', interpretacao: 'Pontuação de 3 ou mais: probabilidade clínica alta.' },
     ],
     notas: ['A versão publicada em 1997 não tinha o item "trombose venosa profunda já documentada" (9 itens); a de 2003 acrescentou esse item (10 itens), usada aqui. Conferir a versão desejada.'],
+    recomendacoesFonte: 'Wells PS et al. Evaluation of D-dimer in the diagnosis of suspected deep-vein thrombosis. N Engl J Med 2003;349(13):1227-1235.',
     cid10Sugeridos: ['I80', 'I82'],
     fontes: [
         { citacao: 'Wells PS et al. Evaluation of D-dimer in the diagnosis of suspected deep-vein thrombosis. N Engl J Med 2003;349(13):1227-1235.', link: 'https://pubmed.ncbi.nlm.nih.gov/?term=Evaluation+of+D-dimer+in+the+diagnosis+of+suspected+deep-vein+thrombosis+Wells+2003' },

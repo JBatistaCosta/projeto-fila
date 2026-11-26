@@ -19,10 +19,11 @@ export default {
     ],
     pontuacaoMaxima: 10,
     faixas: [
-        { de: 0, ate: 4, rotulo: 'Baixa probabilidade de apendicite', interpretacao: 'Pontuação de 0 a 4: apendicite pouco provável pelo escore.' },
-        { de: 5, ate: 6, rotulo: 'Probabilidade intermediária', interpretacao: 'Pontuação de 5 a 6: o quadro é compatível com apendicite; o escore não decide sozinho.' },
-        { de: 7, ate: 10, rotulo: 'Alta probabilidade de apendicite', interpretacao: 'Pontuação de 7 a 10: apendicite provável pelo escore.' },
+        { de: 0, ate: 4, rotulo: 'Baixa probabilidade de apendicite', recomendacao: 'Apendicite pouco provável: considerar outras causas e reavaliar se o quadro persistir ou piorar.', interpretacao: 'Pontuação de 0 a 4: apendicite pouco provável pelo escore.' },
+        { de: 5, ate: 6, rotulo: 'Probabilidade intermediária', recomendacao: 'Observação com reavaliação seriada ou exame de imagem (ultrassonografia ou tomografia) para esclarecer.', interpretacao: 'Pontuação de 5 a 6: o quadro é compatível com apendicite; o escore não decide sozinho.' },
+        { de: 7, ate: 10, rotulo: 'Alta probabilidade de apendicite', recomendacao: 'Avaliação cirúrgica; exame de imagem conforme a rotina do serviço.', interpretacao: 'Pontuação de 7 a 10: apendicite provável pelo escore.' },
     ],
+    recomendacoesFonte: 'Alvarado A. A practical score for the early diagnosis of acute appendicitis. Ann Emerg Med 1986;15(5):557-564.',
     cid10Sugeridos: ['K35'],
     fontes: [
         { citacao: 'Alvarado A. A practical score for the early diagnosis of acute appendicitis. Ann Emerg Med 1986;15(5):557-564.', link: 'https://pubmed.ncbi.nlm.nih.gov/?term=Alvarado+practical+score+early+diagnosis+acute+appendicitis+1986' },

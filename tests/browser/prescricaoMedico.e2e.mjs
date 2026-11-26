@@ -1550,6 +1550,35 @@ step('exames de imagem: modelos pessoais (salvar com CID e justificativa, só os
   await pg.click('#calc-voltar'); await pg.fill('#calc-busca', 'imc'); await pg.click('[data-calc-abrir="imc"]');
   await pg.type('[data-calc-campo="peso"]', 'x72,5,3kg');
   assert.equal(await pg.inputValue('[data-calc-campo="peso"]'), '72,53', 'peso aceita um separador decimal');
+  // Gerenciador clínico: recomendações desligadas por padrão; ligadas pelo Super Admin aparecem no resultado e no texto
+  await pg.click('#calc-voltar'); await pg.fill('#calc-busca', 'pneumonia'); await pg.click('[data-calc-abrir="curb65"]');
+  const curbCompleto = async () => { await pg.check('[data-calc-campo="confusao"]'); await pg.fill('[data-calc-campo="fr"]', '32'); await pg.fill('[data-calc-campo="idade"]', '70'); };
+  await curbCompleto();
+  assert.match(await pg.locator('#calc-resultado').innerText(), /Risco/, 'resultado completo');
+  assert.ok(!/Recomendação/.test(await pg.locator('#calc-resultado').innerText()), 'padrão: sem recomendação');
+  await pg.evaluate(() => { globalThis.__fs.set('clinical_settings/calculadoras', { recomendacoes: { ativas: true, porCalculadora: {} }, avisos: { populacao: true, cuidados: false, notas: true } }); });
+  await aba('Receita'); await aba('Calculadoras'); await pg.fill('#calc-busca', 'pneumonia'); await pg.click('[data-calc-abrir="curb65"]');
+  await curbCompleto();
+  assert.match(await pg.locator('#calc-resultado').innerText(), /Recomendação \(a conferir\)/);
+  assert.ok(!/Cuidados/.test(await pg.locator('section.card').innerText()), 'cuidados desligados no Gerenciador clínico');
+  await pg.evaluate(() => { globalThis.__fs.delete('clinical_settings/calculadoras'); });
+  // tela do Super Admin (mesma classe usada no painel), com serviços de teste
+  const adm = await pg.evaluate(async () => {
+    const { GerenciadorClinicoPage } = await import('./src/ui/GerenciadorClinicoPage.js');
+    const div = document.createElement('div'); div.id = 'gc-teste'; document.body.appendChild(div);
+    window.__gcSalvo = null;
+    const pagina = new GerenciadorClinicoPage(div, { carregar: async () => null, salvar: async (c) => { window.__gcSalvo = JSON.parse(JSON.stringify(c)); }, toast: {} });
+    await pagina.render();
+    return div.querySelectorAll('input.sw[data-gc]').length;
+  });
+  assert.ok(adm >= 11, 'interruptores do Gerenciador clínico');
+  assert.equal(await pg.locator('#gc-teste input[data-gc="calc:curb65"]').isDisabled(), true, 'por calculadora fica travado com a chave geral desligada');
+  await pg.check('#gc-teste input[data-gc="rec:global"]');
+  assert.equal(await pg.locator('#gc-teste input[data-gc="calc:curb65"]').isDisabled(), false);
+  await pg.uncheck('#gc-teste input[data-gc="calc:curb65"]'); await pg.uncheck('#gc-teste input[data-gc="aviso:notas"]');
+  await pg.click('#gc-teste #gc-salvar');
+  assert.deepEqual(await pg.evaluate(() => window.__gcSalvo), { recomendacoes: { ativas: true, porCalculadora: { curb65: false } }, avisos: { populacao: true, cuidados: true, notas: false } });
+  await pg.evaluate(() => document.getElementById('gc-teste').remove());
   await aba('Receita'); await aba('Calculadoras');
   assert.equal(await pg.evaluate(() => [...globalThis.__fs.keys()].length), antes, 'nada foi gravado no banco');
 }

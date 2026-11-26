@@ -5,6 +5,8 @@ import { hojeSaoPaulo } from './idade.js';
 const MARCA_AVISO = 'Apoio à decisão clínica. Não substitui o julgamento do médico. Conteúdo a conferir.';
 
 /** Número digitado ("1,2" ou "1.2"); vazio ou inválido vira null. */
+import { recomendacaoAtiva, avisoAtivo, temRecomendacao } from './configClinica.js';
+
 export function parseNumero(v) {
     if (typeof v === 'number') return Number.isFinite(v) ? v : null;
     const t = String(v ?? '').trim().replace(',', '.');
@@ -135,15 +137,16 @@ export function calcular(calc, valores = {}) {
 }
 
 /** Texto para colar no prontuário: resultado, itens que pontuaram, fonte, versão e o aviso. Sem nome nem dado do paciente. */
-export function textoResultado(calc, r) {
+export function textoResultado(calc, r, cfg = null) {
     if (!r?.completo) return '';
     const cab = calc.tipo === 'formula'
         ? `${calc.nome}: ${r.valorTexto}`
         : r.semTotal ? calc.nome : `${calc.nome}: ${formatarNumero(r.total)}/${formatarNumero(calc.pontuacaoMaxima)}`;
     const linhas = [r.faixa ? `${cab} — ${r.faixa.rotulo}.` : `${cab}.`];
     if (r.faixa?.interpretacao) linhas.push(r.faixa.interpretacao);
+    if (r.faixa?.recomendacao && recomendacaoAtiva(cfg, calc)) linhas.push('Recomendação (a conferir): ' + r.faixa.recomendacao);
     if (r.marcados.length) linhas.push('Itens que pontuaram: ' + r.marcados.map(m => `${m.rotulo} (${formatarPontos(m.pontos)})`).join('; ') + '.');
-    for (const a of r.avisos) linhas.push('Atenção: ' + a);
+    if (avisoAtivo(cfg, 'populacao')) for (const a of r.avisos) linhas.push('Atenção: ' + a);
     linhas.push(`Fonte: ${calc.fontes[0].citacao} (versão ${calc.versao}, ${calc.atualizadoEm}).`);
     linhas.push(calc.aviso || MARCA_AVISO);
     return linhas.join('\n');
@@ -155,6 +158,7 @@ export function validarCalculadora(calc) {
     const falta = (campo) => p.push(`${calc.id || '?'}: falta ${campo}`);
     for (const k of ['id', 'nome', 'tipo', 'finalidade', 'populacao', 'versao', 'atualizadoEm', 'aviso', 'licenca']) if (!calc[k]) falta(k);
     if (!['escore', 'formula'].includes(calc.tipo)) p.push(`${calc.id}: tipo inválido`);
+    if (temRecomendacao(calc) && !calc.recomendacoesFonte) p.push(`${calc.id}: recomendação precisa de recomendacoesFonte`);
     if (calc.status !== 'a_conferir' && calc.status !== 'revisado') p.push(`${calc.id}: status inválido`);
     if (!/a conferir/i.test(calc.aviso || '') || !/apoio à decisão/i.test(calc.aviso || '')) p.push(`${calc.id}: aviso deve dizer "apoio à decisão" e "a conferir"`);
     if (!Array.isArray(calc.fontes) || !calc.fontes.length || calc.fontes.some(f => !f.citacao || !/^https:\/\//.test(f.link || ''))) p.push(`${calc.id}: toda fonte precisa de citação e link https`);

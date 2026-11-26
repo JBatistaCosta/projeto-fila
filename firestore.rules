@@ -358,6 +358,13 @@ service cloud.firestore {
       allow write: if isSuperAdmin();
     }
 
+    // --- 10e1c. CLINICAL SETTINGS (Gerenciador clínico do Super Admin: liga/desliga recomendações e avisos das calculadoras) ---
+    // Sem documento vale o padrão do aplicativo (recomendações desligadas, avisos ligados).
+    match /clinical_settings/{id} {
+      allow read: if isAuthenticated();
+      allow write: if isSuperAdmin();
+    }
+
     // --- 10e2. BULA TEXTS (banco de bulas do BulasMed, texto por seções) ---
     // Mostrado na barra lateral do card da medicação na receita. Referência SECUNDÁRIA (não substitui a bula oficial).
     // Escrito só pelo lote do servidor (Admin SDK, bypass); SuperAdmin pode corrigir/remover.
