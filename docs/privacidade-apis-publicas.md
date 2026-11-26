@@ -14,6 +14,6 @@ Decisão do João (2026-11-25). Orientação técnica, **não parecer jurídico*
 (Equivalente à redação pedida: "o sistema utiliza APIs públicas de endereçamento para autopreenchimento cadastral sem compartilhamento de dados identificáveis".)
 
 ## Estado atual
-- **O repositório ainda não tem página de política de privacidade/termos.** O texto acima está pronto para entrar quando ela existir (ou para ser enviado ao DPO do hospital).
+- A página de política e termos existe: `public/privacidade.html` (ver `politica-privacidade-termos.md`); este texto entrou na seção 6 dela.
 - Aviso curto já aparece junto do campo CEP ("Buscando endereço…", "Endereço preenchido pelo CEP").
 - Se a BrasilAPI sair do ar, o fluxo manual continua; trocar de provedor é mudar `URL_CEP` e o mapeamento em `public/src/utils/buscaCep.js` (testes: `buscaCep.test.mjs`).

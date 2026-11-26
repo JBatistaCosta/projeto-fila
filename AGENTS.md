@@ -38,3 +38,6 @@ Ver docs/envio-digital-documentos.md. Botão "Enviar ao paciente" na janela de i
 
 ## Endereço, telefones e CNES do médico (CEP pela BrasilAPI)
 Ver docs/prescricao-medico.md (seção "Endereço em campos, telefones e CNES") e docs/privacidade-apis-publicas.md. Endereço em campos: `utils/enderecoMedico.js` + `ui/CamposEndereco.js` (paciente `enderecoDet`, local); cabeçalho impresso: `utils/cabecalhoLocal.js`. CEP completo consulta a BrasilAPI (`utils/buscaCep.js`): só os 8 números saem, só preenche campo vazio, falha nunca trava. Qualquer outro serviço externo com dado de paciente exige decisão do João e texto de privacidade.
+
+## Política de privacidade e termos de uso
+Ver docs/politica-privacidade-termos.md. Página `public/privacidade.html`, linkada no rodapé de `index.html`, `prescricao.html`, `d.html` e `verificar.html`. Orientação técnica, não parecer jurídico (revisão por advogado/DPO). Ao adicionar serviço externo que receba dado de pessoa, atualizar a tabela de terceiros da página, a versão/data e o doc; texto do CEP vem de docs/privacidade-apis-publicas.md.
