@@ -1,0 +1,136 @@
+// Janela de conferência do LME (modelo nacional, 6 meses): já vem preenchida com o paciente, a receita e o local;
+// o médico completa o que falta (anamnese, tratamento prévio, quantidades...) e imprime. Nada é gravado.
+import { escapeHtml as esc } from '../utils/escapeHtml.js';
+import { RACAS_LME, PREENCHIDO_POR, MAX_MEDICAMENTOS, MESES, montarLme, faltandoObrigatorios, dataBR, soDigitos } from '../utils/lme.js';
+import { LmeView } from './LmeView.js';
+import { PrintUtils } from './PrintUtils.js';
+import { perguntar } from './dialogos.js';
+
+const hojeISO = () => new Date().toLocaleDateString('en-CA', { timeZone: 'America/Sao_Paulo' });
+
+/**
+ * ctx: { paciente: {nome, mae, peso, altura, telefone, email, cpf, cns}, medicamentos: [{nome, qtdes}], cid, config: {cnes, nomeInstituicao},
+ *        medico: {nome, cns} }. Devolve uma função para fechar a janela.
+ */
+export function abrirLmeDialog(ctx = {}) {
+    const pac = ctx.paciente || {};
+    const cfg = ctx.config || {};
+    const med = ctx.medico || {};
+    const meds = ctx.medicamentos || [];
+
+    const ov = document.createElement('div');
+    ov.id = 'lme-overlay';
+    ov.className = 'fixed inset-0 bg-black/60 flex items-center justify-center z-[70] p-3';
+    const inp = (id, rot, val = '', extra = '') => `<label class="block"><span class="block text-[10px] font-bold text-gray-500 uppercase mb-0.5">${rot}</span><input id="${id}" value="${esc(val)}" ${extra} class="w-full text-sm border border-gray-300 rounded px-2 py-1.5 focus:ring-2 focus:ring-teal-200 outline-none"></label>`;
+    const sel = (id, rot, opcoes) => `<label class="block"><span class="block text-[10px] font-bold text-gray-500 uppercase mb-0.5">${rot}</span><select id="${id}" class="w-full text-sm border border-gray-300 rounded px-2 py-1.5">${opcoes.map((o) => `<option value="${esc(o.v ?? o)}">${esc(o.t ?? o)}</option>`).join('')}</select></label>`;
+    const linhasMed = Array.from({ length: MAX_MEDICAMENTOS }, (_, i) => `
+      <div class="grid grid-cols-12 gap-1 items-center">
+        <span class="col-span-12 sm:col-span-1 text-xs font-bold text-gray-500">${i + 1}</span>
+        <input id="lme-med-${i}" value="${esc(meds[i]?.nome || '')}" placeholder="Medicamento, concentração e forma" class="col-span-12 sm:col-span-5 text-sm border border-gray-300 rounded px-2 py-1">
+        <div class="col-span-12 sm:col-span-6 grid grid-cols-6 gap-1">${Array.from({ length: MESES }, (_, k) => `<input id="lme-q-${i}-${k}" value="${esc(meds[i]?.qtdes?.[k] || '')}" inputmode="decimal" maxlength="6" placeholder="${k + 1}º" title="Quantidade solicitada no ${k + 1}º mês" class="text-sm text-center border border-gray-300 rounded px-1 py-1">`).join('')}</div>
+      </div>`).join('');
+    ov.innerHTML = `
+      <div class="bg-white rounded-xl shadow-2xl w-full max-w-4xl max-h-[92vh] flex flex-col">
+        <div class="flex items-center justify-between border-b px-4 py-3 bg-teal-50 rounded-t-xl">
+          <div><div class="font-black text-gray-800">📄 LME: Laudo de Solicitação de Medicamento do Componente Especializado (SUS)</div><div class="text-[11px] text-gray-500">Modelo nacional, versão de 6 meses. Confira os dados, complete o que falta e imprima. <b>A conferir:</b> o modelo pode variar por estado; use o do seu estado se for diferente.</div></div>
+          <button type="button" id="lme-x" class="text-gray-400 hover:text-gray-700 text-xl px-2" title="Fechar">✕</button>
+        </div>
+        <div class="overflow-y-auto p-4 space-y-4 text-sm">
+          <section class="grid grid-cols-1 sm:grid-cols-3 gap-2">
+            <div class="sm:col-span-3 text-xs font-black text-teal-700 uppercase">Estabelecimento (1 e 2)</div>
+            ${inp('lme-cnes', '1 - CNES', cfg.cnes || '', 'inputmode="numeric" maxlength="7"')}
+            <div class="sm:col-span-2">${inp('lme-estab', '2 - Estabelecimento de saúde solicitante', cfg.nomeInstituicao || '')}</div>
+          </section>
+          <section class="grid grid-cols-1 sm:grid-cols-3 gap-2">
+            <div class="sm:col-span-3 text-xs font-black text-teal-700 uppercase">Paciente (3 a 6, 19 a 22)</div>
+            <div class="sm:col-span-3">${inp('lme-nome', '3 - Nome completo do paciente', pac.nome || '')}</div>
+            <div class="sm:col-span-3">${inp('lme-mae', '4 - Nome da mãe', pac.mae || '')}</div>
+            ${inp('lme-peso', '5 - Peso (kg)', pac.peso || '', 'inputmode="decimal"')}
+            ${inp('lme-altura', '6 - Altura (cm)', pac.altura || '', 'inputmode="decimal"')}
+            ${sel('lme-raca', '19 - Raça/cor/etnia', RACAS_LME)}
+            <div class="sm:col-span-3" id="lme-etnia-wrap" hidden>${inp('lme-etnia', '19 - Etnia (indígena)')}</div>
+            ${inp('lme-tel1', '20 - Telefone 1', pac.telefone || '')}${inp('lme-tel2', '20 - Telefone 2')}
+            ${sel('lme-doctipo', '21 - Documento do paciente', [{ v: 'CPF', t: 'CPF' }, { v: 'CNS', t: 'CNS' }])}
+            ${inp('lme-docnum', '21 - Número', pac.cpf || '', 'inputmode="numeric"')}
+            <div class="sm:col-span-2">${inp('lme-email', '22 - E-mail do paciente', pac.email || '')}</div>
+          </section>
+          <section class="space-y-1">
+            <div class="flex items-center justify-between"><div class="text-xs font-black text-teal-700 uppercase">Medicamentos (7) e quantidade solicitada por mês (8)</div>
+              <button type="button" id="lme-repetir" class="text-[11px] text-teal-700 hover:underline" title="Copia a quantidade do 1º mês para os meses seguintes, em todas as linhas">repetir o 1º mês nos 6 meses</button></div>
+            ${meds.length ? '' : '<div class="text-[11px] text-amber-700 bg-amber-50 border border-amber-200 rounded px-2 py-1">Nenhum medicamento da receita tem o selo LME; digite abaixo.</div>'}
+            <div class="space-y-1" id="lme-meds">${linhasMed}</div>
+          </section>
+          <section class="grid grid-cols-1 sm:grid-cols-3 gap-2">
+            <div class="sm:col-span-3 text-xs font-black text-teal-700 uppercase">Diagnóstico e história (9 a 12)</div>
+            ${inp('lme-cid', '9 - CID-10', ctx.cid || '', 'maxlength="12"')}
+            <div class="sm:col-span-2">${inp('lme-diag', '10 - Diagnóstico', ctx.diagnostico || '')}</div>
+            <label class="block sm:col-span-3"><span class="block text-[10px] font-bold text-gray-500 uppercase mb-0.5">11 - Anamnese</span><textarea id="lme-anam" rows="5" class="w-full text-sm border border-gray-300 rounded px-2 py-1.5 resize-y"></textarea></label>
+            ${sel('lme-trat', '12 - Tratamento prévio ou em tratamento?', [{ v: '', t: '(escolha)' }, { v: 'NAO', t: 'Não' }, { v: 'SIM', t: 'Sim, relatar' }])}
+            <div class="sm:col-span-2" id="lme-trat-wrap" hidden>${inp('lme-trat-rel', '12 - Relato do tratamento')}</div>
+            ${sel('lme-inc', '13 - Paciente considerado incapaz (Código Civil, arts. 3º e 4º)?', [{ v: '', t: '(escolha)' }, { v: 'NAO', t: 'Não' }, { v: 'SIM', t: 'Sim, indicar responsável' }])}
+            <div class="sm:col-span-2" id="lme-inc-wrap" hidden>${inp('lme-resp', '13 - Nome do responsável')}</div>
+          </section>
+          <section class="grid grid-cols-1 sm:grid-cols-3 gap-2">
+            <div class="sm:col-span-3 text-xs font-black text-teal-700 uppercase">Médico solicitante (14 a 16) e quem preencheu (18)</div>
+            <div class="sm:col-span-3">${inp('lme-medico', '14 - Nome do médico', med.nome || '')}</div>
+            ${inp('lme-medcns', '15 - CNS do médico', med.cns || (() => { try { return localStorage.getItem('apacMedicoCns') || ''; } catch { return ''; } })(), 'inputmode="numeric" maxlength="15"')}
+            ${inp('lme-data', '16 - Data da solicitação', hojeISO(), 'type="date"')}
+            ${sel('lme-por', '18 - Campos do paciente preenchidos por', PREENCHIDO_POR)}
+            <div class="sm:col-span-2" id="lme-por-wrap" hidden>${inp('lme-pornome', '18 - Outro: nome')}</div>
+            <div id="lme-porcpf-wrap" hidden>${inp('lme-porcpf', '18 - Outro: CPF', '', 'inputmode="numeric" maxlength="11"')}</div>
+          </section>
+          <div class="text-[11px] text-gray-400">As assinaturas (17 e 23) ficam em branco, para assinar à mão. Os documentos que o PCDT da doença exige (relatório, exames, termo de esclarecimento) não são gerados aqui. Nada disso é gravado; o laudo só é impresso.</div>
+        </div>
+        <div class="flex items-center justify-end gap-3 border-t px-4 py-3 bg-gray-50 rounded-b-xl">
+          <label class="mr-auto text-xs text-gray-600 flex items-center gap-1.5" title="Desmarque para imprimir só os dados, em LME já impresso"><input type="checkbox" id="lme-fundo" checked> Imprimir com o formulário de fundo</label>
+          <button type="button" id="lme-cancel" class="px-4 py-2 text-gray-600 hover:bg-gray-200 rounded-lg font-medium">Cancelar</button>
+          <button type="button" id="lme-print" class="px-5 py-2 bg-teal-700 text-white font-bold rounded-lg shadow hover:bg-teal-800 flex items-center gap-2">🖨️ IMPRIMIR LME</button>
+        </div>
+      </div>`;
+    document.body.appendChild(ov);
+    const q = (id) => ov.querySelector('#' + id);
+    const fechar = () => { ov.remove(); document.removeEventListener('keydown', onKey, true); };
+    const onKey = (e) => { if (e.key === 'Escape') { e.stopPropagation(); fechar(); } };
+    document.addEventListener('keydown', onKey, true);
+    q('lme-x').onclick = fechar; q('lme-cancel').onclick = fechar;
+
+    const mostrar = () => {
+        q('lme-etnia-wrap').hidden = q('lme-raca').value !== 'Indígena';
+        q('lme-trat-wrap').hidden = q('lme-trat').value !== 'SIM';
+        q('lme-inc-wrap').hidden = q('lme-inc').value !== 'SIM';
+        q('lme-por-wrap').hidden = q('lme-porcpf-wrap').hidden = q('lme-por').value !== 'Outro';
+    };
+    ov.addEventListener('change', mostrar);
+    // CPF e CNS do paciente: cada tipo guarda o seu número
+    const docs = { CPF: pac.cpf || '', CNS: pac.cns || '' };
+    let tipoAtual = 'CPF';
+    q('lme-doctipo').onchange = () => { docs[tipoAtual] = q('lme-docnum').value; tipoAtual = q('lme-doctipo').value; q('lme-docnum').value = docs[tipoAtual] || ''; };
+    q('lme-docnum').oninput = () => { docs[tipoAtual] = q('lme-docnum').value; };
+    q('lme-medcns').oninput = () => { try { localStorage.setItem('apacMedicoCns', soDigitos(q('lme-medcns').value)); } catch { /* sem armazenamento: segue */ } };
+    q('lme-repetir').onclick = () => {
+        for (let i = 0; i < MAX_MEDICAMENTOS; i++) { const v = q(`lme-q-${i}-0`).value; if (v) for (let k = 1; k < MESES; k++) q(`lme-q-${i}-${k}`).value = v; }
+    };
+
+    const montar = () => montarLme({
+        estabelecimento: { cnes: q('lme-cnes').value, nome: q('lme-estab').value },
+        paciente: { nome: q('lme-nome').value, mae: q('lme-mae').value, peso: q('lme-peso').value, altura: q('lme-altura').value },
+        medicamentos: Array.from({ length: MAX_MEDICAMENTOS }, (_, i) => ({ nome: q(`lme-med-${i}`).value, qtdes: Array.from({ length: MESES }, (_, k) => q(`lme-q-${i}-${k}`).value) })),
+        cid: q('lme-cid').value, diagnostico: q('lme-diag').value, anamnese: q('lme-anam').value,
+        tratamentoPrevio: { resposta: q('lme-trat').value, relato: q('lme-trat-rel').value },
+        incapaz: { resposta: q('lme-inc').value, responsavel: q('lme-resp').value },
+        medico: { nome: q('lme-medico').value, cns: q('lme-medcns').value, data: dataBR(q('lme-data').value) },
+        preenchidoPor: { tipo: q('lme-por').value, nome: q('lme-pornome').value, cpf: q('lme-porcpf').value },
+        extras: { raca: q('lme-raca').value, etnia: q('lme-etnia').value, telefone1: q('lme-tel1').value, telefone2: q('lme-tel2').value, documentoTipo: q('lme-doctipo').value, documentoNumero: q('lme-docnum').value, email: q('lme-email').value },
+    });
+    q('lme-print').onclick = async () => {
+        const lme = montar();
+        const falta = faltandoObrigatorios(lme);
+        if (falta.length) {
+            const ok = await perguntar('Campos obrigatórios em branco', `O formulário marca como obrigatórios:\n• ${falta.join('\n• ')}\n\nImprimir assim mesmo?`, { confirmar: 'Imprimir assim mesmo', cancelar: 'Voltar e completar' });
+            if (!ok) return;
+        }
+        PrintUtils.openPrintWindow(LmeView.getPrintHTML(lme, { fundo: q('lme-fundo').checked }));
+    };
+    mostrar();
+    return fechar;
+}
