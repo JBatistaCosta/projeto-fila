@@ -29,8 +29,10 @@ export function abrirLmeDialog(ctx = {}) {
     const ov = document.createElement('div');
     ov.id = 'lme-overlay';
     ov.className = 'fixed inset-0 bg-black/60 flex items-center justify-center z-[70] p-3';
-    const inp = (id, rot, val = '', extra = '') => `<label class="block"><span class="block text-[10px] font-bold text-gray-500 uppercase mb-0.5">${rot}</span><input id="${id}" value="${esc(val)}" ${extra} class="w-full text-sm border border-gray-300 rounded px-2 py-1.5 focus:ring-2 focus:ring-teal-200 outline-none"></label>`;
-    const sel = (id, rot, opcoes) => `<label class="block"><span class="block text-[10px] font-bold text-gray-500 uppercase mb-0.5">${rot}</span><select id="${id}" class="w-full text-sm border border-gray-300 rounded px-2 py-1.5">${opcoes.map((o) => `<option value="${esc(o.v ?? o)}">${esc(o.t ?? o)}</option>`).join('')}</select></label>`;
+    const inp = (id, rot, val = '', extra = '') => `<label class="block"><span class="lme-rot">${rot}</span><input id="${id}" value="${esc(val)}" ${extra} class="w-full text-sm border border-gray-300 rounded px-2 py-1.5 focus:ring-2 focus:ring-teal-200 outline-none"></label>`;
+    const sel = (id, rot, opcoes) => `<label class="block"><span class="lme-rot">${rot}</span><select id="${id}" class="w-full text-sm border border-gray-300 rounded px-2 py-1.5">${opcoes.map((o) => `<option value="${esc(o.v ?? o)}">${esc(o.t ?? o)}</option>`).join('')}</select></label>`;
+    const col = (n, html, extra = '') => `<div class="lme-c${n}" ${extra}>${html}</div>`;
+    const tit = (t) => `<div class="lme-tit">${t}</div>`;
     const linhasMed = Array.from({ length: MAX_MEDICAMENTOS }, (_, i) => `
       <div class="grid grid-cols-12 gap-1 items-center">
         <span class="col-span-12 sm:col-span-1 text-xs font-bold text-gray-500">${i + 1}</span>
@@ -38,29 +40,31 @@ export function abrirLmeDialog(ctx = {}) {
         <div class="col-span-12 sm:col-span-6 grid grid-cols-6 gap-1">${Array.from({ length: MESES }, (_, k) => `<input id="lme-q-${i}-${k}" value="${esc(meds[i]?.qtdes?.[k] || '')}" inputmode="decimal" maxlength="6" placeholder="${k + 1}º" title="Quantidade solicitada no ${k + 1}º mês" class="text-sm text-center border border-gray-300 rounded px-1 py-1">`).join('')}</div>
       </div>`).join('');
     ov.innerHTML = `
-      <div class="bg-white rounded-xl shadow-2xl w-full max-w-4xl max-h-[92vh] flex flex-col">
+      <style>#lme-overlay .lme-g{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:10px 12px;align-items:end;border:1px solid #e5e7eb;border-radius:10px;padding:12px}#lme-overlay .lme-tit{grid-column:span 12;font-size:12px;font-weight:900;color:#0f766e;text-transform:uppercase}#lme-overlay .lme-rot{display:block;font-size:10px;font-weight:700;color:#6b7280;text-transform:uppercase;margin-bottom:2px;line-height:1.25}#lme-overlay .lme-c2{grid-column:span 2}#lme-overlay .lme-c3{grid-column:span 3}#lme-overlay .lme-c4{grid-column:span 4}#lme-overlay .lme-c6{grid-column:span 6}#lme-overlay .lme-c8{grid-column:span 8}#lme-overlay .lme-c9{grid-column:span 9}#lme-overlay .lme-c12{grid-column:span 12}@media(max-width:700px){#lme-overlay .lme-g>*{grid-column:span 12!important}}#lme-overlay .lme-g [hidden]{display:none}</style>
+      <div class="bg-white rounded-xl shadow-2xl w-full max-w-5xl max-h-[92vh] flex flex-col">
         <div class="flex items-center justify-between border-b px-4 py-3 bg-teal-50 rounded-t-xl">
           <div><div class="font-black text-gray-800">📄 LME: Laudo de Solicitação de Medicamento do Componente Especializado (SUS)</div><div class="text-[11px] text-gray-500">Modelo nacional, versão de 6 meses. Confira os dados, complete o que falta e imprima. <b>A conferir:</b> o modelo pode variar por estado; use o do seu estado se for diferente.</div></div>
           <button type="button" id="lme-x" class="text-gray-400 hover:text-gray-700 text-xl px-2" title="Fechar">✕</button>
         </div>
         <div class="overflow-y-auto p-4 space-y-4 text-sm">
-          <section class="grid grid-cols-1 sm:grid-cols-3 gap-2">
-            <div class="sm:col-span-3 text-xs font-black text-teal-700 uppercase">Estabelecimento (1 e 2)</div>
-            ${inp('lme-cnes', '1 - CNES', cfg.cnes || '', 'inputmode="numeric" data-num="int" maxlength="7"')}
-            <div class="sm:col-span-2">${inp('lme-estab', '2 - Estabelecimento de saúde solicitante', cfg.nomeInstituicao || '')}</div>
+          <section class="lme-g">
+            ${tit('Estabelecimento (1 e 2)')}
+            ${col(3, inp('lme-cnes', '1 - CNES', cfg.cnes || '', 'inputmode="numeric" maxlength="7"'))}
+            ${col(9, inp('lme-estab', '2 - Estabelecimento de saúde solicitante', cfg.nomeInstituicao || ''))}
           </section>
-          <section class="grid grid-cols-1 sm:grid-cols-3 gap-2">
-            <div class="sm:col-span-3 text-xs font-black text-teal-700 uppercase">Paciente (3 a 6, 19 a 22)</div>
-            <div class="sm:col-span-3">${inp('lme-nome', '3 - Nome completo do paciente', pac.nome || '')}</div>
-            <div class="sm:col-span-3">${inp('lme-mae', '4 - Nome da mãe', pac.mae || '')}</div>
-            ${inp('lme-peso', '5 - Peso (kg)', pac.peso || '', 'inputmode="decimal" data-num="dec"')}
-            ${inp('lme-altura', '6 - Altura (cm)', pac.altura || '', 'inputmode="decimal" data-num="dec"')}
-            ${sel('lme-raca', '19 - Raça/cor/etnia', RACAS_LME)}
-            <div class="sm:col-span-3" id="lme-etnia-wrap" hidden>${inp('lme-etnia', '19 - Etnia (indígena)')}</div>
-            ${inp('lme-tel1', '20 - Telefone 1', pac.telefone || '')}${inp('lme-tel2', '20 - Telefone 2')}
-            ${sel('lme-doctipo', '21 - Documento do paciente', [{ v: 'CPF', t: 'CPF' }, { v: 'CNS', t: 'CNS' }])}
-            ${inp('lme-docnum', '21 - Número', pac.cpf || '', 'inputmode="numeric"')}
-            <div class="sm:col-span-2">${inp('lme-email', '22 - E-mail do paciente', pac.email || '')}</div>
+          <section class="lme-g">
+            ${tit('Paciente (3 a 6, 19 a 22)')}
+            ${col(6, inp('lme-nome', '3 - Nome completo do paciente', pac.nome || ''))}
+            ${col(6, inp('lme-mae', '4 - Nome da mãe', pac.mae || ''))}
+            ${col(3, inp('lme-peso', '5 - Peso (kg)', pac.peso || '', 'inputmode="decimal"'))}
+            ${col(3, inp('lme-altura', '6 - Altura (cm)', pac.altura || '', 'inputmode="decimal"'))}
+            ${col(6, sel('lme-raca', '19 - Raça/cor/etnia', RACAS_LME))}
+            ${col(12, inp('lme-etnia', '19 - Etnia (indígena)'), 'id="lme-etnia-wrap" hidden')}
+            ${col(3, inp('lme-tel1', '20 - Telefone 1', pac.telefone || ''))}
+            ${col(3, inp('lme-tel2', '20 - Telefone 2'))}
+            ${col(2, sel('lme-doctipo', '21 - Documento', [{ v: 'CPF', t: 'CPF' }, { v: 'CNS', t: 'CNS' }]))}
+            ${col(4, inp('lme-docnum', '21 - Número', pac.cpf || '', 'inputmode="numeric"'))}
+            ${col(12, inp('lme-email', '22 - E-mail do paciente', pac.email || ''))}
           </section>
           <section class="space-y-1">
             <div class="flex items-center justify-between"><div class="text-xs font-black text-teal-700 uppercase">Medicamentos (7) e quantidade solicitada por mês (8)</div>
@@ -69,29 +73,27 @@ export function abrirLmeDialog(ctx = {}) {
             <div class="space-y-1" id="lme-meds">${linhasMed}</div>
           </section>
           <section id="lme-fichas" class="border border-teal-200 rounded-lg p-3 bg-teal-50/40"></section>
-          <section class="grid grid-cols-1 sm:grid-cols-3 gap-2">
-            <div class="sm:col-span-3 text-xs font-black text-teal-700 uppercase">Diagnóstico e história (9 a 12)</div>
-            <div class="sm:col-span-3 grid grid-cols-1 sm:grid-cols-3 gap-2 items-end">
-              <div class="sm:col-span-2 relative"><span class="block text-[10px] font-bold text-gray-500 uppercase mb-0.5">9 - CID-10 (pesquise por código ou nome; só o código vai no LME)</span>
-                <input id="lme-cid-busca" autocomplete="off" placeholder="🔍 Buscar CID-10 (código ou nome)" class="w-full text-sm border border-gray-300 rounded px-2 py-1.5 focus:ring-2 focus:ring-teal-200 outline-none">
-                <div id="lme-cid-lista" class="hidden absolute left-0 right-0 top-full z-50 bg-white border border-gray-200 rounded-lg shadow-lg max-h-60 overflow-auto"></div></div>
-              ${inp('lme-cid', 'CID-10 escolhido (código)', cidCodigo, 'maxlength="12"')}
-            </div>
-            <div class="sm:col-span-3">${inp('lme-diag', '10 - Hipótese diagnóstica (editável)', ctx.diagnostico || cidTexto)}</div>
-            <label class="block sm:col-span-3"><span class="block text-[10px] font-bold text-gray-500 uppercase mb-0.5">11 - Resumo clínico / justificativa (anamnese)</span><textarea id="lme-anam" rows="10" class="w-full text-sm border border-gray-300 rounded px-3 py-2 resize-y min-h-[12rem]" placeholder="Quadro clínico, evolução, exames, tratamentos anteriores e motivo da solicitação"></textarea></label>
-            ${sel('lme-trat', '12 - Tratamento prévio ou em tratamento?', [{ v: '', t: '(escolha)' }, { v: 'NAO', t: 'Não' }, { v: 'SIM', t: 'Sim, relatar' }])}
-            <div class="sm:col-span-2" id="lme-trat-wrap" hidden>${inp('lme-trat-rel', '12 - Relato do tratamento')}</div>
-            ${sel('lme-inc', '13 - Paciente considerado incapaz (Código Civil, arts. 3º e 4º)?', [{ v: '', t: '(escolha)' }, { v: 'NAO', t: 'Não' }, { v: 'SIM', t: 'Sim, indicar responsável' }])}
-            <div class="sm:col-span-2" id="lme-inc-wrap" hidden>${inp('lme-resp', '13 - Nome do responsável')}</div>
+          <section class="lme-g">
+            ${tit('Diagnóstico e história (9 a 12)')}
+            <div class="lme-c8" style="position:relative"><span class="lme-rot">9 - CID-10: pesquise por código ou nome</span>
+              <input id="lme-cid-busca" autocomplete="off" placeholder="🔍 Buscar CID-10 (código ou nome)" class="w-full text-sm border border-gray-300 rounded px-2 py-1.5 focus:ring-2 focus:ring-teal-200 outline-none">
+              <div id="lme-cid-lista" class="hidden bg-white border border-gray-200 rounded-lg shadow-lg" style="position:absolute;left:0;right:0;top:100%;z-index:60;max-height:240px;overflow:auto"></div></div>
+            ${col(4, inp('lme-cid', 'CID-10 no LME (só o código)', cidCodigo, 'maxlength="12" style="font-family:monospace;font-weight:700"'))}
+            ${col(12, inp('lme-diag', '10 - Hipótese diagnóstica (editável)', ctx.diagnostico || cidTexto))}
+            ${col(12, `<label class="block"><span class="lme-rot">11 - Resumo clínico / justificativa (anamnese)</span><textarea id="lme-anam" rows="9" style="min-height:11rem" class="w-full text-sm border border-gray-300 rounded px-3 py-2 resize-y focus:ring-2 focus:ring-teal-200 outline-none" placeholder="Quadro clínico, evolução, exames, tratamentos anteriores e motivo da solicitação"></textarea></label>`)}
+            ${col(6, sel('lme-trat', '12 - Tratamento prévio ou em tratamento?', [{ v: '', t: '(escolha)' }, { v: 'NAO', t: 'Não' }, { v: 'SIM', t: 'Sim, relatar' }]))}
+            ${col(6, sel('lme-inc', '13 - Paciente incapaz (Código Civil, arts. 3º e 4º)?', [{ v: '', t: '(escolha)' }, { v: 'NAO', t: 'Não' }, { v: 'SIM', t: 'Sim, indicar responsável' }]))}
+            ${col(12, inp('lme-trat-rel', '12 - Relato do tratamento'), 'id="lme-trat-wrap" hidden')}
+            ${col(12, inp('lme-resp', '13 - Nome do responsável'), 'id="lme-inc-wrap" hidden')}
           </section>
-          <section class="grid grid-cols-1 sm:grid-cols-3 gap-2">
-            <div class="sm:col-span-3 text-xs font-black text-teal-700 uppercase">Médico solicitante (14 a 16) e quem preencheu (18)</div>
-            <div class="sm:col-span-3">${inp('lme-medico', '14 - Nome do médico', med.nome || '')}</div>
-            ${inp('lme-medcns', '15 - CNS do médico', med.cns || (() => { try { return localStorage.getItem('apacMedicoCns') || ''; } catch { return ''; } })(), 'inputmode="numeric" maxlength="15"')}
-            ${inp('lme-data', '16 - Data da solicitação', hojeISO(), 'type="date"')}
-            ${sel('lme-por', '18 - Campos do paciente preenchidos por', PREENCHIDO_POR)}
-            <div class="sm:col-span-2" id="lme-por-wrap" hidden>${inp('lme-pornome', '18 - Outro: nome')}</div>
-            <div id="lme-porcpf-wrap" hidden>${inp('lme-porcpf', '18 - Outro: CPF', '', 'inputmode="numeric" maxlength="11"')}</div>
+          <section class="lme-g">
+            ${tit('Médico solicitante (14 a 16) e quem preencheu (18)')}
+            ${col(8, inp('lme-medico', '14 - Nome do médico', med.nome || ''))}
+            ${col(4, inp('lme-medcns', '15 - CNS do médico', med.cns || (() => { try { return localStorage.getItem('apacMedicoCns') || ''; } catch { return ''; } })(), 'inputmode="numeric" maxlength="15"'))}
+            ${col(4, inp('lme-data', '16 - Data da solicitação', hojeISO(), 'type="date"'))}
+            ${col(8, sel('lme-por', '18 - Campos do paciente preenchidos por', PREENCHIDO_POR))}
+            ${col(8, inp('lme-pornome', '18 - Outro: nome'), 'id="lme-por-wrap" hidden')}
+            ${col(4, inp('lme-porcpf', '18 - Outro: CPF', '', 'inputmode="numeric" maxlength="11"'), 'id="lme-porcpf-wrap" hidden')}
           </section>
           <div class="text-[11px] text-gray-400">As assinaturas (17 e 23) ficam em branco, para assinar à mão. Os documentos que o PCDT da doença exige (relatório, exames, termo de esclarecimento) não são gerados aqui. Nada disso é gravado; o laudo só é impresso.</div>
         </div>
