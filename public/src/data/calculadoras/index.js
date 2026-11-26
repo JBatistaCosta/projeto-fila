@@ -24,12 +24,17 @@ import gpa2022 from './gpa-2022.js';
 import mpa2022 from './mpa-2022.js';
 import egpa2022 from './egpa-2022.js';
 import saf2023 from './saf-2023.js';
+import ldlFriedewald from './ldl-friedewald.js';
+import ldlSampson from './ldl-sampson.js';
+import naoHdl from './nao-hdl.js';
+import homaIr from './homa-ir.js';
+import homaBeta from './homa-beta.js';
 
-export const CALCULADORAS = [alvarado, curb65, ckdepi2021, gota, wellsTep, chadsVasc, qsofa, glasgow, imc, superficieCorporal, centorMcisaac, wellsTvp, ar2010, behcetIcbd, behcetIsg, les2019, ssc2013, sjogren2016, pmr2012, gca2022, takayasu2022, gpa2022, mpa2022, egpa2022, saf2023];
+export const CALCULADORAS = [alvarado, curb65, ckdepi2021, gota, wellsTep, chadsVasc, qsofa, glasgow, imc, superficieCorporal, centorMcisaac, wellsTvp, ar2010, behcetIcbd, behcetIsg, les2019, ssc2013, sjogren2016, pmr2012, gca2022, takayasu2022, gpa2022, mpa2022, egpa2022, saf2023, ldlFriedewald, ldlSampson, naoHdl, homaIr, homaBeta];
 
 export const ESPECIALIDADES = {
     urgencia: 'Urgência', cirurgia: 'Cirurgia', clinica_medica: 'Clínica médica', nefrologia: 'Nefrologia',
-    reumatologia: 'Reumatologia', cardiologia: 'Cardiologia', pediatria: 'Pediatria', neurologia: 'Neurologia', orl: 'Garganta e ouvido',
+    reumatologia: 'Reumatologia', endocrinologia: 'Endocrinologia', cardiologia: 'Cardiologia', pediatria: 'Pediatria', neurologia: 'Neurologia', orl: 'Garganta e ouvido',
 };
 
 export const calculadoraPorId = (id) => CALCULADORAS.find(c => c.id === id) || null;

@@ -8,7 +8,7 @@ test('busca por nome, finalidade ou especialidade, sem acento', () => {
     assert.deepEqual(filtrarCalculadoras('apendicite').map(c => c.id), ['alvarado']);
     assert.deepEqual(filtrarCalculadoras('PNEUMONIA').map(c => c.id), ['curb65']);
     assert.deepEqual(filtrarCalculadoras('nefrologia').map(c => c.id), ['ckdepi2021', 'gpa-2022', 'mpa-2022']);
-    assert.equal(filtrarCalculadoras('').length, 25);
+    assert.equal(filtrarCalculadoras('').length, 30);
     assert.deepEqual(filtrarCalculadoras('gota').map(c => c.id), ['gota']);
     assert.deepEqual(filtrarCalculadoras('behcet').map(c => c.id), ['behcet-icbd', 'behcet-isg']);
     assert.deepEqual(filtrarCalculadoras('lupus').map(c => c.id), ['les-2019']);
@@ -21,7 +21,7 @@ test('lista mostra todas e avisa "a conferir"; sem resultado mostra mensagem', (
     assert.equal((h.match(/data-calc-abrir/g) || []).length, 10, 'primeira página: 10 por página');
     assert.match(h, /data-pag="calc:2"/);
     assert.equal((htmlListaCalculadoras({ pagina: 2 }).match(/data-calc-abrir/g) || []).length, 10);
-    assert.equal((htmlListaCalculadoras({ pagina: 3 }).match(/data-calc-abrir/g) || []).length, 5);
+    assert.equal((htmlListaCalculadoras({ pagina: 3 }).match(/data-calc-abrir/g) || []).length, 10);
     assert.match(h, /a conferir/);
     assert.match(htmlListaCalculadoras({ busca: 'xyz' }), /Nenhuma calculadora encontrada/);
 });
