@@ -326,3 +326,8 @@ O laudo APAC (folha 1) passou a usar a **imagem do formulário oficial** como fu
 
 ## Calculadoras clínicas (nov/2026)
 Aba **Calculadoras** (entre Exames e Envios): escores e fórmulas como apoio à decisão (Alvarado, CURB-65, CKD-EPI 2021 na 1ª etapa). Nada é gravado; copiar texto sai sem dados do paciente. Detalhes e plano: docs/calculadoras-clinicas-plano.md.
+
+## Padrão de campos (decisão do João, 26/11/2026)
+- **Sim/Não = interruptor**, não caixa de marcar: `<input type="checkbox" class="sw">` (CSS em `public/prescricao.html`). Não = cinza com "NÃO"; Sim = verde com "SIM", ou **vermelho** com `data-tom="risco"` (usado nas calculadoras quando o item soma pontos). Caixa de marcar comum só para escolher itens de uma lista (exames, medicamentos a incluir, seleção em tabela).
+- **Campo numérico restrito ao tipo esperado:** `data-num="int"` (só dígitos), `"dec"` (dígitos e um separador decimal, vírgula ou ponto) ou `"decneg"` (aceita "-" no início). Vale também ao colar. Lógica em `public/src/ui/padroesCampos.js` (`sanitizarNumero`, `ligarCamposNumericos`, ouvinte único para a página toda). Campos com máscara (CPF, CEP, telefone) continuam com as próprias máscaras.
+- Já aplicado: calculadoras, peso/altura do paciente (receita e cadastro), CNES, IBGE, peso/altura do LME, "Tem WhatsApp", filtros "arquivados", opções de envio digital, "Imprimir com o formulário de fundo" (APAC e LME). **Novo campo sim/não ou numérico deve seguir este padrão.** Telas da unidade (fila, triagem, internação) não foram alteradas.

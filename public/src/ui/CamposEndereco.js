@@ -28,7 +28,7 @@ export function htmlCamposEndereco(p, enderecoDet = {}, legado = '') {
 export function htmlCamposContato(p, v = {}) {
     return `
         ${campo(p + '-tel', 'Telefone', v.telefone, 'type="tel" placeholder="(00) 00000-0000"')}
-        <label style="display:flex;gap:6px;align-items:center;font-size:12px;color:#334155;align-self:end;padding-bottom:8px"><input type="checkbox" id="${p}-whats" ${v.telefoneWhatsapp ? 'checked' : ''}> Este número tem WhatsApp</label>
+        <label style="display:flex;gap:6px;align-items:center;font-size:12px;color:#334155;align-self:end;padding-bottom:8px"><input type="checkbox" class="sw" id="${p}-whats" ${v.telefoneWhatsapp ? 'checked' : ''}> Este número tem WhatsApp</label>
         <div class="largo" style="margin-top:4px"><b style="font-size:12px">Contato de recado ou responsável</b> <span class="ajuda">(útil para crianças e idosos)</span></div>
         ${campo(p + '-contato-nome', 'Nome', v.contatoNome)}
         ${campo(p + '-contato-par', 'Parentesco', v.contatoParentesco, 'placeholder="Ex.: mãe, filho, cuidador"')}

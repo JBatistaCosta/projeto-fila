@@ -1538,6 +1538,18 @@ step('exames de imagem: modelos pessoais (salvar com CID e justificativa, só os
   assert.match(await pg.locator('#calc-resultado').innerText(), /Não classificado como SAF/);
   await pg.selectOption('[data-calc-campo="d1"]', '3');
   assert.match(await pg.locator('#calc-resultado').innerText(), /Classificado como SAF/);
+  // Padrão de campos: interruptor Sim/Não (cinza, vermelho no achado de risco) e campo numérico que recusa letras
+  await pg.click('#calc-voltar'); await pg.fill('#calc-busca', 'centor'); await pg.click('[data-calc-abrir="centor-mcisaac"]');
+  const cor = () => pg.$eval('[data-calc-campo="exsudato"]', e => getComputedStyle(e).backgroundColor);
+  assert.equal(await cor(), 'rgb(203, 213, 225)', 'Não = cinza');
+  await pg.check('[data-calc-campo="exsudato"]'); await pg.waitForTimeout(300);   // espera a transição de cor
+  assert.equal(await cor(), 'rgb(220, 38, 38)', 'Sim em achado de risco = vermelho');
+  await pg.fill('[data-calc-campo="idade"]', ''); await pg.type('[data-calc-campo="idade"]', 'a4b5,6');
+  assert.equal(await pg.inputValue('[data-calc-campo="idade"]'), '456', 'idade (inteiro) só aceita dígitos');
+  await pg.screenshot({ path: '/tmp/claude-0/-home-user/17dc4153-ce86-5896-b6c0-c3cce5de5bae/scratchpad/calc-sw.png' });
+  await pg.click('#calc-voltar'); await pg.fill('#calc-busca', 'imc'); await pg.click('[data-calc-abrir="imc"]');
+  await pg.type('[data-calc-campo="peso"]', 'x72,5,3kg');
+  assert.equal(await pg.inputValue('[data-calc-campo="peso"]'), '72,53', 'peso aceita um separador decimal');
   await aba('Receita'); await aba('Calculadoras');
   assert.equal(await pg.evaluate(() => [...globalThis.__fs.keys()].length), antes, 'nada foi gravado no banco');
 }

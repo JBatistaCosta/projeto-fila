@@ -31,7 +31,17 @@
         .grade .largo { grid-column: 1 / -1; }
         label.campo { display: block; font-size: 11px; font-weight: 700; color: #475569; }
         label.campo input, label.campo select { display: block; width: 100%; box-sizing: border-box; margin-top: 3px; padding: 7px 9px; border: 1px solid #cbd5e1; border-radius: 6px; font-size: 13px; background: #fff; }
-        .calc-item { display: flex; gap: 8px; align-items: flex-start; grid-column: 1 / -1; font-size: 13px; padding: 6px 8px; border: 1px solid #e2e8f0; border-radius: 8px; cursor: pointer; }
+        .calc-item { display: flex; gap: 8px; align-items: center; grid-column: 1 / -1; font-size: 13px; padding: 6px 8px; border: 1px solid #e2e8f0; border-radius: 8px; cursor: pointer; }
+        /* Interruptor Sim/Não (padrão do módulo): <input type="checkbox" class="sw">; data-tom="risco" = Sim vermelho, senão verde; Não = cinza */
+        input.sw { -webkit-appearance: none; appearance: none; position: relative; flex: none; width: 58px; height: 26px; margin: 0; padding: 0; border: 0; border-radius: 13px; background: #cbd5e1; cursor: pointer; vertical-align: middle; transition: background .15s; }
+        input.sw::before { content: ''; position: absolute; left: 3px; top: 3px; width: 20px; height: 20px; border-radius: 50%; background: #fff; box-shadow: 0 1px 2px rgba(0,0,0,.3); transition: left .15s; }
+        input.sw::after { content: 'NÃO'; position: absolute; right: 8px; top: 0; line-height: 26px; font: 700 10px/26px system-ui, sans-serif; color: #475569; }
+        input.sw:checked { background: #16a34a; }
+        input.sw:checked[data-tom="risco"] { background: #dc2626; }
+        input.sw:checked::before { left: 35px; }
+        input.sw:checked::after { content: 'SIM'; right: auto; left: 9px; color: #fff; }
+        input.sw:focus-visible { outline: 2px solid #1d4ed8; outline-offset: 2px; }
+        input.sw:disabled { opacity: .5; cursor: not-allowed; }
         .calc-item em { margin-left: auto; font-style: normal; font-weight: 700; color: #1d4ed8; white-space: nowrap; }
         .calc-cad { font-weight: 600; color: #15803d; font-size: 10px; margin-left: 4px; }
         label.campo small { display: block; font-weight: 400; color: #64748b; margin-top: 2px; }

@@ -1,5 +1,6 @@
 // Aba "Calculadoras" do módulo do médico: só monta o HTML (a ligação com a página fica em prescricaoApp.js).
 // Plano e decisões: docs/calculadoras-clinicas-plano.md. Apoio à decisão: nada é gravado, nem no paciente.
+import { sanitizarNumero } from './padroesCampos.js';
 import { escapeHtml as esc } from '../utils/escapeHtml.js';
 import { CALCULADORAS, ESPECIALIDADES } from '../data/calculadoras/index.js';
 import { calcular, formatarNumero, formatarPontos } from '../utils/calculadoras.js';
@@ -38,15 +39,20 @@ export function htmlListaCalculadoras({ busca = '', pagina = 1 } = {}) {
     </section>`;
 }
 
+/** O campo aceita casas decimais? (passo menor que 1) */
+export { sanitizarNumero };
+function casasPermitidas(c) { return Number(c.passo) > 0 && Number(c.passo) < 1; }
+
 function htmlCampo(c, estado) {
     const v = estado.valores[c.id];
     const cad = estado.doCadastro.includes(c.id) ? ' <span class="calc-cad">do cadastro</span>' : '';
     if (c.tipo === 'sim_nao') {
-        return `<label class="calc-item"><input type="checkbox" data-calc-campo="${esc(c.id)}" ${v === true ? 'checked' : ''}> <span>${esc(c.rotulo)}</span> <em>${formatarPontos(c.pontos)}</em></label>`;
+        // interruptor Sim/Não (padrão do módulo): Sim vermelho quando o item soma pontos (achado de risco), verde quando não soma ou subtrai; Não cinza
+        return `<label class="calc-item"><input type="checkbox" class="sw" role="switch" data-tom="${(c.pontos || 0) > 0 ? 'risco' : 'ok'}" data-calc-campo="${esc(c.id)}" ${v === true ? 'checked' : ''}> <span class="calc-rot">${esc(c.rotulo)}</span> <em>${formatarPontos(c.pontos)}</em></label>`;
     }
     if (c.tipo === 'numero') {
         return `<label class="campo">${esc(c.rotulo)}${c.unidade ? ` (${esc(c.unidade)})` : ''}${cad}
-            <input inputmode="decimal" autocomplete="off" data-calc-campo="${esc(c.id)}" value="${esc(v ?? '')}">${c.dica ? `<small>${esc(c.dica)}</small>` : ''}</label>`;
+            <input inputmode="${casasPermitidas(c) ? 'decimal' : 'numeric'}" autocomplete="off" maxlength="8" data-num="${casasPermitidas(c) ? 'dec' : 'int'}${(c.min ?? 0) < 0 ? 'neg' : ''}" data-calc-campo="${esc(c.id)}" value="${esc(v ?? '')}">${c.dica ? `<small>${esc(c.dica)}</small>` : ''}</label>`;
     }
     return `<label class="campo">${esc(c.rotulo)}${cad}
         <select data-calc-campo="${esc(c.id)}">${c.padrao === undefined ? '<option value="">Escolha…</option>' : ''}${c.opcoes.map(o => `<option value="${esc(o.valor)}" ${(v ?? c.padrao) === o.valor ? 'selected' : ''}>${esc(o.rotulo)}</option>`).join('')}</select>${c.dica ? `<small>${esc(c.dica)}</small>` : ''}</label>`;

@@ -20,7 +20,7 @@ const STYLES = `
 .ed-aviso{background:#fffbeb;border:1px solid #fde68a;color:#92400e;border-radius:8px;padding:8px 10px;font-size:12px;margin:10px 0}
 .ed-aviso.forte{background:#fef2f2;border-color:#fecaca;color:#991b1b}
 .ed-chk{display:flex;gap:8px;align-items:flex-start;font-size:13px;font-weight:600;margin:10px 0 0}
-.ed-chk input{margin-top:3px}
+.ed-chk input:not(.sw){margin-top:3px}
 .ed-btns{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px}
 .ed-btn{padding:9px 14px;border-radius:8px;border:1px solid #cbd5e1;background:#fff;font-weight:700;cursor:pointer;font-size:13px}
 .ed-btn.prim{background:#2563eb;border-color:#2563eb;color:#fff}
@@ -104,10 +104,10 @@ export function abrirEnvioDigital(o) {
         <select id="ed-dias" style="border:1px solid #cbd5e1;border-radius:8px;padding:8px 10px;font-size:14px"><option value="3">3 dias</option><option value="7" selected>7 dias</option><option value="14">14 dias</option><option value="30">30 dias</option></select>
         <div class="ed-aviso${o.controleEspecial ? ' forte' : ''}">${esc(avisoValidade({ tipo, controleEspecial: !!o.controleEspecial }))}</div>
         <div class="ed-aviso">O PDF fica guardado no servidor até o link vencer (ou até você revogar) e só abre com a senha. Envie só para o paciente ou o responsável.</div>
-        <label class="ed-chk"><input type="checkbox" id="ed-ok"> Conferi que este contato é do paciente (ou do responsável).</label>
-        ${reenvio ? '<label class="ed-chk"><input type="checkbox" id="ed-cancelar-antigo" checked> Cancelar o link anterior (o paciente só poderá abrir o novo).</label>' : ''}
-        ${p.id ? '<label class="ed-chk"><input type="checkbox" id="ed-salvar"> Guardar este telefone/e-mail no cadastro do paciente</label>' : ''}
-        <label class="ed-chk"><input type="checkbox" id="ed-mandar-email" checked> Enviar o link por e-mail agora (se houver e-mail válido)</label>
+        <label class="ed-chk"><input type="checkbox" class="sw" id="ed-ok"> Conferi que este contato é do paciente (ou do responsável).</label>
+        ${reenvio ? '<label class="ed-chk"><input type="checkbox" class="sw" id="ed-cancelar-antigo" checked> Cancelar o link anterior (o paciente só poderá abrir o novo).</label>' : ''}
+        ${p.id ? '<label class="ed-chk"><input type="checkbox" class="sw" id="ed-salvar"> Guardar este telefone/e-mail no cadastro do paciente</label>' : ''}
+        <label class="ed-chk"><input type="checkbox" class="sw" id="ed-mandar-email" checked> Enviar o link por e-mail agora (se houver e-mail válido)</label>
         <div class="ed-btns"><button type="button" class="ed-btn prim" id="ed-criar" disabled>${reenvio ? '🔁 Gerar novo link' : '🔒 Criar link seguro'}</button>
             ${reenvio ? '' : '<button type="button" class="ed-btn" id="ed-baixar" disabled>⬇ Só baixar PDF</button>'}
             <button type="button" class="ed-btn" id="ed-fechar">Fechar</button></div>

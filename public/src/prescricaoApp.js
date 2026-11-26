@@ -33,6 +33,7 @@ import { ligarMascara } from './ui/MascaraCampo.js';
 import { mascaraCep } from './utils/enderecoMedico.js';
 import { paginar } from './utils/paginacao.js';
 import { perguntar } from './ui/dialogos.js';
+import { ligarCamposNumericos } from './ui/padroesCampos.js';
 import { htmlListaCalculadoras, htmlCalculadora, htmlResultado, estadoCalcInicial } from './ui/CalculadorasView.js';
 import { calculadoraPorId } from './data/calculadoras/index.js';
 import { calcular as calcularCalc, valoresDoPaciente, textoResultado as textoCalc } from './utils/calculadoras.js';
@@ -108,12 +109,12 @@ function htmlLocais() {
     const form = e ? `<div style="margin-top:12px">
         <div class="grade">
             ${campo('l-nome', 'Nome do local *', e.nome, 'placeholder="Ex.: Consultório Centro"')}
-            ${campo('l-cnes', 'CNES (7 números, se houver)', e.cnes, 'inputmode="numeric" maxlength="7"')}
+            ${campo('l-cnes', 'CNES (7 números, se houver)', e.cnes, 'inputmode="numeric" data-num="int" maxlength="7"')}
             ${htmlCamposEndereco('lc', { cep: e.cep, logradouro: e.logradouro, numero: e.numero, complemento: e.complemento, bairro: e.bairro, cidade: e.cidade, uf: e.uf }, e.endereco)}
             ${campo('l-contato1', 'Telefone *', e.contato1, 'type="tel" placeholder="(00) 00000-0000"')}
-            <label style="display:flex;gap:6px;align-items:center;font-size:12px;color:#334155;align-self:end;padding-bottom:8px"><input type="checkbox" id="l-contato1-whats" ${e.contato1Whats ? 'checked' : ''}> Tem WhatsApp</label>
+            <label style="display:flex;gap:6px;align-items:center;font-size:12px;color:#334155;align-self:end;padding-bottom:8px"><input type="checkbox" class="sw" id="l-contato1-whats" ${e.contato1Whats ? 'checked' : ''}> Tem WhatsApp</label>
             ${campo('l-contato2', 'Outro telefone (opcional)', e.contato2, 'type="tel" placeholder="(00) 00000-0000"')}
-            <label style="display:flex;gap:6px;align-items:center;font-size:12px;color:#334155;align-self:end;padding-bottom:8px"><input type="checkbox" id="l-contato2-whats" ${e.contato2Whats ? 'checked' : ''}> Tem WhatsApp</label>
+            <label style="display:flex;gap:6px;align-items:center;font-size:12px;color:#334155;align-self:end;padding-bottom:8px"><input type="checkbox" class="sw" id="l-contato2-whats" ${e.contato2Whats ? 'checked' : ''}> Tem WhatsApp</label>
             ${campo('l-mantenedora', 'Linha superior do cabeçalho (opcional)', e.mantenedora)}
             ${campo('l-secundaria', 'Segunda linha do cabeçalho (opcional)', e.secundaria)}
         </div>
@@ -539,7 +540,7 @@ function htmlListaPacientes() {
 /** Painel "Buscar duplicados": filtros + grupos de cadastros que podem ser a mesma pessoa (só lista e abre; não junta). */
 function htmlDuplicados() {
     const d = app.dup;
-    const filtros = Object.entries(MOTIVOS_DUPLICATA).map(([k, rotulo]) => `<label class="ajuda" style="margin:0 10px 0 0"><input type="checkbox" data-dup-motivo="${k}" ${d.motivos.includes(k) ? 'checked' : ''}> ${esc(rotulo)}</label>`).join('');
+    const filtros = Object.entries(MOTIVOS_DUPLICATA).map(([k, rotulo]) => `<label class="ajuda" style="margin:0 10px 0 0"><input class="sw" type="checkbox" data-dup-motivo="${k}" ${d.motivos.includes(k) ? 'checked' : ''}> ${esc(rotulo)}</label>`).join('');
     const pgDup = paginar(d.grupos, app.pag.dup);
     const lista = d.grupos.length
         ? pgDup.itens.map((g) => `<div class="local" style="display:block"><div class="ajuda" style="margin:0 0 4px">${esc(g.motivos.join(' · '))}</div>${g.pacientes.map(linhaPaciente).join('')}</div>`).join('') + navPaginas('dup', pgDup)
@@ -549,7 +550,7 @@ function htmlDuplicados() {
         <p class="ajuda">Só aponta: abra cada ficha para conferir e apagar ou arquivar a repetida. Nada é junto automaticamente.</p>
         <div class="linhas" style="flex-wrap:wrap;margin:0 0 4px">${filtros}</div>
         <div class="linhas" style="flex-wrap:wrap;margin:0 0 8px">
-            <label class="ajuda" style="margin:0 10px 0 0"><input type="checkbox" id="dup-arquivados" ${d.arquivados ? 'checked' : ''}> Incluir arquivados</label>
+            <label class="ajuda" style="margin:0 10px 0 0"><input class="sw" type="checkbox" class="sw" id="dup-arquivados" ${d.arquivados ? 'checked' : ''}> Incluir arquivados</label>
             <label class="ajuda" style="margin:0"><input type="checkbox" id="dup-historico" ${d.soComHistorico ? 'checked' : ''}> Só com receita, atestado ou exame emitido</label>
         </div>
         <p class="ajuda" style="margin:0 0 6px">${d.grupos.length} grupo${d.grupos.length === 1 ? '' : 's'} encontrado${d.grupos.length === 1 ? '' : 's'}.</p>
@@ -597,8 +598,8 @@ function htmlPacientes() {
             ${campo('pc-cns', 'CNS (cartão SUS)', sel.cns, 'inputmode="numeric"')}
             ${campo('pc-passaporte', 'Passaporte (estrangeiro)', sel.passaporte)}
             ${campo('pc-passaporte-pais', 'País do passaporte', sel.passaportePais)}
-            ${campo('pc-weight', 'Peso (kg)', sel.weight)}
-            ${campo('pc-height', 'Altura (cm)', sel.height)}
+            ${campo('pc-weight', 'Peso (kg)', sel.weight, 'inputmode="decimal" data-num="dec"')}
+            ${campo('pc-height', 'Altura (cm)', sel.height, 'inputmode="decimal" data-num="dec"')}
             <div class="largo">${[sel.pesoData && sel.weight ? `Peso de ${dataBR(sel.pesoData)}` : '', sel.alturaData && sel.height ? `altura de ${dataBR(sel.alturaData)}` : ''].filter(Boolean).length ? `<p class="ajuda">${[sel.pesoData && sel.weight ? `Peso de ${dataBR(sel.pesoData)}` : '', sel.alturaData && sel.height ? `altura de ${dataBR(sel.alturaData)}` : ''].filter(Boolean).join(' · ')}.</p>` : ''}
                 ${avisoPesoAntigo(sel) ? `<div class="aviso">⚠ ${esc(avisoPesoAntigo(sel))}</div>` : ''}</div>
             <div class="largo">${campo('pc-allergies', 'Alergias', sel.allergies, 'placeholder="Ex.: dipirona, penicilina" style="color:#b91c1c;font-weight:600"')}</div>
@@ -624,7 +625,7 @@ function htmlPacientes() {
         <p class="ajuda">Só você vê estes pacientes. Eles não estão ligados a nenhuma unidade. A lista só aparece depois de uma busca.</p>
         <form id="form-busca" class="linhas" style="margin:0 0 8px"><input id="busca-pac" class="busca" placeholder="Nome, nome da mãe, nascimento, CPF, CNS ou telefone" value="${esc(app.busca)}" autocomplete="off"><button class="btn prim" type="submit" id="btn-buscar-pac">Buscar</button><button class="btn" type="button" id="btn-novo-pac">+ Novo paciente</button><button class="btn" type="button" id="btn-duplicados" title="Procura cadastros que podem ser da mesma pessoa">Buscar duplicados</button></form>
         ${app.dup ? htmlDuplicados() : ''}
-        <label class="ajuda"><input type="checkbox" id="ver-arquivados" ${app.verArquivados ? 'checked' : ''}> Mostrar arquivados</label>
+        <label class="ajuda"><input type="checkbox" class="sw" id="ver-arquivados" ${app.verArquivados ? 'checked' : ''}> Mostrar arquivados</label>
         <div id="lista-pac">${htmlListaPacientes()}</div>
     </section>`;
 }
@@ -759,6 +760,7 @@ async function guardarUsoContinuo(ref) {
 }
 
 function ligar() {
+    ligarCamposNumericos();
     ligarCalculadoras();
     document.querySelectorAll('[data-aba]').forEach(b => b.addEventListener('click', () => abrirAba(b.dataset.aba)));
     document.querySelectorAll('[data-pag]').forEach(b => b.addEventListener('click', () => {
