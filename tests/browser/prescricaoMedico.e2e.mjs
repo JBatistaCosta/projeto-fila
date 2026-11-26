@@ -199,6 +199,20 @@ assert.deepEqual(urlsCep, ['https://brasilapi.com.br/api/cep/v2/60115000']);   /
 await pg.click('#btn-cancelar-local');
 step('CEP completo preenche rua/bairro/cidade/UF vazios pela BrasilAPI sem sobrescrever e sem enviar dado pessoal');
 
+// cache e reserva: mesmo CEP não volta à internet; BrasilAPI fora do ar → ViaCEP
+await pg.locator('.local', { hasText: 'CNES 1234567' }).locator('[data-editar]').click();
+await pg.fill('#lc-cidade', ''); await pg.fill('#lc-cep', ''); await pg.fill('#lc-cep', '60115000');
+await pg.waitForFunction(() => document.querySelector('#lc-cidade').value === 'Fortaleza');
+assert.equal(urlsCep.length, 1, 'segunda consulta do mesmo CEP vem do cache');
+let urlsReserva = [];
+await pg.route('https://brasilapi.com.br/api/cep/v2/*', (rota) => rota.fulfill({ status: 500, body: 'erro' }));
+await pg.route('https://viacep.com.br/ws/**', (rota) => { urlsReserva.push(rota.request().url()); rota.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ logradouro: 'Rua Reserva', bairro: 'Bairro R', localidade: 'Sobral', uf: 'CE' }) }); });
+await pg.fill('#lc-cidade', ''); await pg.fill('#lc-cep', ''); await pg.fill('#lc-cep', '62000000');
+await pg.waitForFunction(() => document.querySelector('#lc-cidade').value === 'Sobral');
+assert.deepEqual(urlsReserva, ['https://viacep.com.br/ws/62000000/json/']);
+await pg.click('#btn-cancelar-local');
+step('CEP: cache (mesmo CEP não consulta de novo) e reserva ViaCEP quando a BrasilAPI falha');
+
 await pg.locator('.local', { hasText: 'Consultório Centro' }).locator('[data-editar]').click();
 await pg.setInputFiles('#img-esquerda', { name: 'n.png', mimeType: 'image/png', buffer: await gerarImagem('image/png', 100, 100) });
 await pg.click('[data-rem-img="direita"]');

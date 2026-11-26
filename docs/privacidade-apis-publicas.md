@@ -8,6 +8,11 @@ Decisão do João (2026-11-25). Orientação técnica, **não parecer jurídico*
 - O resultado só preenche campos **vazios**; o médico confere. Se a consulta falhar, demorar mais de 5 s ou não achar o CEP, o preenchimento segue manual.
 - O CEP é dado de localidade (agrupa muitos endereços), mas combinado ao paciente forma dado pessoal; por isso nada do cadastro é enviado, só o número do CEP.
 
+## Serviços consultados (ordem)
+1. **Cache no próprio navegador** (30 dias; só CEP → rua/bairro/cidade/UF, sem dado de paciente).
+2. **BrasilAPI** (`brasilapi.com.br`).
+3. **ViaCEP** (`viacep.com.br`), só de reserva quando a BrasilAPI falha. Mesmas regras: só os 8 números do CEP, sem cookies nem referenciador.
+
 ## Texto sugerido para a Política de Privacidade / Termos
 > **Consulta de endereço.** O sistema utiliza APIs públicas de endereçamento para o autopreenchimento cadastral. Para isso é enviado apenas o CEP digitado, sem qualquer informação que identifique o paciente, o profissional ou a instituição, e sem cookies ou rastreadores. O preenchimento sugerido deve ser conferido pelo usuário, e o cadastro pode ser feito manualmente a qualquer momento.
 
