@@ -6,6 +6,7 @@ import { LmeView } from './LmeView.js';
 import { PrintUtils } from './PrintUtils.js';
 import { perguntar } from './dialogos.js';
 import { fichasDoMedicamento, fichaPorCid, rotuloFicha } from '../utils/ceafFichas.js';
+import { gruposDaLista, cidsDaLista } from '../utils/ceafLista.js';
 import { blocoFichaHtml, listaImpressaHtml } from './CeafFichaView.js';
 
 const hojeISO = () => new Date().toLocaleDateString('en-CA', { timeZone: 'America/Sao_Paulo' });
@@ -120,7 +121,14 @@ export function abrirLmeDialog(ctx = {}) {
     };
     const desenharFichas = (escolher = false) => {
         const box = q('lme-fichas'); const fichas = fichasAtuais();
-        if (!fichas.length) { box.innerHTML = '<div class="text-xs text-gray-500">Sem ficha de documentos para este medicamento (por enquanto só algumas fichas da SES-SP foram importadas).</div>'; return; }
+        if (!fichas.length) {
+            const ativos = [...new Set(Array.from({ length: MAX_MEDICAMENTOS }, (_, i) => ativoDaLinha(i)).filter(Boolean))];
+            const grupos = [...new Set(ativos.flatMap((a) => gruposDaLista(a)))]; const cids = [...new Set(ativos.flatMap((a) => cidsDaLista(a)))].sort();
+            box.innerHTML = '<div class="text-xs text-gray-500">Sem ficha de documentos para este medicamento (por enquanto só algumas fichas da SES-SP foram importadas).</div>'
+                + (grupos.length ? `<div class="text-[11px] mt-1"><b>Lista do Ministério (2022, a conferir):</b> grupo ${esc(grupos.join(' / '))}. <b>CIDs do PCDT</b> (clique para usar): ${cids.map((c) => `<button type="button" data-cid="${esc(c)}" class="px-1.5 py-0.5 mr-0.5 mb-0.5 border border-gray-300 rounded hover:bg-teal-100 font-mono">${esc(c)}</button>`).join('')}</div>` : '');
+            box.querySelectorAll('[data-cid]').forEach((b) => { b.onclick = () => { q('lme-cid').value = b.dataset.cid; }; });
+            return;
+        }
         const porCid = fichaPorCid(fichas, q('lme-cid').value);
         if (escolher || !fichas.some((f) => f.id === fichaId)) fichaId = (porCid || fichas[0]).id;
         const f = fichas.find((x) => x.id === fichaId);
