@@ -143,3 +143,11 @@ Referências em formato de citação; quando a calculadora for implementada, cad
 5. **Somente no módulo do médico** (não no da unidade).
 Pendentes (não respondidos): quem revisa e marca "revisado" (assumido: só João), importar tabelas da OMS na pediatria, regra "sem licença confirmada não entra".
 Próximo passo quando João pedir: etapa 1 (motor + tela + Alvarado, CURB-65 e CKD-EPI com testes).
+
+## 9. Inspiração no estilo do MDCalc, sem copiar (decisão do João, 26/11/2026)
+João gosta da abordagem do MDCalc. Vale **a ideia de organização**, não o conteúdo nem o visual:
+- **Pode inspirar (ideias não são protegidas):** formulário simples com resultado visível já na mesma tela; blocos "Quando usar", "Como interpretar", "Cuidados/limitações", "Fórmula ou critérios" e "Referências"; resultado com a faixa destacada e a pontuação item a item; busca e favoritos.
+- **Não pode copiar:** textos, rótulos, dicas, tabelas, imagens, ícones, layout/identidade visual e a lista curada de calculadoras do MDCalc. Escrever tudo com palavras próprias a partir do **artigo original**, no visual do próprio app (mesmos componentes e cores do módulo do médico).
+- **Como garantir:** cada texto vem do artigo/diretriz citado em `fontes`; não abrir o MDCalc para redigir; revisão do João antes de "revisado".
+- **Estrutura de cada página de calculadora (proposta):** 1) Para que serve e quando não usar; 2) Campos (com "do cadastro" quando vier do paciente); 3) Resultado + interpretação (sem conduta); 4) Como foi calculado (itens marcados); 5) Cuidados; 6) Fontes, versão e "a conferir"; 7) Copiar texto / levar à justificativa.
+- **Extras que combinam com o estilo (opcionais, para depois):** busca por nome/sigla/especialidade e favoritos do médico (guardados no perfil dele, sem dado de paciente).
