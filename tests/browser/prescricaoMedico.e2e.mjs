@@ -115,14 +115,14 @@ assert.equal(await pg.inputValue('#p-nome-impressao'), 'maiusculas');   // padr�
 assert.equal((await pg.evaluate(() => globalThis.__fs.get('user_profiles/u1'))).profissional.nomeImpressao, 'maiusculas');
 
 await aba('Locais'); await pg.click('#btn-novo-local');
-await pg.fill('#l-nome', 'Consultório Centro'); await pg.fill('#l-endereco', 'Rua A, 10'); await pg.fill('#l-contato1', '(11) 3000-0000');
+await pg.fill('#l-nome', 'Consultório Centro'); await pg.fill('#lc-logradouro', 'Rua A, 10'); await pg.fill('#l-contato1', '(11) 3000-0000');
 await pg.click('#btn-salvar-local');
 await pg.locator('.local', { hasText: 'Consultório Centro' }).waitFor();
 step('local de atendimento cadastrado');
 
 // o local em uso fica guardado na conta (não só no navegador)
 await pg.click('#btn-novo-local');
-await pg.fill('#l-nome', 'Local B'); await pg.fill('#l-endereco', 'Rua B, 20'); await pg.fill('#l-contato1', '(11) 3111-1111');
+await pg.fill('#l-nome', 'Local B'); await pg.fill('#lc-logradouro', 'Rua B, 20'); await pg.fill('#l-contato1', '(11) 3111-1111');
 await pg.click('#btn-salvar-local');
 await pg.locator('.local', { hasText: 'Local B' }).waitFor();
 const idLocal = (nome) => pg.evaluate((nome) => [...globalThis.__fs.entries()].find(([k, v]) => k.includes('/locais_atendimento/') && v.nome === nome)[0].split('/').pop(), nome);
@@ -161,12 +161,30 @@ assert.deepEqual(dims, { esquerda: [480, 240], direita: [160, 480] });
 step('até 2 imagens por local, uma em cada canto, reduzidas antes de enviar');
 
 await pg.locator('.local', { hasText: 'Consultório Centro' }).locator('[data-editar]').click();
-await pg.fill('#l-cidade', 'São Paulo'); await pg.click('#btn-salvar-local');
+await pg.fill('#lc-cidade', 'São Paulo'); await pg.click('#btn-salvar-local');
 await pg.locator('.local', { hasText: 'São Paulo' }).waitFor();
 const loc2 = await localAtual();
 assert.equal(loc2.logoEsquerda, loc.logoEsquerda); assert.equal(loc2.logoDireita, loc.logoDireita);
 assert.equal((await arquivosArmazenados()).length, 2);
 step('editar o local sem mexer nas imagens mantém as imagens');
+
+// endereço em campos, WhatsApp e CNES no local
+await pg.locator('.local', { hasText: 'Consultório Centro' }).locator('[data-editar]').click();
+assert.equal(await pg.inputValue('#lc-logradouro'), 'Rua A, 10');   // endereço antigo (uma linha) vai para o campo da rua
+await pg.fill('#lc-cep', '62170000'); assert.equal(await pg.inputValue('#lc-cep'), '62170-000');
+await pg.fill('#lc-logradouro', 'Rua A'); await pg.fill('#lc-numero', '10'); await pg.fill('#lc-bairro', 'Centro'); await pg.fill('#lc-uf', 'sp');
+assert.equal(await pg.inputValue('#lc-uf'), 'SP');
+await pg.check('#l-contato1-whats');
+await pg.fill('#l-cnes', '12ab345'); assert.equal(await pg.inputValue('#l-cnes'), '12345');   // só números
+await pg.click('#btn-salvar-local');   // CNES com 5 números: recusa
+await pg.waitForTimeout(300);
+assert.ok(await pg.locator('#btn-salvar-local').isVisible(), 'CNES incompleto não salva');
+await pg.fill('#l-cnes', '1234567'); await pg.click('#btn-salvar-local');
+await pg.locator('.local', { hasText: 'CNES 1234567' }).waitFor();
+const locEnd = await localAtual();
+assert.equal(locEnd.cep, '62170000'); assert.equal(locEnd.endereco, 'Rua A, 10 — Centro'); assert.equal(locEnd.contato1Whats, true); assert.equal(locEnd.cnes, '1234567');
+assert.match(await pg.locator('.local', { hasText: 'CNES 1234567' }).innerText(), /CEP 62170-000[\s\S]*\(WhatsApp\)/);
+step('local: endereço em campos, CEP, WhatsApp e CNES (só 7 números; endereço antigo preenche a rua)');
 
 await pg.locator('.local', { hasText: 'Consultório Centro' }).locator('[data-editar]').click();
 await pg.setInputFiles('#img-esquerda', { name: 'n.png', mimeType: 'image/png', buffer: await gerarImagem('image/png', 100, 100) });

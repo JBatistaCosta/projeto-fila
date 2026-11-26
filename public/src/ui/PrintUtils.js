@@ -1,4 +1,5 @@
 // src/ui/PrintUtils.js
+import { linhasEmitente } from '../utils/cabecalhoLocal.js';
 // Shared print utilities — header, footer, CSS — used by all print views
 // (PrescriptionView, ExamView, HospitalPrescriptionView, LabExamView)
 
@@ -92,14 +93,14 @@ export const PrintUtils = {
         const doctorCRM      = localSettings.crm  || user.crm || '___';
         const doctorUF       = localSettings.uf   || user.uf  || 'UF';
         const councilDisplay = localSettings.councilCustomAcronym || `CRM-${doctorUF}`;
-        const endereco = `${config.endereco || ''} ${config.cidade ? '- ' + config.cidade : ''} ${config.uf ? '- ' + config.uf : ''}`.trim();
-        const contato  = config.contato1 || config.contato2 || '';
+        const { endereco: enderecoLinha, contato, cnes } = linhasEmitente(config);
+        const endereco = enderecoLinha.trim();
 
         return `
         <div class="section-label">EMITENTE</div>
         <div class="data-box">
             <div><strong>Dr(a). ${doctorName}</strong> (${councilDisplay} ${doctorCRM})</div>
-            <div style="font-size: 9pt; margin-top: 2px; color:#444;">${endereco}${contato ? ' &nbsp;|&nbsp; Tel: ' + contato : ''}</div>
+            <div style="font-size: 9pt; margin-top: 2px; color:#444;">${endereco}${contato ? ' &nbsp;|&nbsp; Tel: ' + contato : ''}${cnes ? ' &nbsp;|&nbsp; CNES: ' + cnes : ''}</div>
         </div>`;
     },
 

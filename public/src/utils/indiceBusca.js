@@ -6,7 +6,7 @@
 // Limite aceito: erro de digitação nas 3 primeiras letras do nome só é achado se o som for igual (n:).
 import { phoneticKey, prefixKeys } from './medFuzzy.js';
 
-export const VERSAO_INDICE = 1;
+export const VERSAO_INDICE = 2;   // 2: telefone do contato/responsável também entra no índice
 export const MAX_CANDIDATOS = 200;
 
 const semAcento = (s) => String(s ?? '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
@@ -27,7 +27,7 @@ export function chavesIndice(p = {}) {
         ch.add('p:' + w.slice(0, 3));
         if (w.length >= 3) ch.add('n:' + phoneticKey(w));
     }
-    for (const campo of [p.cpf, p.cns, p.telefone, p.passaporte]) janelas(campo).forEach((k) => ch.add(k));
+    for (const campo of [p.cpf, p.cns, p.telefone, p.contatoTelefone, p.passaporte]) janelas(campo).forEach((k) => ch.add(k));
     if (/^\d{4}-\d{2}-\d{2}$/.test(String(p.birthdate || ''))) ch.add('b:' + p.birthdate);
     return [...ch];
 }

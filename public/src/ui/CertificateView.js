@@ -1,5 +1,6 @@
 // src/ui/CertificateView.js
 import { institutionNow } from '../utils/helpers.js';
+import { linhasEmitente } from '../utils/cabecalhoLocal.js';
 
 export class CertificateView {
     static getModalHTML(patient) {
@@ -161,8 +162,9 @@ export class CertificateView {
             mantenedora: config?.nomeMantenedora || 'PREFEITURA MUNICIPAL',
             secundaria: config?.nomeSecundaria || 'SECRETARIA DE SAÚDE',
             nome: config?.nomeInstituicao || 'UNIDADE DE SAÚDE',
-            endereco: `${config?.endereco || ''} ${config?.cidade ? '- ' + config?.cidade : ''} ${config?.uf ? '- ' + config?.uf : ''}`,
-            contato: config?.contato1 || config?.contato2 || '',
+            endereco: linhasEmitente(config).endereco,
+            contato: linhasEmitente(config).contato,
+            cnes: linhasEmitente(config).cnes,
             cidade: config?.cidade || '',
             uf: config?.uf || ''
         };
@@ -274,7 +276,7 @@ export class CertificateView {
                 <div class="section-label">EMITENTE</div>
                 <div class="data-box">
                     <div><strong>Dr(a). ${doctorName}</strong> (${councilDisplay} ${doctorCRM})</div>
-                    <div style="font-size: 9pt; margin-top: 2px; color:#444;">${inst.endereco} &nbsp;|&nbsp; Tel: ${inst.contato}</div>
+                    <div style="font-size: 9pt; margin-top: 2px; color:#444;">${inst.endereco} &nbsp;|&nbsp; Tel: ${inst.contato}${inst.cnes ? ` &nbsp;|&nbsp; CNES: ${inst.cnes}` : ''}</div>
                 </div>
                 
                 <div class="section-label">PACIENTE</div>

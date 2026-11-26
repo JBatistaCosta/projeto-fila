@@ -2,15 +2,17 @@
 // Aceita digitar só números ou colar já formatado; o cursor não pula quando se edita no meio; CPF/CNS completos mas errados
 // ganham aviso (borda vermelha + texto), sem travar a digitação. Quem salva/imprime decide se bloqueia (ver `validarPaciente`).
 import { mascaraCpf, mascaraCns, mascaraTelefone, cpfValido, cnsValido } from '../utils/pacientesMedico.js';
+import { mascaraCep } from '../utils/enderecoMedico.js';
 
 const TIPOS = {
     cpf: { fn: mascaraCpf, completo: 11, valido: cpfValido, msg: 'CPF inválido: confira os números.', placeholder: '000.000.000-00' },
     cns: { fn: mascaraCns, completo: 15, valido: cnsValido, msg: 'CNS com dígito verificador diferente: confira os números.', placeholder: '000 0000 0000 0000' },
+    cep: { fn: mascaraCep, completo: 8, valido: null, msg: '', placeholder: '00000-000' },
     telefone: { fn: mascaraTelefone, completo: 0, valido: null, msg: '', placeholder: '(00) 00000-0000' },
 };
 const nDigitos = (t) => String(t).replace(/\D/g, '').length;
 
-/** @param {HTMLInputElement} input @param {'cpf'|'cns'|'telefone'} tipo */
+/** @param {HTMLInputElement} input @param {'cpf'|'cns'|'cep'|'telefone'} tipo */
 export function ligarMascara(input, tipo) {
     const cfg = TIPOS[tipo];
     if (!input || !cfg || input.dataset.mascara) return;

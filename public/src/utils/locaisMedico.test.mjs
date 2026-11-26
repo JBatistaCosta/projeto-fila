@@ -66,3 +66,24 @@ test('imagens do cabeçalho: só https, caminho só do próprio padrão, e vão 
     assert.equal(c.logo2_url, 'https://x.test/e.png');   // esquerda
     assert.equal(c.logo1_url, 'https://x.test/d.png');   // direita
 });
+
+test('local com endereço em campos: linha montada, CEP só números, WhatsApp', () => {
+    const l = normalizarLocal({ ...ok, endereco: '', logradouro: 'Rua A', numero: '10', complemento: 'sala 2', bairro: 'Centro', cep: '62170-000', contato1Whats: true });
+    assert.equal(l.endereco, 'Rua A, 10, sala 2 — Centro');
+    assert.equal(l.cep, '62170000');
+    assert.equal(l.contato1Whats, true);
+    assert.equal(l.contato2Whats, false);
+});
+
+test('local antigo (só `endereco`) continua igual', () => {
+    const l = normalizarLocal(ok);
+    assert.equal(l.endereco, 'Rua A, 10');
+    assert.equal(l.logradouro, '');
+});
+
+test('CNES: tira pontuação, exige 7 números; CEP incompleto é recusado', () => {
+    assert.equal(normalizarLocal({ ...ok, cnes: '123.4567' }).cnes, '1234567');
+    assert.deepEqual(validarLocal({ ...ok, cnes: '1234567' }), []);
+    assert.match(validarLocal({ ...ok, cnes: '12345' })[0], /CNES/);
+    assert.match(validarLocal({ ...ok, cep: '621' })[0], /CEP/);
+});

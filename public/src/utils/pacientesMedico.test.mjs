@@ -305,3 +305,25 @@ _t('CNS definitivo e provisório calculados', () => {
     _assert.equal(_cnsValido(cns), true);
     _assert.equal(_cnsValido(cns.slice(0, 14) + ((Number(cns[14]) + 1) % 10)), false);
 });
+
+import { normalizarPaciente as _np, validarPaciente as _vp, buscarPacientes as _bp } from './pacientesMedico.js';
+import { test as _t2 } from 'node:test';
+import _as2 from 'node:assert/strict';
+_t2('paciente: endereço em campos monta a linha; sem campos, vale o texto antigo', () => {
+    const n = _np({ name: 'Ana', enderecoDet: { logradouro: 'Rua A', numero: '10', bairro: 'Centro', cidade: 'Mucambo', uf: 'ce', cep: '62170-000' }, address: 'antigo' });
+    _as2.equal(n.address, 'Rua A, 10 — Centro — Mucambo/CE — CEP 62170-000');
+    _as2.equal(n.enderecoDet.uf, 'CE');
+    _as2.equal(_np({ name: 'Ana', address: 'LAGES DO AÇUDE, S/N' }).address, 'LAGES DO AÇUDE, S/N');
+    _as2.equal(_np({ name: 'Ana' }).address, '');
+});
+_t2('paciente: contato de recado, WhatsApp e validação de CEP/telefone', () => {
+    const n = _np({ name: 'Ana', telefoneWhatsapp: true, contatoNome: ' Maria ', contatoParentesco: 'mãe', contatoTelefone: '(88) 99232-6617' });
+    _as2.equal(n.telefoneWhatsapp, true); _as2.equal(n.contatoNome, 'Maria'); _as2.equal(_np({ name: 'x' }).telefoneWhatsapp, false);
+    _as2.deepEqual(_vp({ name: 'Ana', enderecoDet: { cep: '123' } }), ['CEP deve ter 8 números.']);
+    _as2.deepEqual(_vp({ name: 'Ana', contatoTelefone: '8899' }), ['Telefone do contato incompleto: confira os números.']);
+    _as2.deepEqual(_vp({ name: 'Ana', telefone: '3654-1140', contatoTelefone: '(88) 99232-6617' }), []);
+});
+_t2('busca acha o paciente também pelo telefone do contato', () => {
+    const lista = [{ name: 'Criança Um', contatoTelefone: '(88) 99232-6617' }, { name: 'Outro', telefone: '(11) 90000-0000' }];
+    _as2.deepEqual(_bp(lista, '992326').map(p => p.name), ['Criança Um']);
+});

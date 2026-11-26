@@ -1,6 +1,7 @@
 // src/ui/PrescriptionView.js
 
 import { cpfParaExibir } from '../utils/pacientesMedico.js';
+import { linhasEmitente } from '../utils/cabecalhoLocal.js';
 import { PrintUtils } from './PrintUtils.js';
 import { escapeHtml as esc } from '../utils/escapeHtml.js';
 import { PRESC_UNITS } from '../utils/prescUnits.js';
@@ -546,9 +547,9 @@ export const PrescriptionView = {
             mantenedora: config?.semPadroes ? (config?.nomeMantenedora || '') : (config?.nomeMantenedora || 'PREFEITURA MUNICIPAL'),
             secundaria: config?.semPadroes ? (config?.nomeSecundaria || '') : (config?.nomeSecundaria || 'SECRETARIA DE SAÚDE'),
             nome: config?.semPadroes ? (config?.nomeInstituicao || '') : (config?.nomeInstituicao || 'UNIDADE DE SAÚDE'),
-            cnes: config?.cnes || '',
-            endereco: `${config?.endereco || ''} ${config?.cidade ? '- ' + config?.cidade : ''} ${config?.uf ? '- ' + config?.uf : ''}`,
-            contato: config?.contato1 || config?.contato2 || '',
+            cnes: linhasEmitente(config).cnes,
+            endereco: linhasEmitente(config).endereco,
+            contato: linhasEmitente(config).contato,
             cidade: config?.cidade || '',
             uf: config?.uf || ''
         };
@@ -618,7 +619,7 @@ ${PRINT_CSS}
         const viaLabel = viaNumber === 1 ? "1ª VIA (FARMÁCIA)" : "2ª VIA (PACIENTE)";
         let ageStr = '';
         if (data.birthdate) ageStr = `(${data.age || ''})`;
-        const emitenteLinha2 = `${esc(inst.endereco)} &nbsp;|&nbsp; Tel: ${esc(inst.contato)}`;
+        const emitenteLinha2 = `${esc(inst.endereco)} &nbsp;|&nbsp; Tel: ${esc(inst.contato)}${inst.cnes ? ` &nbsp;|&nbsp; CNES: ${esc(inst.cnes)}` : ''}`;
 
         // RENDERIZAÇÃO DOS ITENS MANUALMENTE
         let currentCounter = startIndex;
