@@ -455,6 +455,20 @@ export class PrescriptionModal {
             });
         }
 
+        // LME (medicamento de alto custo do SUS): só no módulo do médico; abre a janela de conferência com os itens da receita que têm o selo LME
+        const lmeBtn = this.container.querySelector('#btn-open-lme');
+        if (lmeBtn && typeof this.onOpenLme === 'function') {
+            lmeBtn.style.display = '';
+            lmeBtn.onclick = () => this.onOpenLme({
+                id: this.patientData?.id,
+                name: document.getElementById('presc-name')?.value || '',
+                weight: document.getElementById('presc-weight')?.value || '',
+                height: document.getElementById('presc-height')?.value || '',
+                cpf: document.getElementById('presc-cpf')?.value || '',
+                items: this.items,
+            });
+        }
+
         const val = (id) => (document.getElementById(id)?.value || '').trim();
         const chip = (txt, cls = '') => `<span class="pb-chip ${cls}">${esc(txt)}</span>`;
         const refresh = () => {

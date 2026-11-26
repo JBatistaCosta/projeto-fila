@@ -46,3 +46,17 @@ export function altoCustoNota(med) {
     const n = altoCustoLme(med);
     return (n && ALTO_CUSTO_NOTAS[n]) || '';
 }
+
+/**
+ * Item da receita (ou do catálogo) tem o selo LME? Usa os ativos guardados no item (`catalog.ativos_ids`, "a_adalimumabe"),
+ * senão o nome do item (quem digita o princípio ativo à mão). A marca comercial sozinha não casa.
+ */
+export function altoCustoLmeDoItem(item) {
+    const ids = item?.catalog?.ativos_ids || item?.ativos_ids || [];
+    if (ids.length) {
+        const nomes = ids.map((id) => String(id).replace(/^a_/, '').replace(/_/g, ' '));
+        const hit = altoCustoLme(nomes.join(' + '));
+        if (hit) return hit;
+    }
+    return altoCustoLme(item?.name || '');
+}

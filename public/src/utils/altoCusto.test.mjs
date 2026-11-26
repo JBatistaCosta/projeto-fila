@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { altoCustoLme, altoCustoNota, chaveAtivos } from './altoCusto.js';
+import { altoCustoLme, altoCustoNota, altoCustoLmeDoItem, chaveAtivos } from './altoCusto.js';
 import { ALTO_CUSTO_LME } from '../data/altoCustoLme.js';
 
 test('ativo simples, com acento e caixa diferentes', () => {
@@ -44,4 +44,12 @@ test('insulinas: glargina, degludeca, lispro, asparte ganham selo e nota; glulis
     assert.equal(altoCustoLme('insulina glulisina'), null);
     assert.equal(altoCustoLme('insulina nph'), null);
     assert.equal(altoCustoNota('dipirona'), '');
+});
+test('item da receita: ativos guardados, nome digitado; marca sozinha não casa', () => {
+    assert.ok(altoCustoLmeDoItem({ name: 'Humira 40 mg', catalog: { ativos_ids: ['a_adalimumabe'] } }));
+    assert.ok(altoCustoLmeDoItem({ name: 'X', catalog: { ativos_ids: ['a_budesonida', 'a_formoterol'] } }));
+    assert.ok(altoCustoLmeDoItem({ name: 'Adalimumabe 40 mg', catalog: null }) === null);  // com dose no nome não casa: depende do catálogo
+    assert.ok(altoCustoLmeDoItem({ name: 'sirolimo' }));
+    assert.equal(altoCustoLmeDoItem({ name: 'Humira' }), null);
+    assert.equal(altoCustoLmeDoItem(null), null);
 });

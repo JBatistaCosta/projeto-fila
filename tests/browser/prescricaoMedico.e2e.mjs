@@ -474,6 +474,36 @@ assert.equal(await pg.inputValue('#presc-name'), 'José da Conceição');
 await pg.evaluate(() => { const m = window.__prescricao.modal; m.items = []; m.refreshList(); });
 step('atestado a partir da receita: página inteira com o paciente atendido e a barra fina; Voltar devolve a receita intacta');
 
+// LME (medicamento de alto custo do SUS): botão na receita; só os itens com selo LME entram; imprime o formulário oficial de fundo
+await pg.evaluate(() => {
+  window.open = (...a) => ({ document: { open() {}, write(h) { window.__ultimoHtml = h; }, close() {} }, focus() {}, print() {}, close() {} });
+  const m = window.__prescricao.modal;
+  m.items = [{ name: 'Humira 40 mg', usage: '1 caneta a cada 15 dias', total: '2 canetas', catalog: { ativos_ids: ['a_adalimumabe'] } }, { name: 'Dipirona 500 mg', usage: '1 cp se dor', total: '10 comprimidos' }];
+  m.refreshList(); window.__ultimoHtml = '';
+});
+assert.ok(await pg.locator('#btn-open-lme').isVisible());
+await pg.click('#btn-open-lme');
+await pg.locator('#lme-overlay').waitFor();
+assert.equal(await pg.inputValue('#lme-nome'), 'JOSÉ DA CONCEIÇÃO');   // nome na impressão: MAIÚSCULAS (padrão do médico)
+assert.equal(await pg.inputValue('#lme-med-0'), 'Humira 40 mg');
+assert.equal(await pg.inputValue('#lme-med-1'), '', 'Dipirona não é LME: fica fora');
+await pg.fill('#lme-q-0-0', '2'); await pg.click('#lme-repetir');
+assert.equal(await pg.inputValue('#lme-q-0-5'), '2');
+await pg.fill('#lme-cid', 'M05.8'); await pg.fill('#lme-anam', 'Artrite reumatoide ativa'); await pg.selectOption('#lme-trat', 'SIM');
+assert.ok(await pg.locator('#lme-trat-rel').isVisible());
+await pg.fill('#lme-trat-rel', 'Metotrexato 20 mg/sem'); await pg.selectOption('#lme-raca', 'Parda');
+globalThis.__ultimaPergunta = '';
+await pg.click('#lme-print');   // campos obrigatórios em branco: pergunta (o teste confirma) e imprime
+await pg.waitForFunction(() => /lme-6m/.test(window.__ultimoHtml || ''));
+const htmlLme = await pg.evaluate(() => window.__ultimoHtml);
+assert.match(globalThis.__ultimaPergunta, /Campos obrigatórios em branco[\s\S]*4 - Nome da mãe/);
+assert.match(htmlLme, /lme-6m\.png/); assert.match(htmlLme, /Humira 40 mg/); assert.match(htmlLme, /M05\.8/); assert.match(htmlLme, /Metotrexato 20 mg\/sem/);
+await pg.keyboard.press('Escape'); await pg.waitForTimeout(100);
+assert.equal(await pg.locator('#lme-overlay').count(), 0, 'Esc fecha só a janela do LME');
+assert.ok(await pg.locator('#presc-name').isVisible());
+await pg.evaluate(() => { const m = window.__prescricao.modal; m.items = []; m.refreshList(); window.__ultimoHtml = ''; });
+step('LME a partir da receita: só itens com selo LME, aviso de obrigatórios, impressão com o formulário de fundo');
+
 await pg.fill('#presc-weight', '19');
 await pg.evaluate(() => { const m = window.__prescricao.modal; m.items = [{ name: 'Amoxicilina 500 mg cápsula', usage: 'Tomar 1 cápsula de 8/8 h por 7 dias', total: '21 cápsulas' }]; return m.copyPrescriptionText(); });
 await pg.waitForTimeout(400);

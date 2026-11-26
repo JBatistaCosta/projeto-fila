@@ -27,7 +27,7 @@ import { botaoOlho } from './ui/olhoRevelar.js';
 import { ligarBuscaPacienteNoCampo } from './ui/PacienteLookup.js';
 import { abrirPainelPaciente } from './ui/PainelPaciente.js';
 import { aprimorarCampoData, primeiraDataInvalida } from './ui/CampoData.js';
-import { validarPaciente, normalizarPaciente, buscarPacientes, buscaPacienteValida, acharPorNome, idadeTexto, dataBR, registroReceita, registroAtestado, registroExame, nomesDosExames, resumoItens, incluirUsoContinuo, resolverUsoContinuo, editarUsoContinuo, acharDuplicatas, buscarGruposDuplicatas, MOTIVOS_DUPLICATA, atualizarDatasMedidas, avisoPesoAntigo, MINIMOS_ABA, detalhePaciente, cpfParaExibir, formatarNomePessoa, modoNomeImpressao } from './utils/pacientesMedico.js';
+import { validarPaciente, normalizarPaciente, buscarPacientes, buscaPacienteValida, acharPorNome, idadeTexto, dataBR, registroReceita, registroAtestado, registroExame, nomesDosExames, resumoItens, incluirUsoContinuo, resolverUsoContinuo, editarUsoContinuo, acharDuplicatas, buscarGruposDuplicatas, MOTIVOS_DUPLICATA, atualizarDatasMedidas, avisoPesoAntigo, MINIMOS_ABA, detalhePaciente, cpfParaExibir, formatarNomePessoa, modoNomeImpressao, nomeParaImpressao } from './utils/pacientesMedico.js';
 import { htmlCamposEndereco, htmlCamposContato, ligarCamposEndereco, lerEnderecoDosCampos, lerContatoDosCampos } from './ui/CamposEndereco.js';
 import { ligarMascara } from './ui/MascaraCampo.js';
 import { mascaraCep } from './utils/enderecoMedico.js';
@@ -1123,6 +1123,25 @@ async function reimprimirAtestado(r) {
     });
 }
 
+/** LME (alto custo, SUS): janela de conferência pré-preenchida com a receita aberta, o cadastro do paciente e o local. Nada é gravado. */
+async function abrirLme(snapshot = {}) {
+    if (!prepararEmitente()) return;
+    const [{ abrirLmeDialog }, { linhasDeMedicamentos }, { altoCustoLmeDoItem }] = await Promise.all([
+        import('./ui/LmeDialog.js'), import('./utils/lme.js'), import('./utils/altoCusto.js'),
+    ]);
+    const c = app.pacientes.find(p => p.id === snapshot.id) || await acharCadastrado(snapshot.name);
+    const info = PrintUtils.resolveDoctorInfo(state.user || {});
+    abrirLmeDialog({
+        paciente: {
+            nome: nomeParaImpressao(snapshot.name || c?.name || '', modoNomeImpressao(app.profissional)), mae: c?.nomeMae || '', peso: snapshot.weight || c?.weight || '', altura: snapshot.height || c?.height || '',
+            telefone: c?.telefone || '', email: c?.email || '', cpf: snapshot.cpf || c?.cpf || '', cns: c?.cns || '',
+        },
+        medicamentos: linhasDeMedicamentos(snapshot.items || [], (i) => !!altoCustoLmeDoItem(i)),
+        config: state.config || {},
+        medico: { nome: info.doctorName },
+    });
+}
+
 /** Abre a receita com o cabeçalho do local escolhido, sem unidade (state.establishmentId = null). */
 function novaReceita(...args) { return semAbrirDuas(() => novaReceitaImpl(...args)); }
 async function novaReceitaImpl(paciente = null, itensIniciais = null, opcoes = {}) {
@@ -1138,6 +1157,7 @@ async function novaReceitaImpl(paciente = null, itensIniciais = null, opcoes = {
     modal.institutionOverride = config;
     modal.onIssued = aoEmitir;
     modal.onOpenCertificate = (snapshot) => novoAtestado({ snapshot });   // botão Atestado da receita
+    modal.onOpenLme = (snapshot) => abrirLme(snapshot);   // botão LME da receita (medicamento de alto custo)
     ligarBuscaNoModal(modal);
     app.modal = modal;   // guardado para o teste de navegador (tests/browser/prescricaoMedico.e2e.mjs)
     try {
