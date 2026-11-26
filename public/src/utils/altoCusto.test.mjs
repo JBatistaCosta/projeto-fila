@@ -23,7 +23,7 @@ test('associação: ordem não importa e ativo sozinho não casa', () => {
 test('fora da lista, grupos e descontinuados não ganham selo', () => {
     assert.equal(altoCustoLme('dipirona'), null);
     assert.equal(altoCustoLme('selegilina'), null);
-    assert.equal(altoCustoLme('insulina glargina'), null);
+    assert.equal(altoCustoLme('insulina nph'), null);
     assert.equal(altoCustoLme(''), null);
     assert.equal(altoCustoLme(null), null);
 });
