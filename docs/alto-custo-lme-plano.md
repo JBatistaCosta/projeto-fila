@@ -42,3 +42,10 @@ A) Tabela de medicamentos/CID/PCDT (dados) + marcador no catálogo. B) LME (form
 - Campos numerados: 1 CNES*, 2 estabelecimento, 3 paciente*, 4 mãe*, 5 peso*, 6 altura*, 7 medicamentos (até 6 linhas) com 8 quantidade solicitada por mês (1º ao 6º mês)*, 9 CID-10*, 10 diagnóstico, 11 anamnese*, 12 tratamento prévio (não/sim, relatar)*, 13 atestado de capacidade (incapaz? nome do responsável)*, 14 médico*, 15 CNS do médico*, 16 data*, 17 assinatura e carimbo*, 18 preenchido por (paciente/mãe/responsável/médico/outro + CPF), 19 raça/cor/etnia*, 20 telefones, 21 documento (CPF ou CNS), 22 e-mail, 23 assinatura do responsável*.
 - Decisão técnica provável: seguir o caminho do APAC (imagem de fundo + dados por cima), pois assim a impressão não depende de leitor de PDF; preencher o PDF direto (pdf-lib) é alternativa. A decidir com João.
 - A consulta por medicamento da SES-SP (relação estadual) estava com erro 503 quando tentei ler (2026-11-26); tentar de novo ou João cola o conteúdo. Conferir termos de uso antes de qualquer cópia automática.
+
+## 7. Etapa 1 pronta (2026-11-26): selo "LME" por princípio ativo
+Decisões do João: selo ÚNICO ("LME"); modelo nacional do LME, versão de 6 meses; TERs ficam para depois.
+- Lista: `public/src/data/altoCustoLme.js` (≈230 itens copiados à mão pelo João da relação estadual da SES-SP, 2026-11-25; **a conferir**; é lista estadual). Classes ("Insulina análoga de ação prolongada/rápida", complemento para fenilcetonúria) ficam em `ALTO_CUSTO_GRUPOS` sem selo automático até o João listar os ativos; "selegilina" (descontinuada) sem selo.
+- Casamento: `public/src/utils/altoCusto.js` (`altoCustoLme(med)`): ignora acento/caixa e sal ("enoxaparina sódica"), associação em qualquer ordem, ativo sozinho não casa com associação (tiotrópio ≠ tiotrópio + olodaterol). Usa `regexmed.ativos` quando existe, senão o nome genérico. Testes: `altoCusto.test.mjs`.
+- Tela: selo verde "LME" na linha do resultado da busca de medicação (`PrescriptionModal.js`), com dica de que é lista da SES-SP a conferir. Só informa, nunca bloqueia.
+- Próximas: janela "Documentos de alto custo" + LME 6 meses (etapa B).

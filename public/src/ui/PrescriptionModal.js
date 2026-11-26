@@ -69,6 +69,7 @@ import { formatBrandName } from '../utils/medicalName.js';
 import { receitaParaTexto } from '../utils/receitaTexto.js';
 import { ImportReceitaDialog } from './ImportReceitaDialog.js';
 import { candidatosDoCatalogo, nomesAlternativos } from '../utils/importCatalogo.js';
+import { altoCustoLme } from '../utils/altoCusto.js';
 import { bodySurfaceArea } from '../utils/bodySurface.js';
 import { parseAllergies, describeCondition, ASPECTS } from '../utils/caseLogic.js';
 import { applyCasesToItem, buildCaseResult } from '../utils/caseItem.js';
@@ -1140,6 +1141,9 @@ export class PrescriptionModal {
                             const highAlert = v.is_high_alert
                                 ? `<span class="bg-rose-100 text-rose-700 px-1 py-0.5 rounded text-[9px] font-bold">ALTO RISCO</span>`
                                 : '';
+                            const lmeSelo = altoCustoLme(v)
+                                ? `<span class="bg-teal-100 text-teal-800 px-1 py-0.5 rounded text-[9px] font-bold" title="Medicamento do Componente Especializado (alto custo SUS): costuma exigir LME. Lista da SES-SP, a conferir.">LME</span>`
+                                : '';
                             const isFav = source === 'personal';
                             const favBtn = isFav
                                 ? `<span class="text-violet-500 shrink-0" title="Nos seus favoritos">&#9733;</span>`
@@ -1176,7 +1180,7 @@ export class PrescriptionModal {
                                         ${favBtn}
                                         <strong class="text-sm text-blue-800 truncate">${esc(tradeDisplay)}</strong>
                                     </div>
-                                    <div class="flex items-center gap-1 shrink-0">${highAlert}${source === 'generic' && v.generic_count ? `<span class="text-[9px] text-slate-500" title="Produtos com esta apresentação no catálogo">${v.generic_count} ${v.generic_count === 1 ? 'produto' : 'produtos'}</span>` : ''}${sourceBadge}</div>
+                                    <div class="flex items-center gap-1 shrink-0">${highAlert}${lmeSelo}${source === 'generic' && v.generic_count ? `<span class="text-[9px] text-slate-500" title="Produtos com esta apresentação no catálogo">${v.generic_count} ${v.generic_count === 1 ? 'produto' : 'produtos'}</span>` : ''}${sourceBadge}</div>
                                 </div>
                                 <div class="text-xs text-gray-500 flex justify-between items-center">
                                     <span>${esc(v.concentration)} ${esc(v.form)} ${v.unit_volume ? '(' + esc(v.unit_volume) + ')' : ''}</span>

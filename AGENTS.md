@@ -38,3 +38,6 @@ Ver docs/envio-digital-documentos.md. Botão "Enviar ao paciente" na janela de i
 
 ## Endereço, telefones e CNES do médico (CEP pela BrasilAPI)
 Ver docs/prescricao-medico.md (seção "Endereço em campos, telefones e CNES") e docs/privacidade-apis-publicas.md. Endereço em campos: `utils/enderecoMedico.js` + `ui/CamposEndereco.js` (paciente `enderecoDet`, local); cabeçalho impresso: `utils/cabecalhoLocal.js`. CEP completo: cache do navegador → BrasilAPI → ViaCEP de reserva (`utils/buscaCep.js`, lista `PROVEDORES`): só os 8 números saem, só preenche campo vazio, falha nunca trava. Qualquer outro serviço externo com dado de paciente exige decisão do João e texto de privacidade.
+
+## Medicamentos de alto custo (CEAF): selo LME, LME e documentos
+Ver docs/alto-custo-lme-plano.md. Selo único "LME" por princípio ativo (`public/src/data/altoCustoLme.js` + `utils/altoCusto.js`; lista da SES-SP, **a conferir**, só informa). Próximo: LME nacional de 6 meses (modelo em PDF editável, como o APAC: imagem de fundo + dados por cima). TERs por PCDT ficam para depois. Teste: `node --test public/src/utils/altoCusto.test.mjs`.

@@ -1,0 +1,38 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { altoCustoLme, chaveAtivos } from './altoCusto.js';
+import { ALTO_CUSTO_LME } from '../data/altoCustoLme.js';
+
+test('ativo simples, com acento e caixa diferentes', () => {
+    assert.ok(altoCustoLme('ADALIMUMABE'));
+    assert.ok(altoCustoLme('Ácido Zoledrônico'));
+    assert.ok(altoCustoLme('acido zoledronico'));
+});
+test('sal e hidratação não atrapalham', () => {
+    assert.ok(altoCustoLme('ENOXAPARINA'));
+    assert.ok(altoCustoLme('enoxaparina sódica'));
+});
+test('associação: ordem não importa e ativo sozinho não casa', () => {
+    assert.ok(altoCustoLme('budesonida + formoterol'));
+    assert.ok(altoCustoLme('FORMOTEROL + BUDESONIDA'));
+    assert.ok(altoCustoLme('formoterol'));          // consta sozinho na lista
+    assert.equal(altoCustoLme('tiotrópio'), null);  // só existe tiotrópio + olodaterol
+    assert.ok(altoCustoLme('olodaterol + tiotrópio'));
+    assert.ok(altoCustoLme('elexacaftor + ivacaftor + tezacaftor'));
+});
+test('fora da lista, grupos e descontinuados não ganham selo', () => {
+    assert.equal(altoCustoLme('dipirona'), null);
+    assert.equal(altoCustoLme('selegilina'), null);
+    assert.equal(altoCustoLme('insulina glargina'), null);
+    assert.equal(altoCustoLme(''), null);
+    assert.equal(altoCustoLme(null), null);
+});
+test('objeto do catálogo: usa regexmed.ativos, senão name', () => {
+    assert.ok(altoCustoLme({ name: 'SIROLIMO' }));
+    assert.ok(altoCustoLme({ name: 'X', regexmed: { ativos: [{ nome: 'budesonida' }, { nome: 'formoterol' }] } }));
+    assert.equal(altoCustoLme({ name: 'dipirona', regexmed: { ativos: [] } }), null);
+});
+test('lista sem duplicados de chave', () => {
+    const k = ALTO_CUSTO_LME.map((n) => chaveAtivos(n).join('|'));
+    assert.equal(new Set(k).size, k.length);
+});
