@@ -49,7 +49,7 @@ export function montarLme({ estabelecimento = {}, paciente = {}, medicamentos = 
         cid: txt(cid), diagnostico: txt(diagnostico), anamnese: String(anamnese || '').trim(),
         tratamentoPrevio: { resposta: tratamentoPrevio.resposta === 'SIM' ? 'SIM' : tratamentoPrevio.resposta === 'NAO' ? 'NAO' : '', relato: txt(tratamentoPrevio.relato) },
         incapaz: { resposta: incapaz.resposta === 'SIM' ? 'SIM' : incapaz.resposta === 'NAO' ? 'NAO' : '', responsavel: txt(incapaz.responsavel) },
-        medico: { nome: txt(medico.nome), cns: soDigitos(medico.cns).slice(0, 15), data: txt(medico.data) },
+        medico: { nome: txt(medico.nome), cns: soDigitos(medico.cns).slice(0, 15), data: txt(medico.data), conselho: txt(medico.conselho), carimbo: medico.carimbo === true },
         preenchidoPor: { tipo: PREENCHIDO_POR.includes(preenchidoPor.tipo) ? preenchidoPor.tipo : '', nome: txt(preenchidoPor.nome), cpf: soDigitos(preenchidoPor.cpf).slice(0, 11) },
     };
 }

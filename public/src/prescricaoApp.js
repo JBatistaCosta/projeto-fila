@@ -1215,7 +1215,7 @@ async function abrirLme(snapshot = {}) {
         },
         medicamentos: linhasDeMedicamentos(snapshot.items || [], (i) => !!altoCustoLmeDoItem(i), (i) => altoCustoLmeDoItem(i) || ''),
         config: state.config || {},
-        medico: { nome: info.doctorName },
+        medico: { nome: info.doctorName, conselho: `${info.councilDisplay || ''} ${info.doctorCRM || ''}`.trim() },
     });
 }
 

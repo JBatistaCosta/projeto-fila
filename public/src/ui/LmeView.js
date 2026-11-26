@@ -19,6 +19,7 @@ export const CAIXAS = {
     medico: [34.9, 215.2, 390.8, 233.1], medicoCns: [35.3, 185.6, 289.4, 203.7], data: [292.8, 186.3, 373.5, 204.0],
     outroNome: [131.9, 147.5, 356.8, 163.5], outroCpf: [383.3, 145.0, 564.3, 161.9],
     etnia: [195.8, 102.9, 368.7, 118.9], tel1: [380.3, 109.6, 560.6, 127.6], tel2: [380.3, 90.2, 560.7, 108.2],
+    carimbo: [396.0, 186.0, 560.0, 222.0],
     docNumero: [130.4, 60.7, 374.3, 80.3], email: [38.7, 36.4, 373.8, 52.7],
 };
 // linhas dos medicamentos: nome (esquerda, base, direita, topo) e 6 colunas de quantidade (esquerda, direita)
@@ -86,6 +87,11 @@ export const LmeView = {
         linha(CAIXAS.tel2, l.paciente.telefone2);
         if (l.paciente.documento) { marca(l.paciente.documento); linha(CAIXAS.docNumero, l.paciente.documentoNumero); }
         linha(CAIXAS.email, l.paciente.email);
+        // 17: carimbo de identificação (opcional), no pé do quadro de assinatura: linha, nome, "Médico", conselho e CNS, em letra pequena
+        if (l.medico.carimbo) {
+            const [x1, yb, x2, yt] = CAIXAS.carimbo;
+            partes.push(`<div class="t" style="left:${mm(x1)};top:${mm(PAG_H - yt)};width:${mm(x2 - x1)};height:${mm(yt - yb)};flex-direction:column;align-items:center;justify-content:flex-end;font-size:6.5pt;line-height:1.1;text-align:center;white-space:normal"><div style="width:100%;border-top:0.2mm solid #000;padding-top:0.3mm;text-align:center"><b>${esc(l.medico.nome)}</b><br>Médico${l.medico.conselho ? ' - ' + esc(l.medico.conselho) : ''}${l.medico.cns ? '<br>CNS ' + esc(l.medico.cns) : ''}</div></div>`);
+        }
 
         return `<!DOCTYPE html><html lang="pt-BR"><head><meta charset="UTF-8"><title>LME - ${esc(l.paciente.nome)}</title>
 <style>
