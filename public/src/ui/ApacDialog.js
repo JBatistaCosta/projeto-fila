@@ -53,7 +53,7 @@ export function abrirApacDialog(ctx = {}) {
             <div></div>
             <div class="sm:col-span-3">${inp('apac-end', '13 - Endereço (rua, nº, bairro)', pac.endereco || '')}</div>
             ${inp('apac-mun', '14 - Município de residência', cfg.cidade || '')}
-            ${inp('apac-ibge', '15 - Cód. IBGE do município', '', 'inputmode="numeric" maxlength="7"')}
+            ${inp('apac-ibge', '15 - Cód. IBGE do município', '', 'inputmode="numeric" data-num="int" maxlength="7"')}
             <div class="grid grid-cols-2 gap-2">${inp('apac-uf', '16 - UF', cfg.uf || '', 'maxlength="2"')}${inp('apac-cep', '17 - CEP', '', 'inputmode="numeric" maxlength="9"')}</div>
           </section>
           <section class="grid grid-cols-1 sm:grid-cols-3 gap-2">
@@ -65,7 +65,7 @@ export function abrirApacDialog(ctx = {}) {
           <section class="grid grid-cols-1 sm:grid-cols-3 gap-2">
             <div class="sm:col-span-3 text-xs font-black text-emerald-700 uppercase">Solicitação e estabelecimento</div>
             ${inp('apac-estab', '1 - Estabelecimento solicitante', cfg.nomeInstituicao || '')}
-            ${inp('apac-cnes', '2 - CNES', cfg.cnes || '', 'inputmode="numeric" maxlength="7"')}
+            ${inp('apac-cnes', '2 - CNES', cfg.cnes || '', 'inputmode="numeric" data-num="int" maxlength="7"')}
             ${inp('apac-data', '42 - Data da solicitação', hojeISO(), 'type="date"')}
             ${inp('apac-medico', '41 - Profissional solicitante', med.nome || '')}
             <label class="block"><span class="block text-[10px] font-bold text-gray-500 uppercase mb-0.5">43 - Documento</span><select id="apac-doctipo" class="w-full text-sm border border-gray-300 rounded px-2 py-1.5"><option>CPF</option><option>CNS</option></select></label>
@@ -75,7 +75,7 @@ export function abrirApacDialog(ctx = {}) {
           <div class="text-[11px] text-gray-400">Campos de autorização (46 a 53) e estabelecimento executante (54 e 55) ficam em branco: são preenchidos pelo autorizador do SUS. Nada disso é gravado; o laudo só é impresso.</div>
         </div>
         <div class="flex items-center justify-end gap-3 border-t px-4 py-3 bg-gray-50 rounded-b-xl">
-          <label class="mr-auto text-xs text-gray-600 flex items-center gap-1.5" title="Desmarque para imprimir só os dados, em formulário APAC já impresso"><input type="checkbox" id="apac-fundo" checked> Imprimir com o formulário de fundo</label>
+          <label class="mr-auto text-xs text-gray-600 flex items-center gap-1.5" title="Desmarque para imprimir só os dados, em formulário APAC já impresso"><input type="checkbox" class="sw" id="apac-fundo" checked> Imprimir com o formulário de fundo</label>
           <button type="button" id="apac-cancel" class="px-4 py-2 text-gray-600 hover:bg-gray-200 rounded-lg font-medium">Cancelar</button>
           <button type="button" id="apac-print" class="px-5 py-2 bg-emerald-700 text-white font-bold rounded-lg shadow hover:bg-emerald-800 flex items-center gap-2" ${todos.length ? '' : 'disabled style="opacity:.5"'}>🖨️ IMPRIMIR LAUDO APAC</button>
         </div>

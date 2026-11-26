@@ -46,15 +46,15 @@ export function abrirLmeDialog(ctx = {}) {
         <div class="overflow-y-auto p-4 space-y-4 text-sm">
           <section class="grid grid-cols-1 sm:grid-cols-3 gap-2">
             <div class="sm:col-span-3 text-xs font-black text-teal-700 uppercase">Estabelecimento (1 e 2)</div>
-            ${inp('lme-cnes', '1 - CNES', cfg.cnes || '', 'inputmode="numeric" maxlength="7"')}
+            ${inp('lme-cnes', '1 - CNES', cfg.cnes || '', 'inputmode="numeric" data-num="int" maxlength="7"')}
             <div class="sm:col-span-2">${inp('lme-estab', '2 - Estabelecimento de saúde solicitante', cfg.nomeInstituicao || '')}</div>
           </section>
           <section class="grid grid-cols-1 sm:grid-cols-3 gap-2">
             <div class="sm:col-span-3 text-xs font-black text-teal-700 uppercase">Paciente (3 a 6, 19 a 22)</div>
             <div class="sm:col-span-3">${inp('lme-nome', '3 - Nome completo do paciente', pac.nome || '')}</div>
             <div class="sm:col-span-3">${inp('lme-mae', '4 - Nome da mãe', pac.mae || '')}</div>
-            ${inp('lme-peso', '5 - Peso (kg)', pac.peso || '', 'inputmode="decimal"')}
-            ${inp('lme-altura', '6 - Altura (cm)', pac.altura || '', 'inputmode="decimal"')}
+            ${inp('lme-peso', '5 - Peso (kg)', pac.peso || '', 'inputmode="decimal" data-num="dec"')}
+            ${inp('lme-altura', '6 - Altura (cm)', pac.altura || '', 'inputmode="decimal" data-num="dec"')}
             ${sel('lme-raca', '19 - Raça/cor/etnia', RACAS_LME)}
             <div class="sm:col-span-3" id="lme-etnia-wrap" hidden>${inp('lme-etnia', '19 - Etnia (indígena)')}</div>
             ${inp('lme-tel1', '20 - Telefone 1', pac.telefone || '')}${inp('lme-tel2', '20 - Telefone 2')}
@@ -96,7 +96,7 @@ export function abrirLmeDialog(ctx = {}) {
           <div class="text-[11px] text-gray-400">As assinaturas (17 e 23) ficam em branco, para assinar à mão. Os documentos que o PCDT da doença exige (relatório, exames, termo de esclarecimento) não são gerados aqui. Nada disso é gravado; o laudo só é impresso.</div>
         </div>
         <div class="flex items-center justify-end gap-3 border-t px-4 py-3 bg-gray-50 rounded-b-xl">
-          <label class="mr-auto text-xs text-gray-600 flex items-center gap-1.5" title="Desmarque para imprimir só os dados, em LME já impresso"><input type="checkbox" id="lme-fundo" checked> Imprimir com o formulário de fundo</label>
+          <label class="mr-auto text-xs text-gray-600 flex items-center gap-1.5" title="Desmarque para imprimir só os dados, em LME já impresso"><input type="checkbox" class="sw" id="lme-fundo" checked> Imprimir com o formulário de fundo</label>
           <button type="button" id="lme-cancel" class="px-4 py-2 text-gray-600 hover:bg-gray-200 rounded-lg font-medium">Cancelar</button>
           <button type="button" id="lme-print" class="px-5 py-2 bg-teal-700 text-white font-bold rounded-lg shadow hover:bg-teal-800 flex items-center gap-2">🖨️ IMPRIMIR LME</button>
         </div>

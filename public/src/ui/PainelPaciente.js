@@ -45,8 +45,8 @@ export function abrirPainelPaciente({ nome = '', salvar, aoSalvar, aoFechar = ()
                 ${campo('cpf', 'CPF', '', 'inputmode="numeric" placeholder="000.000.000-00"')}
                 ${campo('cns', 'CNS (cartão SUS)', '', 'inputmode="numeric"')}
                 ${campo('email', 'E-mail (para enviar documentos)', '', 'type="email" placeholder="paciente@exemplo.com" autocomplete="off"')}
-                ${campo('weight', 'Peso (kg)')}
-                ${campo('height', 'Altura (cm)')}
+                ${campo('weight', 'Peso (kg)', '', 'inputmode="decimal" data-num="dec"')}
+                ${campo('height', 'Altura (cm)', '', 'inputmode="decimal" data-num="dec"')}
                 <div class="largo">${campo('allergies', 'Alergias', '', 'placeholder="Ex.: dipirona, penicilina" style="color:#b91c1c;font-weight:600"')}</div>
             </div>
             <details style="margin-top:10px"><summary style="cursor:pointer;font-size:12px;font-weight:700;color:#1d4ed8">Telefone, endereço e contato de recado (opcional)</summary>

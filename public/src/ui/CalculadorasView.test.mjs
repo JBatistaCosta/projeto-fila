@@ -63,3 +63,17 @@ test('gota: critério de entrada e critério suficiente escondem o total; pontos
     assert.doesNotMatch(tela, /Escolha…/, 'campo com padrão não pede escolha');
     assert.match(tela, /Notas|Cuidados/);
 });
+
+test('padrão de campos: sanitizarNumero deixa só o tipo esperado; interruptor Sim/Não com tom', async () => {
+    const { sanitizarNumero } = await import('./padroesCampos.js');
+    assert.equal(sanitizarNumero('DSADAS'), '');
+    assert.equal(sanitizarNumero('4a5b'), '45');
+    assert.equal(sanitizarNumero('1,5,3', { decimal: true }), '1,53');
+    assert.equal(sanitizarNumero('12.5', { decimal: false }), '125');
+    assert.equal(sanitizarNumero('-3-4', { negativo: true }), '-34');
+    assert.equal(sanitizarNumero('-3', {}), '3');
+    const html = htmlCalculadora(calculadoraPorId('centor-mcisaac'), estadoCalcInicial());
+    assert.match(html, /class="sw"[^>]*data-tom="risco"/);
+    assert.match(html, /data-num="int"/);
+    assert.ok(!/inputmode="decimal"[^>]*data-calc-campo="idade"/.test(html));
+});
