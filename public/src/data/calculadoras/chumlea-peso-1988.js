@@ -26,6 +26,7 @@ export default {
         { de: -1000, rotulo: 'Peso estimado', interpretacao: 'Valor estimado, não medido. Anote no prontuário que o peso é estimado (Chumlea 1988).' },
     ],
     notas: [
+        'Precisão (Melo 2014, 142 adultos hospitalizados): diferença média em relação ao peso real de +4,4 kg nos homens (superestimou) e −2,1 kg nas mulheres (subestimou); o erro individual pode ser maior.',
         'Mulheres: 1,27 × panturrilha + 0,87 × altura do joelho + 0,98 × braço + 0,4 × dobra subescapular − 62,35. Homens: 0,98 × panturrilha + 1,16 × altura do joelho + 1,73 × braço + 0,37 × dobra subescapular − 81,69.',
         'Coeficientes conferidos no quadro de fórmulas de um artigo brasileiro de comparação (fonte secundária); conferir no artigo original de Chumlea.',
     ],

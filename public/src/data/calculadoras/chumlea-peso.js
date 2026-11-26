@@ -25,6 +25,7 @@ export default {
         { de: -1000, rotulo: 'Peso estimado', interpretacao: 'Valor estimado, não medido. Anote no prontuário que o peso é estimado (Chumlea).' },
     ],
     notas: [
+        'Precisão (equação Ross/Chumlea em Melo 2014, 142 adultos hospitalizados brasileiros): superestimou o peso em média 4,5 kg nos homens e 3,3 kg nas mulheres; o erro individual pode ser maior.',
         'Homens: 1,19 × altura do joelho + 3,21 × circunferência do braço − 86,82. Mulheres: 1,01 × altura do joelho + 2,81 × circunferência do braço − 66,04. Peso em kg.',
         'Esses coeficientes são os de adultos brancos (conferidos em literatura aberta); a faixa etária e a população de derivação precisam ser conferidas no artigo original. Resultado muito baixo ou negativo indica medida errada.',
     ],

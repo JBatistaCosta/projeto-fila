@@ -23,6 +23,7 @@ export default {
         { de: 0, rotulo: 'Altura estimada', interpretacao: 'Valor estimado, não medido. Anote no prontuário que a altura é estimada (Rabito).' },
     ],
     notas: [
+        'Precisão: no estudo original, erro médio de 2,1% da altura, r = 0,88 e média estimada semelhante à real (p = 0,89). Em outro estudo (Melo 2014, 142 adultos hospitalizados) a equação superestimou a altura em média cerca de 3 cm nos homens e 2 cm nas mulheres.',
         'Altura (cm) = 58,6940 − 2,9740 × sexo − 0,0736 × idade + 0,4958 × comprimento do braço + 1,1320 × semi-envergadura (sexo: masculino = 1, feminino = 2). r = 0,88.',
         'Semi-envergadura: da fúrcula esternal à ponta do dedo médio, braço estendido.',
     ],

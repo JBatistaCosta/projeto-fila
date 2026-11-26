@@ -23,6 +23,7 @@ export default {
         { de: -1000, rotulo: 'Peso estimado', interpretacao: 'Valor estimado, não medido. Anote no prontuário que o peso é estimado (Rabito).' },
     ],
     notas: [
+        'Precisão: no estudo original, erro médio de 6,0% do peso, correlação r = 0,94 e média estimada semelhante à real (p = 0,94). Em outro estudo (Melo 2014, 142 adultos hospitalizados, a equação com sexo) o peso foi superestimado em média 3,2 kg nos homens e 3,0 kg nas mulheres.',
         'Peso (kg) = 0,5759 × braço + 0,5263 × abdome + 1,2452 × panturrilha − 4,8689 × sexo − 32,9241 (sexo: masculino = 1, feminino = 2; circunferências em cm). r = 0,94.',
         'O resumo do artigo traz o sinal negativo da constante; um quadro de revisão traz "±". Conferir no artigo original.',
     ],
