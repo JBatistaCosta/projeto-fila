@@ -1,9 +1,10 @@
 // Campos de endereço e de contato do paciente, iguais na ficha (aba Pacientes) e no painel lateral de cadastro rápido.
 // O endereço antigo (uma linha só) vai para o campo "Rua / logradouro" enquanto não houver campos preenchidos, para nada se perder.
-// Sem consulta de CEP em serviço externo (LGPD): o CEP só tem máscara.
+// CEP completo: preenche rua, bairro, cidade e UF pela BrasilAPI (`utils/buscaCep.js`); só os 8 números saem do sistema, e só campos vazios são preenchidos.
 import { escapeHtml as esc } from '../utils/escapeHtml.js';
 import { mascaraCep, normalizarEndereco } from '../utils/enderecoMedico.js';
 import { ligarMascara } from './MascaraCampo.js';
+import { buscarCep } from '../utils/buscaCep.js';
 
 const campo = (id, rotulo, valor = '', extra = '') => `<label class="campo">${rotulo}<input id="${id}" value="${esc(valor)}" autocomplete="off" ${extra}></label>`;
 
@@ -13,7 +14,7 @@ export function htmlCamposEndereco(p, enderecoDet = {}, legado = '') {
     const vazio = !Object.values(e).some(Boolean);
     const rua = e.logradouro || (vazio ? String(legado || '') : '');
     return `
-        ${campo(p + '-cep', 'CEP', mascaraCep(e.cep), 'inputmode="numeric" placeholder="00000-000"')}
+        <div>${campo(p + '-cep', 'CEP', mascaraCep(e.cep), 'inputmode="numeric" placeholder="00000-000"')}<span class="ajuda" id="${p}-cep-msg" aria-live="polite" style="font-size:11px"></span></div>
         <div class="largo">${campo(p + '-logradouro', 'Rua / logradouro', rua)}</div>
         ${campo(p + '-numero', 'Número', e.numero, 'placeholder="s/n"')}
         ${campo(p + '-complemento', 'Complemento', e.complemento)}
@@ -38,6 +39,24 @@ export function htmlCamposContato(p, v = {}) {
 export function ligarCamposEndereco(raiz, p) {
     const q = (id) => raiz.querySelector('#' + p + '-' + id);
     ligarMascara(q('cep'), 'cep');
+    const cepInput = q('cep');
+    const msg = q('cep-msg');
+    let ultimo = '';
+    cepInput?.addEventListener('input', async () => {
+        const d = cepInput.value.replace(/\D/g, '');
+        if (d.length !== 8) { ultimo = ''; if (msg) msg.textContent = ''; return; }
+        if (d === ultimo) return;
+        ultimo = d;
+        if (msg) msg.textContent = 'Buscando endereço…';
+        const r = await buscarCep(d);
+        if (cepInput.value.replace(/\D/g, '') !== d) return;   // o CEP mudou enquanto buscava
+        if (!r) { if (msg) msg.textContent = 'Não achei esse CEP: preencha à mão.'; return; }
+        for (const [id, valor] of [['logradouro', r.logradouro], ['bairro', r.bairro], ['cidade', r.cidade], ['uf', r.uf]]) {
+            const c = q(id);
+            if (c && valor && !c.value.trim()) c.value = valor;   // nunca sobrescreve o que já foi digitado
+        }
+        if (msg) msg.textContent = 'Endereço preenchido pelo CEP (confira; falta o número).';
+    });
     ligarMascara(q('tel'), 'telefone');
     ligarMascara(q('contato-tel'), 'telefone');
     const uf = q('uf');

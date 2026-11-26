@@ -186,6 +186,19 @@ assert.equal(locEnd.cep, '62170000'); assert.equal(locEnd.endereco, 'Rua A, 10 �
 assert.match(await pg.locator('.local', { hasText: 'CNES 1234567' }).innerText(), /CEP 62170-000[\s\S]*\(WhatsApp\)/);
 step('local: endereço em campos, CEP, WhatsApp e CNES (só 7 números; endereço antigo preenche a rua)');
 
+// busca de CEP (BrasilAPI simulada): preenche só o que está vazio
+let urlsCep = [];
+await pg.route('https://brasilapi.com.br/api/cep/v2/*', (rota) => { urlsCep.push(rota.request().url()); rota.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ cep: '60115000', state: 'ce', city: 'Fortaleza', neighborhood: 'Aldeota', street: 'Rua Silva Paulet' }) }); });
+await pg.locator('.local', { hasText: 'CNES 1234567' }).locator('[data-editar]').click();
+await pg.fill('#lc-bairro', ''); await pg.fill('#lc-cidade', ''); await pg.fill('#lc-uf', '');
+await pg.fill('#lc-cep', '60115000');
+await pg.waitForFunction(() => document.querySelector('#lc-cidade').value === 'Fortaleza');
+assert.equal(await pg.inputValue('#lc-bairro'), 'Aldeota'); assert.equal(await pg.inputValue('#lc-uf'), 'CE');
+assert.equal(await pg.inputValue('#lc-logradouro'), 'Rua A', 'o que já estava digitado não é sobrescrito');
+assert.deepEqual(urlsCep, ['https://brasilapi.com.br/api/cep/v2/60115000']);   // só os 8 números do CEP saem
+await pg.click('#btn-cancelar-local');
+step('CEP completo preenche rua/bairro/cidade/UF vazios pela BrasilAPI sem sobrescrever e sem enviar dado pessoal');
+
 await pg.locator('.local', { hasText: 'Consultório Centro' }).locator('[data-editar]').click();
 await pg.setInputFiles('#img-esquerda', { name: 'n.png', mimeType: 'image/png', buffer: await gerarImagem('image/png', 100, 100) });
 await pg.click('[data-rem-img="direita"]');
