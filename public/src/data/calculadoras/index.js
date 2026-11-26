@@ -15,8 +15,17 @@ import ar2010 from './ar-2010.js';
 import behcetIcbd from './behcet-icbd.js';
 import behcetIsg from './behcet-isg.js';
 import les2019 from './les-2019.js';
+import ssc2013 from './ssc-2013.js';
+import sjogren2016 from './sjogren-2016.js';
+import pmr2012 from './pmr-2012.js';
+import gca2022 from './gca-2022.js';
+import takayasu2022 from './takayasu-2022.js';
+import gpa2022 from './gpa-2022.js';
+import mpa2022 from './mpa-2022.js';
+import egpa2022 from './egpa-2022.js';
+import saf2023 from './saf-2023.js';
 
-export const CALCULADORAS = [alvarado, curb65, ckdepi2021, gota, wellsTep, chadsVasc, qsofa, glasgow, imc, superficieCorporal, centorMcisaac, wellsTvp, ar2010, behcetIcbd, behcetIsg, les2019];
+export const CALCULADORAS = [alvarado, curb65, ckdepi2021, gota, wellsTep, chadsVasc, qsofa, glasgow, imc, superficieCorporal, centorMcisaac, wellsTvp, ar2010, behcetIcbd, behcetIsg, les2019, ssc2013, sjogren2016, pmr2012, gca2022, takayasu2022, gpa2022, mpa2022, egpa2022, saf2023];
 
 export const ESPECIALIDADES = {
     urgencia: 'Urgência', cirurgia: 'Cirurgia', clinica_medica: 'Clínica médica', nefrologia: 'Nefrologia',

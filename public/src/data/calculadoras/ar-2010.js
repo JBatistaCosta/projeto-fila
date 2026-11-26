@@ -46,7 +46,7 @@ export default {
     ],
     cid10Sugeridos: ['M05', 'M06'],
     fontes: [
-        { citacao: 'Aletaha D et al. 2010 Rheumatoid arthritis classification criteria: an American College of Rheumatology/European League Against Rheumatism collaborative initiative. Arthritis Rheum 2010;62(9):2569-2581 (também Ann Rheum Dis 2010;69(9):1580-1588).', link: 'https://pubmed.ncbi.nlm.nih.gov/?term=2010+Rheumatoid+arthritis+classification+criteria+American+College+of+Rheumatology+European+League+Against+Rheumatism+collaborative+initiative' },
+        { citacao: 'Aletaha D et al. 2010 Rheumatoid arthritis classification criteria: an American College of Rheumatology/European League Against Rheumatism collaborative initiative. Arthritis Rheum 2010;62(9):2569-2581 (também Ann Rheum Dis 2010;69(9):1580-1588).', link: 'https://doi.org/10.1002/art.27584' },
     ],
     versao: '1', atualizadoEm: '2026-11-26',
     aviso: 'Apoio à decisão clínica. Não substitui o julgamento do médico. Conteúdo a conferir.',

@@ -57,7 +57,7 @@ export default {
     ],
     cid10Sugeridos: ['M10'],
     fontes: [
-        { citacao: 'Neogi T et al. 2015 Gout classification criteria: an American College of Rheumatology/European League Against Rheumatism collaborative initiative. Arthritis Rheumatol 2015;67(10):2557-2568.', link: 'https://pubmed.ncbi.nlm.nih.gov/?term=2015+Gout+Classification+Criteria+American+College+of+Rheumatology+European+League+Against+Rheumatism+collaborative+initiative' },
+        { citacao: 'Neogi T et al. 2015 Gout classification criteria: an American College of Rheumatology/European League Against Rheumatism collaborative initiative. Arthritis Rheumatol 2015;67(10):2557-2568.', link: 'https://doi.org/10.1002/art.39254' },
     ],
     versao: '1', atualizadoEm: '2026-11-26',
     aviso: 'Apoio à decisão clínica. Não substitui o julgamento do médico. Conteúdo a conferir.',

@@ -1,0 +1,52 @@
+// Critérios provisórios de classificação da polimialgia reumática EULAR/ACR 2012. Texto próprio. Status: a conferir.
+export default {
+    id: 'pmr-2012',
+    nome: 'Polimialgia reumática: critérios EULAR/ACR 2012',
+    tipo: 'escore',
+    especialidades: ['reumatologia', 'clinica_medica'],
+    finalidade: 'Classificar polimialgia reumática em quem tem dor bilateral nos ombros e provas de inflamação elevadas, com ou sem ultrassom.',
+    populacao: 'Pessoas com 50 anos ou mais, com dor bilateral nos ombros de início recente (menos de 12 semanas) e PCR ou VHS elevados.',
+    naoUsarSe: [
+        'São critérios provisórios de classificação, não de diagnóstico.',
+        'Só se aplicam se os sintomas não forem melhor explicados por outro diagnóstico (artrite reumatoide, doenças do ombro, miopatias, outras).',
+        'A resposta ao corticoide não faz parte dos critérios.',
+    ],
+    campos: [
+        { id: 'idade', rotulo: 'Idade', tipo: 'numero', unidade: 'anos', min: 0, max: 120, passo: 1, doPaciente: 'idade', dica: 'Obrigatório: 50 anos ou mais.' },
+        { id: 'ombros', rotulo: 'Dor bilateral nos ombros, de início recente (obrigatório)', tipo: 'sim_nao', pontos: 0 },
+        { id: 'inflamacao', rotulo: 'PCR e/ou VHS elevados (obrigatório)', tipo: 'sim_nao', pontos: 0 },
+        { id: 'rigidez', rotulo: 'Rigidez matinal por mais de 45 minutos', tipo: 'sim_nao', pontos: 2 },
+        { id: 'quadril', rotulo: 'Dor no quadril ou limitação do movimento', tipo: 'sim_nao', pontos: 1 },
+        { id: 'sem_fr', rotulo: 'FR e anti-CCP ausentes (negativos)', tipo: 'sim_nao', pontos: 2 },
+        { id: 'sem_outras', rotulo: 'Sem acometimento de outras articulações', tipo: 'sim_nao', pontos: 1 },
+        { id: 'us_feito', rotulo: 'Ultrassom de ombros e quadris realizado (opcional)', tipo: 'sim_nao', pontos: 0 },
+        { id: 'us_ombro_quadril', rotulo: 'Ultrassom: pelo menos 1 ombro com bursite subdeltoidea e/ou tenossinovite do bíceps e/ou sinovite glenoumeral, e pelo menos 1 quadril com sinovite e/ou bursite trocantérica', tipo: 'sim_nao', pontos: 1 },
+        { id: 'us_ombros', rotulo: 'Ultrassom: os dois ombros com bursite subdeltoidea, tenossinovite do bíceps ou sinovite glenoumeral', tipo: 'sim_nao', pontos: 1 },
+    ],
+    pontuacaoMaxima: 8,
+    desvios: [
+        { quando: (v) => !(Number(v.idade) >= 50) || !v.ombros || !v.inflamacao, ocultarTotal: true, faixa: { rotulo: 'Critérios obrigatórios ausentes', interpretacao: 'É preciso ter 50 anos ou mais, dor bilateral nos ombros e PCR/VHS elevados para aplicar os critérios.' } },
+        { quando: (v) => !v.us_feito && (v.us_ombro_quadril || v.us_ombros), ocultarTotal: true, faixa: { rotulo: 'Marque "ultrassom realizado"', interpretacao: 'Achados de ultrassom só valem se o ultrassom tiver sido realizado.' } },
+        { quando: (v, pts, total) => !!v.us_feito && total < 5, faixa: { rotulo: 'Abaixo do corte com ultrassom (5)', interpretacao: 'Com ultrassom, o corte é de 5 ou mais pontos. Pontuação abaixo disso não classifica como polimialgia reumática.' } },
+    ],
+    faixas: [
+        { de: 0, rotulo: 'Não classificado como polimialgia reumática (abaixo de 4)', interpretacao: 'Pontuação clínica e laboratorial abaixo de 4: não classifica como polimialgia reumática.' },
+        { de: 4, rotulo: 'Classificado como polimialgia reumática', interpretacao: 'Sem ultrassom: 4 ou mais pontos. Com ultrassom: 5 ou mais pontos. Atinge o corte de classificação, na ausência de diagnóstico alternativo.' },
+    ],
+    cid10Sugeridos: ['M35.3'],
+    fontes: [
+        { citacao: 'Dasgupta B et al. 2012 provisional classification criteria for polymyalgia rheumatica: a EULAR/ACR collaborative initiative. Arthritis Rheum 2012;64(4):943-954.', link: 'https://doi.org/10.1002/art.34356' },
+    ],
+    versao: '1', atualizadoEm: '2026-11-26',
+    aviso: 'Apoio à decisão clínica. Não substitui o julgamento do médico. Conteúdo a conferir.',
+    licenca: 'Critérios de classificação publicados pelo ACR/EULAR; rótulos e textos escritos com palavras próprias.',
+    status: 'a_conferir',
+    casosTeste: [
+        { valores: { idade: '45', ombros: true, inflamacao: true, rigidez: true }, total: 2, faixa: 'Critérios obrigatórios ausentes' },
+        { valores: { idade: '70', ombros: true, inflamacao: true, us_ombros: true }, total: 1, faixa: 'Marque "ultrassom realizado"' },
+        { valores: { idade: '70', ombros: true, inflamacao: true, rigidez: true, quadril: true }, total: 3, faixa: 'Não classificado como polimialgia reumática (abaixo de 4)' },
+        { valores: { idade: '70', ombros: true, inflamacao: true, rigidez: true, sem_fr: true }, total: 4, faixa: 'Classificado como polimialgia reumática' },
+        { valores: { idade: '70', ombros: true, inflamacao: true, rigidez: true, sem_fr: true, us_feito: true }, total: 4, faixa: 'Abaixo do corte com ultrassom (5)' },
+        { valores: { idade: '70', ombros: true, inflamacao: true, rigidez: true, sem_fr: true, us_feito: true, us_ombros: true }, total: 5, faixa: 'Classificado como polimialgia reumática' },
+    ],
+};

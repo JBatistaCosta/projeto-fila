@@ -1480,7 +1480,7 @@ step('exames de imagem: modelos pessoais (salvar com CID e justificativa, só os
   await aba('Calculadoras');
   assert.equal(await pg.locator('[data-calc-abrir]').count(), 10, 'primeira página: 10 por página');
   await pg.click('[data-pag="calc:2"]');
-  assert.equal(await pg.locator('[data-calc-abrir]').count(), 6);
+  assert.equal(await pg.locator('[data-calc-abrir]').count(), 10);
   await aba('Receita'); await aba('Calculadoras');
   await pg.fill('#calc-busca', 'pneumonia');
   assert.equal(await pg.locator('[data-calc-abrir]').count(), 1);
@@ -1525,6 +1525,19 @@ step('exames de imagem: modelos pessoais (salvar com CID e justificativa, só os
   await pg.click('#calc-voltar'); await pg.fill('#calc-busca', 'artrite reumatoide'); await pg.click('[data-calc-abrir="ar-2010"]');
   await pg.check('[data-calc-campo="sinovite"]');
   assert.match(await pg.locator('#calc-resultado').innerText(), /Para calcular, preencha: Articulações acometidas/);
+  // Critérios mais recentes (2022/2023): pré-requisito de vasculite e dois subtotais da SAF
+  await pg.click('#calc-voltar'); await pg.fill('#calc-busca', 'granulomatose com poliangiite'); await pg.click('[data-calc-abrir="gpa-2022"]');
+  await pg.check('[data-calc-campo="c_anca"]');
+  assert.match(await pg.locator('#calc-resultado').innerText(), /Pré-requisito não atendido/);
+  await pg.check('[data-calc-campo="vasculite"]'); await pg.check('[data-calc-campo="audicao"]');
+  const gpa = await pg.locator('#calc-resultado').innerText();
+  assert.match(gpa, /6\s*de 17/); assert.match(gpa, /Classificado como GPA/);
+  await pg.click('#calc-voltar'); await pg.fill('#calc-busca', 'antifosfolip'); await pg.click('[data-calc-abrir="saf-2023"]');
+  await pg.check('[data-calc-campo="entrada_clinica"]'); await pg.check('[data-calc-campo="entrada_apl"]');
+  await pg.selectOption('[data-calc-campo="d1"]', '1'); await pg.selectOption('[data-calc-campo="d7"]', '5');
+  assert.match(await pg.locator('#calc-resultado').innerText(), /Não classificado como SAF/);
+  await pg.selectOption('[data-calc-campo="d1"]', '3');
+  assert.match(await pg.locator('#calc-resultado').innerText(), /Classificado como SAF/);
   await aba('Receita'); await aba('Calculadoras');
   assert.equal(await pg.evaluate(() => [...globalThis.__fs.keys()].length), antes, 'nada foi gravado no banco');
 }

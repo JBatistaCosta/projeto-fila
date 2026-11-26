@@ -60,16 +60,16 @@ export default {
     pontuacaoMaxima: 51,
     desvios: [
         { quando: (v) => !v.ana, ocultarTotal: true, faixa: { rotulo: 'Critério de entrada não atendido (FAN)', interpretacao: 'Sem FAN positivo (1:80 ou mais) ao menos uma vez, os critérios não se aplicam.' } },
-        { quando: (v, pts, total) => total >= 10 && CLINICOS.every(id => !pts[id]), faixa: { rotulo: 'Pontuação de 10 ou mais, mas sem critério clínico', interpretacao: 'A classificação exige pelo menos 1 critério clínico além dos 10 pontos (a conferir contra o artigo original).' } },
+        { quando: (v, pts, total) => total >= 10 && CLINICOS.every(id => !pts[id]), faixa: { rotulo: 'Pontuação de 10 ou mais, mas sem critério clínico', interpretacao: 'A classificação exige pelo menos 1 critério clínico além dos 10 pontos (confirmado no texto do artigo, Figura 2).' } },
     ],
     faixas: [
         { de: 0, rotulo: 'Não classificado como LES (abaixo de 10)', interpretacao: 'Pontuação abaixo de 10: não atinge o corte de classificação como LES.' },
         { de: 10, rotulo: 'Classificado como LES (10 ou mais)', interpretacao: 'Pontuação de 10 ou mais, com FAN positivo e pelo menos 1 critério clínico: atinge o corte de classificação como LES.' },
     ],
-    notas: ['Exigência de pelo menos 1 critério clínico além dos 10 pontos: confirmar no texto do artigo (a extração automática da fonte não mostrou essa frase, mas ela consta no resumo oficial dos critérios).'],
+    notas: ['Exigência de pelo menos 1 critério clínico além dos 10 pontos: confirmada no texto do artigo (Figura 2: "pelo menos um critério clínico e 10 ou mais pontos").'],
     cid10Sugeridos: ['M32'],
     fontes: [
-        { citacao: 'Aringer M et al. 2019 European League Against Rheumatism/American College of Rheumatology classification criteria for systemic lupus erythematosus. Arthritis Rheumatol 2019;71(9):1400-1412 (também Ann Rheum Dis 2019;78(9):1151-1159).', link: 'https://pubmed.ncbi.nlm.nih.gov/?term=2019+European+League+Against+Rheumatism+American+College+of+Rheumatology+classification+criteria+for+systemic+lupus+erythematosus' },
+        { citacao: 'Aringer M et al. 2019 European League Against Rheumatism/American College of Rheumatology classification criteria for systemic lupus erythematosus. Arthritis Rheumatol 2019;71(9):1400-1412 (também Ann Rheum Dis 2019;78(9):1151-1159).', link: 'https://doi.org/10.1002/art.40930' },
     ],
     versao: '1', atualizadoEm: '2026-11-26',
     aviso: 'Apoio à decisão clínica. Não substitui o julgamento do médico. Conteúdo a conferir.',
