@@ -1555,6 +1555,12 @@ step('exames de imagem: modelos pessoais (salvar com CID e justificativa, só os
   await pg.fill('#calc-d-dum-txt', '01/01/2026'); await pg.fill('#calc-d-ref-txt', '01/03/2026');
   const igTxt = await pg.locator('#calc-resultado').innerText();
   assert.match(igTxt, /8 semanas e 3 dias/, 'IG pela DUM digitando a data dd/mm/aaaa'); assert.match(igTxt, /08\/10\/2026/, 'DPP pela DUM');
+  assert.equal((await pg.locator('#calc-calcular').innerText()).trim(), 'Recalcular', 'botão vira Recalcular com resultado');
+  await pg.click('#calc-calcular'); assert.match(await pg.locator('#calc-resultado').innerText(), /8 semanas e 3 dias/, 'Recalcular mantém o resultado');
+  await pg.click('#calc-limpar');
+  assert.equal(await pg.inputValue('#calc-d-dum-txt'), '', 'Limpar zera os campos');
+  assert.equal((await pg.locator('#calc-calcular').innerText()).trim(), 'Calcular', 'sem resultado o botão volta a Calcular');
+  assert.match(await pg.locator('#calc-resultado').innerText(), /Para calcular, preencha/);
   await pg.click('#calc-voltar'); await pg.fill('#calc-busca', 'pneumonia'); await pg.click('[data-calc-abrir="curb65"]');
   const curbCompleto = async () => { await pg.check('[data-calc-campo="confusao"]'); await pg.fill('[data-calc-campo="fr"]', '32'); await pg.fill('[data-calc-campo="idade"]', '70'); };
   await curbCompleto();

@@ -234,3 +234,6 @@ Fonte: capítulos da Diretriz da SBD 2026 enviados pelo João (Metas de controle
 
 ## 19. Idade gestacional e DPP, 27/11/2026: 50 calculadoras
 `idade-gestacional-dpp`: IG pela DUM, IG por ultrassom anterior (data do exame + semanas e dias), DPP (DUM + 280 dias) e comparação pelo critério de troca de datação do ACOG CO 700 (limites por idade no exame: 5 dias até 8s6d, 7 dias até 15s6d, 10 até 21s6d, 14 até 27s6d, 21 depois). Calcula para hoje ou para uma data escolhida. Motor ganhou o tipo de campo `data` (usa o campo de data do módulo, `aprimorarCampoData`) e o gancho `faltaDados(lidos)`. Objetivo novo "Datação e prazos"; especialidade nova "Obstetrícia". A conferir: limites do ACOG vieram de fontes secundárias (o texto original não abriu); fonte do Ministério da Saúde (regra de Naegele) citada sem link direto do PDF.
+
+## 21. Botões Calcular/Recalcular/Limpar e UX da idade gestacional, 27/11/2026
+Todas as calculadoras ganharam os botões **Calcular** (vira **Recalcular** quando há resultado; refaz a conta e leva o olhar ao resultado, útil para "hoje") e **Limpar** (zera campos e paciente). O resultado continua atualizando sozinho. Na idade gestacional: resultado grande em "X semanas e Y dias" (`formatarValor` no motor), DPP e datação adotadas logo abaixo, detalhes por método depois.

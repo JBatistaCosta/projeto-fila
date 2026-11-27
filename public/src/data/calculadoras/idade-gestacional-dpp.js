@@ -46,9 +46,9 @@ export default {
     campos: [
         { id: 'dum', rotulo: 'Data da última menstruação (DUM)', tipo: 'data', opcional: true },
         { id: 'usgData', rotulo: 'Data do ultrassom anterior', tipo: 'data', opcional: true },
-        { id: 'usgSem', rotulo: 'Idade gestacional no ultrassom: semanas', tipo: 'numero', unidade: 'semanas', min: 4, max: 42, passo: 1, opcional: true },
-        { id: 'usgDias', rotulo: 'Idade gestacional no ultrassom: dias', tipo: 'numero', unidade: 'dias', min: 0, max: 6, passo: 1, opcional: true },
-        { id: 'ref', rotulo: 'Calcular para a data (se vazio, hoje)', tipo: 'data', opcional: true },
+        { id: 'usgSem', rotulo: 'Idade gestacional no ultrassom', tipo: 'numero', unidade: 'semanas', min: 4, max: 42, passo: 1, opcional: true },
+        { id: 'usgDias', rotulo: 'Idade gestacional no ultrassom, dias que somam às semanas', tipo: 'numero', unidade: 'dias', min: 0, max: 6, passo: 1, opcional: true },
+        { id: 'ref', rotulo: 'Calcular para o dia (vazio = hoje)', tipo: 'data', opcional: true },
     ],
     faltaDados: (v) => (v.dum || (v.usgData && v.usgSem !== undefined) ? '' : 'a DUM, ou a data do ultrassom com a idade gestacional dele (semanas)'),
     avisosPopulacao: [
@@ -61,24 +61,24 @@ export default {
     calcular: (v) => analisar(v).igAdotada,
     extras: (v) => {
         const a = analisar(v);
-        const e = [];
+        const e = [{ rotulo: 'Data provável do parto (DPP)', texto: br(a.dppAdotada) }];
+        e.push({ rotulo: 'Datação adotada', texto: a.adotada === 'usg' ? (a.dum !== undefined ? 'ultrassom (diferença acima do limite)' : 'ultrassom') : (a.igUsg !== undefined ? 'DUM (diferença dentro do limite)' : 'DUM') });
         if (a.dum !== undefined) { e.push({ rotulo: 'IG pela DUM', texto: ig(a.igDum) }, { rotulo: 'DPP pela DUM', texto: br(a.dppDum) }); }
         if (a.igUsg !== undefined) { e.push({ rotulo: 'IG pelo ultrassom', texto: ig(a.igUsg) }, { rotulo: 'DPP pelo ultrassom', texto: br(a.dppUsg) }); }
         if (a.dif !== undefined) {
             const d = Math.abs(a.dif);
             e.push({ rotulo: 'Diferença DUM e ultrassom no dia do exame', texto: `${d} ${d === 1 ? 'dia' : 'dias'} (${a.dif > 0 ? 'ultrassom mais adiantado' : a.dif < 0 ? 'ultrassom menos adiantado' : 'iguais'}); limite do ACOG nessa idade: ${a.lim} dias` });
         }
-        e.push({ rotulo: 'Datação adotada', texto: a.adotada === 'usg' ? (a.dum !== undefined ? 'ultrassom (diferença acima do limite)' : 'ultrassom') : (a.igUsg !== undefined ? 'DUM (diferença dentro do limite)' : 'DUM') });
-        e.push({ rotulo: 'DPP adotada', texto: br(a.dppAdotada) });
-        e.push({ rotulo: 'Referência', texto: br(a.ref) });
+        e.push({ rotulo: 'Calculado para o dia', texto: br(a.ref) });
         return e;
     },
+    formatarValor: (d) => ig(d),
     casasDecimais: 0,
-    unidadeResultado: 'dias de gestação',
+    unidadeResultado: '',
     ocultarValor: false,
     faixas: [],
     notas: [
-        'IG adotada em semanas e dias aparece nos resultados abaixo; o número acima é a idade gestacional adotada em dias.',
+        'O número grande é a idade gestacional adotada (DUM ou ultrassom, conforme o critério) no dia do cálculo.',
         'Limites do ACOG para trocar a DUM pelo ultrassom: até 8 semanas e 6 dias, mais de 5 dias de diferença; de 9 semanas a 15 semanas e 6 dias, mais de 7 dias; de 16 a 21 semanas e 6 dias, mais de 10 dias; de 22 a 27 semanas e 6 dias, mais de 14 dias; a partir de 28 semanas, mais de 21 dias. Os limites do ACOG foram conferidos em fontes secundárias; confirmar no documento original.',
         'O Caderno de Atenção ao Pré-natal de Baixo Risco do Ministério da Saúde usa a regra de Naegele para a DPP (DUM mais 7 dias menos 3 meses), que dá o mesmo resultado, em média, que somar 280 dias.',
     ],
