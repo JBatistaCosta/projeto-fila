@@ -3,30 +3,36 @@
 import { sanitizarNumero } from './padroesCampos.js';
 import { recomendacaoAtiva, avisoAtivo } from '../utils/configClinica.js';
 import { escapeHtml as esc } from '../utils/escapeHtml.js';
-import { CALCULADORAS, ESPECIALIDADES } from '../data/calculadoras/index.js';
+import { CALCULADORAS, ESPECIALIDADES, TEMAS } from '../data/calculadoras/index.js';
 import { calcular, formatarNumero, formatarPontos } from '../utils/calculadoras.js';
 import { paginar } from '../utils/paginacao.js';
 
 const semAcento = (s) => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
 
 /** Estado limpo da aba (cada vez que a aba abre, nada de paciente ou valor anterior fica). */
-export const estadoCalcInicial = () => ({ id: null, busca: '', valores: {}, doCadastro: [], paciente: null, nomePaciente: '' });
+export const estadoCalcInicial = () => ({ id: null, busca: '', esp: '', tema: '', agrupar: '', valores: {}, doCadastro: [], paciente: null, nomePaciente: '' });
 
 /** Calculadoras que combinam com a busca (nome, finalidade ou especialidade, sem acento). */
-export function filtrarCalculadoras(busca = '', lista = CALCULADORAS) {
+export function filtrarCalculadoras(busca = '', lista = CALCULADORAS, { esp = '', tema = '' } = {}) {
     const t = semAcento(busca).trim();
+    if (esp) lista = lista.filter(c => (c.especialidades || []).includes(esp));
+    if (tema) lista = lista.filter(c => c.tema === tema);
     if (!t) return lista;
     return lista.filter(c => semAcento([c.nome, c.finalidade, c.id, ...(c.especialidades || []).map(e => ESPECIALIDADES[e] || e)].join(' ')).includes(t));
 }
 
-export function htmlListaCalculadoras({ busca = '', pagina = 1 } = {}) {
-    const achadas = filtrarCalculadoras(busca);
+/** Ordena por grupo (tema ou especialidade principal) mantendo a ordem original dentro de cada grupo. */
+function grupoDe(c, agrupar) { return agrupar === 'tema' ? (TEMAS[c.tema] || 'Outras') : agrupar === 'esp' ? (ESPECIALIDADES[(c.especialidades || [])[0]] || 'Outras') : ''; }
+export function htmlListaCalculadoras({ busca = '', pagina = 1, esp = '', tema = '', agrupar = '' } = {}) {
+    let achadas = filtrarCalculadoras(busca, CALCULADORAS, { esp, tema });
+    if (agrupar) { const g = (c) => grupoDe(c, agrupar); const ordem = [...new Set(achadas.map(g))].sort((a, b) => a.localeCompare(b, 'pt-BR')); achadas = [...achadas].sort((a, b) => ordem.indexOf(g(a)) - ordem.indexOf(g(b))); }
     const pg = paginar(achadas, pagina);
-    const linhas = pg.itens.map(c => `<div class="local" data-calc-abrir="${esc(c.id)}" style="cursor:pointer">
+    let ultimo = null;
+    const linhas = pg.itens.map(c => { const g = agrupar ? grupoDe(c, agrupar) : null; const cab = g !== null && g !== ultimo ? `<h3 class="calc-grupo" style="margin:14px 0 4px;font-size:14px;color:#334155">${esc(g)}</h3>` : ''; ultimo = g; return cab + `<div class="local" data-calc-abrir="${esc(c.id)}" style="cursor:pointer">
             <div><b>${esc(c.nome)}</b>${c.status === 'a_conferir' ? ' <span class="ajuda" style="display:inline;margin:0">· a conferir</span>' : ''}
                 <span>${esc(c.finalidade)}</span>
-                <span>${esc((c.especialidades || []).map(e => ESPECIALIDADES[e] || e).join(' · '))}</span></div>
-            <button class="btn prim" type="button">Abrir</button></div>`).join('');
+                <span>${esc((c.especialidades || []).map(e => ESPECIALIDADES[e] || e).join(' · '))}${c.tema ? ' · ' + esc(TEMAS[c.tema] || '') : ''}</span></div>
+            <button class="btn prim" type="button">Abrir</button></div>`; }).join('');
     const nav = pg.paginas > 1 ? `<div class="linhas" data-pager="calc">
             <button class="btn" data-pag="calc:${pg.pagina - 1}" ${pg.pagina <= 1 ? 'disabled' : ''}>‹ Anterior</button>
             <span style="font-size:12px;color:#475569">${pg.de}–${pg.ate} de ${pg.total} · página ${pg.pagina}/${pg.paginas}</span>
@@ -36,6 +42,11 @@ export function htmlListaCalculadoras({ busca = '', pagina = 1 } = {}) {
         <h2>Calculadoras clínicas</h2>
         <p class="ajuda">Escores e fórmulas para apoiar o raciocínio clínico. O resultado é <b>apoio à decisão</b>: não substitui o julgamento do médico, nada fica gravado e o conteúdo está <b>a conferir</b>.</p>
         <input id="calc-busca" class="busca" placeholder="Buscar por nome ou especialidade (ex.: apendicite, rim, pneumonia)" value="${esc(busca)}" autocomplete="off">
+        <div class="linhas" style="margin-top:8px;gap:8px;flex-wrap:wrap">
+            <label class="campo" style="flex:1;min-width:150px">Especialidade<select id="calc-esp"><option value="">Todas</option>${Object.entries(ESPECIALIDADES).map(([k, n]) => `<option value="${esc(k)}" ${esp === k ? 'selected' : ''}>${esc(n)}</option>`).join('')}</select></label>
+            <label class="campo" style="flex:1;min-width:150px">Objetivo<select id="calc-tema"><option value="">Todos</option>${Object.entries(TEMAS).map(([k, n]) => `<option value="${esc(k)}" ${tema === k ? 'selected' : ''}>${esc(n)}</option>`).join('')}</select></label>
+            <label class="campo" style="flex:1;min-width:150px">Agrupar por<select id="calc-agrupar"><option value="">Sem grupos</option><option value="tema" ${agrupar === 'tema' ? 'selected' : ''}>Objetivo</option><option value="esp" ${agrupar === 'esp' ? 'selected' : ''}>Especialidade</option></select></label>
+        </div>
         ${achadas.length ? linhas + nav : '<p class="ajuda" style="margin-top:10px">Nenhuma calculadora encontrada.</p>'}
     </section>`;
 }
