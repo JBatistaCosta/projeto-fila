@@ -70,6 +70,11 @@ function htmlCampo(c, estado) {
         return `<label class="campo">${esc(c.rotulo)}${c.opcional ? ' <span class="calc-cad">opcional</span>' : ''}
             <input type="date" id="calc-d-${esc(c.id)}" data-calc-campo="${esc(c.id)}" value="${esc(v ?? '')}">${c.dica ? `<small>${esc(c.dica)}</small>` : ''}</label>`;
     }
+    if (c.opcoes.some(o => o.figura)) {
+        // opções com figura: cartões clicáveis (rádio); a figura é desenho próprio e fixo do sistema
+        return `<fieldset class="calc-cartoes"><legend>${esc(c.rotulo)}</legend><div class="calc-cartoes-grade">${c.opcoes.map(o => `<label class="calc-cartao"><input type="radio" name="calc-f-${esc(c.id)}" value="${esc(o.valor)}" data-calc-campo="${esc(c.id)}" ${(v ?? c.padrao) === o.valor ? 'checked' : ''}>
+            <span class="calc-fig">${o.figura || ''}</span><span class="calc-cartao-rot">${esc(o.rotulo)}</span>${o.pontos ? `<em>${formatarPontos(o.pontos)}</em>` : ''}</label>`).join('')}</div></fieldset>`;
+    }
     return `<label class="campo">${esc(c.rotulo)}${cad}
         <select data-calc-campo="${esc(c.id)}">${c.padrao === undefined ? '<option value="">Escolha…</option>' : ''}${c.opcoes.map(o => `<option value="${esc(o.valor)}" ${(v ?? c.padrao) === o.valor ? 'selected' : ''}>${esc(o.rotulo)}</option>`).join('')}</select>${c.dica ? `<small>${esc(c.dica)}</small>` : ''}</label>`;
 }
@@ -103,7 +108,7 @@ export function htmlCalculadora(calc, estado, cfg = null) {
         <div class="linhas" style="margin-top:10px;gap:8px;flex-wrap:wrap">
             <button class="btn prim" type="button" id="calc-calcular">${r.completo ? 'Recalcular' : 'Calcular'}</button>
             <button class="btn" type="button" id="calc-limpar">Limpar</button>
-            <span class="ajuda" style="margin:0">O resultado também atualiza sozinho ao preencher. Recalcular refaz a conta (útil para "hoje").</span>
+            <small style="color:#475569;font-size:12px">O resultado também atualiza sozinho. Recalcular refaz a conta (útil para "hoje").</small>
         </div>
         <div id="calc-resultado" style="margin-top:12px">${htmlResultado(calc, r, cfg)}</div>
         ${avisoAtivo(cfg, 'cuidados') ? `<h3 class="calc-h">Cuidados</h3>

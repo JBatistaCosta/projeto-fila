@@ -1,5 +1,6 @@
 // Índice de Apgar. Texto próprio. Status: a conferir.
-const opcoes = (lista) => lista.map(([valor, rotulo, pontos]) => ({ valor, rotulo, pontos }));
+import { FIG } from './figuras.js';
+const opcoes = (lista, figs) => lista.map(([valor, rotulo, pontos], i) => ({ valor, rotulo, pontos, ...(figs ? { figura: figs[i] } : {}) }));
 export default {
     id: 'apgar',
     nome: 'Índice de Apgar',
@@ -13,11 +14,11 @@ export default {
         'Prematuros e uso de medicamentos pela mãe podem baixar a nota sem asfixia.',
     ],
     campos: [
-        { id: 'fc', rotulo: 'Frequência cardíaca', tipo: 'escolha', opcoes: opcoes([['0', 'Ausente', 0], ['1', 'Menor que 100 bpm', 1], ['2', '100 bpm ou mais', 2]]) },
-        { id: 'resp', rotulo: 'Respiração', tipo: 'escolha', opcoes: opcoes([['0', 'Ausente', 0], ['1', 'Fraca ou irregular', 1], ['2', 'Forte, choro', 2]]) },
-        { id: 'tonus', rotulo: 'Tônus muscular', tipo: 'escolha', opcoes: opcoes([['0', 'Flácido', 0], ['1', 'Alguma flexão das extremidades', 1], ['2', 'Movimentos ativos', 2]]) },
-        { id: 'irrit', rotulo: 'Irritabilidade reflexa (resposta ao estímulo)', tipo: 'escolha', opcoes: opcoes([['0', 'Sem resposta', 0], ['1', 'Careta ou choro fraco', 1], ['2', 'Choro forte, tosse ou espirro', 2]]) },
-        { id: 'cor', rotulo: 'Cor da pele', tipo: 'escolha', opcoes: opcoes([['0', 'Cianose ou palidez em todo o corpo', 0], ['1', 'Corpo rosado, extremidades azuladas', 1], ['2', 'Todo o corpo rosado', 2]]) },
+        { id: 'fc', rotulo: 'Frequência cardíaca', tipo: 'escolha', opcoes: opcoes([['0', 'Ausente', 0], ['1', 'Menor que 100 bpm', 1], ['2', '100 bpm ou mais', 2]], FIG.apgar.fc) },
+        { id: 'resp', rotulo: 'Respiração', tipo: 'escolha', opcoes: opcoes([['0', 'Ausente', 0], ['1', 'Fraca ou irregular', 1], ['2', 'Forte, choro', 2]], FIG.apgar.resp) },
+        { id: 'tonus', rotulo: 'Tônus muscular', tipo: 'escolha', opcoes: opcoes([['0', 'Flácido', 0], ['1', 'Alguma flexão das extremidades', 1], ['2', 'Movimentos ativos', 2]], FIG.apgar.tonus) },
+        { id: 'irrit', rotulo: 'Irritabilidade reflexa (resposta ao estímulo)', tipo: 'escolha', opcoes: opcoes([['0', 'Sem resposta', 0], ['1', 'Careta ou choro fraco', 1], ['2', 'Choro forte, tosse ou espirro', 2]], FIG.apgar.irrit) },
+        { id: 'cor', rotulo: 'Cor da pele', tipo: 'escolha', opcoes: opcoes([['0', 'Cianose ou palidez em todo o corpo', 0], ['1', 'Corpo rosado, extremidades azuladas', 1], ['2', 'Todo o corpo rosado', 2]], FIG.apgar.cor) },
     ],
     pontuacaoMinima: 0,
     pontuacaoMaxima: 10,
