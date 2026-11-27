@@ -55,7 +55,7 @@ const TODAS = [alvarado, curb65, ckdepi2021, gota, wellsTep, chadsVasc, qsofa, g
 
 export const ESPECIALIDADES = {
     urgencia: 'Urgência', cirurgia: 'Cirurgia', clinica_medica: 'Clínica médica', nefrologia: 'Nefrologia',
-    reumatologia: 'Reumatologia', endocrinologia: 'Endocrinologia', cardiologia: 'Cardiologia', pediatria: 'Pediatria', neurologia: 'Neurologia', orl: 'Otorrinolaringologia', obstetricia: 'Obstetrícia',
+    reumatologia: 'Reumatologia', endocrinologia: 'Endocrinologia', cardiologia: 'Cardiologia', pediatria: 'Pediatria', neurologia: 'Neurologia', orl: 'Otorrino', obstetricia: 'Obstetrícia',
 };
 
 export const calculadoraPorId = (id) => CALCULADORAS.find(c => c.id === id) || null;
