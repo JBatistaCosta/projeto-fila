@@ -48,12 +48,13 @@ import nphInicio from './dm2-nph-inicio-sbd.js';
 import nphTitulacao from './dm2-nph-titulacao-sbd.js';
 import bolusCorrecao from './insulina-bolus-correcao-sbd.js';
 import nphGlargina from './nph-glargina-sbd.js';
+import igDpp from './idade-gestacional-dpp.js';
 
-const TODAS = [alvarado, curb65, ckdepi2021, gota, wellsTep, chadsVasc, qsofa, glasgow, imc, superficieCorporal, centorMcisaac, wellsTvp, ar2010, behcetIcbd, behcetIsg, les2019, ssc2013, sjogren2016, pmr2012, gca2022, takayasu2022, gpa2022, mpa2022, egpa2022, saf2023, ldlFriedewald, ldlSampson, naoHdl, homaIr, homaBeta, chumleaEstatura, chumleaPeso, rabitoPeso, rabitoAltura, chumleaPeso1988, prevent10a, pce2013, dmDiagnostico, findrisc, dm2Rastreamento, gestMetas, gestHba1c, dmMetas, hipoNiveis, dm1Dose, nphInicio, nphTitulacao, bolusCorrecao, nphGlargina];
+const TODAS = [alvarado, curb65, ckdepi2021, gota, wellsTep, chadsVasc, qsofa, glasgow, imc, superficieCorporal, centorMcisaac, wellsTvp, ar2010, behcetIcbd, behcetIsg, les2019, ssc2013, sjogren2016, pmr2012, gca2022, takayasu2022, gpa2022, mpa2022, egpa2022, saf2023, ldlFriedewald, ldlSampson, naoHdl, homaIr, homaBeta, chumleaEstatura, chumleaPeso, rabitoPeso, rabitoAltura, chumleaPeso1988, prevent10a, pce2013, dmDiagnostico, findrisc, dm2Rastreamento, gestMetas, gestHba1c, dmMetas, hipoNiveis, dm1Dose, nphInicio, nphTitulacao, bolusCorrecao, nphGlargina, igDpp];
 
 export const ESPECIALIDADES = {
     urgencia: 'Urgência', cirurgia: 'Cirurgia', clinica_medica: 'Clínica médica', nefrologia: 'Nefrologia',
-    reumatologia: 'Reumatologia', endocrinologia: 'Endocrinologia', cardiologia: 'Cardiologia', pediatria: 'Pediatria', neurologia: 'Neurologia', orl: 'Garganta e ouvido',
+    reumatologia: 'Reumatologia', endocrinologia: 'Endocrinologia', cardiologia: 'Cardiologia', pediatria: 'Pediatria', neurologia: 'Neurologia', orl: 'Garganta e ouvido', obstetricia: 'Obstetrícia',
 };
 
 export const calculadoraPorId = (id) => CALCULADORAS.find(c => c.id === id) || null;
@@ -67,6 +68,7 @@ export const TEMAS = {
     antropometria: 'Antropometria e nutrição',
     metas: 'Metas e classificação no seguimento',
     dose: 'Doses e ajustes (conduta)',
+    datacao: 'Datação e prazos',
 };
 const TEMA_POR_ID = {
     alvarado: 'diagnostico', 'curb65': 'gravidade', ckdepi2021: 'laboratorio', gota: 'diagnostico', 'wells-tep': 'diagnostico', 'chads-vasc': 'risco', qsofa: 'gravidade', glasgow: 'gravidade',
@@ -76,6 +78,6 @@ const TEMA_POR_ID = {
     'chumlea-estatura': 'antropometria', 'chumlea-peso': 'antropometria', 'rabito-peso': 'antropometria', 'rabito-altura': 'antropometria', 'chumlea-peso-1988': 'antropometria',
     'prevent-10a': 'risco', 'pce-2013': 'risco', 'dm-diagnostico-sbd': 'diagnostico', findrisc: 'risco', 'dm2-rastreamento-sbd': 'risco',
     'gestacao-metas-glicemicas-sbd': 'metas', 'gestacao-hba1c-preconcepcional-sbd': 'metas', 'dm-metas-controle-sbd': 'metas', 'hipoglicemia-niveis-sbd': 'metas',
-    'dm1-dose-insulina-sbd': 'dose', 'dm2-nph-inicio-sbd': 'dose', 'dm2-nph-titulacao-sbd': 'dose', 'insulina-bolus-correcao-sbd': 'dose', 'nph-glargina-sbd': 'dose',
+    'dm1-dose-insulina-sbd': 'dose', 'dm2-nph-inicio-sbd': 'dose', 'dm2-nph-titulacao-sbd': 'dose', 'insulina-bolus-correcao-sbd': 'dose', 'nph-glargina-sbd': 'dose', 'idade-gestacional-dpp': 'datacao',
 };
 export const CALCULADORAS = TODAS.map(c => ({ ...c, tema: TEMA_POR_ID[c.id] }));
