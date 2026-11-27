@@ -91,7 +91,7 @@ export function calcular(calc, valores = {}) {
         if (c.tipo === 'sim_nao') { lidos[c.id] = bruto === true; continue; }
         if (c.tipo === 'numero') {
             const n = parseNumero(bruto);
-            if (n === null) { r.faltando.push(c.rotulo); continue; }
+            if (n === null) { if (!c.opcional) r.faltando.push(c.rotulo); continue; }
             if ((c.min !== undefined && n < c.min) || (c.max !== undefined && n > c.max)) {
                 r.erros.push(`${c.rotulo}: valor fora do esperado (${String(c.min).replace('.', ',')} a ${String(c.max).replace('.', ',')} ${c.unidade || ''}).`.replace(' .', '.'));
                 continue;
@@ -102,6 +102,11 @@ export function calcular(calc, valores = {}) {
             if (!(c.opcoes || []).some(o => o.valor === v)) { r.faltando.push(c.rotulo); continue; }
             lidos[c.id] = v;
         }
+    }
+    // Calculadoras com exames opcionais (ex.: critérios de diagnóstico): exige um mínimo de campos preenchidos
+    if (calc.minimoPreenchidos) {
+        const preenchidos = calc.campos.filter(c => c.opcional && lidos[c.id] !== undefined).length;
+        if (preenchidos < calc.minimoPreenchidos && !r.erros.length) r.faltando.push(calc.rotuloMinimo || `pelo menos ${calc.minimoPreenchidos} exame(s)`);
     }
     if (r.faltando.length || r.erros.length) return r;
     r.completo = true;
@@ -117,6 +122,7 @@ export function calcular(calc, valores = {}) {
         // Resultados adicionais da mesma fórmula (ex.: PREVENT calcula vários desfechos)
         if (typeof calc.extras === 'function') {
             r.extras = calc.extras(lidos).map(e => {
+                if (e.texto !== undefined) return { rotulo: e.rotulo, texto: e.texto };
                 const c = e.casas ?? casas;
                 const t = e.valor.toLocaleString('pt-BR', { minimumFractionDigits: c, maximumFractionDigits: c });
                 return { rotulo: e.rotulo, texto: `${t} ${e.unidade ?? calc.unidadeResultado ?? ''}`.trim() };
@@ -148,7 +154,7 @@ export function calcular(calc, valores = {}) {
 export function textoResultado(calc, r, cfg = null) {
     if (!r?.completo) return '';
     const cab = calc.tipo === 'formula'
-        ? `${calc.nome}: ${r.valorTexto}`
+        ? (calc.ocultarValor ? calc.nome : `${calc.nome}: ${r.valorTexto}`)
         : r.semTotal ? calc.nome : `${calc.nome}: ${formatarNumero(r.total)}/${formatarNumero(calc.pontuacaoMaxima)}`;
     const linhas = [r.faixa ? `${cab} — ${r.faixa.rotulo}.` : `${cab}.`];
     if (r.faixa?.interpretacao) linhas.push(r.faixa.interpretacao);

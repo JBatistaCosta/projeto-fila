@@ -36,8 +36,13 @@ import rabitoAltura from './rabito-altura.js';
 import chumleaPeso1988 from './chumlea-peso-1988.js';
 import prevent10a from './prevent-10a.js';
 import pce2013 from './pce-2013.js';
+import dmDiagnostico from './dm-diagnostico-sbd.js';
+import findrisc from './findrisc.js';
+import dm2Rastreamento from './dm2-rastreamento-sbd.js';
+import gestMetas from './gestacao-metas-glicemicas-sbd.js';
+import gestHba1c from './gestacao-hba1c-preconcepcional-sbd.js';
 
-export const CALCULADORAS = [alvarado, curb65, ckdepi2021, gota, wellsTep, chadsVasc, qsofa, glasgow, imc, superficieCorporal, centorMcisaac, wellsTvp, ar2010, behcetIcbd, behcetIsg, les2019, ssc2013, sjogren2016, pmr2012, gca2022, takayasu2022, gpa2022, mpa2022, egpa2022, saf2023, ldlFriedewald, ldlSampson, naoHdl, homaIr, homaBeta, chumleaEstatura, chumleaPeso, rabitoPeso, rabitoAltura, chumleaPeso1988, prevent10a, pce2013];
+export const CALCULADORAS = [alvarado, curb65, ckdepi2021, gota, wellsTep, chadsVasc, qsofa, glasgow, imc, superficieCorporal, centorMcisaac, wellsTvp, ar2010, behcetIcbd, behcetIsg, les2019, ssc2013, sjogren2016, pmr2012, gca2022, takayasu2022, gpa2022, mpa2022, egpa2022, saf2023, ldlFriedewald, ldlSampson, naoHdl, homaIr, homaBeta, chumleaEstatura, chumleaPeso, rabitoPeso, rabitoAltura, chumleaPeso1988, prevent10a, pce2013, dmDiagnostico, findrisc, dm2Rastreamento, gestMetas, gestHba1c];
 
 export const ESPECIALIDADES = {
     urgencia: 'Urgência', cirurgia: 'Cirurgia', clinica_medica: 'Clínica médica', nefrologia: 'Nefrologia',
