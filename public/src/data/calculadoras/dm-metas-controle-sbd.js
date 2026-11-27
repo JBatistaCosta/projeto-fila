@@ -3,7 +3,7 @@
 const METAS = {
     adulto:   { hba1c: { lt: 7.0 }, jejum: { faixa: [80, 130] }, pre: { faixa: [80, 130] }, pos2h: { lt: 180 }, deitar: { faixa: [90, 150] }, tir: { gt: 70 }, tbr70: { lt: 4 }, tbr54: { lt: 1 } },
     idosoSaudavel: { hba1c: { lt: 7.5 }, jejum: { faixa: [80, 130] }, pre: { faixa: [80, 130] }, pos2h: { lt: 180 }, deitar: { faixa: [90, 150] }, tir: { gt: 70 }, tbr70: { lt: 4 }, tbr54: { lt: 1 } },
-    idosoComprometido: { hba1c: { lt: 8.0 }, jejum: { faixa: [90, 150] }, pre: { faixa: [90, 150] }, pos2h: { lt: 180 }, deitar: { faixa: [100, 180] }, tir: { gt: 50 }, tbr70: { lt: 1 }, tbr54: { zero: true } },
+    idosoComprometido: { hba1c: { lt: 8.5 }, jejum: { faixa: [90, 150] }, pre: { faixa: [90, 150] }, pos2h: { lt: 180 }, deitar: { faixa: [100, 180] }, tir: { gt: 50 }, tbr70: { lt: 1 }, tbr54: { zero: true } },
     idosoMuito: { hba1c: null, jejum: { faixa: [100, 180] }, pre: { faixa: [100, 180] }, pos2h: null, deitar: { faixa: [110, 200] }, tir: null, tbr70: { zero: true }, tbr54: { zero: true } },
     crianca:  { hba1c: { lt: 7.0 }, jejum: { faixa: [70, 130] }, pre: { faixa: [70, 130] }, pos2h: { lt: 180 }, deitar: { faixa: [90, 150] }, tir: { gt: 70 }, tbr70: { lt: 4 }, tbr54: { lt: 1 } },
 };
@@ -70,9 +70,9 @@ export default {
     ],
     recomendacoesFonte: 'Diretriz da SBD 2026, Metas de controle glicêmico: Tabela 1 e recomendações R1 a R8.',
     notas: [
-        'Tabela 1 da diretriz. HbA1c: adulto menor que 7,0%; idoso saudável menor que 7,5%; idoso comprometido menor que 8,0%; idoso muito comprometido sem meta; criança e adolescente menor que 7,0%. Jejum e pré-prandial: 80 a 130 (adulto e idoso saudável), 90 a 150 (idoso comprometido), 100 a 180 (idoso muito comprometido), 70 a 130 (criança). 2 h pós-prandial: menor que 180 (sem meta no idoso muito comprometido). Ao deitar: 90 a 150, 90 a 150, 100 a 180, 110 a 200 e 90 a 150, respectivamente.',
+        'Tabela 1 da diretriz. HbA1c: adulto menor que 7,0%; idoso saudável menor que 7,5%; idoso comprometido menor que 8,0% (a tabela; o texto diz 8,5%, ver nota abaixo); idoso muito comprometido sem meta; criança e adolescente menor que 7,0%. Jejum e pré-prandial: 80 a 130 (adulto e idoso saudável), 90 a 150 (idoso comprometido), 100 a 180 (idoso muito comprometido), 70 a 130 (criança). 2 h pós-prandial: menor que 180 (sem meta no idoso muito comprometido). Ao deitar: 90 a 150, 90 a 150, 100 a 180, 110 a 200 e 90 a 150, respectivamente.',
         'Sensor: tempo na meta (70 a 180) maior que 70% (adulto, idoso saudável, criança), maior que 50% (idoso comprometido); tempo abaixo de 70 menor que 4% (menor que 1% no idoso comprometido, 0 no muito comprometido); tempo abaixo de 54 menor que 1% (0 nos idosos comprometidos). Coeficiente de variação menor que 36% (R8, DM1 não gestantes).',
-        'Atenção: a recomendação R4 do texto cita meta de HbA1c menor que 8,5% para idosos com comprometimento, enquanto a Tabela 1 traz menor que 8,0%. Esta calculadora usa a Tabela 1. Conferir com a SBD.',
+        'Atenção: a recomendação R4 do texto cita meta de HbA1c menor que 8,5% para idosos com comprometimento, enquanto a Tabela 1 traz menor que 8,0%. Esta calculadora usa 8,5% (o texto). Conferir com a SBD.',
         'R3: idosos com DM2 e estado funcional e cognitivo preservados, sem comorbidades limitantes, têm alvo de HbA1c entre 7,0 e 7,5%.',
     ],
     cid10Sugeridos: [],

@@ -226,7 +226,7 @@ Motor: campo `opcional` em campos numéricos, `minimoPreenchidos`/`rotuloMinimo`
 
 ## 18. Diabetes, lote 2 (metas e insulina), 27/11/2026: 49 calculadoras
 Fonte: capítulos da Diretriz da SBD 2026 enviados pelo João (Metas de controle glicêmico; Tratamento do DM1 e do DM2 no SUS). Tudo "a conferir".
-- **Metas de controle glicêmico** (`dm-metas-controle-sbd`): por perfil (adulto, idoso saudável, idoso comprometido, idoso muito comprometido, criança/adolescente), compara HbA1c, glicemias, tempo no alvo (TIR/TBR) e CV com a Tabela 1. Conferir: o texto da diretriz cita HbA1c < 8,5% para idoso frágil, mas a Tabela 1 traz < 8,0%; o arquivo usa a tabela.
+- **Metas de controle glicêmico** (`dm-metas-controle-sbd`): por perfil (adulto, idoso saudável, idoso comprometido, idoso muito comprometido, criança/adolescente), compara HbA1c, glicemias, tempo no alvo (TIR/TBR) e CV com a Tabela 1. Conferir: o texto da diretriz cita HbA1c < 8,5% para idoso frágil, mas a Tabela 1 traz < 8,0%; o arquivo usa 8,5% (o texto), com nota na calculadora.
 - **Níveis de hipoglicemia** (`hipoglicemia-niveis-sbd`): nível 1 (54–69), 2 (< 54), 3 (evento grave). Tem recomendação (Gerenciador).
 - **Insulina (dosagem, conduta; revisar com cuidado):** `dm1-dose-insulina-sbd` (Tabela 3 do DM1, faixas em U/kg), `dm2-nph-inicio-sbd` (10 U ou 0,2 U/kg), `dm2-nph-titulacao-sbd` (+2 U se jejum > 130; −4 U ou −10% se < 70), `insulina-bolus-correcao-sbd` (1 U por 50 mg/dL acima da meta ou 1800/dose total; ajuste da Tabela 3 como informação) e `nph-glargina-sbd` (1:1 se NPH 1×/dia; −20% se 2 ou mais; aviso se > 0,5 U/kg).
 - Capítulo "Dispensação de medicamentos e insumos" lido: é lista de itens do SUS, sem cálculo; fica fora.
