@@ -126,6 +126,7 @@ export function calcular(calc, valores = {}) {
         const casas = calc.casasDecimais ?? 1;
         r.valor = Number(bruto.toFixed(casas));
         r.valorTexto = `${r.valor.toLocaleString('pt-BR', { minimumFractionDigits: casas, maximumFractionDigits: casas })} ${calc.unidadeResultado || ''}`.trim();
+        if (typeof calc.formatarValor === 'function') r.valorTexto = calc.formatarValor(r.valor);   // texto próprio do resultado (ex.: "39 semanas e 5 dias")
         r.faixa = acharFaixa(calc, bruto);
         // Resultados adicionais da mesma fórmula (ex.: PREVENT calcula vários desfechos)
         if (typeof calc.extras === 'function') {

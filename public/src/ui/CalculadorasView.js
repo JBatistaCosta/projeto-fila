@@ -100,6 +100,11 @@ export function htmlCalculadora(calc, estado, cfg = null) {
         <label class="campo" style="margin-bottom:10px">Paciente (opcional: só preenche idade, sexo, peso e altura; nada é gravado)
             <span style="position:relative;display:block"><input id="calc-paciente" class="busca" placeholder="Buscar paciente cadastrado" autocomplete="off" value="${esc(estado.nomePaciente || '')}"></span></label>
         <div class="grade" id="calc-campos">${calc.campos.map(c => htmlCampo(c, estado)).join('')}</div>
+        <div class="linhas" style="margin-top:10px;gap:8px;flex-wrap:wrap">
+            <button class="btn prim" type="button" id="calc-calcular">${r.completo ? 'Recalcular' : 'Calcular'}</button>
+            <button class="btn" type="button" id="calc-limpar">Limpar</button>
+            <span class="ajuda" style="margin:0">O resultado também atualiza sozinho ao preencher. Recalcular refaz a conta (útil para "hoje").</span>
+        </div>
         <div id="calc-resultado" style="margin-top:12px">${htmlResultado(calc, r, cfg)}</div>
         ${avisoAtivo(cfg, 'cuidados') ? `<h3 class="calc-h">Cuidados</h3>
         <ul class="calc-lista">${(calc.naoUsarSe || []).map(t => `<li>${esc(t)}</li>`).join('')}</ul>` : ''}

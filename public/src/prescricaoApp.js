@@ -368,14 +368,22 @@ function ligarCalculadoras() {
     const calc = app.calc.id && calculadoraPorId(app.calc.id);
     if (!calc) return;
     el('calc-voltar')?.addEventListener('click', () => { app.calc = estadoCalcInicial(); desenhar(); });
+    // Limpar: zera todos os campos e o paciente escolhido (nada fica guardado)
+    el('calc-limpar')?.addEventListener('click', () => { app.calc = { ...estadoCalcInicial(), id: app.calc.id }; desenhar(); });
     const atualizar = () => {
         const r = calcularCalc(calc, app.calc.valores);
         el('calc-resultado').innerHTML = htmlResultado(calc, r, app.cfgClinica);
+        const bc = el('calc-calcular'); if (bc) bc.textContent = r.completo ? 'Recalcular' : 'Calcular';
         el('calc-copiar')?.addEventListener('click', async () => {
             try { await navigator.clipboard.writeText(textoCalc(calc, r, app.cfgClinica)); Toast.success('Resultado copiado em texto.'); }
             catch { Toast.error('Não foi possível copiar. Selecione o texto e copie à mão.'); }
         });
     };
+    // Calcular/Recalcular: refaz a conta com o que está nos campos agora (data em branco = hoje de novo) e leva o olhar ao resultado
+    el('calc-calcular')?.addEventListener('click', () => {
+        atualizar();
+        el('calc-resultado')?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    });
     el('calc-copiar')?.addEventListener('click', async () => {
         const r = calcularCalc(calc, app.calc.valores);
         try { await navigator.clipboard.writeText(textoCalc(calc, r, app.cfgClinica)); Toast.success('Resultado copiado em texto.'); }
