@@ -381,6 +381,7 @@ function ligarCalculadoras() {
         try { await navigator.clipboard.writeText(textoCalc(calc, r, app.cfgClinica)); Toast.success('Resultado copiado em texto.'); }
         catch { Toast.error('Não foi possível copiar. Selecione o texto e copie à mão.'); }
     });
+    document.querySelectorAll('input[type="date"][data-calc-campo]').forEach(inp => aprimorarCampoData(inp));   // campo de data do módulo (digitar/colar dd/mm/aaaa)
     document.querySelectorAll('[data-calc-campo]').forEach(inp => {
         const id = inp.dataset.calcCampo;
         inp.addEventListener(inp.type === 'checkbox' || inp.tagName === 'SELECT' ? 'change' : 'input', () => {

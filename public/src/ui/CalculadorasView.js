@@ -66,6 +66,10 @@ function htmlCampo(c, estado) {
         return `<label class="campo">${esc(c.rotulo)}${c.unidade ? ` (${esc(c.unidade)})` : ''}${c.opcional ? ' <span class="calc-cad">opcional</span>' : ''}${cad}
             <input inputmode="${casasPermitidas(c) ? 'decimal' : 'numeric'}" autocomplete="off" maxlength="8" data-num="${casasPermitidas(c) ? 'dec' : 'int'}${(c.min ?? 0) < 0 ? 'neg' : ''}" data-calc-campo="${esc(c.id)}" value="${esc(v ?? '')}">${c.dica ? `<small>${esc(c.dica)}</small>` : ''}</label>`;
     }
+    if (c.tipo === 'data') {
+        return `<label class="campo">${esc(c.rotulo)}${c.opcional ? ' <span class="calc-cad">opcional</span>' : ''}
+            <input type="date" id="calc-d-${esc(c.id)}" data-calc-campo="${esc(c.id)}" value="${esc(v ?? '')}">${c.dica ? `<small>${esc(c.dica)}</small>` : ''}</label>`;
+    }
     return `<label class="campo">${esc(c.rotulo)}${cad}
         <select data-calc-campo="${esc(c.id)}">${c.padrao === undefined ? '<option value="">Escolha…</option>' : ''}${c.opcoes.map(o => `<option value="${esc(o.valor)}" ${(v ?? c.padrao) === o.valor ? 'selected' : ''}>${esc(o.rotulo)}</option>`).join('')}</select>${c.dica ? `<small>${esc(c.dica)}</small>` : ''}</label>`;
 }

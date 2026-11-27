@@ -1551,6 +1551,10 @@ step('exames de imagem: modelos pessoais (salvar com CID e justificativa, só os
   await pg.type('[data-calc-campo="peso"]', 'x72,5,3kg');
   assert.equal(await pg.inputValue('[data-calc-campo="peso"]'), '72,53', 'peso aceita um separador decimal');
   // Gerenciador clínico: recomendações desligadas por padrão; ligadas pelo Super Admin aparecem no resultado e no texto
+  await pg.click('#calc-voltar'); await pg.fill('#calc-busca', 'gestacional'); await pg.click('[data-calc-abrir="idade-gestacional-dpp"]');
+  await pg.fill('#calc-d-dum-txt', '01/01/2026'); await pg.fill('#calc-d-ref-txt', '01/03/2026');
+  const igTxt = await pg.locator('#calc-resultado').innerText();
+  assert.match(igTxt, /8 semanas e 3 dias/, 'IG pela DUM digitando a data dd/mm/aaaa'); assert.match(igTxt, /08\/10\/2026/, 'DPP pela DUM');
   await pg.click('#calc-voltar'); await pg.fill('#calc-busca', 'pneumonia'); await pg.click('[data-calc-abrir="curb65"]');
   const curbCompleto = async () => { await pg.check('[data-calc-campo="confusao"]'); await pg.fill('[data-calc-campo="fr"]', '32'); await pg.fill('[data-calc-campo="idade"]', '70'); };
   await curbCompleto();

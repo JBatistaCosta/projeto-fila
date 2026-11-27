@@ -97,6 +97,12 @@ export function calcular(calc, valores = {}) {
                 continue;
             }
             lidos[c.id] = n;
+        } else if (c.tipo === 'data') {
+            // data em AAAA-MM-DD (campo de data do módulo); em branco só falta se o campo não for opcional
+            const t = String(bruto ?? '').trim();
+            if (!t) { if (!c.opcional) r.faltando.push(c.rotulo); continue; }
+            if (!/^\d{4}-\d{2}-\d{2}$/.test(t) || Number.isNaN(Date.parse(t + 'T00:00:00Z')) || new Date(t + 'T00:00:00Z').toISOString().slice(0, 10) !== t) { r.erros.push(`${c.rotulo}: data inválida.`); continue; }
+            lidos[c.id] = t;
         } else if (c.tipo === 'escolha') {
             const v = (bruto === undefined || bruto === '') && c.padrao !== undefined ? c.padrao : bruto;
             if (!(c.opcoes || []).some(o => o.valor === v)) { r.faltando.push(c.rotulo); continue; }
@@ -108,6 +114,8 @@ export function calcular(calc, valores = {}) {
         const preenchidos = calc.campos.filter(c => c.opcional && lidos[c.id] !== undefined).length;
         if (preenchidos < calc.minimoPreenchidos && !r.erros.length) r.faltando.push(calc.rotuloMinimo || `pelo menos ${calc.minimoPreenchidos} exame(s)`);
     }
+    // Dados mínimos próprios da calculadora (ex.: DUM ou ultrassom completo): `faltaDados(lidos)` devolve o texto do que falta
+    if (typeof calc.faltaDados === 'function' && !r.faltando.length && !r.erros.length) { const f = calc.faltaDados(lidos); if (f) r.faltando.push(f); }
     if (r.faltando.length || r.erros.length) return r;
     r.completo = true;
     for (const p of calc.avisosPopulacao || []) { if (p.quando(lidos)) r.avisos.push(p.texto); }
