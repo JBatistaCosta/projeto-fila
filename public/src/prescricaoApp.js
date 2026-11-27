@@ -346,7 +346,7 @@ async function reenviarEnvio(e) {
 /** Aba "Calculadoras": lista ou a calculadora aberta (apoio à decisão; nada é gravado). */
 function htmlAbaCalculadoras() {
     const calc = app.calc.id && calculadoraPorId(app.calc.id);
-    return calc ? htmlCalculadora(calc, app.calc, app.cfgClinica) : htmlListaCalculadoras({ busca: app.calc.busca, pagina: app.pag.calc });
+    return calc ? htmlCalculadora(calc, app.calc, app.cfgClinica) : htmlListaCalculadoras({ busca: app.calc.busca, pagina: app.pag.calc, esp: app.calc.esp, tema: app.calc.tema, agrupar: app.calc.agrupar });
 }
 
 /** Liga a aba Calculadoras. Digitar atualiza só o resultado (o foco não se perde). */
@@ -364,6 +364,7 @@ function ligarCalculadoras() {
         const novo = el('calc-busca');
         novo.focus(); novo.setSelectionRange(novo.value.length, novo.value.length);
     });
+    [['calc-esp', 'esp'], ['calc-tema', 'tema'], ['calc-agrupar', 'agrupar']].forEach(([id, k]) => el(id)?.addEventListener('change', (e) => { app.calc[k] = e.target.value; app.pag.calc = 1; desenhar(); }));
     const calc = app.calc.id && calculadoraPorId(app.calc.id);
     if (!calc) return;
     el('calc-voltar')?.addEventListener('click', () => { app.calc = estadoCalcInicial(); desenhar(); });

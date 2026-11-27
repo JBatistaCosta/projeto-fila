@@ -1,19 +1,30 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { htmlListaCalculadoras, htmlCalculadora, htmlResultado, filtrarCalculadoras, estadoCalcInicial } from './CalculadorasView.js';
-import { calculadoraPorId } from '../data/calculadoras/index.js';
+import { CALCULADORAS, calculadoraPorId } from '../data/calculadoras/index.js';
 import { calcular } from '../utils/calculadoras.js';
 
 test('busca por nome, finalidade ou especialidade, sem acento', () => {
     assert.deepEqual(filtrarCalculadoras('apendicite').map(c => c.id), ['alvarado']);
     assert.deepEqual(filtrarCalculadoras('PNEUMONIA').map(c => c.id), ['curb65']);
     assert.deepEqual(filtrarCalculadoras('nefrologia').map(c => c.id), ['ckdepi2021', 'gpa-2022', 'mpa-2022']);
-    assert.equal(filtrarCalculadoras('').length, 42);
+    assert.equal(filtrarCalculadoras('').length, 49);
     assert.deepEqual(filtrarCalculadoras('gota').map(c => c.id), ['gota']);
     assert.deepEqual(filtrarCalculadoras('behcet').map(c => c.id), ['behcet-icbd', 'behcet-isg']);
     assert.deepEqual(filtrarCalculadoras('lupus').map(c => c.id), ['les-2019']);
     assert.deepEqual(filtrarCalculadoras('sepse').map(c => c.id), ['qsofa']);
     assert.equal(filtrarCalculadoras('xyz').length, 0);
+});
+
+test('filtra por especialidade e objetivo; agrupa com título de grupo; toda calculadora tem objetivo', () => {
+    assert.ok(CALCULADORAS.every(c => c.tema), 'toda calculadora tem tema');
+    assert.deepEqual(filtrarCalculadoras('', CALCULADORAS, { tema: 'dose' }).length, 5);
+    assert.ok(filtrarCalculadoras('', CALCULADORAS, { esp: 'reumatologia' }).every(c => c.especialidades.includes('reumatologia')));
+    assert.equal(filtrarCalculadoras('', CALCULADORAS, { esp: 'reumatologia', tema: 'dose' }).length, 0);
+    const h = htmlListaCalculadoras({ agrupar: 'tema' });
+    assert.match(h, /calc-grupo/);
+    assert.match(h, /id="calc-esp"/);
+    assert.match(htmlListaCalculadoras({ tema: 'dose', esp: 'reumatologia' }), /Nenhuma calculadora encontrada/);
 });
 
 test('lista mostra todas e avisa "a conferir"; sem resultado mostra mensagem', () => {
