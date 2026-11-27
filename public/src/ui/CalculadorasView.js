@@ -49,10 +49,10 @@ function htmlCampo(c, estado) {
     const cad = estado.doCadastro.includes(c.id) ? ' <span class="calc-cad">do cadastro</span>' : '';
     if (c.tipo === 'sim_nao') {
         // interruptor Sim/Não (padrão do módulo): Sim vermelho quando o item soma pontos (achado de risco), verde quando não soma ou subtrai; Não cinza
-        return `<label class="calc-item"><input type="checkbox" class="sw" role="switch" data-tom="${(c.pontos || 0) > 0 ? 'risco' : 'ok'}" data-calc-campo="${esc(c.id)}" ${v === true ? 'checked' : ''}> <span class="calc-rot">${esc(c.rotulo)}</span> <em>${formatarPontos(c.pontos)}</em></label>`;
+        return `<label class="calc-item"><input type="checkbox" class="sw" role="switch" data-tom="${(c.pontos || 0) > 0 ? 'risco' : 'ok'}" data-calc-campo="${esc(c.id)}" ${v === true ? 'checked' : ''}> <span class="calc-rot">${esc(c.rotulo)}</span> ${c.pontos ? `<em>${formatarPontos(c.pontos)}</em>` : ''}</label>`;
     }
     if (c.tipo === 'numero') {
-        return `<label class="campo">${esc(c.rotulo)}${c.unidade ? ` (${esc(c.unidade)})` : ''}${cad}
+        return `<label class="campo">${esc(c.rotulo)}${c.unidade ? ` (${esc(c.unidade)})` : ''}${c.opcional ? ' <span class="calc-cad">opcional</span>' : ''}${cad}
             <input inputmode="${casasPermitidas(c) ? 'decimal' : 'numeric'}" autocomplete="off" maxlength="8" data-num="${casasPermitidas(c) ? 'dec' : 'int'}${(c.min ?? 0) < 0 ? 'neg' : ''}" data-calc-campo="${esc(c.id)}" value="${esc(v ?? '')}">${c.dica ? `<small>${esc(c.dica)}</small>` : ''}</label>`;
     }
     return `<label class="campo">${esc(c.rotulo)}${cad}
@@ -64,7 +64,7 @@ export function htmlResultado(calc, r, cfg = null) {
     const aviso = `<p class="ajuda" style="margin:10px 0 0">${esc(calc.aviso)}</p>`;
     if (r.erros.length) return `<div class="aviso">${r.erros.map(esc).join('<br>')}</div>${aviso}`;
     if (!r.completo) return `<p class="ajuda">Para calcular, preencha: ${r.faltando.map(esc).join('; ')}.</p>${aviso}`;
-    const grande = calc.tipo === 'formula' ? esc(r.valorTexto) : r.semTotal ? '' : `${formatarNumero(r.total)} <small>de ${formatarNumero(calc.pontuacaoMaxima)}</small>`;
+    const grande = calc.tipo === 'formula' ? (calc.ocultarValor ? '' : esc(r.valorTexto)) : r.semTotal ? '' : `${formatarNumero(r.total)} <small>de ${formatarNumero(calc.pontuacaoMaxima)}</small>`;
     return `<div class="calc-res">
             ${grande ? `<div class="calc-valor">${grande}</div>` : ''}
             ${r.extras?.length ? `<ul class="calc-lista">${r.extras.map(e => `<li>${esc(e.rotulo)}: <b>${esc(e.texto)}</b></li>`).join('')}</ul>` : ''}
