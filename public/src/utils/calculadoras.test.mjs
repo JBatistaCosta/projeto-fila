@@ -31,7 +31,7 @@ test('valoresDoPaciente só preenche campos que pedem e ignora sexo indeterminad
 
 test('todo arquivo de dados está completo e coerente', () => {
     for (const c of CALCULADORAS) assert.deepEqual(validarCalculadora(c), [], c.id);
-    assert.deepEqual(CALCULADORAS.map(c => c.id), ['alvarado', 'curb65', 'ckdepi2021', 'gota', 'wells-tep', 'chads-vasc', 'qsofa', 'glasgow', 'imc', 'superficie-corporal', 'centor-mcisaac', 'wells-tvp', 'ar-2010', 'behcet-icbd', 'behcet-isg', 'les-2019', 'ssc-2013', 'sjogren-2016', 'pmr-2012', 'gca-2022', 'takayasu-2022', 'gpa-2022', 'mpa-2022', 'egpa-2022', 'saf-2023', 'ldl-friedewald', 'ldl-sampson', 'nao-hdl', 'homa-ir', 'homa-beta', 'chumlea-estatura', 'chumlea-peso', 'rabito-peso', 'rabito-altura', 'chumlea-peso-1988']);
+    assert.deepEqual(CALCULADORAS.map(c => c.id), ['alvarado', 'curb65', 'ckdepi2021', 'gota', 'wells-tep', 'chads-vasc', 'qsofa', 'glasgow', 'imc', 'superficie-corporal', 'centor-mcisaac', 'wells-tvp', 'ar-2010', 'behcet-icbd', 'behcet-isg', 'les-2019', 'ssc-2013', 'sjogren-2016', 'pmr-2012', 'gca-2022', 'takayasu-2022', 'gpa-2022', 'mpa-2022', 'egpa-2022', 'saf-2023', 'ldl-friedewald', 'ldl-sampson', 'nao-hdl', 'homa-ir', 'homa-beta', 'chumlea-estatura', 'chumlea-peso', 'rabito-peso', 'rabito-altura', 'chumlea-peso-1988', 'prevent-10a', 'pce-2013']);
     assert.equal(new Set(CALCULADORAS.map(c => c.id)).size, CALCULADORAS.length);
 });
 
@@ -136,4 +136,23 @@ test('motor: pontos negativos, decimais, padrão de escolha, regras em ordem e d
     // arquivo com padrão inválido é acusado
     const ruim = { ...calculadoraPorId('gota'), campos: [{ id: 'x', rotulo: 'X', tipo: 'escolha', padrao: 'z', opcoes: [{ valor: 'a', rotulo: 'A', pontos: 0 }] }], pontuacaoMaxima: 0, pontuacaoMinima: 0, faixas: [{ de: 0, rotulo: 'r' }] };
     assert.ok(validarCalculadora(ruim).some(s => /padrão do campo x/.test(s)));
+});
+
+test('PREVENT: devolve também ASCVD e insuficiência cardíaca (exemplo publicado do pacote preventr) e entra no texto', async () => {
+    const { calculadoraPorId } = await import('../data/calculadoras/index.js');
+    const { calcular, textoResultado } = await import('./calculadoras.js');
+    const c = calculadoraPorId('prevent-10a');
+    const r = calcular(c, { sexo: 'F', idade: '50', col: '200', hdl: '45', pas: '160', imc: '35', egfr: '90', antiHas: true, estatina: false, dm: true, fuma: false });
+    assert.equal(r.valor, 14.7);
+    assert.deepEqual(r.extras.map(e => e.texto), ['9,2 %', '8,1 %']);
+    assert.match(textoResultado(c, r), /insuficiência cardíaca em 10 anos: 8,1 %/i);
+});
+
+test('PCE 2013: homem branco 55 anos (exemplo clássico) e fora da faixa de idade', async () => {
+    const { calculadoraPorId } = await import('../data/calculadoras/index.js');
+    const { calcular } = await import('./calculadoras.js');
+    const c = calculadoraPorId('pce-2013');
+    const base = { sexo: 'M', raca: 'B', idade: '55', col: '213', hdl: '50', pas: '120', antiHas: false, dm: false, fuma: false };
+    assert.equal(calcular(c, base).valor, 5.4);
+    assert.ok(calcular(c, { ...base, idade: '35' }).erros.length > 0);
 });

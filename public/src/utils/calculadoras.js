@@ -114,6 +114,14 @@ export function calcular(calc, valores = {}) {
         r.valor = Number(bruto.toFixed(casas));
         r.valorTexto = `${r.valor.toLocaleString('pt-BR', { minimumFractionDigits: casas, maximumFractionDigits: casas })} ${calc.unidadeResultado || ''}`.trim();
         r.faixa = acharFaixa(calc, bruto);
+        // Resultados adicionais da mesma fórmula (ex.: PREVENT calcula vários desfechos)
+        if (typeof calc.extras === 'function') {
+            r.extras = calc.extras(lidos).map(e => {
+                const c = e.casas ?? casas;
+                const t = e.valor.toLocaleString('pt-BR', { minimumFractionDigits: c, maximumFractionDigits: c });
+                return { rotulo: e.rotulo, texto: `${t} ${e.unidade ?? calc.unidadeResultado ?? ''}`.trim() };
+            });
+        }
         return r;
     }
 
@@ -144,6 +152,7 @@ export function textoResultado(calc, r, cfg = null) {
         : r.semTotal ? calc.nome : `${calc.nome}: ${formatarNumero(r.total)}/${formatarNumero(calc.pontuacaoMaxima)}`;
     const linhas = [r.faixa ? `${cab} — ${r.faixa.rotulo}.` : `${cab}.`];
     if (r.faixa?.interpretacao) linhas.push(r.faixa.interpretacao);
+    if (r.extras?.length) linhas.push(r.extras.map(e => `${e.rotulo}: ${e.texto}`).join('; ') + '.');
     if (r.faixa?.recomendacao && recomendacaoAtiva(cfg, calc)) linhas.push('Recomendação (a conferir): ' + r.faixa.recomendacao);
     if (r.marcados.length) linhas.push('Itens que pontuaram: ' + r.marcados.map(m => `${m.rotulo} (${formatarPontos(m.pontos)})`).join('; ') + '.');
     if (avisoAtivo(cfg, 'populacao')) for (const a of r.avisos) linhas.push('Atenção: ' + a);
