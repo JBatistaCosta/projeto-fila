@@ -67,6 +67,7 @@ export function htmlResultado(calc, r, cfg = null) {
     const grande = calc.tipo === 'formula' ? esc(r.valorTexto) : r.semTotal ? '' : `${formatarNumero(r.total)} <small>de ${formatarNumero(calc.pontuacaoMaxima)}</small>`;
     return `<div class="calc-res">
             ${grande ? `<div class="calc-valor">${grande}</div>` : ''}
+            ${r.extras?.length ? `<ul class="calc-lista">${r.extras.map(e => `<li>${esc(e.rotulo)}: <b>${esc(e.texto)}</b></li>`).join('')}</ul>` : ''}
             ${r.faixa ? `<div class="calc-faixa">${esc(r.faixa.rotulo)}</div><p>${esc(r.faixa.interpretacao)}</p>` : ''}
             ${r.faixa?.recomendacao && recomendacaoAtiva(cfg, calc) ? `<div class="calc-rec"><b>Recomendação (a conferir):</b> ${esc(r.faixa.recomendacao)}<br><small>${esc(calc.recomendacoesFonte)}</small></div>` : ''}
             ${avisoAtivo(cfg, 'populacao') ? r.avisos.map(a => `<div class="aviso">⚠ ${esc(a)}</div>`).join('') : ''}
