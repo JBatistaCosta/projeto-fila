@@ -79,6 +79,9 @@ export default {
             recomendacao: 'Meta de LDL-c abaixo de 70 mg/dL e de não-HDL-c abaixo de 100 mg/dL; redução do LDL-c de pelo menos 50%. Terapia farmacológica associada a medidas de estilo de vida; se persistir acima da meta, intensificar. Com LDL-c e não-HDL-c dentro da meta, considerar a meta de ApoB para decidir sobre intensificar.' },
     ],
     recomendacoesFonte: 'Diretriz Brasileira de Dislipidemias e Prevenção da Aterosclerose, 2025 (Arq Bras Cardiol 2025;122(9):e20250640): Tabela 4.1 e quadros de recomendações de estratificação e de metas terapêuticas.',
+    avisosPopulacao: [
+        { quando: (v) => riscoPrevent10a(v, 'ascvd') * 100 < 5 && (v.fuma || Number(v.imc) >= 30), texto: 'Risco calculado baixo, mas há fatores presentes (fumo ou obesidade). O PREVENT costuma dar valores menores que o escore antigo (Framingham/ER2020, que ainda aparece em calculadoras da SBC): avaliar os agravantes de risco e, se quiser comparar, usar a calculadora do Escore de Risco Global.' },
+    ],
     notas: [
         'Modelo base do PREVENT: idade, colesterol não-HDL, HDL, pressão sistólica, diabetes, tabagismo, TFGe, uso de anti-hipertensivo e de estatina; o IMC entra no cálculo da insuficiência cardíaca. As variantes com albuminúria, HbA1c ou índice de privação social não foram incluídas.',
         'A TFGe do estudo original foi calculada com a equação CKD-EPI de creatinina de 2021. Use a calculadora CKD-EPI 2021 desta aba para obter o valor.',
