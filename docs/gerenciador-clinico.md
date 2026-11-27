@@ -14,7 +14,7 @@ Super Admin › Segurança › **Gerenciador clínico** (`public/src/ui/Gerencia
 - Documento `clinical_settings/calculadoras` (leitura: usuário logado; gravação: só Super Admin; regra em `firestore.rules`, bloco 10e1c). Sem documento ou com erro de leitura vale o padrão.
 - Lógica pura em `public/src/utils/configClinica.js` (`normalizarConfig`, `recomendacaoAtiva`, `avisoAtivo`); leitura/gravação em `services/configClinicaService.js`. O módulo do médico lê a configuração ao abrir a aba Calculadoras.
 - A recomendação aparece no resultado ("Recomendação (a conferir)", com a fonte) e entra no **texto copiado para o prontuário** só quando ligada.
-- Recomendação = campo `recomendacao` na faixa (`faixas[]`) + `recomendacoesFonte` na calculadora (o validador exige a fonte). Hoje: CURB-65, Alvarado, Wells TEP, Wells TVP, CHA2DS2-VASc, Centor/McIsaac e qSOFA. **Todas "a conferir"**; o texto foi escrito a partir das fontes citadas e precisa da revisão clínica do João. Outras calculadoras ganham recomendação acrescentando o campo.
+- Recomendação = campo `recomendacao` na faixa (`faixas[]`) + `recomendacoesFonte` na calculadora (o validador exige a fonte). Hoje: CURB-65, Alvarado, Wells TEP, Wells TVP, CHA2DS2-VASc, Centor/McIsaac, qSOFA e PREVENT (metas da Diretriz Brasileira de Dislipidemias 2025). **Todas "a conferir"**; o texto foi escrito a partir das fontes citadas e precisa da revisão clínica do João. Outras calculadoras ganham recomendação acrescentando o campo.
 - Outros avisos do sistema (alergia ao prescrever, dose máxima, regras clínicas) ainda não passam por este gerenciador; podem ser ligados aqui depois (novo item em `AVISOS_...` + uso do `avisoAtivo`).
 
 ## Publicação

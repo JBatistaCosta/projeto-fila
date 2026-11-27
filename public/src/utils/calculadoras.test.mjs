@@ -143,8 +143,9 @@ test('PREVENT: devolve também ASCVD e insuficiência cardíaca (exemplo publica
     const { calcular, textoResultado } = await import('./calculadoras.js');
     const c = calculadoraPorId('prevent-10a');
     const r = calcular(c, { sexo: 'F', idade: '50', col: '200', hdl: '45', pas: '160', imc: '35', egfr: '90', antiHas: true, estatina: false, dm: true, fuma: false });
-    assert.equal(r.valor, 14.7);
-    assert.deepEqual(r.extras.map(e => e.texto), ['9,2 %', '8,1 %']);
+    assert.equal(r.valor, 9.2);
+    assert.equal(r.faixa.rotulo, 'Risco calculado intermediário (5% a menos de 20%)');
+    assert.deepEqual(r.extras.map(e => e.texto), ['14,7 %', '8,1 %']);
     assert.match(textoResultado(c, r), /insuficiência cardíaca em 10 anos: 8,1 %/i);
 });
 

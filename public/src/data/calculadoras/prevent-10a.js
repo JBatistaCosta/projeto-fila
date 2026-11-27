@@ -42,12 +42,12 @@ export default {
     nome: 'Risco cardiovascular em 10 anos (PREVENT, AHA)',
     tipo: 'formula',
     especialidades: ['cardiologia', 'clinica_medica', 'endocrinologia'],
-    finalidade: 'Estimar a chance, em 10 anos, de doença cardiovascular total (infarto, AVC, insuficiência cardíaca), de doença cardiovascular aterosclerótica e de insuficiência cardíaca, em prevenção primária.',
-    populacao: 'Adultos de 30 a 79 anos, sem doença cardiovascular conhecida (prevenção primária). A Diretriz Brasileira de Dislipidemias 2025 adota o PREVENT.',
+    finalidade: 'Estimar a chance, em 10 anos, de evento cardiovascular aterosclerótico (morte coronária, infarto não fatal ou AVC), que é o resultado usado para estratificar o risco; mostra também o risco de doença cardiovascular total e de insuficiência cardíaca. Prevenção primária.',
+    populacao: 'Adultos de 30 a 79 anos, sem doença cardiovascular conhecida (prevenção primária). A Diretriz Brasileira de Dislipidemias 2025 recomenda o PREVENT para estimar o risco aterosclerótico em 10 anos (indivíduos de 30 a 79 anos sem doença cardiovascular).',
     naoUsarSe: [
         'Não usar em quem já teve infarto, AVC, doença arterial periférica ou outra doença cardiovascular aterosclerótica (já é alto risco).',
         'Fora das faixas validadas: idade 30 a 79 anos, colesterol total 130 a 320, HDL 20 a 100 mg/dL, pressão sistólica 90 a 180 mmHg, IMC 18,5 a 39,9 e TFGe 15 a 140.',
-        'Não considera fatores que aumentam o risco (história familiar, lipoproteína(a), doenças inflamatórias, escore de cálcio, condição socioeconômica). Interpretar com o julgamento clínico.',
+        'Os pontos de corte (5% e 20%) são os da diretriz brasileira 2025 (Tabela 4.1, conferida no texto da diretriz); a categoria final também depende de diabetes tipo 2, LDL-colesterol, aterosclerose subclínica e agravantes. Não considera fatores que aumentam o risco (história familiar, lipoproteína(a), doenças inflamatórias, escore de cálcio, condição socioeconômica). Interpretar com o julgamento clínico.',
         'Não há validação em população brasileira; pode errar a calibração.',
     ],
     campos: [
@@ -63,16 +63,22 @@ export default {
         { id: 'dm', rotulo: 'Diabetes', tipo: 'sim_nao', pontos: 0 },
         { id: 'fuma', rotulo: 'Fumante atual', tipo: 'sim_nao', pontos: 0 },
     ],
-    calcular: (v) => riscoPrevent10a(v, 'dcv') * 100,
+    calcular: (v) => riscoPrevent10a(v, 'ascvd') * 100,
     extras: (v) => [
-        { rotulo: 'Doença cardiovascular aterosclerótica (infarto, AVC) em 10 anos', valor: riscoPrevent10a(v, 'ascvd') * 100, unidade: '%' },
+        { rotulo: 'Doença cardiovascular total em 10 anos', valor: riscoPrevent10a(v, 'dcv') * 100, unidade: '%' },
         { rotulo: 'Insuficiência cardíaca em 10 anos', valor: riscoPrevent10a(v, 'ic') * 100, unidade: '%' },
     ],
     casasDecimais: 1,
-    unidadeResultado: '% (doença cardiovascular total)',
+    unidadeResultado: '% (doença cardiovascular aterosclerótica em 10 anos)',
     faixas: [
-        { de: 0, rotulo: 'Risco estimado em 10 anos', interpretacao: 'Estimativa de probabilidade, não diagnóstico. A categoria de risco (baixo, intermediário, alto) e a conduta dependem dos pontos de corte da diretriz adotada; conferir na Diretriz Brasileira de Dislipidemias 2025.' },
+        { de: 0, rotulo: 'Risco calculado baixo (menor que 5%)', interpretacao: 'Pela Diretriz Brasileira de Dislipidemias 2025, risco baixo exige também ausência de agravantes de risco e de diabetes tipo 2; com agravante, passa a intermediário.',
+            recomendacao: 'Meta de LDL-c abaixo de 115 mg/dL e de não-HDL-c abaixo de 145 mg/dL; redução percentual do LDL-c de pelo menos 30%. Medidas de estilo de vida para todos. Com LDL-c ou não-HDL-c persistentemente 30 mg/dL ou mais acima da meta, iniciar ou intensificar terapia farmacológica. Agravantes de risco podem reclassificar (recomendação de força fraca nessa faixa).' },
+        { de: 5, rotulo: 'Risco calculado intermediário (5% a menos de 20%)', interpretacao: 'Pela diretriz, procurar agravantes de risco (história familiar, síndrome metabólica, doenças inflamatórias crônicas, lipoproteína(a) de 50 mg/dL ou mais, PCR ultrassensível de 2,0 mg/L ou mais, entre outros) para reclassificar o risco.',
+            recomendacao: 'Pesquisar agravantes de risco para reclassificar. Em risco intermediário com mais de 40 anos e LDL-c de 70 a 159 mg/dL, o escore de cálcio coronário pode ajudar a decidir a necessidade e a intensidade do tratamento. Meta de LDL-c abaixo de 100 mg/dL e de não-HDL-c abaixo de 130 mg/dL; redução do LDL-c de pelo menos 30%. Com LDL-c ou não-HDL-c persistentemente 30 mg/dL ou mais acima da meta, iniciar ou intensificar terapia farmacológica, sempre com medidas de estilo de vida.' },
+        { de: 20, rotulo: 'Risco calculado alto (20% ou mais)', interpretacao: 'Pela diretriz, risco calculado de 20% ou mais em 10 anos já classifica como alto risco.',
+            recomendacao: 'Meta de LDL-c abaixo de 70 mg/dL e de não-HDL-c abaixo de 100 mg/dL; redução do LDL-c de pelo menos 50%. Terapia farmacológica associada a medidas de estilo de vida; se persistir acima da meta, intensificar. Com LDL-c e não-HDL-c dentro da meta, considerar a meta de ApoB para decidir sobre intensificar.' },
     ],
+    recomendacoesFonte: 'Diretriz Brasileira de Dislipidemias e Prevenção da Aterosclerose, 2025 (Arq Bras Cardiol 2025;122(9):e20250640): Tabela 4.1 e quadros de recomendações de estratificação e de metas terapêuticas.',
     notas: [
         'Modelo base do PREVENT: idade, colesterol não-HDL, HDL, pressão sistólica, diabetes, tabagismo, TFGe, uso de anti-hipertensivo e de estatina; o IMC entra no cálculo da insuficiência cardíaca. As variantes com albuminúria, HbA1c ou índice de privação social não foram incluídas.',
         'A TFGe do estudo original foi calculada com a equação CKD-EPI de creatinina de 2021. Use a calculadora CKD-EPI 2021 desta aba para obter o valor.',
@@ -90,6 +96,6 @@ export default {
     licenca: 'Equações publicadas; textos próprios.',
     status: 'a_conferir',
     casosTeste: [
-        { valores: { sexo: 'F', idade: '50', col: '200', hdl: '45', pas: '160', imc: '35', egfr: '90', antiHas: true, estatina: false, dm: true, fuma: false }, valor: 14.7, faixa: 'Risco estimado em 10 anos' },
+        { valores: { sexo: 'F', idade: '50', col: '200', hdl: '45', pas: '160', imc: '35', egfr: '90', antiHas: true, estatina: false, dm: true, fuma: false }, valor: 9.2, faixa: 'Risco calculado intermediário (5% a menos de 20%)' },
     ],
 };
