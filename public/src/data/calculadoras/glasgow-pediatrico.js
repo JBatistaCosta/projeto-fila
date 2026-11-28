@@ -27,6 +27,8 @@ export default {
     cid10Sugeridos: [],
     versao: '1', atualizadoEm: '2026-11-27',
     aviso: 'Apoio à decisão clínica. Não substitui o julgamento do médico. Conteúdo a conferir.',
+    // Porções com pendência específica de revisão (aparecem em Super Admin › Revisão das calculadoras)
+    revisao: [{ id: 'versao', rotulo: 'Versão pediátrica (James 1986)', descricao: 'Conferir as respostas verbais por faixa etária.' }],
     status: 'a_conferir',
     fontes: [
         { citacao: 'James HE. Neurologic evaluation and support in the child with an acute brain insult. Pediatr Ann 1986;15(1):16-22.', link: 'https://pubmed.ncbi.nlm.nih.gov/?term=James+Neurologic+evaluation+and+support+in+the+child+with+an+acute+brain+insult+1986' },

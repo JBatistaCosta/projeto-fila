@@ -36,6 +36,8 @@ export default {
     versao: '1', atualizadoEm: '2026-11-26',
     aviso: 'Apoio à decisão clínica. Não substitui o julgamento do médico. Conteúdo a conferir.',
     licenca: 'Critérios de classificação publicados pelo ACR/EULAR; rótulos e textos escritos com palavras próprias.',
+    // Porções com pendência específica de revisão (aparecem em Super Admin › Revisão das calculadoras)
+    revisao: [{ id: 'pesos', rotulo: 'Pesos dos critérios', descricao: 'Vieram do resumo; conferir na tabela do critério ACR/EULAR.' }],
     status: 'a_conferir',
     casosTeste: [
         { valores: { p_anca: true, gn: true }, total: 9, faixa: 'Pré-requisito não atendido' },

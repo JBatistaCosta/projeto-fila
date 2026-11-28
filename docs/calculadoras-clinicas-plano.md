@@ -254,3 +254,6 @@ Pedido do João: na calculadora de idade gestacional, marcos importantes (trimes
 
 ## 23. Opções com figura (Apgar e Capurro), 27/11/2026: 58 calculadoras
 Pedido do João: Apgar, New Ballard e outra, com imagens representativas. Opção de calculadora pode ter `figura` (SVG): a tela mostra **cartões clicáveis** (rádio) em vez de lista. As figuras são **desenhos esquemáticos próprios** em `data/calculadoras/figuras.js` (nada copiado de atlas ou artigos; se o João quiser imagens reais, ele envia com licença e trocamos). Feitos: Apgar (todas as opções com figura) e `capurro-somatico` (pele, orelha, mama, mamilo, pregas; IG em dias = soma + 204). **New Ballard** fica para depois: precisa do quadro original (o João envia o PDF) para conferir as 12 linhas, as notas negativas (−1, −2) e a tabela de maturidade; só então fazemos as figuras.
+
+## 25. Revisão das calculadoras, 28/11/2026
+Área de revisão no Super Admin (liga/desliga por porção, revisor, data, observações, histórico e atualizações). Ver docs/revisao-calculadoras.md. O João revisa por lá; o rodapé da calculadora passa a mostrar o estado real da revisão.

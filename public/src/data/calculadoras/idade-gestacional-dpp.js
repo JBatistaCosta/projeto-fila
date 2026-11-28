@@ -142,6 +142,13 @@ export default {
     versao: '2', atualizadoEm: '2026-11-28',
     aviso: 'Apoio à decisão clínica. Não substitui o julgamento do médico. Conteúdo a conferir.',
     licenca: 'Regras publicadas; textos próprios.',
+    // Histórico de atualizações (mostrado na janela de revisão do Super Admin); acrescentar uma linha a cada mudança de versão
+    mudancas: [
+        { versao: '1', data: '2026-11-27', texto: 'Criada: IG pela DUM e/ou ultrassom, DPP e critério de troca da datação (ACOG).' },
+        { versao: '2', data: '2026-11-28', texto: 'Calendário da gestação (marcos com datas: trimestres, exames, vacinas, parto).' },
+    ],
+    // Porções com pendência específica de revisão (aparecem em Super Admin › Revisão das calculadoras)
+    revisao: [{ id: 'calendario', rotulo: 'Janelas do calendário da gestação', descricao: 'Janelas de exames, vacinas e parto escritas de memória (MS, FEBRASGO, ACOG). Conferir VSR, viabilidade e AAS.' }, { id: 'limites_acog', rotulo: 'Limites de troca DUM x ultrassom (ACOG)', descricao: 'Conferidos em fontes secundárias; confirmar no CO 700.' }],
     status: 'a_conferir',
     casosTeste: [
         // só DUM: 01/01/2026 + 280 dias = 08/10/2026; em 01/03/2026 são 59 dias (8 semanas e 3 dias)

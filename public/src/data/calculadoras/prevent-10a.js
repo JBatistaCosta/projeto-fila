@@ -97,6 +97,8 @@ export default {
     versao: '1', atualizadoEm: '2026-11-26',
     aviso: 'Apoio à decisão clínica. Não substitui o julgamento do médico. Conteúdo a conferir.',
     licenca: 'Equações publicadas; textos próprios.',
+    // Porções com pendência específica de revisão (aparecem em Super Admin › Revisão das calculadoras)
+    revisao: [{ id: 'coeficientes', rotulo: 'Coeficientes do PREVENT', descricao: 'Do pacote preventr/MIT; comparar com o suplemento original (Khan 2024).' }],
     status: 'a_conferir',
     casosTeste: [
         { valores: { sexo: 'F', idade: '50', col: '200', hdl: '45', pas: '160', imc: '35', egfr: '90', antiHas: true, estatina: false, dm: true, fuma: false }, valor: 9.2, faixa: 'Risco calculado intermediário (5% a menos de 20%)' },

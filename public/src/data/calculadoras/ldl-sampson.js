@@ -40,6 +40,8 @@ export default {
     versao: '1', atualizadoEm: '2026-11-26',
     aviso: 'Apoio à decisão clínica. Não substitui o julgamento do médico. Conteúdo a conferir.',
     licenca: 'Equação publicada; textos próprios.',
+    // Porções com pendência específica de revisão (aparecem em Super Admin › Revisão das calculadoras)
+    revisao: [{ id: 'coeficientes', rotulo: 'Coeficientes da equação de Sampson', descricao: 'Conferidos de memória; comparar com o artigo original (Sampson 2020).' }],
     status: 'a_conferir',
     casosTeste: [
         { valores: { ct: '200', hdl: '50', tg: '150' }, valor: 123, faixa: 'Desejável (100 a 129)' },

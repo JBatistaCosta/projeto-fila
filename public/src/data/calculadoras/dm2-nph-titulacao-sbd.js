@@ -27,6 +27,8 @@ export default {
     cid10Sugeridos: [],
     versao: '1', atualizadoEm: '2026-11-27',
     aviso: 'Apoio à decisão clínica. Não substitui o julgamento do médico. Conteúdo a conferir; a dose final é decisão do médico.',
+    // Porções com pendência específica de revisão (aparecem em Super Admin › Revisão das calculadoras)
+    revisao: [{ id: 'conduta', rotulo: 'Titulação de insulina (conduta)', descricao: 'Calculadora de conduta: exige revisão clínica cuidadosa.' }],
     status: 'a_conferir',
     casosTeste: [
         { valores: { dose: '20', jejum: '180' }, valor: 22 },

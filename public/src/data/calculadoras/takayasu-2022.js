@@ -44,6 +44,8 @@ export default {
     versao: '1', atualizadoEm: '2026-11-26',
     aviso: 'Apoio à decisão clínica. Não substitui o julgamento do médico. Conteúdo a conferir.',
     licenca: 'Critérios de classificação publicados pelo ACR/EULAR; rótulos e textos escritos com palavras próprias.',
+    // Porções com pendência específica de revisão (aparecem em Super Admin › Revisão das calculadoras)
+    revisao: [{ id: 'territorios', rotulo: 'Territórios vasculares (+1/+2/+3)', descricao: 'Pesos vieram do resumo; as tabelas do critério são imagens.' }],
     status: 'a_conferir',
     casosTeste: [
         { valores: { idade: '65', imagem: true, sopro: true }, total: 2, faixa: 'Critérios obrigatórios ausentes' },

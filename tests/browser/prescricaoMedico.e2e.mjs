@@ -1608,6 +1608,31 @@ step('exames de imagem: modelos pessoais (salvar com CID e justificativa, só os
   await pg.click('#gc-teste #gc-salvar');
   assert.deepEqual(await pg.evaluate(() => window.__gcSalvo), { recomendacoes: { ativas: true, porCalculadora: { curb65: false } }, avisos: { populacao: true, cuidados: true, notas: false } });
   await pg.evaluate(() => document.getElementById('gc-teste').remove());
+  // Revisão das calculadoras (Super Admin): lista, janela com interruptores, nome/data/observação, histórico
+  await pg.evaluate(async () => {
+    const { RevisaoCalculadorasPage } = await import('./src/ui/RevisaoCalculadorasPage.js');
+    const div = document.createElement('div'); div.id = 'rv-teste'; document.body.appendChild(div);
+    window.__rvSalvo = null; window.__rvHist = [];
+    const pagina = new RevisaoCalculadorasPage(div, {
+      carregar: async () => ({}), historico: async () => window.__rvHist, toast: {}, usuario: 'Dra. Teste', uid: 'u1',
+      salvar: async (id, doc, linhas) => { window.__rvSalvo = JSON.parse(JSON.stringify({ id, doc, linhas })); window.__rvHist = linhas.map(l => ({ ...l })).reverse(); },
+    });
+    await pagina.render();
+  });
+  assert.equal(await pg.locator('#rv-teste [data-rev-linha]').count(), 10, 'lista paginada (10 por página)');
+  await pg.fill('#rv-teste #rev-busca', 'curb'); await pg.click('#rv-teste [data-rev-abrir="curb65"]');
+  assert.equal(await pg.inputValue('#rv-teste #rev-nome'), 'Dra. Teste', 'nome do revisor vem do login');
+  await pg.click('#rv-teste #rev-salvar'); assert.match(await pg.locator('#rv-teste [role=dialog]').innerText(), /Nada foi alterado/);
+  await pg.check('#rv-teste [data-rev-sw="regras"]'); await pg.fill('#rv-teste [data-rev-obs="regras"]', 'conferido na fonte');
+  await pg.click('#rv-teste #rev-salvar');
+  const rv = await pg.evaluate(() => window.__rvSalvo);
+  assert.equal(rv.id, 'curb65'); assert.equal(rv.doc.itens.regras.revisado, true); assert.equal(rv.doc.itens.regras.revisor, 'Dra. Teste'); assert.equal(rv.doc.itens.regras.obs, 'conferido na fonte');
+  assert.equal(rv.linhas.length, 2 - 1, 'histórico só do que mudou');
+  assert.match(await pg.locator('#rv-teste [data-rev-linha="curb65"]').innerText(), /revisão parcial|1\/\d/, 'lista mostra o andamento');
+  await pg.click('#rv-teste [data-rev-abrir="curb65"]'); await pg.click('#rv-teste [data-rev-aba="historico"]');
+  assert.match(await pg.locator('#rv-teste [role=dialog]').innerText(), /Dra\. Teste marcou como revisado/, 'histórico de revisões');
+  await pg.click('#rv-teste [data-rev-aba="mudancas"]'); await pg.click('#rv-teste #rev-fechar');
+  await pg.evaluate(() => document.getElementById('rv-teste').remove());
   await aba('Receita'); await aba('Calculadoras');
   assert.equal(await pg.evaluate(() => [...globalThis.__fs.keys()].length), antes, 'nada foi gravado no banco');
 }

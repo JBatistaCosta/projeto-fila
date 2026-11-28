@@ -35,6 +35,8 @@ export default {
     versao: '1', atualizadoEm: '2026-11-26',
     aviso: 'Apoio à decisão clínica. Não substitui o julgamento do médico. Conteúdo a conferir.',
     licenca: 'Equação publicada; textos próprios.',
+    // Porções com pendência específica de revisão (aparecem em Super Admin › Revisão das calculadoras)
+    revisao: [{ id: 'coeficientes', rotulo: 'Coeficientes', descricao: 'Vieram de resumo colado; conferir no artigo (Rabito 2006).' }],
     status: 'a_conferir',
     casosTeste: [
         { valores: { sexo: 'M', idade: '60', cbr: '30', se: '85' }, valor: 162.4, faixa: 'Altura estimada' },

@@ -39,6 +39,8 @@ export default {
     versao: '1', atualizadoEm: '2026-11-27',
     aviso: 'Apoio à decisão clínica. Não substitui o julgamento do médico. Conteúdo a conferir.',
     licenca: 'Método publicado; textos e desenhos próprios.',
+    // Porções com pendência específica de revisão (aparecem em Super Admin › Revisão das calculadoras)
+    revisao: [{ id: 'cortes', rotulo: 'Constante 204 e cortes pré-termo/termo/pós-termo', descricao: 'Escritos de memória; comparar com Capurro 1978.' }, { id: 'figuras', rotulo: 'Figuras dos cartões', descricao: 'Desenhos esquemáticos originais.' }],
     status: 'a_conferir',
     casosTeste: [
         { valores: { pele: '20', orelha: '24', mama: '15', mamilo: '15', pregas: '20' }, valor: 298 },
