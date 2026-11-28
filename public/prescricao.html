@@ -35,6 +35,15 @@
         .calc-item { display: flex; gap: 8px; align-items: center; grid-column: 1 / -1; font-size: 13px; padding: 6px 8px; border: 1px solid #e2e8f0; border-radius: 8px; cursor: pointer; }
         .calc-rec { margin-top: 8px; padding: 8px 10px; border-left: 4px solid #1d4ed8; background: #dbeafe; border-radius: 6px; font-size: 13px; }
         .calc-rec small { color: #475569; }
+        .calc-cartoes { grid-column: 1 / -1; border: 0; padding: 0; margin: 0; min-width: 0; }
+        .calc-cartoes legend { font-size: 13px; font-weight: 600; margin-bottom: 6px; padding: 0; }
+        .calc-cartoes-grade { display: grid; grid-template-columns: repeat(auto-fill, minmax(112px, 1fr)); gap: 8px; }
+        .calc-cartao { position: relative; display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 8px 6px; border: 1.5px solid #cbd5e1; border-radius: 10px; background: #fff; cursor: pointer; text-align: center; font-size: 12px; line-height: 1.25; }
+        .calc-cartao input { position: absolute; opacity: 0; inset: 0; cursor: pointer; }
+        .calc-cartao:has(input:checked) { border-color: #1d4ed8; background: #eff6ff; box-shadow: 0 0 0 2px #bfdbfe; }
+        .calc-cartao:has(input:focus-visible) { outline: 2px solid #1d4ed8; outline-offset: 2px; }
+        .calc-fig { display: block; color: #334155; } .calc-fig svg { display: block; }
+        .calc-cartao em { font-style: normal; font-weight: 700; color: #1d4ed8; font-size: 11px; }
         .calc-item em { margin-left: auto; font-style: normal; font-weight: 700; color: #1d4ed8; white-space: nowrap; }
         .calc-cad { font-weight: 600; color: #15803d; font-size: 10px; margin-left: 4px; }
         label.campo small { display: block; font-weight: 400; color: #64748b; margin-top: 2px; }

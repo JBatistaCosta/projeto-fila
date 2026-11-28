@@ -392,7 +392,8 @@ function ligarCalculadoras() {
     document.querySelectorAll('input[type="date"][data-calc-campo]').forEach(inp => aprimorarCampoData(inp));   // campo de data do módulo (digitar/colar dd/mm/aaaa)
     document.querySelectorAll('[data-calc-campo]').forEach(inp => {
         const id = inp.dataset.calcCampo;
-        inp.addEventListener(inp.type === 'checkbox' || inp.tagName === 'SELECT' ? 'change' : 'input', () => {
+        inp.addEventListener(inp.type === 'checkbox' || inp.type === 'radio' || inp.tagName === 'SELECT' ? 'change' : 'input', () => {
+            if (inp.type === 'radio' && !inp.checked) return;
             app.calc.valores[id] = inp.type === 'checkbox' ? inp.checked : inp.value;
             app.calc.doCadastro = app.calc.doCadastro.filter(x => x !== id);   // o médico mexeu: deixa de ser "do cadastro"
             inp.closest('label')?.querySelector('.calc-cad')?.remove();
