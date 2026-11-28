@@ -1557,6 +1557,18 @@ step('exames de imagem: modelos pessoais (salvar com CID e justificativa, só os
   assert.match(igTxt, /8 semanas e 3 dias/, 'IG pela DUM digitando a data dd/mm/aaaa'); assert.match(igTxt, /08\/10\/2026/, 'DPP pela DUM');
   assert.equal((await pg.locator('#calc-calcular').innerText()).trim(), 'Recalcular', 'botão vira Recalcular com resultado');
   await pg.click('#calc-calcular'); assert.match(await pg.locator('#calc-resultado').innerText(), /8 semanas e 3 dias/, 'Recalcular mantém o resultado');
+  // Calendário da gestação: fechado por padrão; o botão faz a lista descer; filtro, ver todos e copiar
+  assert.equal(await pg.locator('#cal-painel').count(), 0, 'calendário começa fechado');
+  await pg.click('#cal-botao');
+  assert.equal(await pg.locator('#cal-painel').count(), 1, 'botão abre o calendário');
+  const nEss = await pg.locator('.cal-m').count();
+  assert.match(await pg.locator('#cal-painel').innerText(), /Ultrassom morfológico/); assert.match(await pg.locator('#cal-painel').innerText(), /abre em/);
+  await pg.check('#cal-todos'); assert.ok(await pg.locator('.cal-m').count() > nEss, 'ver todos mostra mais marcos');
+  await pg.selectOption('#cal-grupo', 'vacina'); assert.ok(!/Ultrassom morfológico/.test(await pg.locator('#cal-painel').innerText()), 'filtro por tipo');
+  await pg.fill('#calc-d-ref-txt', '15/06/2026'); assert.equal(await pg.locator('#cal-painel').count(), 1, 'calendário continua aberto ao recalcular');
+  await pg.screenshot({ path: '/tmp/claude-0/-home-user/17dc4153-ce86-5896-b6c0-c3cce5de5bae/scratchpad/calendario-gestacao.png' });
+  await pg.click('#cal-botao'); assert.equal(await pg.locator('#cal-painel').count(), 0, 'botão fecha o calendário');
+  await pg.fill('#calc-d-ref-txt', '01/03/2026');
   await pg.click('#calc-limpar');
   assert.equal(await pg.inputValue('#calc-d-dum-txt'), '', 'Limpar zera os campos');
   assert.equal((await pg.locator('#calc-calcular').innerText()).trim(), 'Calcular', 'sem resultado o botão volta a Calcular');

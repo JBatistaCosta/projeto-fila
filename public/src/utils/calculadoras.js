@@ -137,6 +137,7 @@ export function calcular(calc, valores = {}) {
                 return { rotulo: e.rotulo, texto: `${t} ${e.unidade ?? calc.unidadeResultado ?? ''}`.trim() };
             });
         }
+        if (typeof calc.marcos === 'function') r.marcos = calc.marcos(lidos);   // calendário de marcos com datas (ex.: gestação)
         return r;
     }
 
@@ -210,4 +211,12 @@ export function validarCalculadora(calc) {
     }
     if (calc.tipo === 'formula' && typeof calc.calcular !== 'function') falta('calcular()');
     return p;
+}
+
+/** Texto dos marcos de um calendário (os mesmos que estão na tela). `soEssenciais` = só os marcados como essenciais. */
+export function textoMarcos(calc, r, { soEssenciais = true, grupo = '' } = {}) {
+    if (!r?.marcos?.length) return '';
+    const lista = r.marcos.filter(m => (!soEssenciais || m.ess) && (!grupo || m.grupo === grupo));
+    const linhas = lista.map(m => `- ${m.rotulo}: ${m.ponto ? m.inicio : `${m.inicio} a ${m.fim}`} (${m.ig} sem; ${m.quando}).`);
+    return [`Calendário da gestação (${calc.nome}):`, ...linhas, 'Janelas de referência, a conferir; a indicação de cada exame é do médico.'].join('\n');
 }

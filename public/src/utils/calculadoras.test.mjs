@@ -157,3 +157,28 @@ test('PCE 2013: homem branco 55 anos (exemplo clássico) e fora da faixa de idad
     assert.equal(calcular(c, base).valor, 5.4);
     assert.ok(calcular(c, { ...base, idade: '35' }).erros.length > 0);
 });
+
+test('idade gestacional: calendário de marcos com datas e estado', async () => {
+    const { default: ig } = await import('../data/calculadoras/idade-gestacional-dpp.js');
+    const { calcular, textoMarcos } = await import('./calculadoras.js');
+    // DUM 01/01/2026, calculado em 01/03/2026 = 59 dias (8+3)
+    const r = calcular(ig, { dum: '2026-01-01', ref: '2026-03-01' });
+    assert.ok(r.marcos.length >= 20);
+    const por = (id) => r.marcos.find(m => m.id === id);
+    assert.equal(por('tri1').estado, 'agora');
+    assert.equal(por('tri1').fim, '08/04/2026');      // 13+6 = dia 97 → 01/01 + 97
+    assert.equal(por('us1').estado, 'futuro');
+    assert.equal(por('us1').inicio, '19/03/2026');    // 11+0 = 77 dias
+    assert.equal(por('us1').quando, 'abre em 18 dias');
+    assert.equal(por('dpp').inicio, '08/10/2026');    // 280 dias
+    assert.equal(por('dpp').ponto, true);
+    // mais adiante: o morfológico já passou
+    const r2 = calcular(ig, { dum: '2026-01-01', ref: '2026-07-01' });   // 181 dias = 25+6
+    assert.equal(r2.marcos.find(m => m.id === 'morfo').estado, 'passou');
+    assert.equal(r2.marcos.find(m => m.id === 'totg').estado, 'agora');   // 24+0 a 28+0 e hoje 25+6
+    assert.equal(r2.marcos.find(m => m.id === 'tri2').estado, 'agora');
+    const txt = textoMarcos(ig, r);
+    assert.match(txt, /Calendário da gestação/);
+    assert.ok(!txt.includes('Rastreio de pré-eclâmpsia'));   // só essenciais
+    assert.match(textoMarcos(ig, r, { soEssenciais: false }), /Rastreio de pré-eclâmpsia/);
+});

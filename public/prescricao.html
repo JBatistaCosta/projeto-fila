@@ -43,6 +43,15 @@
         .calc-valor { font-size: 30px; font-weight: 800; color: #1e3a8a; } .calc-valor small { font-size: 14px; font-weight: 600; color: #475569; }
         .calc-faixa { font-weight: 700; font-size: 15px; }
         .calc-h { font-size: 12px; margin: 16px 0 4px; text-transform: uppercase; letter-spacing: .04em; color: #475569; }
+        .cal-painel { margin-top: 8px; border: 1px solid #cbd5e1; border-radius: 10px; padding: 10px; background: #f8fafc; }
+        .cal-lista { list-style: none; margin: 0 0 6px; padding: 0; }
+        .cal-m { display: grid; grid-template-columns: 1fr auto auto; gap: 10px; align-items: start; padding: 7px 8px; border-bottom: 1px solid #e2e8f0; font-size: 13px; }
+        .cal-m small { color: #64748b; }
+        .cal-datas { text-align: right; white-space: nowrap; }
+        .cal-estado { min-width: 130px; text-align: right; font-weight: 600; color: #475569; }
+        .cal-agora { background: #dcfce7; border-radius: 6px; } .cal-agora .cal-estado { color: #166534; }
+        .cal-passou { opacity: .6; }
+        @media (max-width: 640px) { .cal-m { grid-template-columns: 1fr; gap: 2px; } .cal-datas, .cal-estado { text-align: left; } }
         .calc-lista { margin: 0 0 8px; padding-left: 18px; font-size: 12px; color: #475569; }
         .btn { border: 0; border-radius: 8px; padding: 8px 14px; font-weight: 700; font-size: 13px; cursor: pointer; background: #e2e8f0; color: #0f172a; }
         .btn.prim { background: #1d4ed8; color: #fff; }
