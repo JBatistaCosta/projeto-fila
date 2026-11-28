@@ -6,6 +6,7 @@ import { escapeHtml as esc } from '../utils/escapeHtml.js';
 import { CALCULADORAS, ESPECIALIDADES, TEMAS } from '../data/calculadoras/index.js';
 import { calcular, formatarNumero, formatarPontos } from '../utils/calculadoras.js';
 import { paginar } from '../utils/paginacao.js';
+import { estadoRevisao, rotuloEstado } from '../utils/revisaoCalculadoras.js';
 
 const semAcento = (s) => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
 
@@ -118,7 +119,7 @@ export function htmlCalendario(r, cal = {}) {
         </div>` : ''}`;
 }
 
-export function htmlCalculadora(calc, estado, cfg = null) {
+export function htmlCalculadora(calc, estado, cfg = null, revisao = null) {
     const r = calcular(calc, estado.valores);
     return `<section class="card">
         <div class="linhas" style="margin:0 0 8px"><button class="btn" type="button" id="calc-voltar">← Voltar</button></div>
@@ -139,6 +140,6 @@ export function htmlCalculadora(calc, estado, cfg = null) {
         ${avisoAtivo(cfg, 'notas') && (calc.notas || []).length ? `<h3 class="calc-h">Notas</h3><ul class="calc-lista">${calc.notas.map(t => `<li>${esc(t)}</li>`).join('')}</ul>` : ''}
         <h3 class="calc-h">Fontes</h3>
         <ul class="calc-lista">${calc.fontes.map(f => `<li>${esc(f.citacao)} <a href="${esc(f.link)}" target="_blank" rel="noopener noreferrer">Buscar no PubMed</a></li>`).join('')}</ul>
-        <p class="ajuda">Versão ${esc(calc.versao)} · atualizada em ${esc(calc.atualizadoEm)} · ${calc.status === 'a_conferir' ? 'a conferir (ainda não revisada)' : 'revisada'}</p>
+        <p class="ajuda">Versão ${esc(calc.versao)} · atualizada em ${esc(calc.atualizadoEm)} · ${calc.status === 'a_conferir' ? esc(rotuloEstado(estadoRevisao(calc, revisao))) : 'revisada'}</p>
     </section>`;
 }

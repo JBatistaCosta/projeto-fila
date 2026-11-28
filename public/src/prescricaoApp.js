@@ -34,6 +34,7 @@ import { mascaraCep } from './utils/enderecoMedico.js';
 import { paginar } from './utils/paginacao.js';
 import { perguntar } from './ui/dialogos.js';
 import { carregarConfigClinica } from './services/configClinicaService.js';
+import { carregarRevisoes } from './services/revisaoCalculadorasService.js';
 import { ligarCamposNumericos } from './ui/padroesCampos.js';
 import { htmlListaCalculadoras, htmlCalculadora, htmlResultado, htmlCalendario, estadoCalcInicial } from './ui/CalculadorasView.js';
 import { calculadoraPorId } from './data/calculadoras/index.js';
@@ -346,7 +347,7 @@ async function reenviarEnvio(e) {
 /** Aba "Calculadoras": lista ou a calculadora aberta (apoio à decisão; nada é gravado). */
 function htmlAbaCalculadoras() {
     const calc = app.calc.id && calculadoraPorId(app.calc.id);
-    return calc ? htmlCalculadora(calc, app.calc, app.cfgClinica) : htmlListaCalculadoras({ busca: app.calc.busca, pagina: app.pag.calc, esp: app.calc.esp, tema: app.calc.tema, agrupar: app.calc.agrupar });
+    return calc ? htmlCalculadora(calc, app.calc, app.cfgClinica, app.revisoes?.[calc.id]) : htmlListaCalculadoras({ busca: app.calc.busca, pagina: app.pag.calc, esp: app.calc.esp, tema: app.calc.tema, agrupar: app.calc.agrupar });
 }
 
 /** Liga a aba Calculadoras. Digitar atualiza só o resultado (o foco não se perde). */
@@ -684,7 +685,7 @@ async function abrirAba(aba) {
     app.calc = estadoCalcInicial();   // cada abertura começa limpa: nenhum paciente ou valor anterior fica
     desenhar();
     try {
-        if (aba === 'calculadoras') { app.cfgClinica = await carregarConfigClinica(); if (app.aba === 'calculadoras' && !app.calc.id) desenhar(); }
+        if (aba === 'calculadoras') { app.cfgClinica = await carregarConfigClinica(); app.revisoes = await carregarRevisoes(); if (app.aba === 'calculadoras' && !app.calc.id) desenhar(); }
         if (aba === 'atestado') { app.atestados = await listarAtestadosRecentes(app.user.uid, LIMITE_HISTORICO); if (app.aba === 'atestado') desenhar(); }
         if (aba === 'exames') { app.exames = await listarExamesRecentes(app.user.uid, LIMITE_HISTORICO); if (app.aba === 'exames') desenhar(); }
         if (aba === 'envios') { await carregarEnvios(); }

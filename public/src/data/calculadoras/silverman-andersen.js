@@ -32,6 +32,8 @@ export default {
     cid10Sugeridos: [],
     versao: '1', atualizadoEm: '2026-11-27',
     aviso: 'Apoio à decisão clínica. Não substitui o julgamento do médico. Conteúdo a conferir.',
+    // Porções com pendência específica de revisão (aparecem em Super Admin › Revisão das calculadoras)
+    revisao: [{ id: 'cortes', rotulo: 'Pontos de corte', descricao: 'Variam entre fontes; conferir o corte usado.' }],
     status: 'a_conferir',
     fontes: [
         { citacao: 'Silverman WA, Andersen DH. A controlled clinical trial of effects of water mist on obstructive respiratory signs, death rate and necropsy findings among premature infants. Pediatrics 1956;17(1):1-10.', link: 'https://pubmed.ncbi.nlm.nih.gov/?term=Silverman+Andersen+controlled+clinical+trial+water+mist+premature+infants+1956' },

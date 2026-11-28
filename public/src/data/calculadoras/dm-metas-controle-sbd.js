@@ -82,6 +82,8 @@ export default {
     versao: '1', atualizadoEm: '2026-11-27',
     aviso: 'Apoio à decisão clínica. Não substitui o julgamento do médico. Conteúdo a conferir.',
     licenca: 'Metas publicadas; textos próprios.',
+    // Porções com pendência específica de revisão (aparecem em Super Admin › Revisão das calculadoras)
+    revisao: [{ id: 'hba1c_idoso', rotulo: 'HbA1c do idoso comprometido (8,5% x 8,0%)', descricao: 'Texto da diretriz diz 8,5% e a Tabela 1 diz 8,0%; usado 8,5% com nota.' }],
     status: 'a_conferir',
     casosTeste: [
         { valores: { perfil: 'adulto', hba1c: '6.8', jejum: '110' }, valor: 0, faixa: 'Valores informados dentro das metas' },

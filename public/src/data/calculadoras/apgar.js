@@ -30,6 +30,8 @@ export default {
     cid10Sugeridos: [],
     versao: '1', atualizadoEm: '2026-11-27',
     aviso: 'Apoio à decisão clínica. Não substitui o julgamento do médico. Conteúdo a conferir.',
+    // Porções com pendência específica de revisão (aparecem em Super Admin › Revisão das calculadoras)
+    revisao: [{ id: 'figuras', rotulo: 'Figuras dos cartões', descricao: 'Desenhos esquemáticos originais; conferir se representam bem cada opção.' }],
     status: 'a_conferir',
     fontes: [
         { citacao: 'Apgar V. A proposal for a new method of evaluation of the newborn infant. Curr Res Anesth Analg 1953;32(4):260-267.', link: 'https://pubmed.ncbi.nlm.nih.gov/?term=Apgar+A+proposal+for+a+new+method+of+evaluation+of+the+newborn+infant+1953' },

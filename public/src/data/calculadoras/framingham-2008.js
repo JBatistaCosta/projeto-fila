@@ -51,6 +51,8 @@ export default {
     versao: '1', atualizadoEm: '2026-11-27',
     aviso: 'Apoio à decisão clínica. Não substitui o julgamento do médico. Conteúdo a conferir; coeficientes e categorias pedem conferência com os artigos.',
     licenca: 'Equação publicada; textos próprios.',
+    // Porções com pendência específica de revisão (aparecem em Super Admin › Revisão das calculadoras)
+    revisao: [{ id: 'coeficientes', rotulo: 'Coeficientes (homens e mulheres)', descricao: 'Escritos de memória; comparar com D\'Agostino 2008.' }, { id: 'cortes', rotulo: 'Categorias de risco (diretriz SBC)', descricao: 'Cortes por sexo escritos de memória.' }],
     status: 'a_conferir',
     casosTeste: [
         // mulher de 54 anos, fumante, tratada para hipertensão: 15,6% (alto risco; a calculadora ER2020 da SBC também classificou como alto risco)

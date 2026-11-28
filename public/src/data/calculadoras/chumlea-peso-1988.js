@@ -38,6 +38,8 @@ export default {
     versao: '1', atualizadoEm: '2026-11-26',
     aviso: 'Apoio à decisão clínica. Não substitui o julgamento do médico. Conteúdo a conferir.',
     licenca: 'Equação publicada; textos próprios.',
+    // Porções com pendência específica de revisão (aparecem em Super Admin › Revisão das calculadoras)
+    revisao: [{ id: 'coeficientes', rotulo: 'Coeficientes', descricao: 'Fonte secundária (Melo 2014); conferir no artigo original.' }],
     status: 'a_conferir',
     casosTeste: [
         { valores: { sexo: 'M', cp: '35', aj: '50', cb: '28', dcse: '15' }, valor: 64.6, faixa: 'Peso estimado' },
