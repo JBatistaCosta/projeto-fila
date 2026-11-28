@@ -123,6 +123,7 @@ export default {
         return e;
     },
     marcos,
+    marcosDados: MARCOS,
     formatarValor: (d) => ig(d),
     casasDecimais: 0,
     unidadeResultado: '',

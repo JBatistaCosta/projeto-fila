@@ -50,3 +50,26 @@ test('validação: precisa de alteração, nome e data', () => {
     assert.match(validarRevisao({ revisor: 'x', data: '' }, true), /data/);
     assert.equal(validarRevisao({ revisor: 'x', data: '2026-11-28' }, true), '');
 });
+
+test('conteúdo revisável e impressão digital: mudar fórmula sem subir a versão invalida a revisão', async () => {
+    const { conteudoItens, impressao } = await import('./revisaoCalculadoras.js');
+    const sampson = calculadoraPorId('ldl-sampson');
+    const c = conteudoItens(sampson);
+    assert.match(c.regras, /Código:/); assert.match(c.regras, /Casos de teste/);
+    assert.match(c.coeficientes, /Código e dados relacionados/);
+    assert.match(conteudoItens(ig).calendario, /Ultrassom morfológico do 2º trimestre: 18\+0 a 24\+0/);
+    assert.equal(impressao('abc'), impressao('abc')); assert.notEqual(impressao('abc'), impressao('abd'));
+    const meta = { revisor: 'Dra. Ana', data: '2026-11-28', agora: 1 };
+    const marcas = Object.fromEntries(itensRevisao(sampson).map(i => [i.id, { revisado: true, obs: '' }]));
+    const { doc, historico } = aplicarRevisao(sampson, null, marcas, meta);
+    assert.ok(doc.itens.regras.impressao && historico.find(h => h.item === 'regras').trecho.includes('Código:'));
+    assert.equal(estadoRevisao(sampson, doc).estado, 'revisada');
+    // mesma versão, mas a fórmula mudou: a porção volta a pendente
+    const alterada = { ...sampson, calcular: (v) => sampson.calcular(v) + 1 };
+    const est = estadoRevisao(alterada, doc);
+    assert.equal(est.itens.find(i => i.id === 'regras').alterado, true);
+    assert.equal(est.estado, 'parcial');
+    // revisão antiga (sem impressão) continua valendo
+    const velho = { itens: { regras: { revisado: true, revisor: 'x', data: '2026-11-01', versao: String(sampson.versao) } } };
+    assert.equal(estadoRevisao(sampson, velho).itens[0].revisado, true);
+});
