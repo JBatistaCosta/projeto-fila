@@ -1573,6 +1573,13 @@ step('exames de imagem: modelos pessoais (salvar com CID e justificativa, só os
   assert.equal(await pg.inputValue('#calc-d-dum-txt'), '', 'Limpar zera os campos');
   assert.equal((await pg.locator('#calc-calcular').innerText()).trim(), 'Calcular', 'sem resultado o botão volta a Calcular');
   assert.match(await pg.locator('#calc-resultado').innerText(), /Para calcular, preencha/);
+  await pg.click('#calc-voltar'); await pg.fill('#calc-busca', 'apgar'); await pg.click('[data-calc-abrir="apgar"]');
+  assert.equal(await pg.locator('.calc-cartao svg').count(), 15, 'Apgar: 5 critérios x 3 opções, todas com figura');
+  for (const campo of ['fc', 'resp', 'tonus', 'irrit', 'cor']) await pg.locator(`[data-calc-campo="${campo}"][value="2"]`).evaluate(el => el.click());
+  assert.match(await pg.locator('#calc-resultado').innerText(), /Normal \(7 a 10\)/, 'cartões com figura calculam');
+  await pg.screenshot({ path: '/tmp/claude-0/-home-user/17dc4153-ce86-5896-b6c0-c3cce5de5bae/scratchpad/apgar-cartoes.png', fullPage: true });
+  await pg.click('#calc-voltar'); await pg.fill('#calc-busca', 'capurro'); await pg.click('[data-calc-abrir="capurro-somatico"]');
+  await pg.screenshot({ path: '/tmp/claude-0/-home-user/17dc4153-ce86-5896-b6c0-c3cce5de5bae/scratchpad/capurro-cartoes.png', fullPage: true });
   await pg.click('#calc-voltar'); await pg.fill('#calc-busca', 'pneumonia'); await pg.click('[data-calc-abrir="curb65"]');
   const curbCompleto = async () => { await pg.check('[data-calc-campo="confusao"]'); await pg.fill('[data-calc-campo="fr"]', '32'); await pg.fill('[data-calc-campo="idade"]', '70'); };
   await curbCompleto();

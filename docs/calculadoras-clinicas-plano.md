@@ -251,3 +251,6 @@ Pedido do João: na calculadora de idade gestacional, marcos importantes (trimes
 - Marcos (a conferir; de memória, MS/FEBRASGO/ACOG): trimestres; US 1º tri 11+0–13+6; morfológico 18–24 (melhor 20–22); TOTG 24–28; SGB 35–37; dTpa a partir de 20; anti-D 28–30 se Rh negativo; VSR (conferir PNI/bula); corticoide antenatal 24–33+6; termo precoce/completo/tardio, pós-termo; DPP. Só informa a janela, não indica exame.
 - Testes: `calculadoras.test.mjs` (datas e estados) e e2e em `prescricaoMedico.e2e.mjs`.
 - João deve conferir cada janela e a fonte (principalmente VSR, viabilidade, AAS) antes de marcar "revisado".
+
+## 23. Opções com figura (Apgar e Capurro), 27/11/2026: 58 calculadoras
+Pedido do João: Apgar, New Ballard e outra, com imagens representativas. Opção de calculadora pode ter `figura` (SVG): a tela mostra **cartões clicáveis** (rádio) em vez de lista. As figuras são **desenhos esquemáticos próprios** em `data/calculadoras/figuras.js` (nada copiado de atlas ou artigos; se o João quiser imagens reais, ele envia com licença e trocamos). Feitos: Apgar (todas as opções com figura) e `capurro-somatico` (pele, orelha, mama, mamilo, pregas; IG em dias = soma + 204). **New Ballard** fica para depois: precisa do quadro original (o João envia o PDF) para conferir as 12 linhas, as notas negativas (−1, −2) e a tabela de maturidade; só então fazemos as figuras.
