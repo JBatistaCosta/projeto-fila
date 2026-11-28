@@ -31,6 +31,56 @@ function analisar(v) {
     return r;
 }
 
+// Calendário da gestação: janelas em dias de idade gestacional (semanas*7 + dias). `ess` = aparece sem "ver todos".
+// Valores de memória (Ministério da Saúde, FEBRASGO, ACOG, ISUOG), a conferir; só informam a janela, não indicam exame.
+const S = (sem, dia = 0) => sem * 7 + dia;
+const MARCOS = [
+    { id: 'tri1', g: 'tri', rotulo: '1º trimestre', de: S(0), ate: S(13, 6), ess: true },
+    { id: 'tri2', g: 'tri', rotulo: '2º trimestre', de: S(14), ate: S(27, 6), ess: true },
+    { id: 'tri3', g: 'tri', rotulo: '3º trimestre (vai até o parto)', de: S(28), ate: S(41, 6), ess: true },
+    { id: 'us1', g: 'exame', rotulo: 'Ultrassom do 1º trimestre (datação e translucência nucal)', de: S(11), ate: S(13, 6), ess: true, nota: 'Janela usual da translucência nucal: 11+0 a 13+6.' },
+    { id: 'pe', g: 'exame', rotulo: 'Rastreio de pré-eclâmpsia do 1º trimestre', de: S(11), ate: S(13, 6), nota: 'Quando o serviço faz o rastreio combinado.' },
+    { id: 'aas', g: 'exame', rotulo: 'AAS para prevenção de pré-eclâmpsia: início até 16 semanas', de: S(12), ate: S(16), nota: 'Só se houver indicação; o ideal é iniciar até 16 semanas.' },
+    { id: 'mov', g: 'outros', rotulo: 'Primeiros movimentos fetais percebidos', de: S(18), ate: S(20), nota: 'Em multíparas podem ser percebidos um pouco antes.' },
+    { id: 'morfo', g: 'exame', rotulo: 'Ultrassom morfológico do 2º trimestre', de: S(18), ate: S(24), ess: true, nota: 'Melhor entre 20 e 22 semanas.' },
+    { id: 'eco', g: 'exame', rotulo: 'Ecocardiograma fetal (se indicado)', de: S(24), ate: S(28), nota: 'Só nos casos com indicação.' },
+    { id: 'totg', g: 'exame', rotulo: 'TOTG 75 g (rastreio de diabetes gestacional)', de: S(24), ate: S(28), ess: true, nota: 'A glicemia de jejum é pedida já na 1ª consulta.' },
+    { id: 'sorol', g: 'exame', rotulo: 'Repetir sorologias e hemograma do 3º trimestre', de: S(28), ate: S(34) },
+    { id: 'us3', g: 'exame', rotulo: 'Ultrassom do 3º trimestre / crescimento fetal (se indicado)', de: S(32), ate: S(36, 6) },
+    { id: 'sgb', g: 'exame', rotulo: 'Pesquisa do estreptococo do grupo B (swab vaginal e anal)', de: S(35), ate: S(37), ess: true },
+    { id: 'dtpa', g: 'vacina', rotulo: 'Vacina dTpa', de: S(20), ate: S(40, 6), ess: true, nota: 'A partir de 20 semanas, a cada gestação; quem não tomou pode tomar até 45 dias após o parto.' },
+    { id: 'antid', g: 'vacina', rotulo: 'Imunoglobulina anti-D (se Rh negativo)', de: S(28), ate: S(30), ess: true, nota: 'Só com Rh negativo e Coombs indireto negativo.' },
+    { id: 'vsr', g: 'vacina', rotulo: 'Vacina contra o vírus sincicial respiratório (VSR)', de: S(28), ate: S(36), nota: 'Confira a janela no calendário vigente do PNI e na bula; varia por vacina e por ano.' },
+    { id: 'viab', g: 'parto', rotulo: 'Limite de viabilidade fetal (varia por serviço)', de: S(22), ate: S(24), nota: 'Referência aproximada; cada serviço define o seu limite.' },
+    { id: 'cort', g: 'parto', rotulo: 'Corticoide antenatal, se houver risco de parto prematuro', de: S(24), ate: S(33, 6), nota: 'Só com indicação do obstetra.' },
+    { id: 'pre', g: 'parto', rotulo: 'Parto prematuro (antes de 37 semanas)', de: S(22), ate: S(36, 6) },
+    { id: 'tpre', g: 'parto', rotulo: 'Termo precoce', de: S(37), ate: S(38, 6), ess: true },
+    { id: 'tcomp', g: 'parto', rotulo: 'Termo completo', de: S(39), ate: S(40, 6), ess: true },
+    { id: 'dpp', g: 'parto', rotulo: 'Data provável do parto (40 semanas)', de: S(40), ate: S(40), ess: true },
+    { id: 'ttar', g: 'parto', rotulo: 'Termo tardio', de: S(41), ate: S(41, 6) },
+    { id: 'pos', g: 'parto', rotulo: 'Pós-termo (42 semanas ou mais)', de: S(42), ate: S(44), nota: 'Acima de 41 semanas a conduta é do obstetra.' },
+];
+const GRUPOS = { tri: 'Trimestres', exame: 'Exames', vacina: 'Vacinas e imunoglobulina', parto: 'Parto e prematuridade', outros: 'Outros marcos' };
+const sd = (d) => `${Math.floor(d / 7)}+${d % 7}`;
+const dias = (n) => `${n} ${n === 1 ? 'dia' : 'dias'}`;
+
+function marcos(v) {
+    const a = analisar(v);
+    const base = a.ref - a.igAdotada;   // dia equivalente à "DUM" da datação adotada
+    return MARCOS.map(m => {
+        const ponto = m.de === m.ate;
+        let estado, quando;
+        if (a.igAdotada < m.de) { estado = 'futuro'; quando = ponto ? `em ${dias(m.de - a.igAdotada)}` : `abre em ${dias(m.de - a.igAdotada)}`; }
+        else if (a.igAdotada > m.ate) { estado = 'passou'; quando = `passou há ${dias(a.igAdotada - m.ate)}`; }
+        else { estado = 'agora'; quando = ponto || m.ate === a.igAdotada ? 'hoje' : `em curso; termina em ${dias(m.ate - a.igAdotada)}`; }
+        return {
+            fimOrd: base + m.ate, id: m.id, grupo: m.g, grupoRotulo: GRUPOS[m.g], rotulo: m.rotulo, ess: !!m.ess, nota: m.nota || '',
+            ig: ponto ? sd(m.de) : `${sd(m.de)} a ${sd(m.ate)}`,
+            inicio: br(base + m.de), fim: br(base + m.ate), ponto, estado, quando,
+        };
+    });
+}
+
 export default {
     id: 'idade-gestacional-dpp',
     nome: 'Idade gestacional e data provável do parto (DUM e ultrassom)',
@@ -72,6 +122,7 @@ export default {
         e.push({ rotulo: 'Calculado para o dia', texto: br(a.ref) });
         return e;
     },
+    marcos,
     formatarValor: (d) => ig(d),
     casasDecimais: 0,
     unidadeResultado: '',
@@ -80,6 +131,7 @@ export default {
     notas: [
         'O número grande é a idade gestacional adotada (DUM ou ultrassom, conforme o critério) no dia do cálculo.',
         'Limites do ACOG para trocar a DUM pelo ultrassom: até 8 semanas e 6 dias, mais de 5 dias de diferença; de 9 semanas a 15 semanas e 6 dias, mais de 7 dias; de 16 a 21 semanas e 6 dias, mais de 10 dias; de 22 a 27 semanas e 6 dias, mais de 14 dias; a partir de 28 semanas, mais de 21 dias. Os limites do ACOG foram conferidos em fontes secundárias; confirmar no documento original.',
+        'Calendário da gestação: as janelas de exames, vacinas e do parto são referências de memória (Ministério da Saúde, FEBRASGO, ACOG), a conferir, e só informam o período; a indicação de cada exame é do médico. Protocolos variam entre serviços.',
         'O Caderno de Atenção ao Pré-natal de Baixo Risco do Ministério da Saúde usa a regra de Naegele para a DPP (DUM mais 7 dias menos 3 meses), que dá o mesmo resultado, em média, que somar 280 dias.',
     ],
     cid10Sugeridos: [],
@@ -87,7 +139,7 @@ export default {
         { citacao: 'American College of Obstetricians and Gynecologists. Committee Opinion No. 700: Methods for Estimating the Due Date. Obstet Gynecol 2017;129(5):e150-e154.', link: 'https://pubmed.ncbi.nlm.nih.gov/28426621/' },
         { citacao: 'Ministério da Saúde (Brasil). Atenção ao pré-natal de baixo risco. Cadernos de Atenção Básica nº 32. Brasília, 2012 (regra de Naegele).', link: 'https://bvsms.saude.gov.br/' },
     ],
-    versao: '1', atualizadoEm: '2026-11-27',
+    versao: '2', atualizadoEm: '2026-11-28',
     aviso: 'Apoio à decisão clínica. Não substitui o julgamento do médico. Conteúdo a conferir.',
     licenca: 'Regras publicadas; textos próprios.',
     status: 'a_conferir',

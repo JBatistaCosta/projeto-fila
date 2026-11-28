@@ -10,7 +10,7 @@ import { paginar } from '../utils/paginacao.js';
 const semAcento = (s) => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
 
 /** Estado limpo da aba (cada vez que a aba abre, nada de paciente ou valor anterior fica). */
-export const estadoCalcInicial = () => ({ id: null, busca: '', esp: '', tema: '', agrupar: '', valores: {}, doCadastro: [], paciente: null, nomePaciente: '' });
+export const estadoCalcInicial = () => ({ id: null, busca: '', esp: '', tema: '', agrupar: '', valores: {}, doCadastro: [], paciente: null, nomePaciente: '', cal: { aberto: false, todos: false, grupo: '' } });
 
 /** Calculadoras que combinam com a busca (nome, finalidade ou especialidade, sem acento). */
 export function filtrarCalculadoras(busca = '', lista = CALCULADORAS, { esp = '', tema = '' } = {}) {
@@ -96,6 +96,28 @@ export function htmlResultado(calc, r, cfg = null) {
         </div>${aviso}`;
 }
 
+/** Calendário de marcos (botão que desce a lista). Vazio se a calculadora não tem marcos ou o cálculo está incompleto. */
+export function htmlCalendario(r, cal = {}) {
+    if (!r?.marcos?.length) return '';
+    const aberto = !!cal.aberto, todos = !!cal.todos, grupo = cal.grupo || '';
+    const grupos = [...new Map(r.marcos.map(m => [m.grupo, m.grupoRotulo])).entries()];
+    const lista = r.marcos.filter(m => (todos || m.ess) && (!grupo || m.grupo === grupo)).sort((a, b) => a.fimOrd - b.fimOrd);
+    const linha = (m) => `<li class="cal-m cal-${m.estado}">
+        <div><b>${esc(m.rotulo)}</b>${m.nota ? `<br><small>${esc(m.nota)}</small>` : ''}</div>
+        <div class="cal-datas">${m.ponto ? esc(m.inicio) : `${esc(m.inicio)} a ${esc(m.fim)}`}<br><small>${esc(m.ig)} sem</small></div>
+        <div class="cal-estado">${esc(m.quando)}</div></li>`;
+    return `<button class="btn" type="button" id="cal-botao" aria-expanded="${aberto}" aria-controls="cal-painel">📅 Calendário da gestação ${aberto ? '▲' : '▼'}</button>
+        ${aberto ? `<div id="cal-painel" class="cal-painel">
+            <div class="linhas" style="gap:8px;flex-wrap:wrap;margin-bottom:6px">
+                <select id="cal-grupo" aria-label="Tipo de marco"><option value="">Todos os tipos</option>${grupos.map(([k, t]) => `<option value="${esc(k)}"${k === grupo ? ' selected' : ''}>${esc(t)}</option>`).join('')}</select>
+                <label class="ajuda" style="margin:0"><input type="checkbox" id="cal-todos"${todos ? ' checked' : ''}> Ver todos os marcos</label>
+                <button class="btn" type="button" id="cal-copiar">Copiar calendário</button>
+            </div>
+            <ul class="cal-lista">${lista.map(linha).join('') || '<li class="ajuda">Nenhum marco nesse tipo.</li>'}</ul>
+            <p class="ajuda">Datas pela datação adotada acima. Janelas de referência, a conferir (Ministério da Saúde, FEBRASGO, ACOG); a indicação de cada exame é do médico. Nada é gravado.</p>
+        </div>` : ''}`;
+}
+
 export function htmlCalculadora(calc, estado, cfg = null) {
     const r = calcular(calc, estado.valores);
     return `<section class="card">
@@ -111,6 +133,7 @@ export function htmlCalculadora(calc, estado, cfg = null) {
             <small style="color:#475569;font-size:12px">O resultado também atualiza sozinho. Recalcular refaz a conta (útil para "hoje").</small>
         </div>
         <div id="calc-resultado" style="margin-top:12px">${htmlResultado(calc, r, cfg)}</div>
+        <div id="calc-calendario" style="margin-top:10px">${htmlCalendario(r, estado.cal)}</div>
         ${avisoAtivo(cfg, 'cuidados') ? `<h3 class="calc-h">Cuidados</h3>
         <ul class="calc-lista">${(calc.naoUsarSe || []).map(t => `<li>${esc(t)}</li>`).join('')}</ul>` : ''}
         ${avisoAtivo(cfg, 'notas') && (calc.notas || []).length ? `<h3 class="calc-h">Notas</h3><ul class="calc-lista">${calc.notas.map(t => `<li>${esc(t)}</li>`).join('')}</ul>` : ''}
