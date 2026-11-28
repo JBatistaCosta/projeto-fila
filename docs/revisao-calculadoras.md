@@ -11,6 +11,12 @@ Super Admin › Segurança › **Revisão das calculadoras** (`public/src/ui/Rev
 ## Porções
 `itensRevisao(calc)` (`utils/revisaoCalculadoras.js`): fórmula/pontuação, faixas e interpretação, recomendações (se houver), avisos/cuidados/notas, fontes e links, mais as **pendências próprias** do arquivo em `calc.revisao: [{id, rotulo, descricao}]` (ex.: coeficientes do Sampson, territórios do Takayasu, calendário da gestação, HbA1c 8,5% x 8,0%, doses de insulina). 22 calculadoras já têm pendências próprias; para outra, acrescentar o campo `revisao`.
 
+## Fórmulas, regras e código dentro da revisão (28/11/2026)
+- Cada porção tem o bloco **"Ver o que está sendo revisado"**, gerado do arquivo da calculadora por `conteudoItens(calc)`: campos e pontos, regras por campo, o **código** das funções (`calcular`, `extras`, `formatarValor`, `faltaDados`, desvios), os casos de teste (entrada e resultado esperado), faixas, recomendações, avisos/notas, fontes e, nas pendências próprias, o código e os dados relacionados (o calendário da gestação mostra as janelas).
+- **Impressão digital** (`impressao`, FNV-1a de 8 caracteres) do texto de cada porção é gravada ao revisar. Se alguém mudar a fórmula, um coeficiente ou um texto **sem subir a versão**, a porção volta sozinha a pendente ("o conteúdo mudou depois da última revisão"). Qualquer alteração de caractere, até de espaço, muda a impressão. Revisões gravadas antes desse recurso (sem impressão) continuam valendo.
+- No **histórico**, cada revisão guarda o **texto exato revisado** (até 6.000 caracteres) e a impressão, para comparar depois com o que está no ar.
+- A tela só mostra, revisa e guarda; corrigir uma fórmula continua sendo mudança no código, que depois é revista de novo.
+
 ## Regra de validade
 Uma porção só conta como revisada **na versão em que foi revisada**. Se a calculadora sobe de versão, a porção vira "desatualizada" e entra como revisão parcial até ser revista.
 

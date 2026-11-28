@@ -1623,6 +1623,8 @@ step('exames de imagem: modelos pessoais (salvar com CID e justificativa, só os
   await pg.fill('#rv-teste #rev-busca', 'curb'); await pg.click('#rv-teste [data-rev-abrir="curb65"]');
   assert.equal(await pg.inputValue('#rv-teste #rev-nome'), 'Dra. Teste', 'nome do revisor vem do login');
   await pg.click('#rv-teste #rev-salvar'); assert.match(await pg.locator('#rv-teste [role=dialog]').innerText(), /Nada foi alterado/);
+  await pg.click('#rv-teste [data-rev-item="regras"] summary');
+  assert.match(await pg.locator('#rv-teste [data-rev-conteudo="regras"]').innerText(), /Campos:[\s\S]*Casos de teste/, 'janela mostra regras e testes');
   await pg.check('#rv-teste [data-rev-sw="regras"]'); await pg.fill('#rv-teste [data-rev-obs="regras"]', 'conferido na fonte');
   await pg.click('#rv-teste #rev-salvar');
   const rv = await pg.evaluate(() => window.__rvSalvo);
@@ -1631,6 +1633,7 @@ step('exames de imagem: modelos pessoais (salvar com CID e justificativa, só os
   assert.match(await pg.locator('#rv-teste [data-rev-linha="curb65"]').innerText(), /revisão parcial|1\/\d/, 'lista mostra o andamento');
   await pg.click('#rv-teste [data-rev-abrir="curb65"]'); await pg.click('#rv-teste [data-rev-aba="historico"]');
   assert.match(await pg.locator('#rv-teste [role=dialog]').innerText(), /Dra\. Teste marcou como revisado/, 'histórico de revisões');
+  assert.match(await pg.locator('#rv-teste [role=dialog]').innerText(), /Ver o texto revisado/, 'histórico guarda o texto revisado');
   await pg.click('#rv-teste [data-rev-aba="mudancas"]'); await pg.click('#rv-teste #rev-fechar');
   await pg.evaluate(() => document.getElementById('rv-teste').remove());
   await aba('Receita'); await aba('Calculadoras');
