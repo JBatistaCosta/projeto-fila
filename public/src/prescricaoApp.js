@@ -27,6 +27,7 @@ import { botaoOlho } from './ui/olhoRevelar.js';
 import { ligarBuscaPacienteNoCampo } from './ui/PacienteLookup.js';
 import { abrirPainelPaciente } from './ui/PainelPaciente.js';
 import { aprimorarCampoData, primeiraDataInvalida } from './ui/CampoData.js';
+import { ligarCalculadorasComuns, LINK_CALCULADORAS } from './ui/calculadorasLiga.js';
 import { validarPaciente, normalizarPaciente, buscarPacientes, buscaPacienteValida, acharPorNome, idadeTexto, dataBR, registroReceita, registroAtestado, registroExame, nomesDosExames, resumoItens, incluirUsoContinuo, resolverUsoContinuo, editarUsoContinuo, acharDuplicatas, buscarGruposDuplicatas, MOTIVOS_DUPLICATA, atualizarDatasMedidas, avisoPesoAntigo, MINIMOS_ABA, detalhePaciente, cpfParaExibir, formatarNomePessoa, modoNomeImpressao, nomeParaImpressao } from './utils/pacientesMedico.js';
 import { htmlCamposEndereco, htmlCamposContato, ligarCamposEndereco, lerEnderecoDosCampos, lerContatoDosCampos } from './ui/CamposEndereco.js';
 import { ligarMascara } from './ui/MascaraCampo.js';
@@ -36,9 +37,9 @@ import { perguntar } from './ui/dialogos.js';
 import { carregarConfigClinica } from './services/configClinicaService.js';
 import { carregarRevisoes } from './services/revisaoCalculadorasService.js';
 import { ligarCamposNumericos } from './ui/padroesCampos.js';
-import { htmlListaCalculadoras, htmlCalculadora, htmlResultado, htmlCalendario, estadoCalcInicial } from './ui/CalculadorasView.js';
+import { htmlListaCalculadoras, htmlCalculadora, estadoCalcInicial } from './ui/CalculadorasView.js';
 import { calculadoraPorId } from './data/calculadoras/index.js';
-import { calcular as calcularCalc, valoresDoPaciente, textoResultado as textoCalc, textoMarcos } from './utils/calculadoras.js';
+import { valoresDoPaciente } from './utils/calculadoras.js';
 
 const CHAVE_LOCAL = 'prescricao_local_id';
 const el = (id) => document.getElementById(id);
@@ -350,72 +351,11 @@ function htmlAbaCalculadoras() {
     return calc ? htmlCalculadora(calc, app.calc, app.cfgClinica, app.revisoes?.[calc.id]) : htmlListaCalculadoras({ busca: app.calc.busca, pagina: app.pag.calc, esp: app.calc.esp, tema: app.calc.tema, agrupar: app.calc.agrupar });
 }
 
-/** Liga a aba Calculadoras. Digitar atualiza só o resultado (o foco não se perde). */
+/** Liga a aba Calculadoras (a ligação comum fica em ui/calculadorasLiga.js; aqui só a busca de paciente, que exige login). */
 function ligarCalculadoras() {
     if (app.aba !== 'calculadoras') return;
-    document.querySelectorAll('[data-calc-abrir]').forEach(b => b.addEventListener('click', () => {
-        app.calc = { ...estadoCalcInicial(), id: b.dataset.calcAbrir };
-        desenhar();
-        window.scrollTo(0, 0);
-    }));
-    const busca = el('calc-busca');
-    busca?.addEventListener('input', () => {
-        app.calc.busca = busca.value; app.pag.calc = 1;
-        desenhar();
-        const novo = el('calc-busca');
-        novo.focus(); novo.setSelectionRange(novo.value.length, novo.value.length);
-    });
-    [['calc-esp', 'esp'], ['calc-tema', 'tema'], ['calc-agrupar', 'agrupar']].forEach(([id, k]) => el(id)?.addEventListener('change', (e) => { app.calc[k] = e.target.value; app.pag.calc = 1; desenhar(); }));
-    const calc = app.calc.id && calculadoraPorId(app.calc.id);
+    const calc = ligarCalculadorasComuns({ app, el, desenhar, toast: Toast, baseLink: LINK_CALCULADORAS });
     if (!calc) return;
-    el('calc-voltar')?.addEventListener('click', () => { app.calc = estadoCalcInicial(); desenhar(); });
-    // Limpar: zera todos os campos e o paciente escolhido (nada fica guardado)
-    el('calc-limpar')?.addEventListener('click', () => { app.calc = { ...estadoCalcInicial(), id: app.calc.id }; desenhar(); });
-    // Calendário (botão que desce a lista de marcos): redesenha só o seu bloco e religa os controles
-    const ligarCalendario = (r) => {
-        const box = el('calc-calendario'); if (!box) return;
-        box.innerHTML = htmlCalendario(r, app.calc.cal);
-        const refazer = () => ligarCalendario(r);
-        el('cal-botao')?.addEventListener('click', () => { app.calc.cal.aberto = !app.calc.cal.aberto; refazer(); });
-        el('cal-grupo')?.addEventListener('change', (e) => { app.calc.cal.grupo = e.target.value; refazer(); });
-        el('cal-todos')?.addEventListener('change', (e) => { app.calc.cal.todos = e.target.checked; refazer(); });
-        el('cal-copiar')?.addEventListener('click', async () => {
-            try { await navigator.clipboard.writeText(textoMarcos(calc, r, { soEssenciais: !app.calc.cal.todos, grupo: app.calc.cal.grupo })); Toast.success('Calendário copiado em texto.'); }
-            catch { Toast.error('Não foi possível copiar. Selecione o texto e copie à mão.'); }
-        });
-    };
-    const atualizar = () => {
-        const r = calcularCalc(calc, app.calc.valores);
-        el('calc-resultado').innerHTML = htmlResultado(calc, r, app.cfgClinica);
-        ligarCalendario(r);
-        const bc = el('calc-calcular'); if (bc) bc.textContent = r.completo ? 'Recalcular' : 'Calcular';
-        el('calc-copiar')?.addEventListener('click', async () => {
-            try { await navigator.clipboard.writeText(textoCalc(calc, r, app.cfgClinica)); Toast.success('Resultado copiado em texto.'); }
-            catch { Toast.error('Não foi possível copiar. Selecione o texto e copie à mão.'); }
-        });
-    };
-    // Calcular/Recalcular: refaz a conta com o que está nos campos agora (data em branco = hoje de novo) e leva o olhar ao resultado
-    el('calc-calcular')?.addEventListener('click', () => {
-        atualizar();
-        el('calc-resultado')?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
-    });
-    el('calc-copiar')?.addEventListener('click', async () => {
-        const r = calcularCalc(calc, app.calc.valores);
-        try { await navigator.clipboard.writeText(textoCalc(calc, r, app.cfgClinica)); Toast.success('Resultado copiado em texto.'); }
-        catch { Toast.error('Não foi possível copiar. Selecione o texto e copie à mão.'); }
-    });
-    ligarCalendario(calcularCalc(calc, app.calc.valores));
-    document.querySelectorAll('input[type="date"][data-calc-campo]').forEach(inp => aprimorarCampoData(inp));   // campo de data do módulo (digitar/colar dd/mm/aaaa)
-    document.querySelectorAll('[data-calc-campo]').forEach(inp => {
-        const id = inp.dataset.calcCampo;
-        inp.addEventListener(inp.type === 'checkbox' || inp.type === 'radio' || inp.tagName === 'SELECT' ? 'change' : 'input', () => {
-            if (inp.type === 'radio' && !inp.checked) return;
-            app.calc.valores[id] = inp.type === 'checkbox' ? inp.checked : inp.value;
-            app.calc.doCadastro = app.calc.doCadastro.filter(x => x !== id);   // o médico mexeu: deixa de ser "do cadastro"
-            inp.closest('label')?.querySelector('.calc-cad')?.remove();
-            atualizar();
-        });
-    });
     const campoPac = el('calc-paciente');
     if (campoPac) ligarBuscaPacienteNoCampo({
         input: campoPac,
@@ -434,6 +374,7 @@ function ligarCalculadoras() {
         definirRevelado: (v) => { app.revelar = v; },
     });
 }
+
 
 function htmlAbas() {
     return `<nav class="abas">${ABAS.map(([k, n]) => `<button class="aba ${app.aba === k ? 'ativa' : ''}" data-aba="${k}">${n}</button>`).join('')}</nav>`;

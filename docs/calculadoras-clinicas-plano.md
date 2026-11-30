@@ -273,3 +273,13 @@ Pedido do João ("inclua as velocidades e item 2 e 3"): a calculadora **Crescime
 
 ## 29. Gráficos das curvas da OMS, 30/11/2026
 Pedido do João: a calculadora de crescimento (v3) desenha as curvas z −3 a +3 e o ponto da criança, um gráfico por indicador (SVG próprio, `utils/graficoCurvas.js`; novo gancho `graficos` no motor). Detalhes em docs/crescimento-oms.md.
+
+## 30. Calculadoras abertas ao público e link por calculadora, 30/11/2026
+Pedido do João: cada calculadora com endereço próprio e as calculadoras abertas ao público (exceto a importação de paciente).
+- **Página pública `public/calculadoras.html`** (+ `src/calculadorasPublicas.js`): sem login e **sem Firebase** (nenhum arquivo da cadeia de importação usa Firebase; o teste de navegador confere que não há pedido a gstatic/firebase). Sem busca de paciente (é o que o João excluiu). Cada calculadora abre por **`calculadoras.html#código`** (também aceita `#calculadoras/código`); abrir pela lista muda o endereço, Voltar do navegador volta à lista, código inexistente cai na lista. Título da aba = nome da calculadora.
+- **Configuração clínica padrão** na página pública: recomendações DESLIGADAS e avisos ligados (o Gerenciador clínico e as revisões ficam no Firestore, que exige login). O rodapé mostra "a conferir"; a página pública mostra todas as calculadoras, inclusive as ainda não revisadas (cada uma já traz o aviso "apoio à decisão… a conferir"). Se o João preferir só mostrar as revisadas ao público, é uma lista de códigos a decidir.
+- **Botão "🔗 Copiar link"** em cada calculadora (também dentro do módulo do médico): copia o endereço público. O link não leva nenhum dado digitado.
+- **Código compartilhado**: `ui/calculadorasLiga.js` (ligação da tela: lista, filtros, campos, resultado ao vivo, calendário, copiar texto/link) é usado pela aba do módulo do médico e pela página pública; o CSS passou de `prescricao.html` para `css/prescricao-base.css`.
+- Tabela dos endereços das 60: docs/calculadoras-links.md, gerada por `scripts/gerar-links-calculadoras.mjs [https://site]` (rodar de novo ao incluir calculadora). Teste de navegador: `tests/browser/calculadorasPublicas.e2e.mjs`. Publicar: hosting (sem regras novas).
+- Possível depois: link curto `/c/código` (regra de rewrite no Hosting), lista de revisadas só para o público, mapa do site (sitemap) para buscadores.
+
