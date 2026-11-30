@@ -139,7 +139,7 @@ export function htmlCalculadora(calc, estado, cfg = null, revisao = null, { semP
         <h2>${esc(calc.nome)}</h2>
         <p class="ajuda">${esc(calc.finalidade)}<br><b>Para quem:</b> ${esc(calc.populacao)}</p>
         ${semPaciente ? '' : `<label class="campo" style="margin-bottom:10px">Paciente (opcional: só preenche idade, sexo, peso e altura; nada é gravado)
-            <span style="position:relative;display:block"><input id="calc-paciente" class="busca" placeholder="Buscar paciente cadastrado" autocomplete="off" value="\${esc(estado.nomePaciente || '')}"></span></label>`}
+            <span style="position:relative;display:block"><input id="calc-paciente" class="busca" placeholder="Buscar paciente cadastrado" autocomplete="off" value="${esc(estado.nomePaciente || '')}"></span></label>`}
         <div class="grade" id="calc-campos">${calc.campos.map(c => htmlCampo(c, estado)).join('')}</div>
         <div class="linhas" style="margin-top:10px;gap:8px;flex-wrap:wrap">
             <button class="btn prim" type="button" id="calc-calcular">${r.completo ? 'Recalcular' : 'Calcular'}</button>

@@ -89,3 +89,12 @@ test('padrão de campos: sanitizarNumero deixa só o tipo esperado; interruptor 
     assert.match(html, /data-num="int"/);
     assert.ok(!/inputmode="decimal"[^>]*data-calc-campo="idade"/.test(html));
 });
+
+test('campo de paciente: mostra o nome escolhido (sem texto de código) e some na página pública', () => {
+    const calc = CALCULADORAS[0];
+    const comPac = htmlCalculadora(calc, { ...estadoCalcInicial(), nomePaciente: 'Maria "Teste"' });
+    assert.match(comPac, /id="calc-paciente"[^>]*value="Maria &quot;Teste&quot;"/);
+    assert.match(htmlCalculadora(calc, estadoCalcInicial()), /id="calc-paciente"[^>]*value=""/);
+    for (const c of CALCULADORAS) assert.ok(!/\$\{|esc\(/.test(htmlCalculadora(c, estadoCalcInicial())), `${c.id}: sobrou código no HTML`);
+    assert.ok(!/calc-paciente/.test(htmlCalculadora(calc, estadoCalcInicial(), null, null, { semPaciente: true })));
+});
