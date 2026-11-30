@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { CURVAS_OMS as C } from '../data/curvasOms.js';
-import { calcularIndicador, normalCdf, zLms, zAjustado, valorNoZ, idadeEmDias, lmsPorIdade, lmsPesoEstatura, classificar } from './crescimentoOms.js';
+import { calcularIndicador, calcularVelocidade, normalCdf, zLms, zAjustado, valorNoZ, idadeEmDias, lmsPorIdade, lmsPesoEstatura, classificar } from './crescimentoOms.js';
 
 const perto = (a, b, tol, msg) => assert.ok(Math.abs(a - b) <= tol, `${msg || ''} ${a} vs ${b}`);
 
@@ -48,4 +48,33 @@ test('idade em dias, limites e classificação', () => {
     assert.equal(classificar('imc', -2.5, 1000), 'magreza');
     assert.equal(classificar('ei', -2.5, 100), 'baixa estatura para a idade');
     assert.equal(classificar('pi', 0, 100), 'peso adequado para a idade');
+});
+
+test('perímetro do braço e pregas: tabela diária de 91 a 1856 dias; a mediana dá z = 0', () => {
+    for (const k of ['pb0', 'pt0', 'ps0']) { assert.equal(C.m[k].ini, 91); assert.equal(C.f[k].dados.length, 1766); }
+    const [, M] = lmsPorIdade(C, 'M', 'pb', 91);
+    assert.ok(Math.abs(calcularIndicador(C, { indicador: 'pb', sexo: 'M', idadeDias: 91, valor: M }).z) < 1e-9);
+    assert.match(calcularIndicador(C, { indicador: 'pb', sexo: 'M', idadeDias: 90, valor: 13 }).erro, /3 meses/);
+    assert.match(calcularIndicador(C, { indicador: 'pt', sexo: 'F', idadeDias: 2000, valor: 8 }).erro, /não tem curva/);
+    // ponto da tabela da OMS: prega subescapular de menina no dia 1856 na mediana
+    const r = calcularIndicador(C, { indicador: 'ps', sexo: 'F', idadeDias: 1000, valor: lmsPorIdade(C, 'F', 'ps', 1000)[1] });
+    assert.ok(Math.abs(r.z) < 1e-9 && r.ajustado === false);
+});
+
+test('velocidades: pontos da tabela da OMS (peso de menino, intervalo de 1 mês, 0 a 4 semanas)', () => {
+    // tabela: -2 SD = 321 g, mediana = 1023 g, +2 SD = 1608 g (Delta = 400 g)
+    const z = (x) => calcularVelocidade(C, { tipo: 'vp', sexo: 'M', idade1Dias: 0, idade2Dias: 30, incremento: x }).z;
+    assert.ok(Math.abs(z(321) + 2) < 0.01 && Math.abs(z(1023)) < 0.01 && Math.abs(z(1608) - 2) < 0.01);
+    const r = calcularVelocidade(C, { tipo: 'vc', sexo: 'M', idade1Dias: 0, idade2Dias: 61, incremento: 8.5 });   // comprimento 0-2 meses, mediana 8,5 cm
+    assert.ok(Math.abs(r.z) < 0.05); assert.equal(r.intervalo, 2);
+    assert.equal(r.classificacao, 'velocidade dentro do esperado (entre -2 e +2)');
+    assert.match(calcularVelocidade(C, { tipo: 'vp', sexo: 'F', idade1Dias: 0, idade2Dias: 30, incremento: 200 }).classificacao, /abaixo do esperado/);
+});
+
+test('velocidades: intervalo sem tabela, idade inicial fora da tabela e datas invertidas viram erro', () => {
+    assert.match(calcularVelocidade(C, { tipo: 'vc', sexo: 'M', idade1Dias: 0, idade2Dias: 45, incremento: 5 }).erro, /2, 3, 4 e 6 meses/);
+    assert.match(calcularVelocidade(C, { tipo: 'vh', sexo: 'F', idade1Dias: 500, idade2Dias: 561, incremento: 1 }).erro, /até 10 meses/);
+    assert.match(calcularVelocidade(C, { tipo: 'vp', sexo: 'M', idade1Dias: 100, idade2Dias: 100, incremento: 1 }).erro, /posterior/);
+    assert.match(calcularVelocidade(C, { tipo: 'vp', sexo: 'M', idade1Dias: 900, idade2Dias: 930, incremento: 1 }).erro, /até 11 meses/);
+    assert.equal(calcularVelocidade(C, { tipo: 'vp', sexo: 'M', idade1Dias: 330, idade2Dias: 360, incremento: 100 }).intervalo, 1);   // 10 a 11 meses ainda tem linha
 });

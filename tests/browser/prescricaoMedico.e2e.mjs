@@ -1593,6 +1593,11 @@ step('exames de imagem: modelos pessoais (salvar com CID e justificativa, só os
   await pg.fill('[data-calc-campo="peso"]', '9'); await pg.fill('[data-calc-campo="estatura"]', '74'); await pg.fill('[data-calc-campo="pc"]', '45');
   const oms = await pg.locator('#calc-resultado').innerText();
   assert.match(oms, /Peso para a idade: z = /); assert.match(oms, /Perímetro cefálico para a idade: z = /); assert.match(oms, /IMC para a idade/); assert.match(oms, /Peso para o comprimento ou estatura/, 'crescimento OMS: 5 indicadores');
+  await pg.fill('[data-calc-campo="pb"]', '14'); await pg.fill('[data-calc-campo="pt"]', '8'); await pg.fill('[data-calc-campo="ps"]', '6');
+  await pg.fill('#calc-d-dataAnterior-txt', '01/07/2025'); await pg.fill('[data-calc-campo="pesoAnterior"]', '7.5'); await pg.fill('[data-calc-campo="estaturaAnterior"]', '68'); await pg.fill('[data-calc-campo="pcAnterior"]', '43');
+  const oms2 = await pg.locator('#calc-resultado').innerText();
+  assert.match(oms2, /Perímetro do braço para a idade: z = /); assert.match(oms2, /Prega cutânea tricipital para a idade/); assert.match(oms2, /Prega cutânea subescapular/);
+  assert.match(oms2, /Velocidade de ganho de peso \(intervalo de 6 meses\)/); assert.match(oms2, /Velocidade de crescimento em comprimento/); assert.match(oms2, /Velocidade de crescimento do perímetro cefálico/, 'crescimento OMS: braço, pregas e velocidades');
   await pg.screenshot({ path: '/tmp/claude-0/-home-user/17dc4153-ce86-5896-b6c0-c3cce5de5bae/scratchpad/crescimento-oms.png', fullPage: true });
   await pg.click('#calc-voltar'); await pg.fill('#calc-busca', 'pneumonia'); await pg.click('[data-calc-abrir="curb65"]');
   const curbCompleto = async () => { await pg.check('[data-calc-campo="confusao"]'); await pg.fill('[data-calc-campo="fr"]', '32'); await pg.fill('[data-calc-campo="idade"]', '70'); };
