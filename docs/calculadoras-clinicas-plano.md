@@ -264,3 +264,6 @@ Pedido do João (27/11): New Ballard com figuras. Ele enviou o artigo original (
 - Conversão (tabela de maturidade do artigo): -10 pontos = 20 semanas até 50 pontos = 44 semanas (2 semanas a cada 5 pontos); entre os pontos da tabela, interpolação linear (24 + 0,4 × pontos).
 - Avisos do estudo: exame com mais de 96 horas (fora do que foi avaliado) e, abaixo de 26 semanas, melhor concordância antes de 42 horas; soma fora de -10 a 50 pontos.
 - A conferir: o artigo mostra postura, cachecol e calcanhar à orelha só em desenho, então as descrições escritas e as figuras são aproximadas; as faixas (OMS) não vêm do artigo. Três pendências próprias na área de revisão (`revisao`: desenhos, conversão/faixas, tradução).
+
+## 27. Crescimento infantil pelas curvas da OMS, 30/11/2026: 60 calculadoras
+Calculadora única com todos os indicadores possíveis (peso, estatura, IMC, peso para a estatura, perímetro cefálico), z-score + percentil + classificação, idade corrigida e correção de posição. Tabelas oficiais da OMS (método LMS) geradas por script; detalhes em docs/crescimento-oms.md. O campo "Data de nascimento" pode vir do cadastro do paciente (`doPaciente: 'nascimento'`).

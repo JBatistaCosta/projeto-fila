@@ -34,6 +34,7 @@ export function valoresDoPaciente(calc, paciente, hoje = hojeSaoPaulo()) {
         let v = null;
         if (c.doPaciente === 'idade') v = idadeEmAnos(paciente.birthdate, hoje);
         else if (c.doPaciente === 'sexo') v = paciente.gender === 'Feminino' ? 'F' : paciente.gender === 'Masculino' ? 'M' : null;
+        else if (c.doPaciente === 'nascimento') v = /^\d{4}-\d{2}-\d{2}/.test(String(paciente.birthdate || '')) ? String(paciente.birthdate).slice(0, 10) : null;
         else if (c.doPaciente === 'peso') v = parseNumero(paciente.weight);
         else if (c.doPaciente === 'altura') v = parseNumero(paciente.height);
         if (v !== null && v !== undefined) out[c.id] = String(v);

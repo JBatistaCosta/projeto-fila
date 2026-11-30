@@ -1,0 +1,115 @@
+// Crescimento infantil pelas curvas da OMS (z-score e percentil). Cálculo em utils/crescimentoOms.js; tabelas em data/curvasOms.js (geradas das planilhas oficiais da OMS). Status: a conferir.
+import { CURVAS_OMS } from '../curvasOms.js';
+import { INDICADORES, DIAS_MES, idadeEmDias, calcularIndicador } from '../../utils/crescimentoOms.js';
+import { hojeSaoPaulo } from '../../utils/idade.js';
+
+const hojeISO = () => { const h = hojeSaoPaulo(); return `${h.year}-${String(h.month).padStart(2, '0')}-${String(h.day).padStart(2, '0')}`; };
+const num = (x) => (x === undefined || x === '' ? null : Number(x));
+const fmt = (n, c) => { const t = n.toLocaleString('pt-BR', { minimumFractionDigits: c, maximumFractionDigits: c }); return /^-0(,0+)?$/.test(t) ? t.slice(1) : t; };   // sem "-0,00"
+const idadeTxt = (d) => { const m = Math.floor(d / DIAS_MES); const r = Math.round(d - m * DIAS_MES); return `${m} ${m === 1 ? 'mês' : 'meses'} e ${r} ${r === 1 ? 'dia' : 'dias'}`; };
+
+/** Idade em dias (corrigida pela prematuridade até 24 meses) e os indicadores que dá para calcular com o que foi preenchido. */
+function analisar(v) {
+    const dataMed = v.dataMedida || hojeISO();
+    const idadeReal = idadeEmDias(v.nascimento, dataMed);
+    if (idadeReal === null) return { idadeReal: null, itens: [], avisos: [] };
+    const ig = num(v.igNascer);
+    const corrige = ig !== null && ig < 37 && idadeReal < 730;
+    const idade = corrige ? Math.max(0, idadeReal - Math.round((40 - ig) * 7)) : idadeReal;
+    const peso = num(v.peso), est = num(v.estatura), pc = num(v.pc);
+    // Comprimento (deitado) abaixo de 24 meses e estatura (em pé) a partir dos 24 meses; medida feita do outro jeito: +0,7 ou -0,7 cm (OMS)
+    const ajuste = idade <= 1856 ? (idade < 730 && v.posicao === 'pe' ? 0.7 : idade >= 730 && v.posicao === 'deitado' ? -0.7 : 0) : 0;
+    const estOms = est === null ? null : est + ajuste;
+    const pedidos = [];
+    if (peso !== null) pedidos.push({ indicador: 'pi', valor: peso });
+    if (est !== null) pedidos.push({ indicador: 'ei', valor: estOms });
+    if (peso !== null && est !== null) pedidos.push({ indicador: 'imc', valor: peso / ((est / 100) ** 2) });
+    if (peso !== null && est !== null) pedidos.push({ indicador: 'pe', valor: peso, estaturaCm: estOms });
+    if (pc !== null) pedidos.push({ indicador: 'pc', valor: pc });
+    const itens = [], avisos = [];
+    for (const p of pedidos) {
+        // IMC e peso para estatura só entram nos pedidos acima; peso para estatura vale até 5 anos, IMC para a idade em qualquer idade da tabela
+        const r = calcularIndicador(CURVAS_OMS, { ...p, sexo: v.sexo, idadeDias: idade });
+        if (r.erro) { if (!(p.indicador === 'pe' && idade > 1856) && !(p.indicador === 'pc' && idade > 1856) && !(p.indicador === 'pi' && idade > 3652)) avisos.push(r.erro); continue; }
+        itens.push({ ...p, ...r });
+    }
+    return { idadeReal, idade, corrige, ig, ajuste, itens, avisos, dataMed };
+}
+
+export default {
+    id: 'crescimento-oms',
+    nome: 'Crescimento infantil: z-score e percentil (curvas da OMS)',
+    tipo: 'formula',
+    especialidades: ['pediatria'],
+    finalidade: 'Calcular z-score, percentil e classificação de peso, estatura (comprimento), IMC, peso para a estatura e perímetro cefálico pelas curvas de crescimento da OMS (0 a 19 anos).',
+    populacao: 'Crianças e adolescentes de 0 a 19 anos. Peso para a idade vale até 10 anos; peso para a estatura e perímetro cefálico, até 5 anos.',
+    naoUsarSe: [
+        'As curvas da OMS descrevem o crescimento esperado de crianças saudáveis; não foram feitas para prematuros extremos nem para síndromes com curva própria (por exemplo síndrome de Down). Para prematuros, a calculadora usa a idade corrigida até 24 meses quando a idade gestacional ao nascer é informada.',
+        'A interpretação depende de várias medidas ao longo do tempo (a curva de crescimento), não de um ponto isolado.',
+        'Confira as unidades: peso em kg, medidas em cm. Medidas biologicamente improváveis geram aviso.',
+    ],
+    campos: [
+        { id: 'sexo', rotulo: 'Sexo', tipo: 'escolha', opcoes: [{ valor: 'F', rotulo: 'Feminino' }, { valor: 'M', rotulo: 'Masculino' }], doPaciente: 'sexo' },
+        { id: 'nascimento', rotulo: 'Data de nascimento', tipo: 'data', doPaciente: 'nascimento' },
+        { id: 'dataMedida', rotulo: 'Data das medidas (vazio = hoje)', tipo: 'data', opcional: true },
+        { id: 'igNascer', rotulo: 'Idade gestacional ao nascer', tipo: 'numero', unidade: 'semanas', min: 22, max: 42, passo: 1, opcional: true, dica: 'Opcional. Abaixo de 37 semanas, a idade é corrigida até os 24 meses.' },
+        { id: 'peso', rotulo: 'Peso', tipo: 'numero', unidade: 'kg', min: 0.3, max: 200, passo: 0.01, opcional: true, doPaciente: 'peso' },
+        { id: 'estatura', rotulo: 'Comprimento ou estatura', tipo: 'numero', unidade: 'cm', min: 30, max: 230, passo: 0.1, opcional: true, doPaciente: 'altura' },
+        { id: 'pc', rotulo: 'Perímetro cefálico', tipo: 'numero', unidade: 'cm', min: 20, max: 70, passo: 0.1, opcional: true },
+        { id: 'posicao', rotulo: 'Como a estatura foi medida', tipo: 'escolha', padrao: 'auto', opcoes: [{ valor: 'auto', rotulo: 'Como o esperado pela idade (deitado até 2 anos, em pé depois)' }, { valor: 'deitado', rotulo: 'Deitado (comprimento)' }, { valor: 'pe', rotulo: 'Em pé (estatura)' }] },
+    ],
+    faltaDados: (v) => {
+        if (idadeEmDias(v.nascimento, v.dataMedida || hojeISO()) === null) return 'datas coerentes (a data das medidas não pode ser anterior ao nascimento)';
+        return num(v.peso) === null && num(v.estatura) === null && num(v.pc) === null ? 'pelo menos uma medida (peso, estatura/comprimento ou perímetro cefálico)' : '';
+    },
+    calcular: (v) => analisar(v).itens.length,
+    extras: (v) => {
+        const a = analisar(v);
+        const e = [{ rotulo: 'Idade', texto: idadeTxt(a.idadeReal) }];
+        if (a.corrige) e.push({ rotulo: 'Idade corrigida usada nas curvas', texto: idadeTxt(a.idade) });
+        for (const i of a.itens) {
+            const pct = i.percentil < 0.1 ? 'abaixo de 0,1' : i.percentil > 99.9 ? 'acima de 99,9' : fmt(i.percentil, 1);
+            e.push({ rotulo: INDICADORES[i.indicador].nome, texto: `z = ${fmt(i.z, 2)}${i.ajustado ? ' (ajustado pela OMS)' : ''}; percentil ${pct}; ${i.classificacao}${i.improvavel ? ' (valor biologicamente improvável: confira a medida)' : ''}` });
+        }
+        for (const t of a.avisos) e.push({ rotulo: 'Atenção', texto: t });
+        if (a.ajuste) e.push({ rotulo: 'Correção da posição', texto: `${a.ajuste > 0 ? '+' : '−'}0,7 cm na estatura (medida de um jeito diferente do esperado pela idade, como a OMS orienta)` });
+        return e;
+    },
+    casasDecimais: 0,
+    unidadeResultado: '',
+    ocultarValor: true,
+    faixas: [],
+    notas: [
+        'Método LMS da OMS: z = ((medida ÷ M)^L − 1) ÷ (L × S) (ou ln(medida ÷ M) ÷ S quando L = 0); o percentil vem do z pela curva normal. Até 5 anos usa a tabela do dia de vida (sem interpolar); de 5 a 19 anos usa a tabela mensal, com interpolação linear entre os meses.',
+        'Fora de ±3, peso para a idade, IMC e peso para a estatura usam o z "ajustado" recomendado pela OMS (não extrapola a cauda da curva); estatura para a idade e perímetro cefálico não são ajustados.',
+        'Classificação (cortes de z da OMS, a conferir): peso para a idade abaixo de −2 baixo e abaixo de −3 muito baixo; estatura para a idade abaixo de −2 baixa e abaixo de −3 muito baixa; IMC e peso para a estatura abaixo de −2 magreza, abaixo de −3 magreza acentuada, acima de +1 risco de sobrepeso (até 5 anos) ou sobrepeso (a partir de 5 anos), acima de +2 sobrepeso ou obesidade, acima de +3 obesidade; perímetro cefálico abaixo de −2 ou acima de +2 merece atenção.',
+        'A OMS usa comprimento (deitado) abaixo de 24 meses e estatura (em pé) a partir de 24 meses. Se a medida foi feita de outro jeito, soma 0,7 cm (em pé antes de 24 meses) ou subtrai 0,7 cm (deitado depois de 24 meses).',
+        'Os padrões de 0 a 5 anos são de 2006 (crianças amamentadas, de seis países); a referência de 5 a 19 anos é de 2007. Entre 61 e 228 meses a tabela é mensal.',
+    ],
+    cid10Sugeridos: [],
+    fontes: [
+        { citacao: 'WHO Multicentre Growth Reference Study Group. WHO Child Growth Standards: length/height-for-age, weight-for-age, weight-for-length, weight-for-height and body mass index-for-age: methods and development. Geneva: World Health Organization, 2006.', link: 'https://www.who.int/tools/child-growth-standards/standards' },
+        { citacao: 'de Onis M, Onyango AW, Borghi E, Siyam A, Nishida C, Siekmann J. Development of a WHO growth reference for school-aged children and adolescents. Bull World Health Organ 2007;85(9):660-667.', link: 'https://www.who.int/tools/growth-reference-data-for-5to19-years/indicators' },
+    ],
+    mudancas: [{ versao: '1', data: '2026-11-30', texto: 'Criada a partir das tabelas oficiais de z-score da OMS (padrões 0 a 5 anos e referência 5 a 19 anos).' }],
+    // Porções com pendência específica de revisão (aparecem em Super Admin › Revisão das calculadoras)
+    revisao: [
+        { id: 'tabelas', rotulo: 'Tabelas da OMS (L, M, S)', descricao: 'Geradas por script das planilhas oficiais; conferir amostras contra a tabela da OMS ou o WHO Anthro.' },
+        { id: 'classificacao', rotulo: 'Cortes de classificação', descricao: 'Cortes de z da OMS escritos de memória; conferir com o Caderno da Criança do Ministério da Saúde.' },
+        { id: 'correcao', rotulo: 'Idade corrigida e correção de posição (0,7 cm)', descricao: 'Regras escritas de memória (OMS); conferir.' },
+    ],
+    versao: '1', atualizadoEm: '2026-11-30',
+    aviso: 'Apoio à decisão clínica. Não substitui o julgamento do médico. Conteúdo a conferir.',
+    licenca: 'Tabelas públicas da OMS (uso livre com citação da fonte); textos próprios.',
+    status: 'a_conferir',
+    casosTeste: [
+        // menino ao nascer, 3,3464 kg = mediana (M) da OMS: 1 indicador calculado (peso para a idade)
+        { valores: { sexo: 'M', nascimento: '2026-01-01', dataMedida: '2026-01-01', peso: '3,3464' }, valor: 1, avisos: 0 },
+        // menina de 1 ano (dia 365), peso, estatura e PC: peso/idade, estatura/idade, IMC, peso/estatura e PC = 5 indicadores
+        { valores: { sexo: 'F', nascimento: '2025-01-01', dataMedida: '2026-01-01', peso: '9', estatura: '74', pc: '45' }, valor: 5, avisos: 0 },
+        // adolescente de 15 anos: peso/idade (até 10 anos), peso/estatura e PC não existem: só estatura/idade e IMC = 2
+        { valores: { sexo: 'M', nascimento: '2011-01-01', dataMedida: '2026-01-01', peso: '55', estatura: '168' }, valor: 2, avisos: 0 },
+        { valores: { sexo: 'M', nascimento: '2026-01-10', dataMedida: '2026-01-01', peso: '3' }, faltando: ['datas coerentes (a data das medidas não pode ser anterior ao nascimento)'] },
+        { valores: { sexo: 'M', nascimento: '2026-01-01', dataMedida: '2026-01-10' }, faltando: ['pelo menos uma medida (peso, estatura/comprimento ou perímetro cefálico)'] },
+    ],
+};

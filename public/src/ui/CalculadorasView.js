@@ -139,7 +139,7 @@ export function htmlCalculadora(calc, estado, cfg = null, revisao = null) {
         <ul class="calc-lista">${(calc.naoUsarSe || []).map(t => `<li>${esc(t)}</li>`).join('')}</ul>` : ''}
         ${avisoAtivo(cfg, 'notas') && (calc.notas || []).length ? `<h3 class="calc-h">Notas</h3><ul class="calc-lista">${calc.notas.map(t => `<li>${esc(t)}</li>`).join('')}</ul>` : ''}
         <h3 class="calc-h">Fontes</h3>
-        <ul class="calc-lista">${calc.fontes.map(f => `<li>${esc(f.citacao)} <a href="${esc(f.link)}" target="_blank" rel="noopener noreferrer">Buscar no PubMed</a></li>`).join('')}</ul>
+        <ul class="calc-lista">${calc.fontes.map(f => `<li>${esc(f.citacao)} <a href="${esc(f.link)}" target="_blank" rel="noopener noreferrer">Abrir a fonte</a></li>`).join('')}</ul>
         <p class="ajuda">Versão ${esc(calc.versao)} · atualizada em ${esc(calc.atualizadoEm)} · ${calc.status === 'a_conferir' ? esc(rotuloEstado(estadoRevisao(calc, revisao))) : 'revisada'}</p>
     </section>`;
 }
