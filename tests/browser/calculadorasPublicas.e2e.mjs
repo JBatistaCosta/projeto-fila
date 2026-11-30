@@ -22,6 +22,8 @@ const ctx = await browser.newContext({ viewport: { width: 1100, height: 900 }, p
 const pg = await ctx.newPage();
 const pedidos = []; pg.on('request', r => pedidos.push(r.url()));
 await pg.route(/^https:\/\/(cdn\.jsdelivr\.net|cdnjs\.cloudflare\.com|fonts\.)/, (route) => route.abort());
+let ocultasNoBanco = ['apgar'];   // documento clinical_settings/publico simulado (REST do Firestore)
+await ctx.route(/firestore\.googleapis\.com\/v1\/projects\/[^/]+\/databases\/\(default\)\/documents\/clinical_settings\/publico/, (route) => route.fulfill({ contentType: 'application/json', body: JSON.stringify({ fields: { ocultas: { arrayValue: { values: ocultasNoBanco.map((stringValue) => ({ stringValue })) } } } }) }));
 const errors = []; pg.on('pageerror', e => errors.push(e.message));
 pg.setDefaultTimeout(6000);
 let n = 0; const step = (t) => console.log(`ok ${++n} - ${t}`);
@@ -32,9 +34,14 @@ await pg.goto(base);
 await pg.locator('#calc-busca').waitFor();
 assert.match(await pg.title(), /Calculadoras clínicas/);
 assert.ok(await pg.locator('[data-calc-abrir]').count() >= 10, 'lista de calculadoras');
-assert.equal(pedidos.filter(u => /firebase|gstatic/.test(u)).length, 0, 'sem Firebase');
+assert.equal(pedidos.filter(u => /gstatic|firebase-/.test(u)).length, 0, 'sem o SDK do Firebase');
+assert.equal(pedidos.filter(u => /firestore\.googleapis\.com/.test(u)).length, 1, 'só lê o documento público de calculadoras ocultas');
 assert.equal(await pg.locator('#btn-sair').count(), 0, 'sem botão Sair (sem login)');
-step('lista abre sem login e sem Firebase');
+// calculadora oculta: some da lista; paginação funciona; link direto mostra aviso
+await pg.fill('#calc-busca', 'apgar'); assert.equal(await pg.locator('[data-calc-abrir="apgar"]').count(), 0, 'apgar oculta não aparece');
+await pg.fill('#calc-busca', '');
+await pg.click('[data-pag="calc:2"]'); assert.match(await pg.locator('[data-pager="calc"]').innerText(), /página 2\//, 'paginação da lista pública');
+step('lista abre sem login e sem o SDK do Firebase; oculta some; paginação funciona');
 
 // 2) abrir pela lista muda o endereço; sem busca de paciente
 await pg.fill('#calc-busca', 'oms'); await pg.click('[data-calc-abrir="crescimento-oms"]');
@@ -57,11 +64,15 @@ step('Copiar link: endereço público da calculadora');
 await pg.goBack(); await pg.locator('#calc-busca').waitFor();
 assert.equal(await pg.locator('#calc-voltar').count(), 0);
 const pg2 = await ctx.newPage(); pg2.on('pageerror', e => errors.push(e.message));
+await pg2.route(/firestore\.googleapis\.com/, (route) => route.fulfill({ status: 404, body: '{}' }));   // documento ausente = todas visíveis
 await pg2.route(/^https:\/\/(cdn\.jsdelivr\.net|cdnjs\.cloudflare\.com|fonts\.)/, (route) => route.abort());
 await pg2.goto(`http://localhost:${PORT}/c/curb65`);
 await pg2.locator('#calc-campos').waitFor();
 assert.match(await pg2.locator('section.card h2').innerText(), /CURB-65/i);
 assert.ok((await pg2.locator('link[rel=stylesheet]').count()) > 0 && await pg2.evaluate(() => getComputedStyle(document.querySelector('header.top')).display === 'flex'), 'CSS carrega no link curto');
+await pg.goto(`http://localhost:${PORT}/c/apgar`);
+await pg.locator('#calc-busca').waitFor();
+assert.match(await pg.locator('section.card .aviso').innerText(), /não está disponível ao público/, 'link de calculadora oculta avisa');
 await pg2.goto(`${base}#curb65`);   // formato antigo continua valendo
 await pg2.locator('#calc-campos').waitFor();
 assert.match(await pg2.locator('section.card h2').innerText(), /CURB-65/i);

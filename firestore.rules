@@ -362,6 +362,8 @@ service cloud.firestore {
     // Sem documento vale o padrão do aplicativo (recomendações desligadas, avisos ligados).
     match /clinical_settings/{id} {
       allow read: if isAuthenticated();
+      // clinical_settings/publico: só os códigos das calculadoras ocultas na página pública (calculadoras.html); lido SEM login
+      allow read: if id == 'publico';
       allow write: if isSuperAdmin();
     }
 
