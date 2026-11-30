@@ -10,7 +10,33 @@ const rosto = (olhos, boca, extra = '') => svg(`<circle cx="32" cy="32" r="22"/>
 const figura = (...pts) => svg(`<polyline points="${pts.join(' ')}"/>`);
 const bebeEsq = (bracos, pernas) => svg(`<circle cx="32" cy="10" r="6"/><line x1="32" y1="16" x2="32" y2="40"/>${bracos}${pernas}`);
 
+
+// Figuras do New Ballard: esquemas próprios, gerados a partir do ângulo ou da posição descrita em cada coluna do critério.
+const rad = (g) => (g * Math.PI) / 180;
+const pt = (x, y) => `${Math.round(x * 10) / 10},${Math.round(y * 10) / 10}`;
+const ballard = {
+    // postura em repouso (de cima): braços e pernas, do estendido ao totalmente flexionado
+    postura: [
+        ['32,18 18,34', '32,18 46,34', '32,38 26,60', '32,38 38,60'],
+        ['32,18 18,34', '32,18 46,34', '32,38 24,48 26,60', '32,38 40,48 38,60'],
+        ['32,18 17,32', '32,18 47,32', '32,38 20,46 24,58', '32,38 44,46 40,58'],
+        ['32,18 20,22 18,32', '32,18 44,22 46,32', '32,38 16,44 22,56', '32,38 48,44 42,56'],
+        ['32,18 20,22 30,28', '32,18 44,22 34,28', '32,38 18,42 30,48', '32,38 46,42 34,48'],
+    ].map(l => svg('<circle cx="32" cy="9" r="6"/><line x1="32" y1="15" x2="32" y2="38"/>' + l.map(p => `<polyline points="${p}"/>`).join(''))),
+    // janela do punho: ângulo entre a mão e o antebraço (180 = mão em linha; 0 = mão sobre o antebraço)
+    janela: [110, 90, 60, 45, 30, 0].map(a => { const f = rad(180 - a); return svg(`<line x1="28" y1="58" x2="28" y2="34"/><polyline points="28,34 ${pt(28 + 18 * Math.sin(f), 34 - 18 * Math.cos(f))}"/>`); }),
+    // retração do braço: ângulo do cotovelo depois de soltar (180 = reto)
+    recuo: [180, 160, 125, 100, 70].map(a => { const f = rad(180 - a); return svg(`<line x1="40" y1="8" x2="40" y2="56"/><line x1="22" y1="12" x2="22" y2="34"/><polyline points="22,34 ${pt(22 + 20 * Math.sin(f), 34 + 20 * Math.cos(f))}"/>`); }),
+    // ângulo poplíteo: ângulo no joelho com a coxa junto ao abdome (180 = perna estendida)
+    poplitea: [180, 160, 140, 120, 100, 90, 70].map(a => { const f = rad(a); return svg(`<line x1="20" y1="56" x2="20" y2="30"/><polyline points="20,30 ${pt(20 + 26 * Math.sin(f), 30 + 26 * Math.cos(f))}"/>`); }),
+    // sinal do cachecol: posição do cotovelo ao puxar a mão para o ombro oposto (da esquerda para a direita do tórax)
+    cachecol: [58, 50, 44, 38, 32, 26].map(x => svg(`<ellipse cx="32" cy="36" rx="14" ry="22"/><line x1="32" y1="10" x2="32" y2="62" stroke-dasharray="2 3" stroke-width="1"/><polyline points="12,22 ${x},26"/><circle cx="${x}" cy="26" r="2.5" fill="currentColor"/>`)),
+    // calcanhar à orelha: posição do calcanhar em relação à cabeça (da orelha até longe)
+    calcanhar: [12, 18, 24, 30, 36, 42].map(x => svg(`<circle cx="9" cy="40" r="6"/><line x1="15" y1="44" x2="52" y2="44"/><polyline points="52,44 ${pt((52 + x) / 2, 24)} ${pt(x, 40)}"/>`)),
+};
+
 export const FIG = {
+    ballard,
     apgar: {
         fc: [figura('4,32', '60,32'), figura('4,32', '18,32', '22,20', '26,44', '30,32', '60,32'), figura('4,32', '10,32', '13,20', '16,44', '19,32', '28,32', '31,20', '34,44', '37,32', '46,32', '49,20', '52,44', '55,32', '60,32')],
         resp: [figura('4,32', '60,32'), figura('4,32', '12,29', '20,34', '26,31', '38,33', '46,30', '60,32'), svg('<path d="M4 32 q7 -22 14 0 t14 0 t14 0 t14 0"/>')],

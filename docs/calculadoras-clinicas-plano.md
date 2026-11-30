@@ -257,3 +257,10 @@ Pedido do João: Apgar, New Ballard e outra, com imagens representativas. Opçã
 
 ## 25. Revisão das calculadoras, 28/11/2026
 Área de revisão no Super Admin (liga/desliga por porção, revisor, data, observações, histórico e atualizações). Ver docs/revisao-calculadoras.md. O João revisa por lá; o rodapé da calculadora passa a mostrar o estado real da revisão.
+
+## 26. New Ballard, 30/11/2026: 59 calculadoras
+Pedido do João (27/11): New Ballard com figuras. Ele enviou o artigo original (Ballard et al., J Pediatr 1991;119:417-423) e a calculadora foi montada **a partir da Figura 1** (lida no PDF):
+- 12 critérios: 6 neuromusculares (postura, janela do punho, retração do braço, ângulo poplíteo, sinal do cachecol, calcanhar à orelha) com **figuras esquemáticas próprias** (geradas do ângulo/posição de cada coluna em `figuras.js`, `FIG.ballard`) e 6 físicos (pele, lanugo, superfície plantar, mama, olho/orelha, genitais masculino ou feminino) em lista, com os textos traduzidos. Pontuações de -1 e -2 (comprimento do pé, pálpebras fundidas) como no artigo.
+- Conversão (tabela de maturidade do artigo): -10 pontos = 20 semanas até 50 pontos = 44 semanas (2 semanas a cada 5 pontos); entre os pontos da tabela, interpolação linear (24 + 0,4 × pontos).
+- Avisos do estudo: exame com mais de 96 horas (fora do que foi avaliado) e, abaixo de 26 semanas, melhor concordância antes de 42 horas; soma fora de -10 a 50 pontos.
+- A conferir: o artigo mostra postura, cachecol e calcanhar à orelha só em desenho, então as descrições escritas e as figuras são aproximadas; as faixas (OMS) não vêm do artigo. Três pendências próprias na área de revisão (`revisao`: desenhos, conversão/faixas, tradução).
