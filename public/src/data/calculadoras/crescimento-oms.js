@@ -1,6 +1,7 @@
 // Crescimento infantil pelas curvas da OMS (z-score e percentil). Cálculo em utils/crescimentoOms.js; tabelas em data/curvasOms.js (geradas das planilhas oficiais da OMS). Status: a conferir.
 import { CURVAS_OMS } from '../curvasOms.js';
-import { INDICADORES, VELOCIDADES, DIAS_MES, idadeEmDias, calcularIndicador, calcularVelocidade } from '../../utils/crescimentoOms.js';
+import { INDICADORES, VELOCIDADES, DIAS_MES, idadeEmDias, calcularIndicador, calcularVelocidade, curvaIndicador } from '../../utils/crescimentoOms.js';
+import { svgCurvas } from '../../utils/graficoCurvas.js';
 import { hojeSaoPaulo } from '../../utils/idade.js';
 
 const hojeISO = () => { const h = hojeSaoPaulo(); return `${h.year}-${String(h.month).padStart(2, '0')}-${String(h.day).padStart(2, '0')}`; };
@@ -105,6 +106,26 @@ export default {
         if (a.ajuste) e.push({ rotulo: 'Correção da posição', texto: `${a.ajuste > 0 ? '+' : '−'}0,7 cm na estatura (medida de um jeito diferente do esperado pela idade, como a OMS orienta)` });
         return e;
     },
+    // Gráficos: uma curva por indicador calculado (linhas z -3 a +3 da OMS e o ponto da criança)
+    graficos: (v) => {
+        const a = analisar(v);
+        const out = [];
+        for (const i of a.itens) {
+            const info = INDICADORES[i.indicador];
+            const c = curvaIndicador(CURVAS_OMS, v.sexo, i.indicador, a.idade);
+            const pe = i.indicador === 'pe';
+            const x = pe ? i.estaturaCm : a.idade / DIAS_MES;
+            const svg = svgCurvas({
+                titulo: `${info.nome} — ${v.sexo === 'F' ? 'meninas' : 'meninos'}`,
+                xRotulo: pe ? 'Comprimento/estatura (cm)' : (a.idade <= 1856 ? 'Idade (meses)' : 'Idade (anos)'),
+                yRotulo: `${i.indicador === 'imc' ? 'IMC' : info.nome.split(' ')[0]} (${info.unidade})`,
+                eixo: c.eixo, xs: c.xs, series: c.series,
+                ponto: { x, y: i.valor, texto: `z ${fmt(i.z, 2)}` },
+            });
+            if (svg) out.push(svg);
+        }
+        return out;
+    },
     casasDecimais: 0,
     unidadeResultado: '',
     ocultarValor: true,
@@ -125,7 +146,7 @@ export default {
         { citacao: 'WHO Multicentre Growth Reference Study Group. WHO Child Growth Standards: growth velocity based on weight, length and head circumference: methods and development. Geneva: World Health Organization, 2009.', link: 'https://www.who.int/tools/child-growth-standards/standards/weight-velocity' },
         { citacao: 'de Onis M, Onyango AW, Borghi E, Siyam A, Nishida C, Siekmann J. Development of a WHO growth reference for school-aged children and adolescents. Bull World Health Organ 2007;85(9):660-667.', link: 'https://www.who.int/tools/growth-reference-data-for-5to19-years/indicators' },
     ],
-    mudancas: [{ versao: '2', data: '2026-11-30', texto: 'Acrescentados perímetro do braço, pregas tricipital e subescapular (3 meses a 5 anos) e velocidades de peso, comprimento e perímetro cefálico (0 a 24 meses), das tabelas oficiais da OMS.' }, { versao: '1', data: '2026-11-30', texto: 'Criada a partir das tabelas oficiais de z-score da OMS (padrões 0 a 5 anos e referência 5 a 19 anos).' }],
+    mudancas: [{ versao: '3', data: '2026-11-30', texto: 'Gráficos das curvas da OMS (z de −3 a +3) com o ponto da criança, um por indicador.' }, { versao: '2', data: '2026-11-30', texto: 'Acrescentados perímetro do braço, pregas tricipital e subescapular (3 meses a 5 anos) e velocidades de peso, comprimento e perímetro cefálico (0 a 24 meses), das tabelas oficiais da OMS.' }, { versao: '1', data: '2026-11-30', texto: 'Criada a partir das tabelas oficiais de z-score da OMS (padrões 0 a 5 anos e referência 5 a 19 anos).' }],
     // Porções com pendência específica de revisão (aparecem em Super Admin › Revisão das calculadoras)
     revisao: [
         { id: 'tabelas', rotulo: 'Tabelas da OMS (L, M, S)', descricao: 'Geradas por script das planilhas oficiais; conferir amostras contra a tabela da OMS ou o WHO Anthro.' },
@@ -134,7 +155,7 @@ export default {
         { id: 'braco-pregas', rotulo: 'Perímetro do braço e pregas', descricao: 'Sem classificação oficial da OMS; o texto de ±2 é só referência; conferir.' },
         { id: 'correcao', rotulo: 'Idade corrigida e correção de posição (0,7 cm)', descricao: 'Regras escritas de memória (OMS); conferir.' },
     ],
-    versao: '2', atualizadoEm: '2026-11-30',
+    versao: '3', atualizadoEm: '2026-11-30',
     aviso: 'Apoio à decisão clínica. Não substitui o julgamento do médico. Conteúdo a conferir.',
     licenca: 'Tabelas públicas da OMS (uso livre com citação da fonte); textos próprios.',
     status: 'a_conferir',

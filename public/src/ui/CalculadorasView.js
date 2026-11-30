@@ -89,6 +89,7 @@ export function htmlResultado(calc, r, cfg = null) {
     return `<div class="calc-res">
             ${grande ? `<div class="calc-valor">${grande}</div>` : ''}
             ${r.extras?.length ? `<ul class="calc-lista">${r.extras.map(e => `<li>${esc(e.rotulo)}: <b>${esc(e.texto)}</b></li>`).join('')}</ul>` : ''}
+            ${r.graficos?.length ? `<details class="calc-graficos" open><summary>Curvas de crescimento (OMS) com o ponto da criança</summary>${r.graficos.map((g) => `<figure>${g}</figure>`).join('')}<p class="ajuda">Linhas: mediana (verde), ±1 (cinza), ±2 (laranja) e ±3 (vermelho tracejado). Ponto azul = medida da criança (idade corrigida, se aplicável).</p></details>` : ''}
             ${r.faixa ? `<div class="calc-faixa">${esc(r.faixa.rotulo)}</div><p>${esc(r.faixa.interpretacao)}</p>` : ''}
             ${r.faixa?.recomendacao && recomendacaoAtiva(cfg, calc) ? `<div class="calc-rec"><b>Recomendação (a conferir):</b> ${esc(r.faixa.recomendacao)}<br><small>${esc(calc.recomendacoesFonte)}</small></div>` : ''}
             ${avisoAtivo(cfg, 'populacao') ? r.avisos.map(a => `<div class="aviso">⚠ ${esc(a)}</div>`).join('') : ''}

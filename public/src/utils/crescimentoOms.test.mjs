@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { CURVAS_OMS as C } from '../data/curvasOms.js';
-import { calcularIndicador, calcularVelocidade, normalCdf, zLms, zAjustado, valorNoZ, idadeEmDias, lmsPorIdade, lmsPesoEstatura, classificar } from './crescimentoOms.js';
+import { calcularIndicador, calcularVelocidade, curvaIndicador, normalCdf, zLms, zAjustado, valorNoZ, idadeEmDias, lmsPorIdade, lmsPesoEstatura, classificar } from './crescimentoOms.js';
 
 const perto = (a, b, tol, msg) => assert.ok(Math.abs(a - b) <= tol, `${msg || ''} ${a} vs ${b}`);
 
@@ -77,4 +77,19 @@ test('velocidades: intervalo sem tabela, idade inicial fora da tabela e datas in
     assert.match(calcularVelocidade(C, { tipo: 'vp', sexo: 'M', idade1Dias: 100, idade2Dias: 100, incremento: 1 }).erro, /posterior/);
     assert.match(calcularVelocidade(C, { tipo: 'vp', sexo: 'M', idade1Dias: 900, idade2Dias: 930, incremento: 1 }).erro, /até 11 meses/);
     assert.equal(calcularVelocidade(C, { tipo: 'vp', sexo: 'M', idade1Dias: 330, idade2Dias: 360, incremento: 100 }).intervalo, 1);   // 10 a 11 meses ainda tem linha
+});
+
+test('gráfico: curvas por faixa de idade e SVG com o ponto', async () => {
+    const { svgCurvas } = await import('./graficoCurvas.js');
+    const c = curvaIndicador(C, 'M', 'pi', 400);
+    assert.equal(c.series.length, 7); assert.ok(c.xs.length > 200 && c.xs[0] === 0);
+    assert.ok(c.series.every((s) => s.ys.length === c.xs.length));
+    // mediana (z = 0) do dia 0 de menino = 3,3464 kg
+    assert.ok(Math.abs(c.series.find((s) => s.z === 0).ys[0] - 3.3464) < 1e-3);
+    assert.ok(curvaIndicador(C, 'F', 'ei', 4000).xs[0] === 61);
+    assert.equal(curvaIndicador(C, 'F', 'pb', 500).xs[0] > 2.9, true);          // braço começa aos 3 meses
+    const pe = curvaIndicador(C, 'F', 'pe', 400); assert.equal(pe.eixo, 'cm'); assert.equal(pe.xs[0], 45);
+    const svg = svgCurvas({ titulo: 'T', xRotulo: 'x', yRotulo: 'y', eixo: 'meses', xs: c.xs, series: c.series, ponto: { x: 13, y: 9, texto: 'z 0,5' } });
+    assert.match(svg, /^<svg/); assert.match(svg, /<circle/); assert.match(svg, /z 0,5/);
+    assert.doesNotMatch(svgCurvas({ titulo: 'T', xRotulo: 'x', yRotulo: 'y', eixo: 'meses', xs: c.xs, series: c.series, ponto: { x: 200, y: 9, texto: 'z' } }), /<circle/);   // fora da faixa: sem ponto, com aviso
 });

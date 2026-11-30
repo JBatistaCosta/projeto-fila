@@ -138,6 +138,7 @@ export function calcular(calc, valores = {}) {
                 return { rotulo: e.rotulo, texto: `${t} ${e.unidade ?? calc.unidadeResultado ?? ''}`.trim() };
             });
         }
+        if (typeof calc.graficos === 'function') r.graficos = calc.graficos(lidos);   // gráficos SVG (ex.: curvas de crescimento com o ponto da criança)
         if (typeof calc.marcos === 'function') r.marcos = calc.marcos(lidos);   // calendário de marcos com datas (ex.: gestação)
         return r;
     }
