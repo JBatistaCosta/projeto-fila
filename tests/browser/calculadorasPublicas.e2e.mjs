@@ -1,0 +1,71 @@
+// Teste de navegador da página pública das calculadoras (calculadoras.html): sem login, sem Firebase, cada calculadora por endereço (#codigo).
+// Como rodar: ver posologyBlocks.e2e.mjs (PW_CHROMIUM=... node tests/browser/calculadorasPublicas.e2e.mjs).
+import http from 'node:http';
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import assert from 'node:assert/strict';
+
+const root = fileURLToPath(new URL('../../public', import.meta.url));
+const types = { '.js': 'text/javascript', '.css': 'text/css', '.html': 'text/html', '.json': 'application/json' };
+const PORT = 8772;
+const srv = http.createServer((req, res) => {
+  const f = path.join(root, decodeURIComponent(req.url.split('?')[0]));
+  if (!f.startsWith(root) || !fs.existsSync(f) || fs.statSync(f).isDirectory()) { res.statusCode = 404; return res.end('nf'); }
+  res.setHeader('content-type', types[path.extname(f)] || 'application/octet-stream'); res.end(fs.readFileSync(f));
+});
+await new Promise(r => srv.listen(PORT, r));
+const { chromium } = await import('playwright-core');
+const browser = await chromium.launch({ executablePath: process.env.PW_CHROMIUM || undefined, args: ['--no-sandbox'] });
+const ctx = await browser.newContext({ viewport: { width: 1100, height: 900 }, permissions: ['clipboard-read', 'clipboard-write'] });
+const pg = await ctx.newPage();
+const pedidos = []; pg.on('request', r => pedidos.push(r.url()));
+await pg.route(/^https:\/\/(cdn\.jsdelivr\.net|cdnjs\.cloudflare\.com|fonts\.)/, (route) => route.abort());
+const errors = []; pg.on('pageerror', e => errors.push(e.message));
+pg.setDefaultTimeout(6000);
+let n = 0; const step = (t) => console.log(`ok ${++n} - ${t}`);
+const base = `http://localhost:${PORT}/calculadoras.html`;
+
+// 1) lista aberta, sem login e sem Firebase
+await pg.goto(base);
+await pg.locator('#calc-busca').waitFor();
+assert.match(await pg.title(), /Calculadoras clínicas/);
+assert.ok(await pg.locator('[data-calc-abrir]').count() >= 10, 'lista de calculadoras');
+assert.equal(pedidos.filter(u => /firebase|gstatic/.test(u)).length, 0, 'sem Firebase');
+assert.equal(await pg.locator('#btn-sair').count(), 0, 'sem botão Sair (sem login)');
+step('lista abre sem login e sem Firebase');
+
+// 2) abrir pela lista muda o endereço; sem busca de paciente
+await pg.fill('#calc-busca', 'oms'); await pg.click('[data-calc-abrir="crescimento-oms"]');
+assert.equal(new URL(pg.url()).hash, '#crescimento-oms');
+assert.equal(await pg.locator('#calc-paciente').count(), 0, 'sem busca de paciente');
+assert.match(await pg.title(), /Crescimento infantil/);
+await pg.selectOption('[data-calc-campo="sexo"]', 'F');
+await pg.fill('#calc-d-nascimento-txt', '01/01/2025'); await pg.fill('#calc-d-dataMedida-txt', '01/01/2026');
+await pg.fill('[data-calc-campo="peso"]', '9');
+assert.match(await pg.locator('#calc-resultado').innerText(), /Peso para a idade: z = /);
+assert.ok(await pg.locator('#calc-resultado svg.calc-grafico').count() >= 2, 'gráficos');
+step('abrir pela lista põe #codigo no endereço; resultado e gráficos funcionam; sem campo de paciente');
+
+// 3) copiar link
+await pg.click('#calc-copiar-link');
+assert.equal(await pg.evaluate(() => navigator.clipboard.readText()), `${base}#crescimento-oms`);
+step('Copiar link: endereço público da calculadora');
+
+// 4) voltar do navegador leva à lista; link colado abre direto a calculadora
+await pg.goBack(); await pg.locator('#calc-busca').waitFor();
+assert.equal(await pg.locator('#calc-voltar').count(), 0);
+const pg2 = await ctx.newPage(); pg2.on('pageerror', e => errors.push(e.message));
+await pg2.route(/^https:\/\/(cdn\.jsdelivr\.net|cdnjs\.cloudflare\.com|fonts\.)/, (route) => route.abort());
+await pg2.goto(`${base}#curb65`);
+await pg2.locator('#calc-campos').waitFor();
+assert.match(await pg2.locator('section.card h2').innerText(), /CURB-65/i);
+await pg2.goto(`${base}#codigo-que-nao-existe`);
+await pg2.locator('#calc-busca').waitFor();
+await pg2.click('[data-calc-abrir="curb65"]'); await pg2.click('#calc-voltar');
+assert.equal(new URL(pg2.url()).hash, '', 'Voltar limpa o endereço');
+step('Voltar do navegador, link direto (#curb65) e código inexistente caem na lista');
+
+assert.deepEqual(errors, []);
+await browser.close(); srv.close();
+console.log(`${n} verificações ok`);
