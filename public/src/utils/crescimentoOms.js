@@ -156,9 +156,11 @@ export function calcularVelocidade(curvas, entrada) {
  * Indicadores de 3 meses a 5 anos (braço e pregas) começam no dia 91.
  */
 export const ZS_GRAFICO = [-3, -2, -1, 0, 1, 2, 3];
-export function curvaIndicador(curvas, sexo, ind, idadeDias) {
+/** z dos percentis 3, 15, 50, 85 e 97 (distribuição normal) para o gráfico em percentis. */
+export const ZS_PERCENTIS = [{ z: -1.8808, p: 3 }, { z: -1.0364, p: 15 }, { z: 0, p: 50 }, { z: 1.0364, p: 85 }, { z: 1.8808, p: 97 }];
+export function curvaIndicador(curvas, sexo, ind, idadeDias, zs = ZS_GRAFICO) {
     const info = INDICADORES[ind];
-    const series = ZS_GRAFICO.map((z) => ({ z, ys: [] }));
+    const series = zs.map((z) => ({ z, ys: [] }));
     const xs = [];
     const empurrar = (x, lms) => {
         const ys = series.map((s) => valorNoZ(lms[0], lms[1], lms[2], s.z));

@@ -25,7 +25,7 @@ export function svgCurvas(dados) {
     const { xs, series, ponto } = dados;
     if (!xs.length) return '';
     const xmin = xs[0], xmax = xs[xs.length - 1];
-    const todos = series.filter((s) => Math.abs(s.z) <= 3).flatMap((s) => s.ys).concat(ponto ? [ponto.y] : []);
+    const todos = series.flatMap((s) => s.ys).concat(ponto ? [ponto.y] : []);
     let ymin = Math.min(...todos), ymax = Math.max(...todos);
     const folga = (ymax - ymin) * 0.04 || 1; ymin -= folga; ymax += folga;
     const X = (x) => m.e + ((x - xmin) / (xmax - xmin || 1)) * (W - m.e - m.d);
@@ -37,14 +37,14 @@ export function svgCurvas(dados) {
         + yTicks.map((v) => `<line x1="${m.e}" y1="${Y(v).toFixed(1)}" x2="${W - m.d}" y2="${Y(v).toFixed(1)}" stroke="#e2e8f0"/><text x="${m.e - 6}" y="${(Y(v) + 4).toFixed(1)}" font-size="11" text-anchor="end" fill="#475569">${esc(fmtN(v))}</text>`).join('');
     const linhas = series.map((s) => {
         const pts = s.ys.map((y, i) => `${X(xs[i]).toFixed(1)},${Y(y).toFixed(1)}`).join(' ');
-        const forte = s.z === 0 || Math.abs(s.z) >= 2;
-        return `<polyline points="${pts}" fill="none" stroke="${COR[String(s.z)]}" stroke-width="${forte ? 1.8 : 1}" ${Math.abs(s.z) === 3 ? 'stroke-dasharray="5 3"' : ''}/><text x="${(W - m.d + 4).toFixed(1)}" y="${(Y(s.ys[s.ys.length - 1]) + 4).toFixed(1)}" font-size="10" fill="${COR[String(s.z)]}">${esc(rotuloZ(s.z))}</text>`;
+        const cor = s.cor || COR[String(s.z)], forte = s.forte ?? (s.z === 0 || Math.abs(s.z) >= 2), trac = s.tracejado ?? Math.abs(s.z) === 3;
+        return `<polyline points="${pts}" fill="none" stroke="${cor}" stroke-width="${forte ? 1.8 : 1}" ${trac ? 'stroke-dasharray="5 3"' : ''}/><text x="${(W - m.d + 4).toFixed(1)}" y="${(Y(s.ys[s.ys.length - 1]) + 4).toFixed(1)}" font-size="10" fill="${cor}">${esc(s.rotulo ?? rotuloZ(s.z))}</text>`;
     }).join('');
     let pt = '';
     if (ponto && ponto.x >= xmin && ponto.x <= xmax) {
         const px = X(ponto.x), py = Y(ponto.y), esq = px > W - 150;
         pt = `<circle cx="${px.toFixed(1)}" cy="${py.toFixed(1)}" r="6" fill="#1d4ed8" stroke="#fff" stroke-width="2"/>`
-            + `<text x="${(esq ? px - 10 : px + 10).toFixed(1)}" y="${(py - 10).toFixed(1)}" font-size="12" font-weight="700" fill="#1d4ed8" text-anchor="${esq ? 'end' : 'start'}">${esc(ponto.texto)}</text>`;
+            + `<text x="${(esq ? px - 10 : px + 10).toFixed(1)}" y="${(py - 10).toFixed(1)}" font-size="12" font-weight="700" fill="#1d4ed8" stroke="#fff" stroke-width="3" paint-order="stroke" text-anchor="${esq ? 'end' : 'start'}">${esc(ponto.texto)}</text>`;
     }
     const aviso = ponto && !(ponto.x >= xmin && ponto.x <= xmax) ? `<text x="${W / 2}" y="${m.t - 10}" font-size="11" text-anchor="middle" fill="#b91c1c">O ponto está fora da faixa desenhada.</text>` : '';
     const descr = `${dados.titulo}${ponto ? `: ${ponto.texto}` : ''}`;

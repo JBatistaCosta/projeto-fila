@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { CURVAS_OMS as C } from '../data/curvasOms.js';
-import { calcularIndicador, calcularVelocidade, curvaIndicador, normalCdf, zLms, zAjustado, valorNoZ, idadeEmDias, lmsPorIdade, lmsPesoEstatura, classificar } from './crescimentoOms.js';
+import { calcularIndicador, calcularVelocidade, curvaIndicador, ZS_PERCENTIS, normalCdf, zLms, zAjustado, valorNoZ, idadeEmDias, lmsPorIdade, lmsPesoEstatura, classificar } from './crescimentoOms.js';
 
 const perto = (a, b, tol, msg) => assert.ok(Math.abs(a - b) <= tol, `${msg || ''} ${a} vs ${b}`);
 
@@ -92,4 +92,12 @@ test('gráfico: curvas por faixa de idade e SVG com o ponto', async () => {
     const svg = svgCurvas({ titulo: 'T', xRotulo: 'x', yRotulo: 'y', eixo: 'meses', xs: c.xs, series: c.series, ponto: { x: 13, y: 9, texto: 'z 0,5' } });
     assert.match(svg, /^<svg/); assert.match(svg, /<circle/); assert.match(svg, /z 0,5/);
     assert.doesNotMatch(svgCurvas({ titulo: 'T', xRotulo: 'x', yRotulo: 'y', eixo: 'meses', xs: c.xs, series: c.series, ponto: { x: 200, y: 9, texto: 'z' } }), /<circle/);   // fora da faixa: sem ponto, com aviso
+});
+
+test('gráfico em percentis: P50 = mediana e P3/P97 batem com z de ±1,88', () => {
+    const cp = curvaIndicador(C, 'M', 'pi', 400, ZS_PERCENTIS.map((q) => q.z));
+    assert.equal(cp.series.length, 5);
+    const med = curvaIndicador(C, 'M', 'pi', 400).series.find((s) => s.z === 0).ys;
+    assert.deepEqual(cp.series[2].ys, med);
+    assert.ok(Math.abs(normalCdf(-1.8808) * 100 - 3) < 0.01 && Math.abs(normalCdf(1.0364) * 100 - 85) < 0.01);
 });
