@@ -283,3 +283,6 @@ Pedido do João: cada calculadora com endereço próprio e as calculadoras abert
 - Tabela dos endereços das 60: docs/calculadoras-links.md, gerada por `scripts/gerar-links-calculadoras.mjs [https://site]` (rodar de novo ao incluir calculadora). Teste de navegador: `tests/browser/calculadorasPublicas.e2e.mjs`. Publicar: hosting (sem regras novas).
 - Possível depois: link curto `/c/código` (regra de rewrite no Hosting), lista de revisadas só para o público, mapa do site (sitemap) para buscadores.
 
+## 31. Link curto das calculadoras, 30/11/2026
+Pedido do João ("e o link curto?"). Cada calculadora agora tem o endereço curto **`https://SITE/c/código`** (ex.: `/c/crescimento-oms`): regra `{ "source": "/c/**", "destination": "/calculadoras.html" }` no `firebase.json` (precisa publicar **hosting**). A página lê o código do caminho (`idDoEndereco`); o formato antigo `calculadoras.html#código` continua valendo. Abrir pela lista e Voltar usam `/c/código` e `/calculadoras.html`; "Copiar link" copia o curto. Como a página abre em `/c/…`, os caminhos de CSS e script em `calculadoras.html` começam com `/`. A tabela docs/calculadoras-links.md usa o link curto. Domínio ainda mais curto (ex.: um domínio só para links) só se o João pedir.
+

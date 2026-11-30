@@ -6,15 +6,14 @@ import { calculadoraPorId } from '../data/calculadoras/index.js';
 import { calcular as calcularCalc, textoResultado as textoCalc, textoMarcos } from '../utils/calculadoras.js';
 import { aprimorarCampoData } from './CampoData.js';
 
-/** Endereço da página pública das calculadoras (cada calculadora abre por #código). */
-export const LINK_CALCULADORAS = 'calculadoras.html';
-export const linkDaCalculadora = (id, base = LINK_CALCULADORAS) => new URL(`${base}#${id}`, (typeof location !== 'undefined' ? location.href : 'https://exemplo.local/')).href;
+/** Link curto público de uma calculadora: https://site/c/código (a regra /c/** do firebase.json abre calculadoras.html). */
+export const linkDaCalculadora = (id) => new URL(`/c/${encodeURIComponent(id)}`, (typeof location !== 'undefined' ? location.href : 'https://exemplo.local/')).href;
 
 /**
  * Liga os controles da tela de calculadoras já desenhada. `app` tem `calc` (estado), `pag` (páginas) e `cfgClinica`.
  * Devolve a calculadora aberta (ou null, se está na lista) para quem quiser ligar algo a mais (ex.: busca de paciente).
  */
-export function ligarCalculadorasComuns({ app, el, desenhar, toast, baseLink = LINK_CALCULADORAS, aoAbrir, aoVoltar }) {
+export function ligarCalculadorasComuns({ app, el, desenhar, toast, aoAbrir, aoVoltar }) {
     document.querySelectorAll('[data-calc-abrir]').forEach(b => b.addEventListener('click', () => {
         app.calc = { ...estadoCalcInicial(), id: b.dataset.calcAbrir };
         desenhar();
@@ -80,7 +79,7 @@ export function ligarCalculadorasComuns({ app, el, desenhar, toast, baseLink = L
         });
     });
     el('calc-copiar-link')?.addEventListener('click', async () => {
-        try { await navigator.clipboard.writeText(linkDaCalculadora(calc.id, baseLink)); toast.success('Link da calculadora copiado.'); }
+        try { await navigator.clipboard.writeText(linkDaCalculadora(calc.id)); toast.success('Link da calculadora copiado.'); }
         catch { toast.error('Não foi possível copiar. O endereço está na barra do navegador.'); }
     });
     return calc;

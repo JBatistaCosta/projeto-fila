@@ -10,7 +10,8 @@ const root = fileURLToPath(new URL('../../public', import.meta.url));
 const types = { '.js': 'text/javascript', '.css': 'text/css', '.html': 'text/html', '.json': 'application/json' };
 const PORT = 8772;
 const srv = http.createServer((req, res) => {
-  const f = path.join(root, decodeURIComponent(req.url.split('?')[0]));
+  let url = req.url.split('?')[0]; if (/^\/c\//.test(url)) url = '/calculadoras.html';   // mesma regra do firebase.json
+  const f = path.join(root, decodeURIComponent(url));
   if (!f.startsWith(root) || !fs.existsSync(f) || fs.statSync(f).isDirectory()) { res.statusCode = 404; return res.end('nf'); }
   res.setHeader('content-type', types[path.extname(f)] || 'application/octet-stream'); res.end(fs.readFileSync(f));
 });
@@ -37,7 +38,7 @@ step('lista abre sem login e sem Firebase');
 
 // 2) abrir pela lista muda o endereço; sem busca de paciente
 await pg.fill('#calc-busca', 'oms'); await pg.click('[data-calc-abrir="crescimento-oms"]');
-assert.equal(new URL(pg.url()).hash, '#crescimento-oms');
+assert.equal(new URL(pg.url()).pathname, '/c/crescimento-oms');
 assert.equal(await pg.locator('#calc-paciente').count(), 0, 'sem busca de paciente');
 assert.match(await pg.title(), /Crescimento infantil/);
 await pg.selectOption('[data-calc-campo="sexo"]', 'F');
@@ -49,7 +50,7 @@ step('abrir pela lista põe #codigo no endereço; resultado e gráficos funciona
 
 // 3) copiar link
 await pg.click('#calc-copiar-link');
-assert.equal(await pg.evaluate(() => navigator.clipboard.readText()), `${base}#crescimento-oms`);
+assert.equal(await pg.evaluate(() => navigator.clipboard.readText()), `http://localhost:${PORT}/c/crescimento-oms`);
 step('Copiar link: endereço público da calculadora');
 
 // 4) voltar do navegador leva à lista; link colado abre direto a calculadora
@@ -57,14 +58,18 @@ await pg.goBack(); await pg.locator('#calc-busca').waitFor();
 assert.equal(await pg.locator('#calc-voltar').count(), 0);
 const pg2 = await ctx.newPage(); pg2.on('pageerror', e => errors.push(e.message));
 await pg2.route(/^https:\/\/(cdn\.jsdelivr\.net|cdnjs\.cloudflare\.com|fonts\.)/, (route) => route.abort());
-await pg2.goto(`${base}#curb65`);
+await pg2.goto(`http://localhost:${PORT}/c/curb65`);
 await pg2.locator('#calc-campos').waitFor();
 assert.match(await pg2.locator('section.card h2').innerText(), /CURB-65/i);
-await pg2.goto(`${base}#codigo-que-nao-existe`);
+assert.ok((await pg2.locator('link[rel=stylesheet]').count()) > 0 && await pg2.evaluate(() => getComputedStyle(document.querySelector('header.top')).display === 'flex'), 'CSS carrega no link curto');
+await pg2.goto(`${base}#curb65`);   // formato antigo continua valendo
+await pg2.locator('#calc-campos').waitFor();
+assert.match(await pg2.locator('section.card h2').innerText(), /CURB-65/i);
+await pg2.goto(`http://localhost:${PORT}/c/codigo-que-nao-existe`);
 await pg2.locator('#calc-busca').waitFor();
 await pg2.click('[data-calc-abrir="curb65"]'); await pg2.click('#calc-voltar');
-assert.equal(new URL(pg2.url()).hash, '', 'Voltar limpa o endereço');
-step('Voltar do navegador, link direto (#curb65) e código inexistente caem na lista');
+assert.equal(new URL(pg2.url()).pathname, '/calculadoras.html', 'Voltar volta ao endereço da lista');
+step('Voltar do navegador, link direto (/c/curb65 e #curb65) e código inexistente caem na lista');
 
 assert.deepEqual(errors, []);
 await browser.close(); srv.close();

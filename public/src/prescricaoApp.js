@@ -27,7 +27,7 @@ import { botaoOlho } from './ui/olhoRevelar.js';
 import { ligarBuscaPacienteNoCampo } from './ui/PacienteLookup.js';
 import { abrirPainelPaciente } from './ui/PainelPaciente.js';
 import { aprimorarCampoData, primeiraDataInvalida } from './ui/CampoData.js';
-import { ligarCalculadorasComuns, LINK_CALCULADORAS } from './ui/calculadorasLiga.js';
+import { ligarCalculadorasComuns } from './ui/calculadorasLiga.js';
 import { validarPaciente, normalizarPaciente, buscarPacientes, buscaPacienteValida, acharPorNome, idadeTexto, dataBR, registroReceita, registroAtestado, registroExame, nomesDosExames, resumoItens, incluirUsoContinuo, resolverUsoContinuo, editarUsoContinuo, acharDuplicatas, buscarGruposDuplicatas, MOTIVOS_DUPLICATA, atualizarDatasMedidas, avisoPesoAntigo, MINIMOS_ABA, detalhePaciente, cpfParaExibir, formatarNomePessoa, modoNomeImpressao, nomeParaImpressao } from './utils/pacientesMedico.js';
 import { htmlCamposEndereco, htmlCamposContato, ligarCamposEndereco, lerEnderecoDosCampos, lerContatoDosCampos } from './ui/CamposEndereco.js';
 import { ligarMascara } from './ui/MascaraCampo.js';
@@ -354,7 +354,7 @@ function htmlAbaCalculadoras() {
 /** Liga a aba Calculadoras (a ligação comum fica em ui/calculadorasLiga.js; aqui só a busca de paciente, que exige login). */
 function ligarCalculadoras() {
     if (app.aba !== 'calculadoras') return;
-    const calc = ligarCalculadorasComuns({ app, el, desenhar, toast: Toast, baseLink: LINK_CALCULADORAS });
+    const calc = ligarCalculadorasComuns({ app, el, desenhar, toast: Toast });
     if (!calc) return;
     const campoPac = el('calc-paciente');
     if (campoPac) ligarBuscaPacienteNoCampo({
