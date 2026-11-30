@@ -1587,6 +1587,13 @@ step('exames de imagem: modelos pessoais (salvar com CID e justificativa, só os
   await pg.selectOption('[data-calc-campo="genitais"]', 'm2');
   assert.match(await pg.locator('#calc-resultado').innerText(), /34\s*semanas/, 'New Ballard: 24 pontos = 34 semanas');
   await pg.screenshot({ path: '/tmp/claude-0/-home-user/17dc4153-ce86-5896-b6c0-c3cce5de5bae/scratchpad/ballard-cartoes.png', fullPage: true });
+  await pg.click('#calc-voltar'); await pg.fill('#calc-busca', 'oms'); await pg.click('[data-calc-abrir="crescimento-oms"]');
+  await pg.selectOption('[data-calc-campo="sexo"]', 'F');
+  await pg.fill('#calc-d-nascimento-txt', '01/01/2025'); await pg.fill('#calc-d-dataMedida-txt', '01/01/2026');
+  await pg.fill('[data-calc-campo="peso"]', '9'); await pg.fill('[data-calc-campo="estatura"]', '74'); await pg.fill('[data-calc-campo="pc"]', '45');
+  const oms = await pg.locator('#calc-resultado').innerText();
+  assert.match(oms, /Peso para a idade: z = /); assert.match(oms, /Perímetro cefálico para a idade: z = /); assert.match(oms, /IMC para a idade/); assert.match(oms, /Peso para o comprimento ou estatura/, 'crescimento OMS: 5 indicadores');
+  await pg.screenshot({ path: '/tmp/claude-0/-home-user/17dc4153-ce86-5896-b6c0-c3cce5de5bae/scratchpad/crescimento-oms.png', fullPage: true });
   await pg.click('#calc-voltar'); await pg.fill('#calc-busca', 'pneumonia'); await pg.click('[data-calc-abrir="curb65"]');
   const curbCompleto = async () => { await pg.check('[data-calc-campo="confusao"]'); await pg.fill('[data-calc-campo="fr"]', '32'); await pg.fill('[data-calc-campo="idade"]', '70'); };
   await curbCompleto();

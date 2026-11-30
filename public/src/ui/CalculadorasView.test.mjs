@@ -8,7 +8,7 @@ test('busca por nome, finalidade ou especialidade, sem acento', () => {
     assert.deepEqual(filtrarCalculadoras('apendicite').map(c => c.id), ['alvarado']);
     assert.deepEqual(filtrarCalculadoras('PNEUMONIA').map(c => c.id), ['curb65']);
     assert.deepEqual(filtrarCalculadoras('nefrologia').map(c => c.id), ['ckdepi2021', 'gpa-2022', 'mpa-2022']);
-    assert.equal(filtrarCalculadoras("").length, 59);
+    assert.equal(filtrarCalculadoras("").length, 60);
     assert.deepEqual(filtrarCalculadoras('gota').map(c => c.id), ['gota']);
     assert.deepEqual(filtrarCalculadoras('behcet').map(c => c.id), ['behcet-icbd', 'behcet-isg']);
     assert.deepEqual(filtrarCalculadoras('lupus').map(c => c.id), ['les-2019']);
@@ -44,7 +44,7 @@ test('tela da calculadora tem aviso, fontes, cuidados e campos; texto de usuári
     e.nomePaciente = '<img src=x onerror=alert(1)>';
     const h = htmlCalculadora(c, e);
     assert.match(h, /Apoio à decisão clínica/);
-    assert.match(h, /Buscar no PubMed/);
+    assert.match(h, /Abrir a fonte/);
     assert.match(h, /data-calc-campo="fr"/);
     assert.doesNotMatch(h, /<img src=x/);
     assert.match(h, /Para calcular, preencha: Frequência respiratória; Idade/);
