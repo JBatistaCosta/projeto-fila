@@ -22,3 +22,13 @@ Precisa publicar **hosting + regras do Firestore** (`firestore:rules`), senão o
 
 ## Testes
 `node --test public/src/utils/configClinica.test.mjs`; navegador `tests/browser/prescricaoMedico.e2e.mjs` (resultado com e sem recomendação, tela do gerenciador com Salvar).
+
+## Calculadoras na página pública (links)
+Pedido do João (30/11/2026): controlar quais calculadoras aparecem na página pública e ter a lista dos links. Em Super Admin › Segurança › Gerenciador clínico, a seção **"Calculadoras na página pública"** lista as 60 calculadoras (paginada de 10 em 10, com busca e filtro Todas/Só visíveis/Só ocultas), cada uma com:
+- **interruptor** "visível ao público" (ligado = aparece na lista de `calculadoras.html` e abre pelo link curto; desligado = só no módulo do médico; quem abrir o link de uma oculta vê "Esta calculadora não está disponível ao público no momento");
+- o **link curto** (`https://SITE/c/código`) e o botão **Copiar link**;
+- botões **Mostrar todas**, **Ocultar todas** e **Copiar a lista de links (visíveis)** (texto "Nome: link", uma por linha, para organizar fora do sistema).
+Vale só depois de **Salvar**. Padrão: todas visíveis.
+
+Dados: documento `clinical_settings/publico` = `{ ocultas: [códigos], atualizado_em_ms, atualizado_por }` (só os códigos ocultos; escrita só do Super Admin). Esse é o **único documento legível sem login** (regra `allow read: if id == 'publico'` em `firestore.rules`); a página pública o lê por **REST** (`services/calculadorasPublicasRest.js`), sem carregar o SDK do Firebase, com tempo limite de 2,5 s. Se faltar documento, a leitura falhar ou demorar, **todas aparecem** (padrão). Códigos que não existem mais são ignorados. Publicar **hosting + regras** (`targets` = `hosting,firestore`). Testes: `configClinica.test.mjs` (documento e REST), `tests/browser/calculadorasPublicas.e2e.mjs` (oculta some, aviso no link, paginação) e `tests/browser/prescricaoMedico.e2e.mjs` (seção do Gerenciador).
+

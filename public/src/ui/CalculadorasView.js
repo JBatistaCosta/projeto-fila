@@ -24,8 +24,8 @@ export function filtrarCalculadoras(busca = '', lista = CALCULADORAS, { esp = ''
 
 /** Ordena por grupo (tema ou especialidade principal) mantendo a ordem original dentro de cada grupo. */
 function grupoDe(c, agrupar) { return agrupar === 'tema' ? (TEMAS[c.tema] || 'Outras') : agrupar === 'esp' ? (ESPECIALIDADES[(c.especialidades || [])[0]] || 'Outras') : ''; }
-export function htmlListaCalculadoras({ busca = '', pagina = 1, esp = '', tema = '', agrupar = '' } = {}) {
-    let achadas = filtrarCalculadoras(busca, CALCULADORAS, { esp, tema });
+export function htmlListaCalculadoras({ busca = '', pagina = 1, esp = '', tema = '', agrupar = '', lista = CALCULADORAS, aviso = '' } = {}) {
+    let achadas = filtrarCalculadoras(busca, lista, { esp, tema });
     if (agrupar) { const g = (c) => grupoDe(c, agrupar); const ordem = [...new Set(achadas.map(g))].sort((a, b) => a.localeCompare(b, 'pt-BR')); achadas = [...achadas].sort((a, b) => ordem.indexOf(g(a)) - ordem.indexOf(g(b))); }
     const pg = paginar(achadas, pagina);
     let ultimo = null;
@@ -41,6 +41,7 @@ export function htmlListaCalculadoras({ busca = '', pagina = 1, esp = '', tema =
         </div>` : '';
     return `<section class="card">
         <h2>Calculadoras clínicas</h2>
+        ${aviso ? `<div class="aviso">${esc(aviso)}</div>` : ''}
         <p class="ajuda">Escores e fórmulas para apoiar o raciocínio clínico. O resultado é <b>apoio à decisão</b>: não substitui o julgamento do médico, nada fica gravado e o conteúdo está <b>a conferir</b>.</p>
         <input id="calc-busca" class="busca" placeholder="Buscar por nome ou especialidade (ex.: apendicite, rim, pneumonia)" value="${esc(busca)}" autocomplete="off">
         <div class="linhas" style="margin-top:8px;gap:8px;flex-wrap:wrap">

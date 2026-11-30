@@ -1619,9 +1619,9 @@ step('exames de imagem: modelos pessoais (salvar com CID e justificativa, só os
     const { GerenciadorClinicoPage } = await import('./src/ui/GerenciadorClinicoPage.js');
     const div = document.createElement('div'); div.id = 'gc-teste'; document.body.appendChild(div);
     window.__gcSalvo = null;
-    const pagina = new GerenciadorClinicoPage(div, { carregar: async () => null, salvar: async (c) => { window.__gcSalvo = JSON.parse(JSON.stringify(c)); }, toast: {} });
+    const pagina = new GerenciadorClinicoPage(div, { carregar: async () => null, salvar: async (c) => { window.__gcSalvo = JSON.parse(JSON.stringify(c)); }, carregarOcultas: async () => ['apgar'], salvarOcultas: async (o) => { window.__gcOcultas = o; }, origem: 'https://site.exemplo', toast: {} });
     await pagina.render();
-    return div.querySelectorAll('input.sw[data-gc]').length;
+    return div.querySelectorAll('input.sw[data-gc]:not([data-gc^="pub:"])').length;
   });
   assert.ok(adm >= 11, 'interruptores do Gerenciador clínico');
   assert.equal(await pg.locator('#gc-teste input[data-gc="calc:curb65"]').isDisabled(), true, 'por calculadora fica travado com a chave geral desligada');
@@ -1630,6 +1630,18 @@ step('exames de imagem: modelos pessoais (salvar com CID e justificativa, só os
   await pg.uncheck('#gc-teste input[data-gc="calc:curb65"]'); await pg.uncheck('#gc-teste input[data-gc="aviso:notas"]');
   await pg.click('#gc-teste #gc-salvar');
   assert.deepEqual(await pg.evaluate(() => window.__gcSalvo), { recomendacoes: { ativas: true, porCalculadora: { curb65: false } }, avisos: { populacao: true, cuidados: true, notas: false } });
+  // links das calculadoras na página pública: lista paginada com link curto, ocultar/mostrar e salvar
+  assert.match(await pg.locator('#gc-publico').innerText(), /59 de 60 visíveis/, 'uma oculta vinda do banco');
+  assert.equal(await pg.locator('#gc-teste input[data-gc="pub:apgar"]').count() + await pg.locator('#gc-pub-lista input.sw').count() > 0, true);
+  assert.equal(await pg.locator('#gc-pub-lista input.sw').count(), 10, 'lista paginada de 10 em 10');
+  await pg.fill('#gc-pub-busca', 'curb'); assert.match(await pg.locator('#gc-pub-lista').innerText(), /https:\/\/site\.exemplo\/c\/curb65/);
+  await pg.uncheck('#gc-teste input[data-gc="pub:curb65"]');
+  assert.match(await pg.locator('#gc-publico').innerText(), /58 de 60 visíveis/);
+  await pg.fill('#gc-pub-busca', ''); await pg.selectOption('#gc-pub-filtro', 'ocultas');
+  assert.equal(await pg.locator('#gc-pub-lista input.sw').count(), 2, 'filtro só ocultas');
+  await pg.click('#gc-teste #gc-salvar');
+  assert.deepEqual(await pg.evaluate(() => window.__gcOcultas.slice().sort()), ['apgar', 'curb65'], 'salva os códigos ocultos');
+  await pg.click('#gc-pub-todas'); assert.match(await pg.locator('#gc-publico').innerText(), /60 de 60 visíveis/);
   await pg.evaluate(() => document.getElementById('gc-teste').remove());
   // Revisão das calculadoras (Super Admin): lista, janela com interruptores, nome/data/observação, histórico
   await pg.evaluate(async () => {

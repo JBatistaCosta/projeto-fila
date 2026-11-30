@@ -44,3 +44,17 @@ export function recomendacaoAtiva(cfg, calc) {
 export function avisoAtivo(cfg, chave) {
     return (cfg || CONFIG_PADRAO).avisos?.[chave] !== false;
 }
+
+// --- Calculadoras na página pública (calculadoras.html): documento clinical_settings/publico, único legível sem login ---
+// Guarda só os códigos das calculadoras OCULTAS ao público. Sem documento (ou erro de leitura) vale o padrão: todas visíveis.
+/** Documento → lista de códigos ocultos (só strings, sem repetição; códigos que não existem mais são ignorados quando `validos` é dado). */
+export function ocultasDoDocumento(d, validos = null) {
+    const bruto = Array.isArray(d?.ocultas) ? d.ocultas : [];
+    const ids = [...new Set(bruto.filter((x) => typeof x === 'string' && x))];
+    return validos ? ids.filter((x) => validos.includes(x)) : ids;
+}
+export function paraDocumentoPublico(ocultas, uid = null) {
+    return { ocultas: ocultasDoDocumento({ ocultas }).sort(), atualizado_em_ms: Date.now(), atualizado_por: uid };
+}
+/** Lista de calculadoras que o público vê. */
+export const calculadorasVisiveis = (lista, ocultas = []) => lista.filter((c) => !ocultas.includes(c.id));
