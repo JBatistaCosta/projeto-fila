@@ -148,3 +148,37 @@ export function calcularVelocidade(curvas, entrada) {
     const classificacao = z < -2 ? 'velocidade abaixo do esperado (abaixo de -2)' : z > 2 ? 'velocidade acima do esperado (acima de +2)' : 'velocidade dentro do esperado (entre -2 e +2)';
     return { z, percentil: normalCdf(z) * 100, classificacao, intervalo: k, improvavel: Math.abs(z) > 5 };
 }
+
+/**
+ * Pontos das curvas da OMS para desenhar um gráfico (z = -3, -2, 0, +2, +3 e também -1 e +1).
+ * Devolve { xs, series: [{ z, ys }], eixo: 'meses' | 'cm' } para a faixa de idade em que `idadeDias` está:
+ * 0 a 60 meses (tabela diária), ou de 60 meses em diante (tabela mensal). Peso para o comprimento/estatura usa a medida em cm como eixo x.
+ * Indicadores de 3 meses a 5 anos (braço e pregas) começam no dia 91.
+ */
+export const ZS_GRAFICO = [-3, -2, -1, 0, 1, 2, 3];
+/** z dos percentis 3, 15, 50, 85 e 97 (distribuição normal) para o gráfico em percentis. */
+export const ZS_PERCENTIS = [{ z: -1.8808, p: 3 }, { z: -1.0364, p: 15 }, { z: 0, p: 50 }, { z: 1.0364, p: 85 }, { z: 1.8808, p: 97 }];
+export function curvaIndicador(curvas, sexo, ind, idadeDias, zs = ZS_GRAFICO) {
+    const info = INDICADORES[ind];
+    const series = zs.map((z) => ({ z, ys: [] }));
+    const xs = [];
+    const empurrar = (x, lms) => {
+        const ys = series.map((s) => valorNoZ(lms[0], lms[1], lms[2], s.z));
+        if (!ys.every(Number.isFinite)) return;
+        xs.push(x); series.forEach((s, i) => s.ys.push(ys[i]));
+    };
+    if (ind === 'pe') {
+        const t = curvas[sexo === 'F' ? 'f' : 'm'][idadeDias < 730 ? 'pec0' : 'peh0'];
+        t.dados.forEach((lms, i) => { if (i % 2 === 0) empurrar(t.ini + i * t.passo, lms); });   // de 1 em 1 cm
+        return { xs, series, eixo: 'cm' };
+    }
+    if (idadeDias <= LIMITE_0_5_DIAS) {
+        const ini = info.minDias || 0;
+        for (let d = ini; d <= LIMITE_0_5_DIAS; d += 8) { const l = lmsPorIdade(curvas, sexo, ind, d); if (l) empurrar(d / DIAS_MES, l); }
+        const fim = lmsPorIdade(curvas, sexo, ind, LIMITE_0_5_DIAS); if (fim && xs[xs.length - 1] < LIMITE_0_5_DIAS / DIAS_MES) empurrar(LIMITE_0_5_DIAS / DIAS_MES, fim);
+        return { xs, series, eixo: 'meses' };
+    }
+    const maximo = Math.min(info.maxMeses, 228);
+    for (let m = 61; m <= maximo; m++) { const l = lmsPorIdade(curvas, sexo, ind, m * DIAS_MES + 0.5); if (l) empurrar(m, l); }
+    return { xs, series, eixo: 'meses' };
+}

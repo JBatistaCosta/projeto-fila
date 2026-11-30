@@ -80,6 +80,16 @@ function htmlCampo(c, estado) {
         <select data-calc-campo="${esc(c.id)}">${c.padrao === undefined ? '<option value="">Escolha…</option>' : ''}${c.opcoes.map(o => `<option value="${esc(o.valor)}" ${(v ?? c.padrao) === o.valor ? 'selected' : ''}>${esc(o.rotulo)}</option>`).join('')}</select>${c.dica ? `<small>${esc(c.dica)}</small>` : ''}</label>`;
 }
 
+/** Gráficos das curvas: botões "Escore z" e "Percentis" (a escolha vale até trocar de novo, mesmo com o resultado refeito). */
+let modoGrafico = 'z';
+if (typeof document !== 'undefined') document.addEventListener('change', (e) => { if (e.target?.name === 'calc-graf-modo') { modoGrafico = e.target.value === 'p' ? 'p' : 'z'; document.querySelectorAll('.calc-graficos').forEach((d) => { d.dataset.modo = modoGrafico; }); } });
+function htmlGraficos(gs) {
+    return `<details class="calc-graficos" open data-modo="${modoGrafico}"><summary>Curvas de crescimento (OMS) com o ponto da criança</summary>
+        <div class="calc-graf-modo"><label><input type="radio" name="calc-graf-modo" value="z" ${modoGrafico === 'z' ? 'checked' : ''}> Escore z</label> <label><input type="radio" name="calc-graf-modo" value="p" ${modoGrafico === 'p' ? 'checked' : ''}> Percentis</label></div>
+        ${gs.map((g) => `<figure><div class="g-z">${g.z}</div><div class="g-p">${g.p}</div></figure>`).join('')}
+        <p class="ajuda">Escore z: mediana (verde), ±1 (cinza), ±2 (laranja) e ±3 (vermelho tracejado). Percentis: P3 e P97 (vermelho tracejado), P15 e P85 (laranja), P50 (verde). Ponto azul = medida da criança (idade corrigida, se aplicável).</p></details>`;
+}
+
 /** Resultado (refeito a cada mudança nos campos). */
 export function htmlResultado(calc, r, cfg = null) {
     const aviso = `<p class="ajuda" style="margin:10px 0 0">${esc(calc.aviso)}</p>`;
@@ -89,6 +99,7 @@ export function htmlResultado(calc, r, cfg = null) {
     return `<div class="calc-res">
             ${grande ? `<div class="calc-valor">${grande}</div>` : ''}
             ${r.extras?.length ? `<ul class="calc-lista">${r.extras.map(e => `<li>${esc(e.rotulo)}: <b>${esc(e.texto)}</b></li>`).join('')}</ul>` : ''}
+            ${r.graficos?.length ? htmlGraficos(r.graficos) : ''}
             ${r.faixa ? `<div class="calc-faixa">${esc(r.faixa.rotulo)}</div><p>${esc(r.faixa.interpretacao)}</p>` : ''}
             ${r.faixa?.recomendacao && recomendacaoAtiva(cfg, calc) ? `<div class="calc-rec"><b>Recomendação (a conferir):</b> ${esc(r.faixa.recomendacao)}<br><small>${esc(calc.recomendacoesFonte)}</small></div>` : ''}
             ${avisoAtivo(cfg, 'populacao') ? r.avisos.map(a => `<div class="aviso">⚠ ${esc(a)}</div>`).join('') : ''}

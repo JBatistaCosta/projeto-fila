@@ -1598,6 +1598,10 @@ step('exames de imagem: modelos pessoais (salvar com CID e justificativa, só os
   const oms2 = await pg.locator('#calc-resultado').innerText();
   assert.match(oms2, /Perímetro do braço para a idade: z = /); assert.match(oms2, /Prega cutânea tricipital para a idade/); assert.match(oms2, /Prega cutânea subescapular/);
   assert.match(oms2, /Velocidade de ganho de peso \(intervalo de 6 meses\)/); assert.match(oms2, /Velocidade de crescimento em comprimento/); assert.match(oms2, /Velocidade de crescimento do perímetro cefálico/, 'crescimento OMS: braço, pregas e velocidades');
+  assert.ok(await pg.locator('#calc-resultado svg.calc-grafico').count() >= 10, 'crescimento OMS: um gráfico por indicador');
+  assert.ok(await pg.locator('#calc-resultado svg.calc-grafico circle').count() >= 10, 'crescimento OMS: ponto da criança nos gráficos (z e percentis)');
+  assert.match(await pg.locator('#calc-resultado svg.calc-grafico circle').first().evaluate((c) => c.nextElementSibling.textContent), /percentil/, 'crescimento OMS: percentil no ponto');
+  await pg.check('input[name="calc-graf-modo"][value="p"]'); assert.ok(await pg.locator('#calc-resultado .g-p svg').first().isVisible() && !(await pg.locator('#calc-resultado .g-z svg').first().isVisible()), 'crescimento OMS: alterna escore z e percentis');
   await pg.screenshot({ path: '/tmp/claude-0/-home-user/17dc4153-ce86-5896-b6c0-c3cce5de5bae/scratchpad/crescimento-oms.png', fullPage: true });
   await pg.click('#calc-voltar'); await pg.fill('#calc-busca', 'pneumonia'); await pg.click('[data-calc-abrir="curb65"]');
   const curbCompleto = async () => { await pg.check('[data-calc-campo="confusao"]'); await pg.fill('[data-calc-campo="fr"]', '32'); await pg.fill('[data-calc-campo="idade"]', '70'); };

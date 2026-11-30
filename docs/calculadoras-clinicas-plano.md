@@ -270,3 +270,6 @@ Calculadora única com todos os indicadores possíveis (peso, estatura, IMC, pes
 
 ## 28. Velocidades, perímetro do braço e pregas na calculadora de crescimento, 30/11/2026
 Pedido do João ("inclua as velocidades e item 2 e 3"): a calculadora **Crescimento infantil (OMS)** passa à versão 2 (continua 60 calculadoras). Novos campos: perímetro do braço, prega tricipital e subescapular (3 meses a 5 anos) e bloco "Velocidade" (data, peso, comprimento e perímetro cefálico anteriores). `curvasOms.js` ganhou `pb0/pt0/ps0` e `vp/vc/vh` (≈650 KB); função `calcularVelocidade` em `utils/crescimentoOms.js`. Peso para o perímetro cefálico e peso para altura do PC não existem na OMS (item 4, fora). Detalhes e regras: docs/crescimento-oms.md.
+
+## 29. Gráficos das curvas da OMS, 30/11/2026
+Pedido do João: a calculadora de crescimento (v3) desenha as curvas z −3 a +3 e o ponto da criança, um gráfico por indicador (SVG próprio, `utils/graficoCurvas.js`; novo gancho `graficos` no motor). Detalhes em docs/crescimento-oms.md.
