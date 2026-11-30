@@ -102,9 +102,14 @@ test('gráfico em percentis: P50 = mediana e P3/P97 batem com z de ±1,88', () =
     assert.ok(Math.abs(normalCdf(-1.8808) * 100 - 3) < 0.01 && Math.abs(normalCdf(1.0364) * 100 - 85) < 0.01);
 });
 
-test('eixo da idade em anos e meses', async () => {
-    const { rotuloIdade, marcasIdade } = await import('./graficoCurvas.js');
+test('eixo da idade: só os anos têm número; meses intermediários são traços', async () => {
+    const { rotuloIdade, marcasIdade, svgCurvas } = await import('./graficoCurvas.js');
     assert.deepEqual([0, 5, 6, 12, 18, 30, 60, 126].map(rotuloIdade), ['0', '5 m', '6 m', '1 a', '1 a 6 m', '2 a 6 m', '5 a', '10 a 6 m']);
-    assert.deepEqual(marcasIdade(0, 60), [0, 6, 12, 18, 24, 30, 36, 42, 48, 54, 60]);
-    assert.deepEqual(marcasIdade(61, 228), [72, 84, 96, 108, 120, 132, 144, 156, 168, 180, 192, 204, 216, 228]);
+    assert.deepEqual(marcasIdade(0, 60), { maiores: [0, 12, 24, 36, 48, 60], menores: [3, 6, 9, 15, 18, 21, 27, 30, 33, 39, 42, 45, 51, 54, 57] });
+    assert.deepEqual(marcasIdade(61, 228).maiores, [72, 84, 96, 108, 120, 132, 144, 156, 168, 180, 192, 204, 216, 228]);
+    assert.deepEqual(marcasIdade(61, 228).menores.slice(0, 3), [66, 78, 90]);
+    const c = curvaIndicador(C, 'M', 'pi', 400);
+    const svg = svgCurvas({ titulo: 'T', xRotulo: 'x', yRotulo: 'y', eixo: 'meses', xs: c.xs, series: c.series, ponto: null });
+    const rotulos = [...svg.matchAll(/text-anchor="middle" fill="#475569">([^<]+)</g)].map((m) => m[1]);
+    assert.ok(['1 a', '2 a', '5 a'].every((t) => rotulos.includes(t)) && !rotulos.some((t) => /m$/.test(t)), 'só anos com número');
 });
