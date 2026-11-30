@@ -10,11 +10,22 @@ Pedido do João (30/11/2026): z-score e percentil pelas curvas da OMS. Calculado
 - **Idade corrigida:** com idade gestacional ao nascer abaixo de 37 semanas, usa-se a idade corrigida até 24 meses. **Posição da medida:** a OMS usa comprimento (deitado) abaixo de 24 meses e estatura (em pé) depois; se a medida foi feita do outro jeito, soma 0,7 cm (em pé antes de 24 meses) ou subtrai 0,7 cm (deitado depois).
 - **Classificação** (cortes de z da OMS, a conferir): peso/idade < −2 baixo, < −3 muito baixo, > +2 elevado; estatura/idade < −2 baixa, < −3 muito baixa; IMC e peso/estatura < −2 magreza, < −3 magreza acentuada, > +1 risco de sobrepeso (até 5 anos) ou sobrepeso (a partir de 5), > +2 sobrepeso ou obesidade, > +3 obesidade (grave a partir de 5 anos); PC fora de ±2 pede atenção.
 
+## Perímetro do braço e pregas (3 meses a 5 anos)
+Tabelas diárias da OMS (dia 91 a 1856), mesmo método LMS, sem z ajustado: **perímetro do braço** (cm), **prega tricipital** e **prega subescapular** (mm). Antes de 3 meses a OMS não publica. A OMS não traz classificação oficial para pregas; a calculadora mostra z e percentil e só sinaliza abaixo de −2 ou acima de +2 como referência (braço também abaixo de −3). Medir: braço esquerdo, ponto médio entre acrômio e olécrano.
+
+## Velocidades (0 a 24 meses)
+Tabelas da OMS de **incremento** entre duas medidas: peso (intervalos de 1, 2, 3, 4 e 6 meses), comprimento e perímetro cefálico (2, 3, 4 e 6 meses). Campos "Velocidade: …anterior" (data e valores). Regras:
+- O intervalo (data atual − data anterior) tem de ficar a cerca de 9 dias (0,3 mês) de um intervalo da tabela; senão a calculadora avisa quais existem.
+- A linha da tabela é a **idade na primeira medida em meses completos** (0-2 mo, 1-3 mo…; no peso de 1 mês: 0-4 sem, 4 sem-2 m, 2-3 m…). Há linhas só até 24 meses no fim do intervalo (12 meses nas tabelas de perímetro cefálico de 2 e 3 meses).
+- Peso em gramas: o z usa `incremento + Delta`, onde Delta é uma constante da tabela (400 g no intervalo de 1 mês, 350 g no de 6) que mantém os valores positivos; comprimento e perímetro cefálico em cm, sem Delta. Conferido contra os pontos −2, mediana e +2 SD da tabela.
+- Corte de interpretação **abaixo de −2 / acima de +2** escrito por mim (a conferir). Idade corrigida da prematuridade vale também aqui.
+- Fontes: https://www.who.int/tools/child-growth-standards/standards/weight-velocity , .../length-velocity , .../head-circumference-velocity , .../arm-circumference-for-age , .../triceps-skinfold-for-age , .../subscapular-skinfold-for-age. Fora desta versão: peso/comprimento e perímetro cefálico por altura (a OMS não publica).
+
 ## Dados (gerados, não editar à mão)
-`public/src/data/curvasOms.js` (≈375 KB) é gerado por `scripts/gerar-curvas-oms.py` a partir das planilhas oficiais de z-score da OMS ("expanded tables"), públicas e baixadas sem bloqueio:
+`public/src/data/curvasOms.js` (≈650 KB) é gerado por `scripts/gerar-curvas-oms.py` a partir das planilhas oficiais de z-score da OMS ("expanded tables"), públicas e baixadas sem bloqueio:
 - 0 a 5 anos: https://www.who.int/tools/child-growth-standards/standards (peso, comprimento/estatura, perímetro cefálico, peso para comprimento/estatura) e https://www.who.int/toolkits/child-growth-standards/standards/body-mass-index-for-age-bmi-for-age (IMC; a página antiga dá 404).
 - 5 a 19 anos: https://www.who.int/tools/growth-reference-data-for-5to19-years/indicators (IMC, estatura, peso 5 a 10 anos).
-Para regenerar: baixar as planilhas para uma pasta (nomes `wfa-boys-...`, ver `ARQ` no script) e rodar `python3 -I scripts/gerar-curvas-oms.py PASTA`; depois `node --test public/src/utils/crescimentoOms.test.mjs`. O arquivo carrega com a página do módulo do médico (importação estática); se pesar, passar para importação sob demanda.
+Para regenerar: baixar as planilhas para uma pasta (nomes `wfa-boys-...`, `acfa-`, `tsfa-`, `ssfa-` e `ttt-weight`/`ttt_length`/`ttt_headc` das velocidades; ver `ARQ`, `ARQ_DIA91` e `VEL` no script) e rodar `python3 -I scripts/gerar-curvas-oms.py PASTA`; depois `node --test public/src/utils/crescimentoOms.test.mjs`. O arquivo carrega com a página do módulo do médico (importação estática); se pesar, passar para importação sob demanda.
 
 ## A conferir pelo João (pendências na área de revisão)
-Tabelas (amostras contra o WHO Anthro), cortes de classificação (comparar com o Caderno da Criança do Ministério da Saúde) e as regras de idade corrigida e correção de 0,7 cm. Fora desta versão: curvas de prematuros (Fenton, Intergrowth), síndrome de Down, gráfico da curva, outros indicadores da OMS (circunferência do braço, dobras cutâneas, velocidades).
+Tabelas (amostras contra o WHO Anthro), cortes de classificação (comparar com o Caderno da Criança do Ministério da Saúde) e as regras de idade corrigida e correção de 0,7 cm. Também: regra do intervalo e do corte ±2 das velocidades; braço e pregas sem classificação oficial. Fora desta versão: curvas de prematuros (Fenton, Intergrowth), síndrome de Down, gráfico da curva.
