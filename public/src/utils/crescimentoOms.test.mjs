@@ -101,3 +101,10 @@ test('gráfico em percentis: P50 = mediana e P3/P97 batem com z de ±1,88', () =
     assert.deepEqual(cp.series[2].ys, med);
     assert.ok(Math.abs(normalCdf(-1.8808) * 100 - 3) < 0.01 && Math.abs(normalCdf(1.0364) * 100 - 85) < 0.01);
 });
+
+test('eixo da idade em anos e meses', async () => {
+    const { rotuloIdade, marcasIdade } = await import('./graficoCurvas.js');
+    assert.deepEqual([0, 5, 6, 12, 18, 30, 60, 126].map(rotuloIdade), ['0', '5 m', '6 m', '1 a', '1 a 6 m', '2 a 6 m', '5 a', '10 a 6 m']);
+    assert.deepEqual(marcasIdade(0, 60), [0, 6, 12, 18, 24, 30, 36, 42, 48, 54, 60]);
+    assert.deepEqual(marcasIdade(61, 228), [72, 84, 96, 108, 120, 132, 144, 156, 168, 180, 192, 204, 216, 228]);
+});
