@@ -1580,6 +1580,13 @@ step('exames de imagem: modelos pessoais (salvar com CID e justificativa, só os
   await pg.screenshot({ path: '/tmp/claude-0/-home-user/17dc4153-ce86-5896-b6c0-c3cce5de5bae/scratchpad/apgar-cartoes.png', fullPage: true });
   await pg.click('#calc-voltar'); await pg.fill('#calc-busca', 'capurro'); await pg.click('[data-calc-abrir="capurro-somatico"]');
   await pg.screenshot({ path: '/tmp/claude-0/-home-user/17dc4153-ce86-5896-b6c0-c3cce5de5bae/scratchpad/capurro-cartoes.png', fullPage: true });
+  await pg.click('#calc-voltar'); await pg.fill('#calc-busca', 'ballard'); await pg.click('[data-calc-abrir="new-ballard"]');
+  assert.equal(await pg.locator('.calc-cartao svg').count(), 5 + 6 + 5 + 7 + 6 + 6, 'New Ballard: 6 critérios neuromusculares com figura');
+  for (const c of ['postura', 'janela', 'recuo', 'poplitea', 'cachecol', 'calcanhar']) await pg.locator(`[data-calc-campo="${c}"][value="2"]`).evaluate(el => el.click());
+  for (const c of ['pele', 'lanugo', 'plantar', 'mama', 'olho']) await pg.selectOption(`[data-calc-campo="${c}"]`, '2');
+  await pg.selectOption('[data-calc-campo="genitais"]', 'm2');
+  assert.match(await pg.locator('#calc-resultado').innerText(), /34\s*semanas/, 'New Ballard: 24 pontos = 34 semanas');
+  await pg.screenshot({ path: '/tmp/claude-0/-home-user/17dc4153-ce86-5896-b6c0-c3cce5de5bae/scratchpad/ballard-cartoes.png', fullPage: true });
   await pg.click('#calc-voltar'); await pg.fill('#calc-busca', 'pneumonia'); await pg.click('[data-calc-abrir="curb65"]');
   const curbCompleto = async () => { await pg.check('[data-calc-campo="confusao"]'); await pg.fill('[data-calc-campo="fr"]', '32'); await pg.fill('[data-calc-campo="idade"]', '70'); };
   await curbCompleto();
