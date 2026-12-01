@@ -297,3 +297,9 @@ Quatro calculadoras de classificação (total passa de 60 para 64), todas "a con
 - `asas-axial-2009` (Rudwaleit 2009): dor lombar de 3 meses ou mais com início antes dos 45 anos; via de imagem (sacroiliíte mais 1 característica) ou via clínica (HLA-B27 mais 2).
 - `asas-periferica-2011` (Rudwaleit 2011): artrite, entesite ou dactilite mais 1 do grupo A ou 2 do grupo B.
 A conferir pelo João: descrições resumidas dos critérios do SLICC (de memória, comparar com a Tabela 1); leitura do grupo B do ASAS periférico (o item de entrada conta na soma de 2); CASPAR e SLICC não trazem conduta. Os resultados "classificado" nas calculadoras ASAS e na via de nefrite do SLICC não mostram o total, porque a regra não é uma soma simples.
+
+## 34. Pediatria: PRAM e Downes, 01/12/2026
+Duas calculadoras de gravidade (total 66), "a conferir", só resultado e interpretação, nada gravado:
+- `pram`: asma na criança (Chalut 2000; Ducharme 2008). 5 itens, 0 a 12; leve 0-3, moderada 4-7, grave 8-12. As fontes publicam 9-12 para grave (sem o 8); aqui o 8 entra em grave. Conferir.
+- `downes`: desconforto respiratório do recém-nascido, 5 itens, 0 a 10; leve até 3, moderado 4-6, grave 7 ou mais. Itens e cortes conferidos só em fontes secundárias, que divergem; comparar com o protocolo do serviço.
+**PEWS (Brighton) ficou de fora**: a tabela completa (critérios cardiovasculares e a pontuação extra de nebulização/vômito) não foi achada em fonte confiável aberta; entra se o João mandar o artigo (Monaghan 2005, Paediatric Nursing) ou outra versão oficial.
