@@ -23,3 +23,6 @@
 - Prioridade pelo número de perfis do ativo no catálogo (`ativos/simulacao-ativos.csv`).
 - **Ficam de fora, até o João decidir:** psicotrópicos e controlados (zolpidem, clonazepam, alprazolam, diazepam, tramadol, metilfenidato, lisdexanfetamina), antipsicóticos e antidepressivos, antiepilépticos, anticoagulantes (rivaroxabana, apixabana, enoxaparina), oncológicos, biológicos e hormônios (levotiroxina), porque a dose é individual e depende do diagnóstico.
 - Pediatria só entra com dose por peso bem definida e concentração de frasco explícita.
+
+**Atualização (lote 3, 01/12/2026, a pedido do João: incluir todos):** psicotrópicos, controlados, antipsicóticos, antiepilépticos, anticoagulantes e semelhantes entraram com a dose inicial usual e o alerta de receita. Continuam sem modelo, por não terem posologia fixa (dose por peso ou superfície corporal, protocolo ou medicamento hospitalar): oncológicos (paclitaxel, docetaxel, oxaliplatina, irinotecano, gencitabina, temozolomida, lenalidomida, imatinibe...), biológicos (adalimumabe), terapia gênica, insulinas, anestésicos e soluções (propofol, lidocaína, água para injetáveis, glicose). Esses vão num lote próprio com "dose por peso/m²" quando o João decidir.
+Formato em linhas: ver o cabeçalho de `utils/modelosLinhas.js`.
