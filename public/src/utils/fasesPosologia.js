@@ -3,6 +3,7 @@
 // Na barra de comando as fases se separam por ">" (ou "depois", "em seguida"); fases seguintes herdam via, frequência e
 // momento da anterior quando não os repetem (ex.: "2cp vo 24h 5d > 1cp 5d").
 import { parseComando } from './comandoPosologia.js';
+import { parseInicio } from './inicioItem.js';
 import { composePosology, durationText, suggestTotal } from './posology.js';
 
 /** Separa o texto em pedaços de fase. */
@@ -34,11 +35,14 @@ export function totalFases(posologias) {
 }
 
 /**
- * @returns {{ fases: object[], posologias: object[], frase: string, total: {qty:string,unit:string}|null, desconhecidos: string[], erros: string[] }}
+ * @returns {{ inicio: object|null, fases: object[], posologias: object[], frase: string, total: {qty:string,unit:string}|null, desconhecidos: string[], erros: string[] }}
  *   `fases[i]` = resultado de parseComando; `posologias` só das fases com posologia.
  */
 export function parseFases(texto) {
-    const pedacos = partirFases(texto);
+    // `@...` vale para o item inteiro (início); sai do texto antes de separar as fases
+    const iniciosBrutos = (String(texto ?? '').match(/(?:^|\s)@\S+/g) || []).map((x) => x.trim());
+    const semInicio = String(texto ?? '').replace(/(?:^|\s)@\S+/g, ' ');
+    const pedacos = partirFases(semInicio);
     const fases = [];
     let base = null;
     pedacos.forEach((t, i) => {
@@ -46,11 +50,12 @@ export function parseFases(texto) {
         fases.push(r);
         if (r.posology && !r.pausa) base = r.posology;
     });
+    const inicio = iniciosBrutos.length ? parseInicio(iniciosBrutos[0]) : null;
     const posologias = fases.map((f) => f.posology).filter(Boolean);
     const desconhecidos = fases.flatMap((f) => f.desconhecidos);
-    const erros = fases.flatMap((f, i) => f.erros.map((e) => (fases.length > 1 ? `Fase ${i + 1}: ${e}` : e)));
+    const errosInicio = [...(inicio?.erro ? [inicio.erro] : []), ...(iniciosBrutos.length > 1 ? ['Use só um início (@...) por medicamento.'] : [])];
+    const erros = [...errosInicio, ...fases.flatMap((f, i) => f.erros.map((e) => (fases.length > 1 ? `Fase ${i + 1}: ${e}` : e)))];
     fases.forEach((f, i) => {
-        if (f.pausa && i === 0) erros.push('Fase 1: a pausa não pode ser a primeira fase.');
         if (f.pausa && i === fases.length - 1) erros.push(`Fase ${i + 1}: a pausa não pode ser a última fase (depois dela, o que volta?).`);
     });
     // fase que não é a última precisa ter duração finita, senão a seguinte nunca começa
@@ -59,5 +64,5 @@ export function parseFases(texto) {
             if (f.posology.frequency?.kind !== 'once') erros.push(`Fase ${i + 1}: informe a duração (ex.: 5d), senão a próxima fase não tem quando começar.`);
         }
     });
-    return { fases, posologias, frase: fraseFases(posologias), total: totalFases(posologias), desconhecidos, erros };
+    return { fases, posologias, frase: fraseFases(posologias), total: totalFases(posologias), inicio, desconhecidos, erros };
 }

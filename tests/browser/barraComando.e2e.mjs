@@ -36,9 +36,17 @@ const r = await pg.evaluate(async () => {
     input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }));
     await new Promise((r) => setTimeout(r, 20));
     out.faseAplicada = aplicados[1]?.fases?.length === 3 && aplicados[1]?.total?.qty === '35';
+    digita('1cp vo 24h 30d @+30d');
+    out.inicioFrase = document.querySelector('[data-cmd-frase]').textContent;
+    out.inicioChip = /Início:/.test(document.querySelector('[data-cmd-chips]').textContent);
+    input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }));
+    await new Promise((r) => setTimeout(r, 20));
+    out.inicioAplicado = !!aplicados[2]?.inicio?.iso && /Iniciar em/.test(aplicados[2].frase);
+    digita('1cp vo 24h 30d @apos:xyz');
+    out.inicioErro = /Não achei/.test(document.querySelector('[data-cmd-aviso]').textContent) && btn.disabled;
     return out;
 });
 console.log(r, erros);
-const ok = r.frase.includes('Tomar 1 comprimido por via oral, de 8/8 horas, por 7 dias') && r.chips === 4 && r.habilitado && r.aplicados === 1 && r.limpou && r.fases === 3 && /Em seguida, tomar 2 comprimidos/.test(r.fraseFases) && r.faseAplicada && r.bloqueado && /banana/.test(r.aviso) && !erros.length;
+const ok = r.frase.includes('Tomar 1 comprimido por via oral, de 8/8 horas, por 7 dias') && r.chips === 4 && r.habilitado && r.aplicados === 1 && r.limpou && r.fases === 3 && /Em seguida, tomar 2 comprimidos/.test(r.fraseFases) && r.faseAplicada && r.bloqueado && /Iniciar em/.test(r.inicioFrase) && r.inicioChip && r.inicioAplicado && r.inicioErro && /banana/.test(r.aviso) && !erros.length;
 await nav.close(); srv.close();
 if (!ok) { console.error('FALHOU'); process.exit(1); } console.log('OK');

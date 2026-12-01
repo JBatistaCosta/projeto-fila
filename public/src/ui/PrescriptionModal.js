@@ -951,10 +951,21 @@ export class PrescriptionModal {
         });
         // Barra extra de digitação rápida ("1cp vo 8/8h 7d"): preenche a caixa de blocos e gera o texto
         this._cmd = bindBarraComando(this.container, {
-            aplicar: async ({ fases, frase, total }) => {
-                if (fases.length === 1) { this._fases = null; this._posology.fill(fases[0]); await this.handleGeneratePosology(); return; }
-                // Várias fases: os blocos mostram a 1ª fase; o texto (editável) e o total vêm de todas as fases
+            getContexto: () => ({ hoje: new Date(), itens: this.items }),
+            aplicar: async ({ fases, frase, total, inicio }) => {
                 const usageEl = document.getElementById('input-med-usage');
+                this._inicio = inicio ? { ...inicio.parsed, data: inicio.iso } : null;
+                this._inicioData = inicio?.iso || '';
+                if (fases.length === 1) {
+                    this._fases = null;
+                    this._posology.fill(fases[0]);
+                    await this.handleGeneratePosology();
+                    // frase do início no fim do texto (o texto já estava gerado; só acrescenta se ainda não está)
+                    if (inicio && usageEl && !usageEl.value.includes(inicio.texto)) { usageEl.value = `${usageEl.value.trim()} ${inicio.texto}`.trim(); usageEl.dispatchEvent(new Event('input', { bubbles: true })); }
+                    this._inicioTexto = inicio?.texto || '';
+                    return;
+                }
+                // Várias fases: os blocos mostram a 1ª fase; o texto (editável) e o total vêm de todas as fases
                 const atual = (usageEl?.value || '').trim();
                 if (atual && atual !== frase) {
                     const ok = await perguntar('Substituir posologia', 'O campo de posologia já tem texto. Substituir pelas fases digitadas?', { confirmar: 'Substituir' });
@@ -965,7 +976,7 @@ export class PrescriptionModal {
                 if (usageEl) { usageEl.value = frase; usageEl.dispatchEvent(new Event('input', { bubbles: true })); }
                 const qtyEl2 = document.getElementById('input-med-qty'), unitEl2 = document.getElementById('input-med-unit');
                 if (total && qtyEl2 && unitEl2 && !qtyEl2.value.trim()) { qtyEl2.value = total.qty; unitEl2.value = total.unit; qtyEl2.dispatchEvent(new Event('input', { bubbles: true })); }
-                this._fases = fases; this._fasesTexto = frase;
+                this._fases = fases; this._fasesTexto = frase; this._inicioTexto = inicio?.texto || '';
                 Toast.info(`${fases.length} fases aplicadas. Os blocos mostram a 1ª fase; o texto acima tem todas.`, 6000);
             },
         });
@@ -2220,6 +2231,7 @@ export class PrescriptionModal {
             }
 
             // Total vazio: calcula a partir da posologia estruturada e da embalagem (sugestão com a conta à mostra)
+            const inicioValido = this._inicio && this._inicioTexto && usage.includes(this._inicioTexto) ? this._inicio : null;
             const fasesValidas = this._fases && usage.trim() === this._fasesTexto ? this._fases : null;
             if (!String(processedTotal || '').trim() && posology && !fasesValidas) {
                 const doseValue = parseFloat(String(posology.dose?.qty ?? '').replace(',', '.'));
@@ -2265,6 +2277,9 @@ export class PrescriptionModal {
                 posology,
                 // Fases em sequência (desmame etc.): uma posologia por fase; null se não usa
                 fases: fasesValidas,
+                // Início em data/após outro item (calculado na barra de comando); null se não usa
+                inicio: inicioValido,
+                inicio_data: inicioValido?.data || null,
                 // Casos (árvore condição → prescrição) e o caso que valeu para este paciente; null se não usa casos
                 cases: casesTree,
                 case_result: caseResult,
@@ -2284,7 +2299,7 @@ export class PrescriptionModal {
                 }
             }
 
-            this._fases = null; this._fasesTexto = '';
+            this._fases = null; this._fasesTexto = ''; this._inicio = null; this._inicioTexto = ''; this._inicioData = '';
             this.refreshList();
             Toast.success("Adicionado!");
 

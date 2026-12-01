@@ -33,8 +33,8 @@ test('"0cp 6d" e "pausa 6d" no meio são pausas; a fase seguinte herda da anteri
     }
 });
 
-test('pausa sem duração, no início ou no fim dá erro', () => {
+test('pausa sem duração ou no fim dá erro; no início é espera', () => {
     assert.ok(parseFases('1cp vo 24h 5d > pausa > 1cp 5d').erros.some((e) => /duração/.test(e)));
-    assert.ok(parseFases('0cp 6d > 1cp vo 24h 5d').erros.some((e) => /primeira/.test(e)));
+    assert.deepEqual(parseFases('0cp 30d > 1cp vo 24h 5d').erros, []);   // pausa no início = aguardar para começar
     assert.ok(parseFases('1cp vo 24h 5d > 0cp 6d').erros.some((e) => /última/.test(e)));
 });

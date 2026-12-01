@@ -3,15 +3,17 @@
 // Enter (ou "Aplicar") preenche a caixa de blocos. Não substitui os blocos: é um atalho. Regras de leitura em utils/comandoPosologia.js.
 import { CHIP_ROTULO } from '../utils/comandoPosologia.js';
 import { parseFases } from '../utils/fasesPosologia.js';
+import { calcularInicio } from '../utils/inicioItem.js';
 
 const esc = (s) => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 const COR = { pausa: '#fee2e2', dose: '#dbeafe', via: '#ccfbf1', frequencia: '#fef3c7', duracao: '#ede9fe', momento: '#ffedd5', condicao: '#fce7f3', obs: '#e5e7eb' };
 
 /**
  * @param {HTMLElement} root contém `#cmd-host`
- * @param {{ aplicar: (r: { fases: object[], frase: string, total: object|null }) => (void|Promise<void>) }} opcoes
+ * @param {{ aplicar: (r: { fases: object[], frase: string, total: object|null, inicio: object|null }) => (void|Promise<void>), getContexto?: () => { hoje: Date, itens: object[] } }} opcoes
+ *   `inicio` = { parsed, iso, texto } quando a linha tem @início (a frase já vem com a frase do início no fim).
  */
-export function bindBarraComando(root, { aplicar }) {
+export function bindBarraComando(root, { aplicar, getContexto = () => ({ hoje: new Date(), itens: [] }) }) {
     const host = root.querySelector('#cmd-host');
     if (!host) return { setReadOnly() {} };
     host.innerHTML = `
@@ -24,7 +26,7 @@ export function bindBarraComando(root, { aplicar }) {
             <div data-cmd-chips class="flex flex-wrap gap-1"></div>
             <div data-cmd-frase class="text-sm text-gray-800"></div>
             <div data-cmd-aviso class="text-xs text-red-600"></div>
-            <div class="text-[10px] text-gray-500">Várias fases (desmame): separe com <b>&gt;</b>, ex.: <b>4cp vo 24h 5d &gt; 2cp 5d &gt; 1cp 5d</b> (as fases seguintes herdam via e frequência). · dose (1cp, 5ml, 500mg, ½cp) · via (vo, iv, im, sc, top…) · 8/8h, q6h, 2x, 3x/dia, 1x/sem, sos, du · 7d, 2s, 1m, uc · apos, antes, jejum, hs, manha, noite · ?febre ou "se dor" · #observação</div>
+            <div class="text-[10px] text-gray-500">Início: <b>@15/12</b>, <b>@+30d</b> (daqui a 30 dias), <b>@apos:prednisona+7d</b> (7 dias depois do fim de outro item). Várias fases (desmame): separe com <b>&gt;</b>, ex.: <b>4cp vo 24h 5d &gt; 2cp 5d &gt; 1cp 5d</b> (as fases seguintes herdam via e frequência). · dose (1cp, 5ml, 500mg, ½cp) · via (vo, iv, im, sc, top…) · 8/8h, q6h, 2x, 3x/dia, 1x/sem, sos, du · 7d, 2s, 1m, uc · apos, antes, jejum, hs, manha, noite · ?febre ou "se dor" · #observação</div>
         </div>`;
     const input = host.querySelector('[data-cmd-input]');
     const chipsEl = host.querySelector('[data-cmd-chips]');
@@ -36,18 +38,22 @@ export function bindBarraComando(root, { aplicar }) {
     function atualizar() {
         const r = parseFases(input.value);
         atual = r;
+        r.inicioCalc = r.inicio && !r.inicio.erro ? calcularInicio(r.inicio, getContexto()) : null;
         const multi = r.fases.length > 1;
         chipsEl.innerHTML = r.fases.map((f, i) => (multi ? `<span class="w-full text-[10px] font-bold text-indigo-700">Fase ${i + 1}</span>` : '') + f.chips.map((c) => `<span class="px-2 py-0.5 rounded-full text-[11px] font-semibold text-gray-800" style="background:${COR[c.tipo]}" title="${esc(CHIP_ROTULO[c.tipo])}">${esc(CHIP_ROTULO[c.tipo])}: ${esc(c.texto)}</span>`).join('')).join('')
+            + (r.inicio && !r.inicio.erro ? `<span class="px-2 py-0.5 rounded-full text-[11px] font-semibold text-gray-800" style="background:#d1fae5" title="Início">Início: ${esc(r.inicioCalc?.iso ? r.inicioCalc.iso.split('-').reverse().join('/') : '?')}</span>` : '')
             + r.desconhecidos.map((d) => `<span class="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-red-100 text-red-700" title="Não entendi">? ${esc(d)}</span>`).join('');
-        fraseEl.textContent = r.frase ? `→ ${r.frase}` : '';
-        const problemas = [...(r.desconhecidos.length ? [`Não entendi: ${r.desconhecidos.join(', ')}.`] : []), ...(input.value.trim() ? r.erros : [])];
+        const fraseCompleta = r.frase ? [r.frase, r.inicioCalc?.texto].filter(Boolean).join(' ') : '';
+        fraseEl.textContent = fraseCompleta ? `→ ${fraseCompleta}` : '';
+        const problemas = [...(r.desconhecidos.length ? [`Não entendi: ${r.desconhecidos.join(', ')}.`] : []), ...(input.value.trim() ? r.erros : []), ...(r.inicioCalc?.erro ? [r.inicioCalc.erro] : [])];
         avisoEl.textContent = problemas.join(' ');
-        btn.disabled = !(r.posologias.length && r.frase && !r.desconhecidos.length && !r.erros.length);
+        btn.disabled = !(r.posologias.length && r.frase && !r.desconhecidos.length && !r.erros.length && !r.inicioCalc?.erro);
     }
 
     async function aplicarAgora() {
         if (btn.disabled || !atual?.posologias.length) return;
-        await aplicar({ fases: atual.posologias, frase: atual.frase, total: atual.total });
+        const ini = atual.inicioCalc?.iso ? { parsed: atual.inicio, iso: atual.inicioCalc.iso, texto: atual.inicioCalc.texto } : null;
+        await aplicar({ fases: atual.posologias, frase: [atual.frase, ini?.texto].filter(Boolean).join(' '), total: atual.total, inicio: ini });
         input.value = '';
         atualizar();
     }
