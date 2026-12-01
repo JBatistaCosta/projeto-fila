@@ -1,0 +1,35 @@
+# Modelos de prescrição estruturados por medicação (piloto, dezembro/2026)
+
+**Objetivo (pedido do João):** ter, para cada medicação, modelos de prescrição prontos no formato da caixa de blocos (dose, via, a cada, durante, momento, condição, observação), para o médico escolher em vez de montar do zero.
+
+## O que já existe neste piloto
+- **161 modelos** em `public/src/data/modelosPrescricao.js` (lotes 1 e 2 à mão; lote 3 em linhas compactas em `data/modelosLinhasAdulto.js`, lidas por `utils/modelosLinhas.js`). Todos `status: 'a_conferir'`; só o João marca "revisado".
+- Cada modelo guarda a `posology` no mesmo formato da caixa de blocos (ver `docs/modulo-receitas-medicas.md`, seção 6). O texto da receita **não é digitado**: é gerado por `composePosology`. Exemplo: "Tomar 1 cápsula por via oral, de 8/8 horas, por 7 dias." (amoxicilina 500 mg).
+- `public/src/utils/modelosPrescricao.js`: `modelosDoAtivo(slug, publico)`, `montarItem(modelo, nome)` (devolve o item da receita já com `usage`, `total` sugerido e `posology` em sincronia) e `conferirModelo`.
+- Pediatria usa a fórmula do Σ (`ml_conc`: mg/kg por dose ÷ concentração, em mL, arredondando para baixo, com teto em mg); só calcula com o peso do paciente preenchido.
+- Teste: `node --test public/src/utils/modelosPrescricao.test.mjs` (todo modelo é válido, ids únicos, texto gerado, e a dose adulta por dia não passa da tabela de dose máxima).
+
+## Limites honestos
+- As posologias são as **usuais de bula/RENAME**, escritas sem copiar o trecho da bula (`trecho: null`; `fonte` genérica). Antes de "revisado", conferir cada uma com a bula da Anvisa ou o Formulário Terapêutico Nacional e preencher `fonte` e `trecho`.
+- A dose em "1 comprimido" só vale para a **apresentação indicada** (`apresentacao`); outra concentração exige outro modelo.
+- Não há ajuste para rim, fígado, idoso ou gestação: o campo `alerta` só lembra. É apoio, não conduta.
+
+## Próximos passos (aguardam o "sim" do João sobre o estilo)
+1. Ligar na tela: ao escolher o medicamento na receita, botão "Modelos" com os modelos do ativo (usa `montarItem`); depois, mesma lista no módulo do médico.
+2. Escala: gerar os modelos dos ativos mais prescritos do `active_catalog` (lotes de ~50, por classe), sempre "a conferir".
+3. Decidir escopo: receita comum x hospitalar, adulto x pediatria x idoso, uma ou várias indicações por ativo.
+
+## Ordem de escala (decisão de 01/12/2026: receita comum, adulto + pediatria)
+- Prioridade pelo número de perfis do ativo no catálogo (`ativos/simulacao-ativos.csv`).
+- **Ficam de fora, até o João decidir:** psicotrópicos e controlados (zolpidem, clonazepam, alprazolam, diazepam, tramadol, metilfenidato, lisdexanfetamina), antipsicóticos e antidepressivos, antiepilépticos, anticoagulantes (rivaroxabana, apixabana, enoxaparina), oncológicos, biológicos e hormônios (levotiroxina), porque a dose é individual e depende do diagnóstico.
+- Pediatria só entra com dose por peso bem definida e concentração de frasco explícita.
+
+**Atualização (lote 3, 01/12/2026, a pedido do João: incluir todos):** psicotrópicos, controlados, antipsicóticos, antiepilépticos, anticoagulantes e semelhantes entraram com a dose inicial usual e o alerta de receita. Continuam sem modelo, por não terem posologia fixa (dose por peso ou superfície corporal, protocolo ou medicamento hospitalar): oncológicos (paclitaxel, docetaxel, oxaliplatina, irinotecano, gencitabina, temozolomida, lenalidomida, imatinibe...), biológicos (adalimumabe), terapia gênica, insulinas, anestésicos e soluções (propofol, lidocaína, água para injetáveis, glicose). Esses vão num lote próprio com "dose por peso/m²" quando o João decidir.
+Formato em linhas: ver o cabeçalho de `utils/modelosLinhas.js`.
+
+## Aba "Modelos de prescrição" no Super Admin (01/12/2026)
+Super Admin › Segurança › **Modelos de prescrição** (`ui/RevisaoModelosPage.js`, lógica em `utils/revisaoModelos.js`, serviço `services/revisaoModelosService.js`). Cada modelo tem `lote` (1 e 2 à mão; 3 em diante em linhas compactas). A tela filtra por lote, estado (a conferir, desatualizado, revisado), público (adulto/pediatria) e busca; mostra a receita gerada e o alerta de cada modelo; paginada de 10 em 10. Para revisar em lote: **selecionar esta página** ou **todos do filtro**, preencher nome do revisor, data e observação e **Marcar selecionados como revisados** (ou **Voltar a "a conferir"**).
+- Documento `modelos_prescricao_revisao/{idModelo}` = `{ revisado, revisor, data, obs, impressao, lote, uid, quando_ms }`. A `impressao` é a impressão digital do conteúdo do modelo: se dose, via, título, alerta etc. mudarem, o estado vira **desatualizado** e precisa ser revisado de novo. Regra no `firestore.rules` (bloco 10e1e): leitura logado, escrita só Super Admin. **Publicar hosting + regras.**
+- Por enquanto a revisão **não muda nada para o médico** (os modelos ainda não estão ligados à receita).
+- Novo lote: acrescentar linhas em `data/modelosLinhas*.js` com o `lote` seguinte (em `data/modelosPrescricao.js`) e rodar os testes.
+- Testes: `node --test public/src/utils/modelosPrescricao.test.mjs public/src/utils/revisaoModelos.test.mjs`; navegador: `node tests/browser/revisaoModelos.e2e.mjs`.
