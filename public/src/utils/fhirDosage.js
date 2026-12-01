@@ -69,3 +69,8 @@ export function itemParaMedicationRequest(item) {
     const di = posologiaParaFhir(item.posology, item.usage);
     return { resourceType: 'MedicationRequest', status: 'draft', intent: 'order', medicationCodeableConcept: { text: item.name }, dosageInstruction: di ? [di] : [] };
 }
+
+/** Várias fases → vários `dosageInstruction` com `sequence` 1, 2, 3 (FHIR liga as fases em ordem). */
+export function fasesParaFhir(posologias, frases = []) {
+    return posologias.map((p, i) => posologiaParaFhir(p, frases[i] || '', i + 1)).filter(Boolean);
+}

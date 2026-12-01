@@ -951,7 +951,23 @@ export class PrescriptionModal {
         });
         // Barra extra de digitação rápida ("1cp vo 8/8h 7d"): preenche a caixa de blocos e gera o texto
         this._cmd = bindBarraComando(this.container, {
-            aplicar: async (p) => { this._posology.fill(p); await this.handleGeneratePosology(); },
+            aplicar: async ({ fases, frase, total }) => {
+                if (fases.length === 1) { this._fases = null; this._posology.fill(fases[0]); await this.handleGeneratePosology(); return; }
+                // Várias fases: os blocos mostram a 1ª fase; o texto (editável) e o total vêm de todas as fases
+                const usageEl = document.getElementById('input-med-usage');
+                const atual = (usageEl?.value || '').trim();
+                if (atual && atual !== frase) {
+                    const ok = await perguntar('Substituir posologia', 'O campo de posologia já tem texto. Substituir pelas fases digitadas?', { confirmar: 'Substituir' });
+                    if (!ok) return;
+                }
+                this._posology.fill(fases[0]);
+                this._posology.resetAuto();
+                if (usageEl) { usageEl.value = frase; usageEl.dispatchEvent(new Event('input', { bubbles: true })); }
+                const qtyEl2 = document.getElementById('input-med-qty'), unitEl2 = document.getElementById('input-med-unit');
+                if (total && qtyEl2 && unitEl2 && !qtyEl2.value.trim()) { qtyEl2.value = total.qty; unitEl2.value = total.unit; qtyEl2.dispatchEvent(new Event('input', { bubbles: true })); }
+                this._fases = fases; this._fasesTexto = frase;
+                Toast.info(`${fases.length} fases aplicadas. Os blocos mostram a 1ª fase; o texto acima tem todas.`, 6000);
+            },
         });
         // Casos: prescrição por idade, peso, altura, SC ou alergia (cada caso usa os mesmos campos de posologia e total)
         this._cases = bindCasesPanel(this.container, {
@@ -2204,7 +2220,8 @@ export class PrescriptionModal {
             }
 
             // Total vazio: calcula a partir da posologia estruturada e da embalagem (sugestão com a conta à mostra)
-            if (!String(processedTotal || '').trim() && posology) {
+            const fasesValidas = this._fases && usage.trim() === this._fasesTexto ? this._fases : null;
+            if (!String(processedTotal || '').trim() && posology && !fasesValidas) {
                 const doseValue = parseFloat(String(posology.dose?.qty ?? '').replace(',', '.'));
                 const t = computeTotal({ posology, doseValue, display: pickedDisplayForTotal });
                 if (t.ok) {
@@ -2246,6 +2263,8 @@ export class PrescriptionModal {
                 is_special_request: isSpecial,
                 // Posologia estruturada (null se não usada). `in_sync`: o texto `usage` ainda corresponde a ela
                 posology,
+                // Fases em sequência (desmame etc.): uma posologia por fase; null se não usa
+                fases: fasesValidas,
                 // Casos (árvore condição → prescrição) e o caso que valeu para este paciente; null se não usa casos
                 cases: casesTree,
                 case_result: caseResult,
@@ -2265,6 +2284,7 @@ export class PrescriptionModal {
                 }
             }
 
+            this._fases = null; this._fasesTexto = '';
             this.refreshList();
             Toast.success("Adicionado!");
 

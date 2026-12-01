@@ -64,7 +64,7 @@ function lerDuracao(tok) {
  * @param {string} texto linha digitada
  * @returns {{ posology: object|null, chips: {texto:string,tipo:string}[], desconhecidos: string[], erros: string[], frase: string }}
  */
-export function parseComando(texto) {
+export function parseComando(texto, base = null) {
     const bruto = SEM(texto).replace(/,(?!\d)/g, ' ').replace(/(\d)\s+(dias?|semanas?|meses|mes)\b/g, '$1$2').replace(/\s*\/\s*(?=\d)/g, '/').replace(/\bdose unica\b/g, 'du').replace(/\buso continuo\b/g, 'uc').replace(/\bse necessario\b/g, 'sos').replace(/\bapos refeicoes?\b/g, 'apos').replace(/\bantes (das )?refeicoes?\b/g, 'antes').replace(/\bao deitar\b/g, 'hs').replace(/\bpela manha\b/g, 'manha').replace(/\bem jejum\b/g, 'jejum').replace(/\s+/g, ' ').trim();
     const toks = bruto ? bruto.split(' ') : [];
     const p = { notes: [] };
@@ -89,6 +89,7 @@ export function parseComando(texto) {
         if (IGNORAR.has(t)) continue;
         desconhecidos.push(t);
     }
+    if (base) { p.route ??= base.route; p.frequency ??= base.frequency; p.timing ??= base.timing; }
     if (p.condition && !p.frequency) p.frequency = { kind: 'prn', value: '' };
     const posology = normalizePosology({ ...p, notes: p.notes, note_modes: p.notes.map(() => 'sentence') });
     const erros = posology ? validatePosology(posology) : [];

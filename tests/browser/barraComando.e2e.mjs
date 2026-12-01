@@ -30,9 +30,15 @@ const r = await pg.evaluate(async () => {
     out.aplicados = aplicados.length; out.limpou = input.value === '';
     digita('1cp vo 8/8h banana');
     out.bloqueado = btn.disabled; out.aviso = document.querySelector('[data-cmd-aviso]').textContent;
+    digita('4cp vo 24h 5d > 2cp 5d > 1cp 5d');
+    out.fases = document.querySelectorAll('[data-cmd-chips] .w-full').length;
+    out.fraseFases = document.querySelector('[data-cmd-frase]').textContent;
+    input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }));
+    await new Promise((r) => setTimeout(r, 20));
+    out.faseAplicada = aplicados[1]?.fases?.length === 3 && aplicados[1]?.total?.qty === '35';
     return out;
 });
 console.log(r, erros);
-const ok = r.frase.includes('Tomar 1 comprimido por via oral, de 8/8 horas, por 7 dias') && r.chips === 4 && r.habilitado && r.aplicados === 1 && r.limpou && r.bloqueado && /banana/.test(r.aviso) && !erros.length;
+const ok = r.frase.includes('Tomar 1 comprimido por via oral, de 8/8 horas, por 7 dias') && r.chips === 4 && r.habilitado && r.aplicados === 1 && r.limpou && r.fases === 3 && /Em seguida, tomar 2 comprimidos/.test(r.fraseFases) && r.faseAplicada && r.bloqueado && /banana/.test(r.aviso) && !erros.length;
 await nav.close(); srv.close();
 if (!ok) { console.error('FALHOU'); process.exit(1); } console.log('OK');

@@ -1,14 +1,15 @@
 // src/ui/BarraComando.js
 // Barra extra de digitação rápida da posologia ("1cp vo 8/8h 7d"). Mostra os chips reconhecidos e a frase pronta ao vivo;
 // Enter (ou "Aplicar") preenche a caixa de blocos. Não substitui os blocos: é um atalho. Regras de leitura em utils/comandoPosologia.js.
-import { parseComando, CHIP_ROTULO } from '../utils/comandoPosologia.js';
+import { CHIP_ROTULO } from '../utils/comandoPosologia.js';
+import { parseFases } from '../utils/fasesPosologia.js';
 
 const esc = (s) => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 const COR = { dose: '#dbeafe', via: '#ccfbf1', frequencia: '#fef3c7', duracao: '#ede9fe', momento: '#ffedd5', condicao: '#fce7f3', obs: '#e5e7eb' };
 
 /**
  * @param {HTMLElement} root contém `#cmd-host`
- * @param {{ aplicar: (posology: object) => (void|Promise<void>) }} opcoes
+ * @param {{ aplicar: (r: { fases: object[], frase: string, total: object|null }) => (void|Promise<void>) }} opcoes
  */
 export function bindBarraComando(root, { aplicar }) {
     const host = root.querySelector('#cmd-host');
@@ -23,7 +24,7 @@ export function bindBarraComando(root, { aplicar }) {
             <div data-cmd-chips class="flex flex-wrap gap-1"></div>
             <div data-cmd-frase class="text-sm text-gray-800"></div>
             <div data-cmd-aviso class="text-xs text-red-600"></div>
-            <div class="text-[10px] text-gray-500">dose (1cp, 5ml, 500mg, ½cp) · via (vo, iv, im, sc, top…) · 8/8h, q6h, 2x, 3x/dia, 1x/sem, sos, du · 7d, 2s, 1m, uc · apos, antes, jejum, hs, manha, noite · ?febre ou "se dor" · #observação</div>
+            <div class="text-[10px] text-gray-500">Várias fases (desmame): separe com <b>&gt;</b>, ex.: <b>4cp vo 24h 5d &gt; 2cp 5d &gt; 1cp 5d</b> (as fases seguintes herdam via e frequência). · dose (1cp, 5ml, 500mg, ½cp) · via (vo, iv, im, sc, top…) · 8/8h, q6h, 2x, 3x/dia, 1x/sem, sos, du · 7d, 2s, 1m, uc · apos, antes, jejum, hs, manha, noite · ?febre ou "se dor" · #observação</div>
         </div>`;
     const input = host.querySelector('[data-cmd-input]');
     const chipsEl = host.querySelector('[data-cmd-chips]');
@@ -33,19 +34,20 @@ export function bindBarraComando(root, { aplicar }) {
     let atual = null;
 
     function atualizar() {
-        const r = parseComando(input.value);
+        const r = parseFases(input.value);
         atual = r;
-        chipsEl.innerHTML = r.chips.map((c) => `<span class="px-2 py-0.5 rounded-full text-[11px] font-semibold text-gray-800" style="background:${COR[c.tipo]}" title="${esc(CHIP_ROTULO[c.tipo])}">${esc(CHIP_ROTULO[c.tipo])}: ${esc(c.texto)}</span>`).join('')
+        const multi = r.fases.length > 1;
+        chipsEl.innerHTML = r.fases.map((f, i) => (multi ? `<span class="w-full text-[10px] font-bold text-indigo-700">Fase ${i + 1}</span>` : '') + f.chips.map((c) => `<span class="px-2 py-0.5 rounded-full text-[11px] font-semibold text-gray-800" style="background:${COR[c.tipo]}" title="${esc(CHIP_ROTULO[c.tipo])}">${esc(CHIP_ROTULO[c.tipo])}: ${esc(c.texto)}</span>`).join('')).join('')
             + r.desconhecidos.map((d) => `<span class="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-red-100 text-red-700" title="Não entendi">? ${esc(d)}</span>`).join('');
         fraseEl.textContent = r.frase ? `→ ${r.frase}` : '';
         const problemas = [...(r.desconhecidos.length ? [`Não entendi: ${r.desconhecidos.join(', ')}.`] : []), ...(input.value.trim() ? r.erros : [])];
         avisoEl.textContent = problemas.join(' ');
-        btn.disabled = !(r.posology && r.frase && !r.desconhecidos.length && !r.erros.length);
+        btn.disabled = !(r.posologias.length && r.frase && !r.desconhecidos.length && !r.erros.length);
     }
 
     async function aplicarAgora() {
-        if (btn.disabled || !atual?.posology) return;
-        await aplicar(atual.posology);
+        if (btn.disabled || !atual?.posologias.length) return;
+        await aplicar({ fases: atual.posologias, frase: atual.frase, total: atual.total });
         input.value = '';
         atualizar();
     }
