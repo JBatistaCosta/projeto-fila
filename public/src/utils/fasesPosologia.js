@@ -4,6 +4,7 @@
 // momento da anterior quando não os repetem (ex.: "2cp vo 24h 5d > 1cp 5d").
 import { parseComando } from './comandoPosologia.js';
 import { parseInicio } from './inicioItem.js';
+import { parseCiclo, parseDiasMes, aplicarCiclo, aplicarDiasMes } from './cicloDiasMes.js';
 import { composePosology, durationText, suggestTotal } from './posology.js';
 
 /** Separa o texto em pedaços de fase. */
@@ -41,7 +42,12 @@ export function totalFases(posologias) {
 export function parseFases(texto) {
     // `@...` vale para o item inteiro (início); sai do texto antes de separar as fases
     const iniciosBrutos = (String(texto ?? '').match(/(?:^|\s)@\S+/g) || []).map((x) => x.trim());
-    const semInicio = String(texto ?? '').replace(/(?:^|\s)@\S+/g, ' ');
+    let semInicio = String(texto ?? '').replace(/(?:^|\s)@\S+/g, ' ');
+    // `ciclo:21/7x6` e `dias:1,15` também valem para o item inteiro
+    const cicloBruto = (semInicio.match(/(?:^|\s)ciclo:\S+/i) || [])[0]?.trim();
+    const diasBruto = (semInicio.match(/(?:^|\s)dias:\S+/i) || [])[0]?.trim();
+    semInicio = semInicio.replace(/(?:^|\s)(?:ciclo|dias):\S+/gi, ' ');
+    if (diasBruto && !/\bdu\b/i.test(semInicio)) semInicio += ' du';   // dias do mês = uma tomada por dia marcado
     const pedacos = partirFases(semInicio);
     const fases = [];
     let base = null;
@@ -51,7 +57,7 @@ export function parseFases(texto) {
         if (r.posology && !r.pausa) base = r.posology;
     });
     const inicio = iniciosBrutos.length ? parseInicio(iniciosBrutos[0]) : null;
-    const posologias = fases.map((f) => f.posology).filter(Boolean);
+    let posologias = fases.map((f) => f.posology).filter(Boolean);
     const desconhecidos = fases.flatMap((f) => f.desconhecidos);
     const errosInicio = [...(inicio?.erro ? [inicio.erro] : []), ...(iniciosBrutos.length > 1 ? ['Use só um início (@...) por medicamento.'] : [])];
     const erros = [...errosInicio, ...fases.flatMap((f, i) => f.erros.map((e) => (fases.length > 1 ? `Fase ${i + 1}: ${e}` : e)))];
@@ -64,5 +70,21 @@ export function parseFases(texto) {
             if (f.posology.frequency?.kind !== 'once') erros.push(`Fase ${i + 1}: informe a duração (ex.: 5d), senão a próxima fase não tem quando começar.`);
         }
     });
-    return { fases, posologias, frase: fraseFases(posologias), total: totalFases(posologias), inicio, desconhecidos, erros };
+    // Modificadores do item: ciclo ou dias do mês (só com uma fase)
+    const ciclo = cicloBruto ? parseCiclo(cicloBruto) : null;
+    const diasMes = diasBruto ? parseDiasMes(diasBruto) : null;
+    let frase = fraseFases(posologias), total = totalFases(posologias);
+    for (const m of [ciclo, diasMes]) if (m?.erro) erros.push(m.erro);
+    if (ciclo && diasMes) erros.push('Use ciclo ou dias do mês, não os dois juntos.');
+    if ((ciclo || diasMes) && fases.length > 1) erros.push('Ciclo e dias do mês valem para um medicamento com uma só fase.');
+    if ((ciclo || diasMes) && posologias.length === 1 && !erros.length) {
+        if (ciclo && !ciclo.erro) {
+            if (fases[0].chips.some((c) => c.tipo === 'duracao')) erros.push('No ciclo, não digite a duração: ela vem do ciclo (ex.: ciclo:21/7x6).');
+            else { const r = aplicarCiclo(posologias[0], ciclo); posologias = [r.posology]; frase = r.frase; total = r.total; }
+        } else if (diasMes && !diasMes.erro) {
+            if (!posologias[0].duration || posologias[0].duration.unit === 'continuo') erros.push('Com dias do mês, informe por quanto tempo (ex.: 6m).');
+            else { const r = aplicarDiasMes(posologias[0], diasMes); posologias = [r.posology]; frase = r.frase; total = r.total; }
+        }
+    }
+    return { fases, posologias, ciclo: ciclo && !ciclo.erro ? ciclo : null, diasMes: diasMes && !diasMes.erro ? diasMes : null, frase, total, inicio, desconhecidos, erros };
 }

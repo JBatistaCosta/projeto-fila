@@ -1,6 +1,7 @@
 // Início do item da receita: em uma data, daqui a N dias da receita, ou depois do fim de outro item (com intervalo).
 // Na barra de comando: `@15/12`, `@15/12/2026`, `@+30d`, `@apos:prednisona+7d`. O sistema calcula a data e escreve a frase
 // ("Iniciar em 22/01/2027 (7 dias após o fim de Prednisona)."). A data é só apoio: o médico confere antes de imprimir. Sem Firebase.
+import { diasTotaisCiclo } from './cicloDiasMes.js';
 const SEM = (t) => String(t ?? '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
 const UN_DIAS = { d: 1, s: 7, m: 30 };
 const MS_DIA = 86400000;
@@ -40,6 +41,7 @@ const diasDuracao = (d) => {
 
 /** Dias de tratamento de um item (soma das fases, ou a duração da posologia); null se contínuo ou sem duração. */
 export function duracaoDiasItem(item) {
+    if (item?.ciclo) return diasTotaisCiclo(item.ciclo);
     const partes = Array.isArray(item?.fases) && item.fases.length ? item.fases : (item?.posology ? [item.posology] : []);
     if (!partes.length) return null;
     let total = 0;

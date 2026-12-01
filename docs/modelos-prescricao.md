@@ -60,3 +60,11 @@ Pedido do João: iniciar vitaminas (ácido fólico, B12, ferro) em momentos dife
 - O item guarda `inicio` ({ tipo, ..., data }) e `inicio_data` (AAAA-MM-DD), só enquanto a frase do início continua no texto; o texto impresso é o campo de posologia. A data é apoio: o médico confere antes de imprimir. Se a receita for reimpressa depois, a data escrita não muda.
 - Código: `utils/inicioItem.js` (`parseInicio`, `calcularInicio`, `duracaoDiasItem`), integração em `fasesPosologia.js`, `ui/BarraComando.js` e `PrescriptionModal`. Testes: `node --test public/src/utils/inicioItem.test.mjs`; navegador `tests/browser/barraComando.e2e.mjs`.
 - **Limites:** cálculo em dias corridos (mês = 30 dias); mudar a duração do item A depois **não** recalcula a data do item B já adicionado (apagar e refazer o B); ainda sem "ciclos" nem "dias do mês".
+
+## Ciclos e dias do mês (01/12/2026)
+Dois modificadores na barra de comando, em `utils/cicloDiasMes.js` (ligados em `fasesPosologia.js`):
+- **`ciclo:21/7x6`**: 21 dias tomando, 7 de pausa, repetido 6 vezes. A duração é a dos dias "com" (não digite outra). Texto: "…por 21 dias. Em seguida, pausar por 7 dias e repetir o ciclo, num total de 6 ciclos." Total = total de um ciclo × 6. Dias do tratamento = (21+7)×6 − 7 (a última pausa não conta; usado em `@apos:`).
+- **`dias:1,15`** + duração (ex.: `6m`): "…nos dias 1 e 15 de cada mês, por 6 meses." Total = dose × dias × meses (mês = 30 dias).
+- Não combinam entre si, nem com várias fases, nem com duração digitada no ciclo; a barra mostra o erro e não deixa aplicar.
+- O item guarda `ciclo` / `dias_mes` só enquanto o texto da posologia continua igual ao gerado. Limite: ao reabrir o item para editar, a barra não restaura o ciclo. Tudo "a conferir" pelo médico.
+- Testes: `node --test public/src/utils/cicloDiasMes.test.mjs`.
