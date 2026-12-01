@@ -1,12 +1,13 @@
 # Endereços das calculadoras (página pública)
 
-GERADO por `scripts/gerar-links-calculadoras.mjs` (não editar à mão). 60 calculadoras. Cada uma abre direto no **link curto /c/código** (regra `/c/**` do firebase.json; o formato antigo calculadoras.html#código também continua valendo); a página é aberta ao público (sem login, sem Firebase), mas não tem busca de paciente. O código (`id`) nunca muda; se uma calculadora for renomeada, o link continua valendo.
+GERADO por `scripts/gerar-links-calculadoras.mjs` (não editar à mão). 64 calculadoras. Cada uma abre direto no **link curto /c/código** (regra `/c/**` do firebase.json; o formato antigo calculadoras.html#código também continua valendo); a página é aberta ao público (sem login, sem Firebase), mas não tem busca de paciente. O código (`id`) nunca muda; se uma calculadora for renomeada, o link continua valendo.
 
 | Calculadora | Especialidade | Código | Link |
 |---|---|---|---|
 | Altura estimada em paciente acamado (Rabito 2006) | Clínica médica, Endocrinologia | `rabito-altura` | /c/rabito-altura |
 | Arterite de células gigantes: critérios ACR/EULAR 2022 | Reumatologia, Clínica médica | `gca-2022` | /c/gca-2022 |
 | Arterite de Takayasu: critérios ACR/EULAR 2022 | Reumatologia, Clínica médica | `takayasu-2022` | /c/takayasu-2022 |
+| Artrite psoriásica: critérios CASPAR 2006 | Reumatologia, Clínica médica | `caspar-2006` | /c/caspar-2006 |
 | Artrite reumatoide: critérios ACR/EULAR 2010 | Reumatologia, Clínica médica | `ar-2010` | /c/ar-2010 |
 | Boletim de Silverman-Andersen | Pediatria, Urgência | `silverman-andersen` | /c/silverman-andersen |
 | Centor / McIsaac (dor de garganta) | Otorrinolaringologia, Clínica médica, Pediatria | `centor-mcisaac` | /c/centor-mcisaac |
@@ -26,6 +27,8 @@ GERADO por `scripts/gerar-links-calculadoras.mjs` (não editar à mão). 60 calc
 | Escore de Wells (embolia pulmonar) | Urgência, Clínica médica | `wells-tep` | /c/wells-tep |
 | Escore de Wells (trombose venosa profunda) | Urgência, Clínica médica | `wells-tvp` | /c/wells-tvp |
 | Escore de Westley (crupe) | Pediatria, Urgência | `westley-crupe` | /c/westley-crupe |
+| Espondiloartrite axial: critérios ASAS 2009 | Reumatologia, Clínica médica | `asas-axial-2009` | /c/asas-axial-2009 |
+| Espondiloartrite periférica: critérios ASAS 2011 | Reumatologia, Clínica médica | `asas-periferica-2011` | /c/asas-periferica-2011 |
 | Estatura estimada pela altura do joelho (Chumlea) | Clínica médica, Endocrinologia | `chumlea-estatura` | /c/chumlea-estatura |
 | FINDRISC (risco de diabetes tipo 2 em 10 anos) | Endocrinologia, Clínica médica | `findrisc` | /c/findrisc |
 | Glasgow pediátrico (menores de 2 anos) | Pediatria, Urgência, Neurologia | `glasgow-pediatrico` | /c/glasgow-pediatrico |
@@ -48,6 +51,7 @@ GERADO por `scripts/gerar-links-calculadoras.mjs` (não editar à mão). 60 calc
 | LDL-colesterol calculado (Sampson / NIH) | Cardiologia, Endocrinologia, Clínica médica | `ldl-sampson` | /c/ldl-sampson |
 | Líquidos de manutenção (Holliday-Segar) | Pediatria, Urgência | `holliday-segar` | /c/holliday-segar |
 | Lúpus eritematoso sistêmico: critérios EULAR/ACR 2019 | Reumatologia, Clínica médica | `les-2019` | /c/les-2019 |
+| Lúpus eritematoso sistêmico: critérios SLICC 2012 | Reumatologia, Clínica médica | `slicc-2012` | /c/slicc-2012 |
 | Metas de controle glicêmico no diabetes (SBD) | Endocrinologia, Clínica médica | `dm-metas-controle-sbd` | /c/dm-metas-controle-sbd |
 | Metas de glicemia capilar na gestação com diabetes (SBD) | Endocrinologia, Clínica médica | `gestacao-metas-glicemicas-sbd` | /c/gestacao-metas-glicemicas-sbd |
 | Níveis de hipoglicemia (SBD) | Endocrinologia, Clínica médica, Urgência | `hipoglicemia-niveis-sbd` | /c/hipoglicemia-niveis-sbd |

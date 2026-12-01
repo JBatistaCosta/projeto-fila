@@ -1,0 +1,53 @@
+// Critérios ASAS 2011 para espondiloartrite periférica (artrite, entesite ou dactilite). Texto próprio. Status: a conferir.
+export default {
+    id: 'asas-periferica-2011',
+    nome: 'Espondiloartrite periférica: critérios ASAS 2011',
+    tipo: 'escore',
+    especialidades: ['reumatologia', 'clinica_medica'],
+    finalidade: 'Classificar espondiloartrite periférica em quem tem artrite, entesite ou dactilite: mais 1 característica do grupo A ou 2 do grupo B.',
+    populacao: 'Pessoas com predomínio de manifestação periférica (artrite, entesite ou dactilite) e sem os critérios axiais.',
+    naoUsarSe: [
+        'São critérios de classificação, não de diagnóstico.',
+        'Servem para quem tem manifestação periférica; para dor lombar crônica use os critérios axiais (ASAS 2009).',
+    ],
+    campos: [
+        { id: 'artrite', rotulo: 'Artrite periférica (em geral assimétrica e/ou de membros inferiores)', tipo: 'sim_nao', pontos: 0 },
+        { id: 'entesite', rotulo: 'Entesite (atual, em geral do calcanhar)', tipo: 'sim_nao', pontos: 0 },
+        { id: 'dactilite', rotulo: 'Dactilite (atual ou passada, diagnosticada pelo médico)', tipo: 'sim_nao', pontos: 0 },
+        { id: 'uveite', rotulo: 'Grupo A: uveíte (atual ou passada, diagnosticada por oftalmologista)', tipo: 'sim_nao', pontos: 0 },
+        { id: 'psoriase', rotulo: 'Grupo A: psoríase (atual ou passada, diagnosticada pelo médico)', tipo: 'sim_nao', pontos: 0 },
+        { id: 'crohn', rotulo: 'Grupo A: doença de Crohn ou retocolite ulcerativa (diagnosticada pelo médico)', tipo: 'sim_nao', pontos: 0 },
+        { id: 'infeccao', rotulo: 'Grupo A: infecção precedente (diarreia ou uretrite no mês anterior ao início da artrite)', tipo: 'sim_nao', pontos: 0 },
+        { id: 'hla', rotulo: 'Grupo A: HLA-B27 positivo', tipo: 'sim_nao', pontos: 0 },
+        { id: 'sacroiliite', rotulo: 'Grupo A: sacroiliíte na imagem (ressonância ou radiografia)', tipo: 'sim_nao', pontos: 0 },
+        { id: 'dibPassada', rotulo: 'Grupo B: dor lombar inflamatória no passado (segundo os critérios ASAS)', tipo: 'sim_nao', pontos: 0 },
+        { id: 'familia', rotulo: 'Grupo B: história familiar de espondiloartrite (parente de primeiro ou segundo grau)', tipo: 'sim_nao', pontos: 0 },
+    ],
+    pontuacaoMaxima: 0,
+    desvios: [
+        { quando: (v) => !v.artrite && !v.entesite && !v.dactilite, ocultarTotal: true, faixa: { rotulo: 'Entrada não atendida (artrite, entesite ou dactilite)', interpretacao: 'Sem artrite, entesite ou dactilite, os critérios ASAS periféricos não se aplicam.' } },
+        { quando: (v) => !!(v.uveite || v.psoriase || v.crohn || v.infeccao || v.hla || v.sacroiliite), ocultarTotal: true, faixa: { rotulo: 'Classificado como espondiloartrite periférica (grupo A)', interpretacao: 'Artrite, entesite ou dactilite mais pelo menos 1 característica do grupo A: atinge o critério.' } },
+        { quando: (v) => [v.artrite, v.entesite, v.dactilite, v.dibPassada, v.familia].filter(Boolean).length >= 2, ocultarTotal: true, faixa: { rotulo: 'Classificado como espondiloartrite periférica (grupo B)', interpretacao: 'Pelo menos 2 itens entre artrite, entesite, dactilite, dor lombar inflamatória passada e história familiar: atinge o critério.' } },
+        { quando: () => true, ocultarTotal: true, faixa: { rotulo: 'Não classificado como espondiloartrite periférica', interpretacao: 'Não atinge o grupo A (1 característica) nem o grupo B (2 itens).' } },
+    ],
+    faixas: [
+        { de: 0, rotulo: 'Não classificado como espondiloartrite periférica', interpretacao: 'Não atinge nenhum dos dois grupos.' },
+    ],
+    cid10Sugeridos: ['M45', 'M46.8'],
+    fontes: [
+        { citacao: 'Rudwaleit M et al. The Assessment of SpondyloArthritis international Society classification criteria for peripheral spondyloarthritis and for spondyloarthritis in general. Ann Rheum Dis 2011;70(1):25-31.', link: 'https://doi.org/10.1136/ard.2010.133645' },
+    ],
+    versao: '1', atualizadoEm: '2026-12-01',
+    aviso: 'Apoio à decisão clínica. Não substitui o julgamento do médico. Conteúdo a conferir.',
+    licenca: 'Critérios de classificação publicados no artigo original; rótulos e textos escritos com palavras próprias.',
+    status: 'a_conferir',
+    revisao: [{ id: 'grupo-b', rotulo: 'Grupo B conta o item de entrada', descricao: 'Artrite, entesite ou dactilite de entrada também entra na soma de 2 do grupo B; é a leitura usual do artigo, comparar com a Figura 1.' }],
+    casosTeste: [
+        { valores: { psoriase: true, hla: true }, total: 0, faixa: 'Entrada não atendida (artrite, entesite ou dactilite)' },
+        { valores: { artrite: true, hla: true }, total: 0, faixa: 'Classificado como espondiloartrite periférica (grupo A)' },
+        { valores: { entesite: true, dibPassada: true }, total: 0, faixa: 'Classificado como espondiloartrite periférica (grupo B)' },
+        { valores: { artrite: true, entesite: true }, total: 0, faixa: 'Classificado como espondiloartrite periférica (grupo B)' },
+        { valores: { dactilite: true }, total: 0, faixa: 'Não classificado como espondiloartrite periférica' },
+        { valores: { artrite: true, familia: true }, total: 0, faixa: 'Classificado como espondiloartrite periférica (grupo B)' },
+    ],
+};

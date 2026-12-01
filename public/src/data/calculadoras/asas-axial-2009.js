@@ -1,0 +1,57 @@
+// Critérios ASAS 2009 para espondiloartrite axial (dor lombar crônica de início antes dos 45 anos). Texto próprio. Status: a conferir.
+const ITEM = (id, rotulo, dica) => ({ id, rotulo, tipo: 'sim_nao', pontos: 1, ...(dica ? { dica } : {}) });
+export default {
+    id: 'asas-axial-2009',
+    nome: 'Espondiloartrite axial: critérios ASAS 2009',
+    tipo: 'escore',
+    especialidades: ['reumatologia', 'clinica_medica'],
+    finalidade: 'Classificar espondiloartrite axial pela via de imagem (sacroiliíte mais 1 característica) ou pela via clínica (HLA-B27 mais 2 características).',
+    populacao: 'Pessoas com dor lombar por 3 meses ou mais, com início antes dos 45 anos.',
+    naoUsarSe: [
+        'São critérios de classificação, não de diagnóstico.',
+        'Só valem para dor lombar crônica (3 meses ou mais) com início antes dos 45 anos.',
+        'Não contar a característica "HLA-B27" duas vezes: ela tem campo próprio.',
+    ],
+    campos: [
+        { id: 'entrada', rotulo: 'Entrada: dor lombar por 3 meses ou mais, com início antes dos 45 anos', tipo: 'sim_nao', pontos: 0 },
+        { id: 'sacroiliite', rotulo: 'Sacroiliíte na imagem (ressonância com edema ósseo ativo típico, ou radiografia com sacroiliíte pelos critérios de Nova York modificados)', tipo: 'sim_nao', pontos: 0 },
+        { id: 'hla', rotulo: 'HLA-B27 positivo', tipo: 'sim_nao', pontos: 0 },
+        ITEM('dib', 'Dor lombar inflamatória (segundo os critérios ASAS)'),
+        ITEM('artrite', 'Artrite (atual ou passada, diagnosticada pelo médico)'),
+        ITEM('entesite', 'Entesite do calcanhar (atual ou passada, diagnosticada pelo médico)'),
+        ITEM('uveite', 'Uveíte anterior (atual ou passada, diagnosticada por oftalmologista)'),
+        ITEM('dactilite', 'Dactilite (atual ou passada, diagnosticada pelo médico)'),
+        ITEM('psoriase', 'Psoríase (atual ou passada, diagnosticada pelo médico)'),
+        ITEM('crohn', 'Doença de Crohn ou retocolite ulcerativa (diagnosticada pelo médico)'),
+        ITEM('aine', 'Boa resposta ao anti-inflamatório não esteroide (alívio importante em 24 a 48 horas com dose plena)'),
+        ITEM('familia', 'História familiar de espondiloartrite (parente de primeiro ou segundo grau com espondilite anquilosante, psoríase, uveíte aguda, artrite reativa ou doença inflamatória intestinal)'),
+        ITEM('pcr', 'PCR elevada (sem outra causa)', 'Se há dor lombar inflamatória, só vale se não houver outra causa para a PCR alta.'),
+    ],
+    pontuacaoMaxima: 10,
+    desvios: [
+        { quando: (v) => !v.entrada, ocultarTotal: true, faixa: { rotulo: 'Entrada não atendida (dor lombar por 3 meses ou mais, início antes dos 45 anos)', interpretacao: 'Sem dor lombar crônica de início antes dos 45 anos, os critérios ASAS axiais não se aplicam.' } },
+        { quando: (v, p, t) => !!v.sacroiliite && (t >= 1 || !!v.hla), ocultarTotal: true, faixa: { rotulo: 'Classificado como espondiloartrite axial (via de imagem)', interpretacao: 'Sacroiliíte na imagem mais pelo menos 1 outra característica de espondiloartrite: atinge a via de imagem.' } },
+        { quando: (v, p, t) => !!v.hla && t >= 2, ocultarTotal: true, faixa: { rotulo: 'Classificado como espondiloartrite axial (via clínica)', interpretacao: 'HLA-B27 positivo mais pelo menos 2 outras características de espondiloartrite: atinge a via clínica.' } },
+        { quando: () => true, ocultarTotal: true, faixa: { rotulo: 'Não classificado como espondiloartrite axial', interpretacao: 'Não atinge a via de imagem (sacroiliíte mais 1 característica) nem a via clínica (HLA-B27 mais 2 características).' } },
+    ],
+    faixas: [
+        { de: 0, rotulo: 'Não classificado como espondiloartrite axial', interpretacao: 'Não atinge nenhuma das duas vias.' },
+    ],
+    cid10Sugeridos: ['M45', 'M46.8'],
+    fontes: [
+        { citacao: 'Rudwaleit M et al. The development of Assessment of SpondyloArthritis international Society classification criteria for axial spondyloarthritis (part II). Ann Rheum Dis 2009;68(6):777-783.', link: 'https://doi.org/10.1136/ard.2009.108233' },
+    ],
+    versao: '1', atualizadoEm: '2026-12-01',
+    aviso: 'Apoio à decisão clínica. Não substitui o julgamento do médico. Conteúdo a conferir.',
+    licenca: 'Critérios de classificação publicados no artigo original; rótulos e textos escritos com palavras próprias.',
+    status: 'a_conferir',
+    casosTeste: [
+        { valores: { sacroiliite: true, dib: true }, total: 1, faixa: 'Entrada não atendida (dor lombar por 3 meses ou mais, início antes dos 45 anos)' },
+        { valores: { entrada: true, sacroiliite: true }, total: 0, faixa: 'Não classificado como espondiloartrite axial' },
+        { valores: { entrada: true, sacroiliite: true, dib: true }, total: 1, faixa: 'Classificado como espondiloartrite axial (via de imagem)' },
+        { valores: { entrada: true, sacroiliite: true, hla: true }, total: 0, faixa: 'Classificado como espondiloartrite axial (via de imagem)' },
+        { valores: { entrada: true, hla: true, dib: true }, total: 1, faixa: 'Não classificado como espondiloartrite axial' },
+        { valores: { entrada: true, hla: true, dib: true, aine: true }, total: 2, faixa: 'Classificado como espondiloartrite axial (via clínica)' },
+        { valores: { entrada: true, dib: true, aine: true, uveite: true }, total: 3, faixa: 'Não classificado como espondiloartrite axial' },
+    ],
+};
