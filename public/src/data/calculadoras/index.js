@@ -24,6 +24,10 @@ import gpa2022 from './gpa-2022.js';
 import mpa2022 from './mpa-2022.js';
 import egpa2022 from './egpa-2022.js';
 import saf2023 from './saf-2023.js';
+import slicc2012 from './slicc-2012.js';
+import caspar2006 from './caspar-2006.js';
+import asasAxial2009 from './asas-axial-2009.js';
+import asasPeriferica2011 from './asas-periferica-2011.js';
 import ldlFriedewald from './ldl-friedewald.js';
 import ldlSampson from './ldl-sampson.js';
 import naoHdl from './nao-hdl.js';
@@ -60,7 +64,7 @@ import capurro from './capurro-somatico.js';
 import newBallard from './new-ballard.js';
 import crescimentoOms from './crescimento-oms.js';
 
-const TODAS = [alvarado, curb65, ckdepi2021, gota, wellsTep, chadsVasc, qsofa, glasgow, imc, superficieCorporal, centorMcisaac, wellsTvp, ar2010, behcetIcbd, behcetIsg, les2019, ssc2013, sjogren2016, pmr2012, gca2022, takayasu2022, gpa2022, mpa2022, egpa2022, saf2023, ldlFriedewald, ldlSampson, naoHdl, homaIr, homaBeta, chumleaEstatura, chumleaPeso, rabitoPeso, rabitoAltura, chumleaPeso1988, prevent10a, pce2013, dmDiagnostico, findrisc, dm2Rastreamento, gestMetas, gestHba1c, dmMetas, hipoNiveis, dm1Dose, nphInicio, nphTitulacao, bolusCorrecao, nphGlargina, igDpp, framingham2008, apgar, silverman, westley, glasgowPed, idadeCorrigida, hollidaySegar, capurro, newBallard, crescimentoOms];
+const TODAS = [alvarado, curb65, ckdepi2021, gota, wellsTep, chadsVasc, qsofa, glasgow, imc, superficieCorporal, centorMcisaac, wellsTvp, ar2010, behcetIcbd, behcetIsg, les2019, ssc2013, sjogren2016, pmr2012, gca2022, takayasu2022, gpa2022, mpa2022, egpa2022, saf2023, slicc2012, caspar2006, asasAxial2009, asasPeriferica2011, ldlFriedewald, ldlSampson, naoHdl, homaIr, homaBeta, chumleaEstatura, chumleaPeso, rabitoPeso, rabitoAltura, chumleaPeso1988, prevent10a, pce2013, dmDiagnostico, findrisc, dm2Rastreamento, gestMetas, gestHba1c, dmMetas, hipoNiveis, dm1Dose, nphInicio, nphTitulacao, bolusCorrecao, nphGlargina, igDpp, framingham2008, apgar, silverman, westley, glasgowPed, idadeCorrigida, hollidaySegar, capurro, newBallard, crescimentoOms];
 
 export const ESPECIALIDADES = {
     urgencia: 'Urgência', cirurgia: 'Cirurgia', clinica_medica: 'Clínica médica', nefrologia: 'Nefrologia',
@@ -84,7 +88,7 @@ const TEMA_POR_ID = {
     alvarado: 'diagnostico', 'curb65': 'gravidade', ckdepi2021: 'laboratorio', gota: 'diagnostico', 'wells-tep': 'diagnostico', 'chads-vasc': 'risco', qsofa: 'gravidade', glasgow: 'gravidade',
     imc: 'antropometria', 'superficie-corporal': 'antropometria', 'centor-mcisaac': 'diagnostico', 'wells-tvp': 'diagnostico', 'ar-2010': 'diagnostico', 'behcet-icbd': 'diagnostico', 'behcet-isg': 'diagnostico',
     'les-2019': 'diagnostico', 'ssc-2013': 'diagnostico', 'sjogren-2016': 'diagnostico', 'pmr-2012': 'diagnostico', 'gca-2022': 'diagnostico', 'takayasu-2022': 'diagnostico', 'gpa-2022': 'diagnostico',
-    'mpa-2022': 'diagnostico', 'egpa-2022': 'diagnostico', 'saf-2023': 'diagnostico', 'ldl-friedewald': 'laboratorio', 'ldl-sampson': 'laboratorio', 'nao-hdl': 'laboratorio', 'homa-ir': 'laboratorio', 'homa-beta': 'laboratorio',
+    'mpa-2022': 'diagnostico', 'egpa-2022': 'diagnostico', 'saf-2023': 'diagnostico', 'slicc-2012': 'diagnostico', 'caspar-2006': 'diagnostico', 'asas-axial-2009': 'diagnostico', 'asas-periferica-2011': 'diagnostico', 'ldl-friedewald': 'laboratorio', 'ldl-sampson': 'laboratorio', 'nao-hdl': 'laboratorio', 'homa-ir': 'laboratorio', 'homa-beta': 'laboratorio',
     'chumlea-estatura': 'antropometria', 'chumlea-peso': 'antropometria', 'rabito-peso': 'antropometria', 'rabito-altura': 'antropometria', 'chumlea-peso-1988': 'antropometria',
     'prevent-10a': 'risco', 'pce-2013': 'risco', 'dm-diagnostico-sbd': 'diagnostico', findrisc: 'risco', 'dm2-rastreamento-sbd': 'risco',
     'gestacao-metas-glicemicas-sbd': 'metas', 'gestacao-hba1c-preconcepcional-sbd': 'metas', 'dm-metas-controle-sbd': 'metas', 'hipoglicemia-niveis-sbd': 'metas',

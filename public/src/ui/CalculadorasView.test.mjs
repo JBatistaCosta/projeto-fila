@@ -8,10 +8,10 @@ test('busca por nome, finalidade ou especialidade, sem acento', () => {
     assert.deepEqual(filtrarCalculadoras('apendicite').map(c => c.id), ['alvarado']);
     assert.deepEqual(filtrarCalculadoras('PNEUMONIA').map(c => c.id), ['curb65']);
     assert.deepEqual(filtrarCalculadoras('nefrologia').map(c => c.id), ['ckdepi2021', 'gpa-2022', 'mpa-2022']);
-    assert.equal(filtrarCalculadoras("").length, 60);
+    assert.equal(filtrarCalculadoras("").length, 64);
     assert.deepEqual(filtrarCalculadoras('gota').map(c => c.id), ['gota']);
     assert.deepEqual(filtrarCalculadoras('behcet').map(c => c.id), ['behcet-icbd', 'behcet-isg']);
-    assert.deepEqual(filtrarCalculadoras('lupus').map(c => c.id), ['les-2019']);
+    assert.deepEqual(filtrarCalculadoras('lupus').map(c => c.id), ['les-2019', 'slicc-2012']);
     assert.deepEqual(filtrarCalculadoras('sepse').map(c => c.id), ['qsofa']);
     assert.equal(filtrarCalculadoras('xyz').length, 0);
 });

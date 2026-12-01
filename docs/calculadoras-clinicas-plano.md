@@ -289,3 +289,11 @@ Pedido do João ("e o link curto?"). Cada calculadora agora tem o endereço curt
 ## 32. Controle dos links públicos no Gerenciador clínico, 30/11/2026
 Pedido do João ("na área de Clínica, controlar as apresentações dos links, ou pelo menos ter a lista"). Seção "Calculadoras na página pública" no Gerenciador clínico (lista dos 60 links com Copiar link, interruptor de visibilidade, busca, filtro, paginação, copiar a lista). Documento `clinical_settings/publico` lido sem login por REST (ver docs/gerenciador-clinico.md). Regra de dados da página pública: a única leitura permitida é esse documento de códigos ocultos; nenhum dado de paciente ou de revisão. Também corrigido: a lista pública não tinha os botões de página (a paginação só era ligada pelo módulo do médico); agora funciona. Publicar hosting + regras.
 
+
+## 33. Reumatologia: SLICC, CASPAR e ASAS, 01/12/2026
+Quatro calculadoras de classificação (total passa de 60 para 64), todas "a conferir", só resultado e interpretação, nada gravado:
+- `slicc-2012` (lúpus, Petri 2012): 17 critérios (11 clínicos, 6 imunológicos); classifica com 4 ou mais, incluindo 1 clínico e 1 imunológico, ou nefrite lúpica na biópsia com ANA ou anti-dsDNA. Convive com `les-2019` (sistemas diferentes).
+- `caspar-2006` (artrite psoriásica, Taylor 2006): entrada = doença inflamatória articular; 3 ou mais pontos (psoríase atual 2; passada ou familiar 1, só uma conta; unhas, FR negativo, dactilite e neoformação óssea 1 cada).
+- `asas-axial-2009` (Rudwaleit 2009): dor lombar de 3 meses ou mais com início antes dos 45 anos; via de imagem (sacroiliíte mais 1 característica) ou via clínica (HLA-B27 mais 2).
+- `asas-periferica-2011` (Rudwaleit 2011): artrite, entesite ou dactilite mais 1 do grupo A ou 2 do grupo B.
+A conferir pelo João: descrições resumidas dos critérios do SLICC (de memória, comparar com a Tabela 1); leitura do grupo B do ASAS periférico (o item de entrada conta na soma de 2); CASPAR e SLICC não trazem conduta. Os resultados "classificado" nas calculadoras ASAS e na via de nefrite do SLICC não mostram o total, porque a regra não é uma soma simples.
