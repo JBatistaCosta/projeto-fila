@@ -16,6 +16,7 @@
 
 import { expandirLinhas } from '../utils/modelosLinhas.js';
 import { LINHAS_ADULTO } from './modelosLinhasAdulto.js';
+import { LINHAS_ADULTO_4 } from './modelosLinhasAdulto4.js';
 
 const FONTE_PADRAO = 'Posologia usual da bula do medicamento de referência e do Formulário Terapêutico Nacional (RENAME); trecho ainda não copiado';
 
@@ -251,4 +252,5 @@ MODELOS_MANUAIS.forEach((m) => { const k = `${m.ativo}.${m.publico}`; contagem[k
 export const MODELOS_PRESCRICAO = [
     ...MODELOS_MANUAIS.map((m, i) => ({ ...m, lote: i < 22 ? 1 : 2 })),
     ...expandirLinhas(LINHAS_ADULTO, 'adulto', contagem, 3),
+    ...expandirLinhas(LINHAS_ADULTO_4, 'adulto', contagem, 4),
 ];
