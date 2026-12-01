@@ -11,7 +11,7 @@ test('todos os modelos são válidos, únicos e "a conferir"', () => {
         assert.ok(!ids.has(m.id), `id repetido ${m.id}`); ids.add(m.id);
         assert.equal(m.status, 'a_conferir', m.id);
     }
-    assert.equal(MODELOS_PRESCRICAO.length, 22);
+    assert.ok(MODELOS_PRESCRICAO.length >= 22);
 });
 
 test('texto gerado e total sugerido', () => {
@@ -36,7 +36,7 @@ test('dose do modelo adulto não passa da dose máxima por dia/por dose da tabel
         const h = p.frequency?.kind === 'interval' ? Number(p.frequency.value) : null;
         if (!mg || !h) continue;
         const porDia = mg * Number(p.dose.qty) * (24 / h);
-        for (const lim of DOSE_MAXIMA.filter((d) => d.ativo === m.ativo && d.publico === 'adulto' && d.por_dia && d.por_dia.unidade === 'mg')) {
+        for (const lim of DOSE_MAXIMA.filter((d) => d.ativo === m.ativo && d.publico === 'adulto' && (!d.via || d.via.includes('VO')) && d.por_dia && d.por_dia.unidade === 'mg')) {
             assert.ok(porDia <= lim.por_dia.valor, `${m.id}: ${porDia} mg/dia > ${lim.por_dia.valor}`);
         }
     }

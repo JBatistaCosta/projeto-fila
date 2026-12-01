@@ -3,7 +3,7 @@
 **Objetivo (pedido do João):** ter, para cada medicação, modelos de prescrição prontos no formato da caixa de blocos (dose, via, a cada, durante, momento, condição, observação), para o médico escolher em vez de montar do zero.
 
 ## O que já existe neste piloto
-- **22 modelos** em `public/src/data/modelosPrescricao.js` (19 de adulto, 3 de pediatria por peso). Todos `status: 'a_conferir'`; só o João marca "revisado".
+- **71 modelos** em `public/src/data/modelosPrescricao.js` (lote 1: 22; lote 2: 49, dos ativos mais frequentes do catálogo por número de perfis; 63 de adulto e 8 de pediatria por peso). Todos `status: 'a_conferir'`; só o João marca "revisado".
 - Cada modelo guarda a `posology` no mesmo formato da caixa de blocos (ver `docs/modulo-receitas-medicas.md`, seção 6). O texto da receita **não é digitado**: é gerado por `composePosology`. Exemplo: "Tomar 1 cápsula por via oral, de 8/8 horas, por 7 dias." (amoxicilina 500 mg).
 - `public/src/utils/modelosPrescricao.js`: `modelosDoAtivo(slug, publico)`, `montarItem(modelo, nome)` (devolve o item da receita já com `usage`, `total` sugerido e `posology` em sincronia) e `conferirModelo`.
 - Pediatria usa a fórmula do Σ (`ml_conc`: mg/kg por dose ÷ concentração, em mL, arredondando para baixo, com teto em mg); só calcula com o peso do paciente preenchido.
@@ -18,3 +18,8 @@
 1. Ligar na tela: ao escolher o medicamento na receita, botão "Modelos" com os modelos do ativo (usa `montarItem`); depois, mesma lista no módulo do médico.
 2. Escala: gerar os modelos dos ativos mais prescritos do `active_catalog` (lotes de ~50, por classe), sempre "a conferir".
 3. Decidir escopo: receita comum x hospitalar, adulto x pediatria x idoso, uma ou várias indicações por ativo.
+
+## Ordem de escala (decisão de 01/12/2026: receita comum, adulto + pediatria)
+- Prioridade pelo número de perfis do ativo no catálogo (`ativos/simulacao-ativos.csv`).
+- **Ficam de fora, até o João decidir:** psicotrópicos e controlados (zolpidem, clonazepam, alprazolam, diazepam, tramadol, metilfenidato, lisdexanfetamina), antipsicóticos e antidepressivos, antiepilépticos, anticoagulantes (rivaroxabana, apixabana, enoxaparina), oncológicos, biológicos e hormônios (levotiroxina), porque a dose é individual e depende do diagnóstico.
+- Pediatria só entra com dose por peso bem definida e concentração de frasco explícita.
