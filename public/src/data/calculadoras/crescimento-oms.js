@@ -117,7 +117,7 @@ export default {
             const pe = i.indicador === 'pe';
             const x = pe ? i.estaturaCm : a.idade / DIAS_MES;
             const base = {
-                xRotulo: pe ? 'Comprimento/estatura (cm)' : (a.idade <= 1856 ? 'Idade (meses)' : 'Idade (anos)'),
+                xRotulo: pe ? 'Comprimento/estatura (cm)' : 'Idade (anos e meses)',
                 yRotulo: `${i.indicador === 'imc' ? 'IMC' : info.nome.split(' ')[0]} (${info.unidade})`,
             };
             const sexoTxt = v.sexo === 'F' ? 'meninas' : 'meninos';
@@ -151,7 +151,7 @@ export default {
         { citacao: 'WHO Multicentre Growth Reference Study Group. WHO Child Growth Standards: growth velocity based on weight, length and head circumference: methods and development. Geneva: World Health Organization, 2009.', link: 'https://www.who.int/tools/child-growth-standards/standards/weight-velocity' },
         { citacao: 'de Onis M, Onyango AW, Borghi E, Siyam A, Nishida C, Siekmann J. Development of a WHO growth reference for school-aged children and adolescents. Bull World Health Organ 2007;85(9):660-667.', link: 'https://www.who.int/tools/growth-reference-data-for-5to19-years/indicators' },
     ],
-    mudancas: [{ versao: '3', data: '2026-11-30', texto: 'Gráficos das curvas da OMS com o ponto da criança, um por indicador, em escore z (−3 a +3) ou em percentis (3, 15, 50, 85, 97), com z e percentil no ponto.' }, { versao: '2', data: '2026-11-30', texto: 'Acrescentados perímetro do braço, pregas tricipital e subescapular (3 meses a 5 anos) e velocidades de peso, comprimento e perímetro cefálico (0 a 24 meses), das tabelas oficiais da OMS.' }, { versao: '1', data: '2026-11-30', texto: 'Criada a partir das tabelas oficiais de z-score da OMS (padrões 0 a 5 anos e referência 5 a 19 anos).' }],
+    mudancas: [{ versao: '4', data: '2026-11-30', texto: 'Eixo da idade dos gráficos: números só nos anos e traços nos meses intermediários.' }, { versao: '3', data: '2026-11-30', texto: 'Gráficos das curvas da OMS com o ponto da criança, um por indicador, em escore z (−3 a +3) ou em percentis (3, 15, 50, 85, 97), com z e percentil no ponto.' }, { versao: '2', data: '2026-11-30', texto: 'Acrescentados perímetro do braço, pregas tricipital e subescapular (3 meses a 5 anos) e velocidades de peso, comprimento e perímetro cefálico (0 a 24 meses), das tabelas oficiais da OMS.' }, { versao: '1', data: '2026-11-30', texto: 'Criada a partir das tabelas oficiais de z-score da OMS (padrões 0 a 5 anos e referência 5 a 19 anos).' }],
     // Porções com pendência específica de revisão (aparecem em Super Admin › Revisão das calculadoras)
     revisao: [
         { id: 'tabelas', rotulo: 'Tabelas da OMS (L, M, S)', descricao: 'Geradas por script das planilhas oficiais; conferir amostras contra a tabela da OMS ou o WHO Anthro.' },
@@ -160,7 +160,7 @@ export default {
         { id: 'braco-pregas', rotulo: 'Perímetro do braço e pregas', descricao: 'Sem classificação oficial da OMS; o texto de ±2 é só referência; conferir.' },
         { id: 'correcao', rotulo: 'Idade corrigida e correção de posição (0,7 cm)', descricao: 'Regras escritas de memória (OMS); conferir.' },
     ],
-    versao: '3', atualizadoEm: '2026-11-30',
+    versao: '4', atualizadoEm: '2026-11-30',
     aviso: 'Apoio à decisão clínica. Não substitui o julgamento do médico. Conteúdo a conferir.',
     licenca: 'Tabelas públicas da OMS (uso livre com citação da fonte); textos próprios.',
     status: 'a_conferir',

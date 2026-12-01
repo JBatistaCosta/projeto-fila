@@ -13,6 +13,20 @@ export function marcasEixo(min, max, alvo = 6) {
     return marcas;
 }
 
+/** Idade em meses → "6 m", "1 a", "1 a 6 m" (anos e meses, sem decimais). */
+export function rotuloIdade(meses) {
+    const m = Math.round(meses), a = Math.floor(m / 12), r = m % 12;
+    if (m === 0) return '0';
+    if (a === 0) return `${r} m`;
+    return r === 0 ? `${a} a` : `${a} a ${r} m`;
+}
+/** Marcas do eixo da idade: só os ANOS recebem número; os meses intermediários são traços sem número (de 3 em 3 meses até 5 anos; de 6 em 6 depois). */
+export function marcasIdade(min, max) {
+    const passoMenor = max - min > 100 ? 6 : 3, maiores = [], menores = [];
+    for (let v = Math.ceil(min / passoMenor) * passoMenor; v <= max + 1e-9; v += passoMenor) (v % 12 === 0 ? maiores : menores).push(v);
+    return { maiores, menores };
+}
+
 const COR = { '-3': '#b91c1c', '-2': '#ea580c', '-1': '#94a3b8', '0': '#15803d', '1': '#94a3b8', '2': '#ea580c', '3': '#b91c1c' };
 const rotuloZ = (z) => (z === 0 ? 'mediana' : `${z > 0 ? '+' : '−'}${Math.abs(z)}`);
 
@@ -30,10 +44,12 @@ export function svgCurvas(dados) {
     const folga = (ymax - ymin) * 0.04 || 1; ymin -= folga; ymax += folga;
     const X = (x) => m.e + ((x - xmin) / (xmax - xmin || 1)) * (W - m.e - m.d);
     const Y = (y) => H - m.b - ((y - ymin) / (ymax - ymin || 1)) * (H - m.t - m.b);
-    const xTicks = dados.eixo === 'cm' ? marcasEixo(xmin, xmax, 7) : (xmax - xmin > 100 ? marcasEixo(xmin, xmax, 8).filter((v) => v % 12 === 0 || xmax - xmin < 24) : marcasEixo(xmin, xmax, 10));
+    const idade = dados.eixo === 'cm' ? null : marcasIdade(xmin, xmax);
+    const xTicks = idade ? idade.maiores : marcasEixo(xmin, xmax, 7);
+    const menores = idade ? idade.menores.map((v) => `<line x1="${X(v).toFixed(1)}" y1="${m.t}" x2="${X(v).toFixed(1)}" y2="${H - m.b}" stroke="#f1f5f9"/><line x1="${X(v).toFixed(1)}" y1="${H - m.b}" x2="${X(v).toFixed(1)}" y2="${H - m.b + 4}" stroke="#94a3b8"/>`).join('') : '';
     const yTicks = marcasEixo(ymin, ymax, 6);
-    const rotX = (v) => (dados.eixo === 'cm' ? fmtN(v) : (xmax - xmin > 100 ? `${fmtN(v / 12)} a` : `${fmtN(v)}`));
-    const grade = xTicks.map((v) => `<line x1="${X(v).toFixed(1)}" y1="${m.t}" x2="${X(v).toFixed(1)}" y2="${H - m.b}" stroke="#e2e8f0"/><text x="${X(v).toFixed(1)}" y="${H - m.b + 15}" font-size="11" text-anchor="middle" fill="#475569">${esc(rotX(v))}</text>`).join('')
+    const rotX = (v) => (dados.eixo === 'cm' ? fmtN(v) : rotuloIdade(v));   // só anos inteiros (e o 0) chegam aqui
+    const grade = menores + xTicks.map((v) => `<line x1="${X(v).toFixed(1)}" y1="${m.t}" x2="${X(v).toFixed(1)}" y2="${H - m.b}" stroke="#e2e8f0"/><text x="${X(v).toFixed(1)}" y="${H - m.b + 15}" font-size="11" text-anchor="middle" fill="#475569">${esc(rotX(v))}</text>`).join('')
         + yTicks.map((v) => `<line x1="${m.e}" y1="${Y(v).toFixed(1)}" x2="${W - m.d}" y2="${Y(v).toFixed(1)}" stroke="#e2e8f0"/><text x="${m.e - 6}" y="${(Y(v) + 4).toFixed(1)}" font-size="11" text-anchor="end" fill="#475569">${esc(fmtN(v))}</text>`).join('');
     const linhas = series.map((s) => {
         const pts = s.ys.map((y, i) => `${X(xs[i]).toFixed(1)},${Y(y).toFixed(1)}`).join(' ');
