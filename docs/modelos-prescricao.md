@@ -3,7 +3,7 @@
 **Objetivo (pedido do João):** ter, para cada medicação, modelos de prescrição prontos no formato da caixa de blocos (dose, via, a cada, durante, momento, condição, observação), para o médico escolher em vez de montar do zero.
 
 ## O que já existe neste piloto
-- **161 modelos** em `public/src/data/modelosPrescricao.js` (lotes 1 e 2 à mão; lote 3 em linhas compactas em `data/modelosLinhasAdulto.js`, lidas por `utils/modelosLinhas.js`). Todos `status: 'a_conferir'`; só o João marca "revisado".
+- **249 modelos** (lote 4 em `data/modelosLinhasAdulto4.js`) em `public/src/data/modelosPrescricao.js` (lotes 1 e 2 à mão; lote 3 em linhas compactas em `data/modelosLinhasAdulto.js`, lidas por `utils/modelosLinhas.js`). Todos `status: 'a_conferir'`; só o João marca "revisado".
 - Cada modelo guarda a `posology` no mesmo formato da caixa de blocos (ver `docs/modulo-receitas-medicas.md`, seção 6). O texto da receita **não é digitado**: é gerado por `composePosology`. Exemplo: "Tomar 1 cápsula por via oral, de 8/8 horas, por 7 dias." (amoxicilina 500 mg).
 - `public/src/utils/modelosPrescricao.js`: `modelosDoAtivo(slug, publico)`, `montarItem(modelo, nome)` (devolve o item da receita já com `usage`, `total` sugerido e `posology` em sincronia) e `conferirModelo`.
 - Pediatria usa a fórmula do Σ (`ml_conc`: mg/kg por dose ÷ concentração, em mL, arredondando para baixo, com teto em mg); só calcula com o peso do paciente preenchido.
