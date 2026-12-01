@@ -4,7 +4,7 @@ import { MODELOS_PRESCRICAO } from '../data/modelosPrescricao.js';
 import { estadoModelo, aplicarRevisaoLote, validarMeta, impressaoModelo, LOTES } from './revisaoModelos.js';
 
 test('lotes e estados', () => {
-    assert.deepEqual(LOTES(MODELOS_PRESCRICAO), [1, 2, 3]);
+    assert.deepEqual(LOTES(MODELOS_PRESCRICAO), [1, 2, 3, 4]);
     assert.ok(MODELOS_PRESCRICAO.every((m) => m.lote >= 1));
     const m = MODELOS_PRESCRICAO[0];
     assert.equal(estadoModelo(m, undefined), 'a_conferir');
