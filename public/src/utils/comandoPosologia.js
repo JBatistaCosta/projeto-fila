@@ -1,7 +1,7 @@
 // Barra de comando da posologia: lê uma linha digitada ("1cp vo 8/8h 7d", "15mg/kg 6/6h ?febre") e devolve a posologia
 // estruturada (mesma da caixa de blocos), os chips reconhecidos e o que não foi entendido. Sem Firebase, só regras de texto.
 // Nada é adivinhado em silêncio: o que não é reconhecido volta em `desconhecidos` e a tela não aplica até o médico corrigir.
-import { normalizePosology, validatePosology, composePosology, parseFrequencyInput, parseDurationInput, DOSE_UNITS, ROUTES } from './posology.js';
+import { normalizePosology, validatePosology, composePosology, durationText, parseFrequencyInput, parseDurationInput, DOSE_UNITS, ROUTES } from './posology.js';
 
 const SEM = (t) => String(t ?? '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
 
@@ -73,6 +73,7 @@ export function parseComando(texto, base = null) {
 
     for (let i = 0; i < toks.length; i++) {
         const t = toks[i];
+        if (!p.dose && (t === 'pausa' || t === 'pausar' || t === 'suspender')) { p.dose = { qty: '0', unit: 'comprimido' }; marca(t, 'pausa'); continue; }
         if (!p.dose) {
             const d = lerDose(t, toks[i + 1]);
             if (d) { p.dose = { qty: d.qty, unit: d.unit }; marca(d.usou === 2 ? `${t} ${toks[i + 1]}` : t, 'dose'); i += d.usou - 1; continue; }
@@ -92,6 +93,14 @@ export function parseComando(texto, base = null) {
     if (base) { p.route ??= base.route; p.frequency ??= base.frequency; p.timing ??= base.timing; }
     if (p.condition && !p.frequency) p.frequency = { kind: 'prn', value: '' };
     const posology = normalizePosology({ ...p, notes: p.notes, note_modes: p.notes.map(() => 'sentence') });
+    // Dose zero = PAUSA ("0cp 6d", "pausa 6d"): só a duração importa; sem dose, via nem frequência
+    const pausa = !!posology?.dose && Number(String(posology.dose.qty).replace(',', '.')) === 0;
+    if (pausa) {
+        const e = [];
+        if (!posology.duration || posology.duration.unit === 'continuo') e.push('A pausa precisa de duração (ex.: 6d).');
+        const frase = e.length ? '' : `Não tomar ${durationText(posology.duration)} (pausa).`;
+        return { posology, chips, desconhecidos, erros: e, frase, pausa: true };
+    }
     const erros = posology ? validatePosology(posology) : [];
     if (posology && !posology.dose) erros.push('Falta a dose (ex.: 1cp, 5ml, 500mg).');
     if (posology && !posology.route) erros.push('Falta a via (ex.: vo, iv, im, sc, top).');
@@ -99,5 +108,5 @@ export function parseComando(texto, base = null) {
     return { posology, chips, desconhecidos, erros, frase: posology ? composePosology(posology) : '' };
 }
 
-export const CHIP_ROTULO = { dose: 'Dose', via: 'Via', frequencia: 'A cada', duracao: 'Durante', momento: 'Momento', condicao: 'Condição', obs: 'Observação' };
+export const CHIP_ROTULO = { pausa: 'Pausa', dose: 'Dose', via: 'Via', frequencia: 'A cada', duracao: 'Durante', momento: 'Momento', condicao: 'Condição', obs: 'Observação' };
 export { DOSE_UNITS, ROUTES };

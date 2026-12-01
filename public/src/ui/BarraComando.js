@@ -5,7 +5,7 @@ import { CHIP_ROTULO } from '../utils/comandoPosologia.js';
 import { parseFases } from '../utils/fasesPosologia.js';
 
 const esc = (s) => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
-const COR = { dose: '#dbeafe', via: '#ccfbf1', frequencia: '#fef3c7', duracao: '#ede9fe', momento: '#ffedd5', condicao: '#fce7f3', obs: '#e5e7eb' };
+const COR = { pausa: '#fee2e2', dose: '#dbeafe', via: '#ccfbf1', frequencia: '#fef3c7', duracao: '#ede9fe', momento: '#ffedd5', condicao: '#fce7f3', obs: '#e5e7eb' };
 
 /**
  * @param {HTMLElement} root contém `#cmd-host`

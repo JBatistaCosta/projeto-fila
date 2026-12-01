@@ -23,3 +23,18 @@ test('uma fase só continua igual e o FHIR numera as fases', () => {
     const di = fasesParaFhir(f.posologias);
     assert.deepEqual(di.map((d) => d.sequence), [1, 2]);
 });
+
+test('"0cp 6d" e "pausa 6d" no meio são pausas; a fase seguinte herda da anterior à pausa', () => {
+    for (const mid of ['0cp 6d', 'pausa 6d']) {
+        const r = parseFases(`1cp vo 24h 5d > ${mid} > 1cp 5d`);
+        assert.deepEqual(r.erros, [], mid);
+        assert.equal(r.frase, 'Tomar 1 comprimido por via oral, de 24/24 horas, por 5 dias. Em seguida, não tomar por 6 dias (pausa). Em seguida, tomar 1 comprimido por via oral, de 24/24 horas, por 5 dias.');
+        assert.deepEqual(r.total, { qty: '10', unit: 'comprimido' });
+    }
+});
+
+test('pausa sem duração, no início ou no fim dá erro', () => {
+    assert.ok(parseFases('1cp vo 24h 5d > pausa > 1cp 5d').erros.some((e) => /duração/.test(e)));
+    assert.ok(parseFases('0cp 6d > 1cp vo 24h 5d').erros.some((e) => /primeira/.test(e)));
+    assert.ok(parseFases('1cp vo 24h 5d > 0cp 6d').erros.some((e) => /última/.test(e)));
+});
