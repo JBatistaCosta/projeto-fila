@@ -44,7 +44,7 @@ function duracao(t) {
 }
 
 /** Converte linhas em modelos. `publico`: 'adulto' | 'pediatrico'. Os ids seguem "ativo.publico.n". */
-export function expandirLinhas(linhas, publico, contagem = {}) {
+export function expandirLinhas(linhas, publico, contagem = {}, lote = 3) {
     return linhas.map((linha) => {
         const c = linha.split('|').map((s) => s.trim());
         if (c.length !== 11) throw new Error(`linha com ${c.length} campos (esperado 11): ${linha}`);
@@ -56,7 +56,7 @@ export function expandirLinhas(linhas, publico, contagem = {}) {
         const du = duracao(dur); if (du) posology.duration = du;
         if (!vazio(mom)) posology.timing = MOMENTOS[mom] || mom;
         if (!vazio(cond)) posology.condition = cond;
-        const m = { id: `${key}.${contagem[key]}`, ativo, titulo, publico, indicacao, apresentacao, posology };
+        const m = { id: `${key}.${contagem[key]}`, lote, ativo, titulo, publico, indicacao, apresentacao, posology };
         if (!vazio(alerta)) m.alerta = alerta;
         return { ...m, fonte: FONTE, trecho: null, status: 'a_conferir' };
     });

@@ -247,4 +247,8 @@ const contagem = {};
 MODELOS_MANUAIS.forEach((m) => { const k = `${m.ativo}.${m.publico}`; contagem[k] = (contagem[k] || 0) + 1; });
 
 /** Modelos escritos à mão (lotes 1 e 2) + modelos em linhas compactas (lote 3 em diante). */
-export const MODELOS_PRESCRICAO = [...MODELOS_MANUAIS, ...expandirLinhas(LINHAS_ADULTO, 'adulto', contagem)];
+// `lote`: 1 e 2 = escritos à mão (22 e o restante); 3 em diante = linhas compactas. A aba de revisão do Super Admin revisa por lote.
+export const MODELOS_PRESCRICAO = [
+    ...MODELOS_MANUAIS.map((m, i) => ({ ...m, lote: i < 22 ? 1 : 2 })),
+    ...expandirLinhas(LINHAS_ADULTO, 'adulto', contagem, 3),
+];
