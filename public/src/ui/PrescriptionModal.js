@@ -42,6 +42,7 @@ import { suggestAdministration } from '../utils/medSuggest.js';
 import { pickedMedFromDataset, restorePickedMed, pickedCardModel } from '../utils/pickedMed.js';
 import { validatePosology, composePosology } from '../utils/posology.js';
 import { bindPosologyBlocks } from './PosologyBlocks.js';
+import { bindBarraComando } from './BarraComando.js';
 import { bindCasesPanel } from './CasesPanel.js';
 import { bindMatrixPicker } from './MatrixPicker.js';
 import { bindTotalSigma } from './TotalSigma.js';
@@ -948,6 +949,10 @@ export class PrescriptionModal {
             previewFormula: (formula, extra) => this.resolveFormulas(formula, document.getElementById('presc-weight')?.value || '', document.getElementById('presc-dob')?.value || '', extra),
             onHelp: () => showFormulaHelp(),
         });
+        // Barra extra de digitação rápida ("1cp vo 8/8h 7d"): preenche a caixa de blocos e gera o texto
+        this._cmd = bindBarraComando(this.container, {
+            aplicar: async (p) => { this._posology.fill(p); await this.handleGeneratePosology(); },
+        });
         // Casos: prescrição por idade, peso, altura, SC ou alergia (cada caso usa os mesmos campos de posologia e total)
         this._cases = bindCasesPanel(this.container, {
             captureRx: () => ({
@@ -969,7 +974,7 @@ export class PrescriptionModal {
                 { ...this.prepareContext(document.getElementById('presc-weight')?.value || '', document.getElementById('presc-dob')?.value || ''), ...vars }
             ),
         });
-        if (this._isViewOnly) { this._posology.setReadOnly(true); this._totalSigma.setReadOnly(true); this._cases.setReadOnly(true); }
+        if (this._isViewOnly) { this._cmd?.setReadOnly(true); this._posology.setReadOnly(true); this._totalSigma.setReadOnly(true); this._cases.setReadOnly(true); }
         const btnPosGen = this.container.querySelector('#btn-pos-generate');
         if (btnPosGen) btnPosGen.onclick = () => this.handleGeneratePosology();
 

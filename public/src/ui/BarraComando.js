@@ -1,0 +1,57 @@
+// src/ui/BarraComando.js
+// Barra extra de digitação rápida da posologia ("1cp vo 8/8h 7d"). Mostra os chips reconhecidos e a frase pronta ao vivo;
+// Enter (ou "Aplicar") preenche a caixa de blocos. Não substitui os blocos: é um atalho. Regras de leitura em utils/comandoPosologia.js.
+import { parseComando, CHIP_ROTULO } from '../utils/comandoPosologia.js';
+
+const esc = (s) => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+const COR = { dose: '#dbeafe', via: '#ccfbf1', frequencia: '#fef3c7', duracao: '#ede9fe', momento: '#ffedd5', condicao: '#fce7f3', obs: '#e5e7eb' };
+
+/**
+ * @param {HTMLElement} root contém `#cmd-host`
+ * @param {{ aplicar: (posology: object) => (void|Promise<void>) }} opcoes
+ */
+export function bindBarraComando(root, { aplicar }) {
+    const host = root.querySelector('#cmd-host');
+    if (!host) return { setReadOnly() {} };
+    host.innerHTML = `
+        <div class="border border-indigo-200 rounded bg-indigo-50/40 p-2 space-y-1.5" data-cmd-wrap>
+            <div class="flex items-center gap-2">
+                <span class="text-[11px] font-bold text-indigo-700 whitespace-nowrap">Digitação rápida</span>
+                <input type="text" data-cmd-input autocomplete="off" spellcheck="false" class="flex-1 px-2 py-1.5 rounded border border-indigo-200 text-sm font-mono" placeholder="Ex.: 1cp vo 8/8h 7d    ·    5ml vo 6/6h ?febre    ·    1cp vo 12/12h apos uc">
+                <button type="button" data-cmd-aplicar class="shrink-0 bg-indigo-600 hover:bg-indigo-500 text-white font-bold px-3 py-1.5 rounded text-xs disabled:opacity-40" disabled>Aplicar</button>
+            </div>
+            <div data-cmd-chips class="flex flex-wrap gap-1"></div>
+            <div data-cmd-frase class="text-sm text-gray-800"></div>
+            <div data-cmd-aviso class="text-xs text-red-600"></div>
+            <div class="text-[10px] text-gray-500">dose (1cp, 5ml, 500mg, ½cp) · via (vo, iv, im, sc, top…) · 8/8h, q6h, 2x, 3x/dia, 1x/sem, sos, du · 7d, 2s, 1m, uc · apos, antes, jejum, hs, manha, noite · ?febre ou "se dor" · #observação</div>
+        </div>`;
+    const input = host.querySelector('[data-cmd-input]');
+    const chipsEl = host.querySelector('[data-cmd-chips]');
+    const fraseEl = host.querySelector('[data-cmd-frase]');
+    const avisoEl = host.querySelector('[data-cmd-aviso]');
+    const btn = host.querySelector('[data-cmd-aplicar]');
+    let atual = null;
+
+    function atualizar() {
+        const r = parseComando(input.value);
+        atual = r;
+        chipsEl.innerHTML = r.chips.map((c) => `<span class="px-2 py-0.5 rounded-full text-[11px] font-semibold text-gray-800" style="background:${COR[c.tipo]}" title="${esc(CHIP_ROTULO[c.tipo])}">${esc(CHIP_ROTULO[c.tipo])}: ${esc(c.texto)}</span>`).join('')
+            + r.desconhecidos.map((d) => `<span class="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-red-100 text-red-700" title="Não entendi">? ${esc(d)}</span>`).join('');
+        fraseEl.textContent = r.frase ? `→ ${r.frase}` : '';
+        const problemas = [...(r.desconhecidos.length ? [`Não entendi: ${r.desconhecidos.join(', ')}.`] : []), ...(input.value.trim() ? r.erros : [])];
+        avisoEl.textContent = problemas.join(' ');
+        btn.disabled = !(r.posology && r.frase && !r.desconhecidos.length && !r.erros.length);
+    }
+
+    async function aplicarAgora() {
+        if (btn.disabled || !atual?.posology) return;
+        await aplicar(atual.posology);
+        input.value = '';
+        atualizar();
+    }
+
+    input.addEventListener('input', atualizar);
+    input.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); aplicarAgora(); } });
+    btn.addEventListener('click', aplicarAgora);
+    return { setReadOnly(on) { input.disabled = !!on; if (on) btn.disabled = true; host.style.display = on ? 'none' : ''; } };
+}
