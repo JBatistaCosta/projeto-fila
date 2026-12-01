@@ -14,6 +14,9 @@
 //   fonte      de onde vem; `trecho` fica null enquanto o trecho da bula não for copiado e conferido
 // Para incluir/ajustar: edite aqui, rode `node --test public/src/utils/modelosPrescricao.test.mjs` e documente em docs/modelos-prescricao.md.
 
+import { expandirLinhas } from '../utils/modelosLinhas.js';
+import { LINHAS_ADULTO } from './modelosLinhasAdulto.js';
+
 const FONTE_PADRAO = 'Posologia usual da bula do medicamento de referência e do Formulário Terapêutico Nacional (RENAME); trecho ainda não copiado';
 
 const adulto = (ativo, n, titulo, indicacao, apresentacao, posology, extra = {}) => ({
@@ -33,7 +36,7 @@ const cada = (h) => ({ kind: 'interval', value: String(h) });
 const dias = (n) => ({ value: String(n), unit: 'dias' });
 const continuo = { value: '', unit: 'continuo' };
 
-export const MODELOS_PRESCRICAO = [
+const MODELOS_MANUAIS = [
     // ---- Dor, febre e inflamação ----
     adulto('dipirona', 1, 'Dor ou febre, 6/6 h, 3 dias', 'Dor leve a moderada ou febre', 'Comprimido 500 mg',
         { dose: { qty: '1', unit: 'comprimido' }, route: oral, frequency: cada(6), duration: dias(3), condition: 'se dor ou febre' },
@@ -239,3 +242,9 @@ export const MODELOS_PRESCRICAO = [
         { dose: mlPorKg(12.5, 50, 500), route: oral, frequency: cada(6), duration: dias(7) },
         { alerta: 'Antimicrobiano: receita com retenção. Conferir a concentração do frasco.' }),
 ];
+
+const contagem = {};
+MODELOS_MANUAIS.forEach((m) => { const k = `${m.ativo}.${m.publico}`; contagem[k] = (contagem[k] || 0) + 1; });
+
+/** Modelos escritos à mão (lotes 1 e 2) + modelos em linhas compactas (lote 3 em diante). */
+export const MODELOS_PRESCRICAO = [...MODELOS_MANUAIS, ...expandirLinhas(LINHAS_ADULTO, 'adulto', contagem)];

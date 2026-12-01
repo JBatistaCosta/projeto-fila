@@ -41,3 +41,9 @@ test('dose do modelo adulto não passa da dose máxima por dia/por dose da tabel
         }
     }
 });
+
+test('modelos em linhas: vírgula decimal e frequência semanal', () => {
+    const it = montarItem(MODELOS_PRESCRICAO.find((m) => m.id === 'semaglutida.adulto.1'), 'x');
+    assert.match(it.usage, /0,25 mg/);
+    assert.match(it.usage, /1 vez por semana/);
+});
