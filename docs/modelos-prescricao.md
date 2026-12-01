@@ -33,3 +33,8 @@ Super Admin › Segurança › **Modelos de prescrição** (`ui/RevisaoModelosPa
 - Por enquanto a revisão **não muda nada para o médico** (os modelos ainda não estão ligados à receita).
 - Novo lote: acrescentar linhas em `data/modelosLinhas*.js` com o `lote` seguinte (em `data/modelosPrescricao.js`) e rodar os testes.
 - Testes: `node --test public/src/utils/modelosPrescricao.test.mjs public/src/utils/revisaoModelos.test.mjs`; navegador: `node tests/browser/revisaoModelos.e2e.mjs`.
+
+## Travas de segurança da dose e exportação para FHIR (01/12/2026)
+- **Quantidade escrita com segurança** (`qtyTexto` em `utils/posology.js`, regra do NHS Dose Syntax): zero à esquerda obrigatório (".5" → "0,5"), zero à direita proibido ("5,0" → "5"; "0,50" → "0,5"), vírgula decimal. Vale para todo texto gerado por `composePosology` (receita, modelos). Fórmulas (`${...}`) não mudam.
+- **Ainda não feito, aguarda decisão do João:** escrever "unidades" no lugar de "UI" e "microgramas" no lugar de "mcg" no texto impresso (o NHS faz isso; muda o que já se imprime hoje).
+- **Exportação para HL7 FHIR R4** (`utils/fhirDosage.js`, teste `fhirDosage.test.mjs`): `posologiaParaFhir(posology, texto, sequence)` gera um `dosageInstruction` (via em SNOMED CT, `timing.repeat` com frequência/período/`boundsDuration`/`when`, `doseAndRate.doseQuantity` em UCUM, `asNeededCodeableConcept`, `additionalInstruction`); `itemParaMedicationRequest(item)` monta um `MedicationRequest` rascunho. Dose por fórmula (peso) não vira `doseQuantity` (sem valor fixo). Códigos SNOMED/UCUM **a conferir**. Só gera dados; nada é enviado. Ainda sem fases (`sequence` > 1), diluente e velocidade de infusão (hospitalar).
