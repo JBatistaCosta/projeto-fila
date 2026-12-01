@@ -36,12 +36,12 @@ test('montarLme normaliza e limita', () => {
 test('faltandoObrigatorios lista o que falta e some quando completo', () => {
     const vazio = montarLme({});
     const f = faltandoObrigatorios(vazio);
-    assert.ok(f.some((x) => x.startsWith('1 -')) && f.some((x) => x.startsWith('9 -')) && f.some((x) => x.startsWith('19 -')));
+    assert.ok(f.some((x) => x.startsWith('1 -')) && f.some((x) => x.startsWith('9 -')) && f.some((x) => x.startsWith('19 -')) && f.some((x) => x.startsWith('21 -')));
     const completo = montarLme({
         estabelecimento: { cnes: '1234567' }, paciente: { nome: 'M', mae: 'N', peso: '70', altura: '165' },
         medicamentos: [{ nome: 'X', qtdes: ['2'] }], cid: 'M05', anamnese: 'texto',
         tratamentoPrevio: { resposta: 'NAO' }, incapaz: { resposta: 'NAO' },
-        medico: { nome: 'Dr', cns: '898001234567890', data: '26/11/2026' }, extras: { raca: 'Branca' },
+        medico: { nome: 'Dr', cns: '898001234567890', data: '26/11/2026' }, extras: { raca: 'Branca', documentoTipo: 'CNS', documentoNumero: '700000000000005' },
     });
     assert.deepEqual(faltandoObrigatorios(completo), []);
 });

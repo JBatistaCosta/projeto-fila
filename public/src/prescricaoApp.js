@@ -1145,6 +1145,9 @@ async function novoExameImpl({ tipo = 'lab', cadastrado = null, nome = '', pedid
         id: cadastrado ? cadastrado.id : 'novo', name: nomePac,
         birthdate: cadastrado?.birthdate || '', gender: cadastrado?.gender || '', cpf: cadastrado?.cpf || '',
         cns: cadastrado?.cns || '', address: cadastrado?.address || '', allergies: cadastrado?.allergies || '',   // alergias: só para o aviso de contraste
+        // para o laudo APAC (mãe, telefones e endereço em campos)
+        nomeMae: cadastrado?.nomeMae || '', telefone: cadastrado?.telefone || '', enderecoDet: cadastrado?.enderecoDet || null,
+        contatoNome: cadastrado?.contatoNome || '', contatoParentesco: cadastrado?.contatoParentesco || '', contatoTelefone: cadastrado?.contatoTelefone || '',
     };
     const idLinha = `ex_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
     const modal = tipo === 'imagem' ? new ExamModal(app.user.uid) : new LabExamModal(app.user.uid);
@@ -1179,7 +1182,7 @@ async function abrirLme(snapshot = {}) {
     abrirLmeDialog({
         paciente: {
             nome: nomeParaImpressao(snapshot.name || c?.name || '', modoNomeImpressao(app.profissional)), mae: c?.nomeMae || '', peso: snapshot.weight || c?.weight || '', altura: snapshot.height || c?.height || '',
-            telefone: c?.telefone || '', email: c?.email || '', cpf: snapshot.cpf || c?.cpf || '', cns: c?.cns || '',
+            telefone: c?.telefone || '', telefone2: c?.contatoTelefone || '', email: c?.email || '', cpf: snapshot.cpf || c?.cpf || '', cns: c?.cns || '',
         },
         medicamentos: linhasDeMedicamentos(snapshot.items || [], (i) => !!altoCustoLmeDoItem(i), (i) => altoCustoLmeDoItem(i) || ''),
         config: state.config || {},

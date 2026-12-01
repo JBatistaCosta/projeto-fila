@@ -461,12 +461,13 @@ export class ExamModal {
      */
     /** Abre a janela de conferência do laudo APAC com os dados do pedido (nada é gravado). */
     async abrirApac() {
+        const { dadosPacienteSus } = await import('../utils/dadosSus.js');
         const [{ abrirApacDialog }, { PrintUtils }] = await Promise.all([import('./ApacDialog.js'), import('./PrintUtils.js')]);
         const pd = this.patientData || {};
         const info = PrintUtils.resolveDoctorInfo(window.state?.user || {});
         const ls = info.localSettings || {};
         abrirApacDialog({
-            paciente: { nome: pd.name || '', cns: pd.cns || '', sexo: pd.gender || '', nascimento: pd.birthdate || '', mae: pd.nomeMae || '', telefone: pd.telefone || '', endereco: pd.address || '' },
+            paciente: { nome: pd.name || '', sexo: pd.gender || '', nascimento: pd.birthdate || '', ...dadosPacienteSus(pd) },
             exames: [...this.pendingExams],
             cid: this.container.querySelector('#exam-modal-cid')?.value?.trim() || '',
             justificativa: this.container.querySelector('#exam-modal-justification')?.value?.trim() || '',

@@ -1047,8 +1047,14 @@ assert.match(htmlImg, /Obs: Comparar com exame anterior/);
 // laudo APAC (SUS): botão só no módulo do médico; abre conferência preenchida; imprime com código SIGTAP, CID e campos do formulário
 assert.ok(await pg.locator('#btn-apac-exam').isVisible());
 await pg.evaluate(() => { window.__ultimoHtml = ''; });   // o stub de window.open (acima) guarda o último HTML impresso
+// cadastro completo do paciente: CNS, mãe, endereço em campos e responsável vão para o laudo
+await pg.evaluate(() => Object.assign(window.__prescricao.examModal.patientData, { cns: '700000000000005', nomeMae: 'Maria da Conceição', telefone: '(88) 99999-0000',
+  enderecoDet: { logradouro: 'Rua A', numero: '10', bairro: 'Centro', cidade: 'Mucambo', uf: 'CE', cep: '62170000' }, contatoNome: 'Ana', contatoTelefone: '(88) 98888-0000' }));
 await pg.click('#btn-apac-exam');
 await pg.locator('#apac-overlay').waitFor();
+assert.equal(await pg.inputValue('#apac-mae'), 'Maria da Conceição'); assert.equal(await pg.inputValue('#apac-end'), 'Rua A, 10 — Centro');
+assert.equal(await pg.inputValue('#apac-mun'), 'Mucambo'); assert.equal(await pg.inputValue('#apac-uf'), 'CE'); assert.equal(await pg.inputValue('#apac-cep'), '62170-000');
+assert.equal(await pg.inputValue('#apac-resp'), 'Ana'); assert.equal(await pg.inputValue('#apac-telresp'), '(88) 98888-0000');
 assert.match(await pg.inputValue('#apac-cid1'), /^J18\.9$/);
 assert.ok(await pg.locator('#apac-procs [data-inc]').count() >= 1, 'lista os exames com código SUS');
 await pg.fill('#apac-prontuario', '12345'); await pg.selectOption('#apac-raca', 'Parda'); await pg.fill('#apac-cep', '62170-000');
@@ -1056,6 +1062,7 @@ await pg.click('#apac-print');
 await pg.waitForFunction(() => /apac-fls1/.test(window.__ultimoHtml || ''));
 const htmlApac = await pg.evaluate(() => window.__ultimoHtml);
 assert.match(htmlApac, /apac-fls1\.png/); assert.match(htmlApac, /12345/); assert.match(htmlApac, /Parda/);
+assert.match(htmlApac, /Maria da Conceição/); assert.match(htmlApac, /Rua A, 10/);
 await pg.keyboard.press('Escape'); await pg.waitForTimeout(100);
 assert.equal(await pg.locator('#apac-overlay').count(), 0, 'Esc fecha só a janela do APAC');
 assert.ok(await pg.locator('#exam-modal-overlay').isVisible(), 'o pedido de exames continua aberto');

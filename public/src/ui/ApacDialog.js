@@ -1,6 +1,9 @@
 // Janela de conferência do laudo APAC: já vem preenchida com o pedido de exames; o médico completa o que falta e imprime.
 import { escapeHtml as esc } from '../utils/escapeHtml.js';
 import { RACAS_COR, escolherProcedimentos, montarApac, MAX_SECUNDARIOS, soDigitos } from '../utils/apac.js';
+import { mascaraCep } from '../utils/enderecoMedico.js';
+import { faltandoPacienteApac } from '../utils/dadosSus.js';
+import { perguntar } from './dialogos.js';
 import { ApacView } from './ApacView.js';
 import { PrintUtils } from './PrintUtils.js';
 
@@ -48,13 +51,13 @@ export function abrirApacDialog(ctx = {}) {
             <label class="block"><span class="block text-[10px] font-bold text-gray-500 uppercase mb-0.5">8 - Raça/cor</span><select id="apac-raca" class="w-full text-sm border border-gray-300 rounded px-2 py-1.5">${RACAS_COR.map((r) => `<option>${esc(r)}</option>`).join('')}</select></label>
             ${inp('apac-tel', '10 - Telefone (DDD + nº)', pac.telefone || '')}
             <div class="sm:col-span-3">${inp('apac-mae', '9 - Nome da mãe', pac.mae || '')}</div>
-            ${inp('apac-resp', '11 - Nome do responsável')}
-            ${inp('apac-telresp', '12 - Telefone do responsável')}
+            ${inp('apac-resp', '11 - Nome do responsável', pac.responsavel || '')}
+            ${inp('apac-telresp', '12 - Telefone do responsável', pac.telefoneResp || '')}
             <div></div>
             <div class="sm:col-span-3">${inp('apac-end', '13 - Endereço (rua, nº, bairro)', pac.endereco || '')}</div>
-            ${inp('apac-mun', '14 - Município de residência', cfg.cidade || '')}
+            ${inp('apac-mun', '14 - Município de residência', pac.municipio || '')}
             ${inp('apac-ibge', '15 - Cód. IBGE do município', '', 'inputmode="numeric" data-num="int" maxlength="7"')}
-            <div class="grid grid-cols-2 gap-2">${inp('apac-uf', '16 - UF', cfg.uf || '', 'maxlength="2"')}${inp('apac-cep', '17 - CEP', '', 'inputmode="numeric" maxlength="9"')}</div>
+            <div class="grid grid-cols-2 gap-2">${inp('apac-uf', '16 - UF', pac.uf || '', 'maxlength="2"')}${inp('apac-cep', '17 - CEP', mascaraCep(pac.cep || ''), 'inputmode="numeric" maxlength="9"')}</div>
           </section>
           <section class="grid grid-cols-1 sm:grid-cols-3 gap-2">
             <div class="sm:col-span-3 text-xs font-black text-emerald-700 uppercase">Justificativa</div>
@@ -101,7 +104,7 @@ export function abrirApacDialog(ctx = {}) {
     };
     q('apac-docnum').oninput = () => { docs[tipoAtual] = q('apac-docnum').value; if (tipoAtual === 'CNS') { try { localStorage.setItem('apacMedicoCns', soDigitos(q('apac-docnum').value)); } catch {} } };
 
-    q('apac-print').onclick = () => {
+    q('apac-print').onclick = async () => {
         const marcados = todos.map((p, i) => ({ ...p, qtde: Number(ov.querySelector(`[data-qtde="${i}"]`)?.value) || 1, _i: i })).filter((p) => ov.querySelector(`[data-inc="${p._i}"]`)?.checked);
         if (!marcados.length) { alert_('Marque pelo menos um procedimento.'); return; }
         const escolhido = Number(ov.querySelector('input[name="apac-principal"]:checked')?.value ?? 0);
@@ -115,6 +118,11 @@ export function abrirApacDialog(ctx = {}) {
             solicitante: { nome: q('apac-medico').value, data: q('apac-data').value, documento: q('apac-doctipo').value, numero: soDigitos(q('apac-docnum').value), conselho: q('apac-conselho').value, carimbo: q('apac-carimbo').checked },
             extras: { prontuario: q('apac-prontuario').value, raca: q('apac-raca').value, telefone: q('apac-tel').value, responsavel: q('apac-resp').value, telefoneResp: q('apac-telresp').value, endereco: q('apac-end').value, municipio: q('apac-mun').value, ibge: q('apac-ibge').value, uf: q('apac-uf').value, cep: q('apac-cep').value, cidPrincipal: q('apac-cid1').value, cidSecundario: q('apac-cid2').value, cidAssociadas: q('apac-cid3').value },
         });
+        const falta = faltandoPacienteApac(apac);
+        if (falta.length) {
+            const ok = await perguntar('Dados do paciente em branco', `O formulário APAC exige do paciente:\n• ${falta.join('\n• ')}\n\nCompletar no cadastro do paciente (aba Pacientes) ou nos campos acima. Imprimir assim mesmo?`, { confirmar: 'Imprimir assim mesmo', cancelar: 'Voltar e completar' });
+            if (!ok) return;
+        }
         if (resto.length > MAX_SECUNDARIOS) alert_(`O formulário comporta ${MAX_SECUNDARIOS} procedimentos secundários; os demais ficaram de fora. Emita outro laudo para eles.`);
         PrintUtils.openPrintWindow(ApacView.getPrintHTML(apac, { fundo: q('apac-fundo').checked }));
     };

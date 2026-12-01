@@ -6,6 +6,7 @@ import { LmeView } from './LmeView.js';
 import { PrintUtils } from './PrintUtils.js';
 import { searchCid10 } from '../services/cid10SearchService.js';
 import { perguntar } from './dialogos.js';
+import { documentoPadraoLme } from '../utils/dadosSus.js';
 import { fichasDoMedicamento, fichaPorCid, rotuloFicha } from '../utils/ceafFichas.js';
 import { gruposDaLista, cidsDaLista } from '../utils/ceafLista.js';
 import { blocoFichaHtml, listaImpressaHtml } from './CeafFichaView.js';
@@ -18,6 +19,7 @@ const hojeISO = () => new Date().toLocaleDateString('en-CA', { timeZone: 'Americ
  */
 export function abrirLmeDialog(ctx = {}) {
     const pac = ctx.paciente || {};
+    const docInicial = documentoPadraoLme(pac);   // CPF; sem CPF no cadastro, o CNS
     const cfg = ctx.config || {};
     const med = ctx.medico || {};
     const meds = ctx.medicamentos || [];
@@ -61,9 +63,9 @@ export function abrirLmeDialog(ctx = {}) {
             ${col(6, sel('lme-raca', '19 - Raça/cor/etnia', RACAS_LME))}
             ${col(12, inp('lme-etnia', '19 - Etnia (indígena)'), 'id="lme-etnia-wrap" hidden')}
             ${col(3, inp('lme-tel1', '20 - Telefone 1', pac.telefone || ''))}
-            ${col(3, inp('lme-tel2', '20 - Telefone 2'))}
+            ${col(3, inp('lme-tel2', '20 - Telefone 2', pac.telefone2 || ''))}
             ${col(2, sel('lme-doctipo', '21 - Documento', [{ v: 'CPF', t: 'CPF' }, { v: 'CNS', t: 'CNS' }]))}
-            ${col(4, inp('lme-docnum', '21 - Número', pac.cpf || '', 'inputmode="numeric"'))}
+            ${col(4, inp('lme-docnum', '21 - Número', (docInicial === 'CNS' ? pac.cns : pac.cpf) || '', 'inputmode="numeric"'))}
             ${col(12, inp('lme-email', '22 - E-mail do paciente', pac.email || ''))}
           </section>
           <section class="space-y-1">
@@ -119,7 +121,8 @@ export function abrirLmeDialog(ctx = {}) {
     ov.addEventListener('change', mostrar);
     // CPF e CNS do paciente: cada tipo guarda o seu número
     const docs = { CPF: pac.cpf || '', CNS: pac.cns || '' };
-    let tipoAtual = 'CPF';
+    let tipoAtual = docInicial;
+    q('lme-doctipo').value = docInicial;
     q('lme-doctipo').onchange = () => { docs[tipoAtual] = q('lme-docnum').value; tipoAtual = q('lme-doctipo').value; q('lme-docnum').value = docs[tipoAtual] || ''; };
     q('lme-docnum').oninput = () => { docs[tipoAtual] = q('lme-docnum').value; };
     q('lme-medcns').oninput = () => { try { localStorage.setItem('apacMedicoCns', soDigitos(q('lme-medcns').value)); } catch { /* sem armazenamento: segue */ } };
