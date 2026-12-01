@@ -246,7 +246,7 @@ export function validatePosology(p) {
     return errors;
 }
 
-function doseText(dose) {
+export function doseText(dose) {
     if (!dose?.qty || !dose?.unit) return '';
     const unit = DOSE_UNITS.find(u => u.value === dose.unit);
     if (!unit) return `${dose.qty} ${dose.unit}`;

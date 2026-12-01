@@ -36,7 +36,7 @@ import { inferPrescUnit, composeTotalString, parseTotalString } from '../utils/p
 import { computeTotal } from '../utils/totalCalc.js';
 import { getTarjaInfo, getTipoReceita, getReceitaBadge, exigeReceitaEspecial } from '../utils/controlType.js';
 import { rankByQuery, medFields } from '../utils/medFuzzy.js';
-import { buildMedDisplay, medDisplayLines, findSharedIngredients, formatConcentration } from '../utils/medDisplay.js';
+import { buildMedDisplay, medDisplayLines, findSharedIngredients, formatConcentration, NOME_RECEITA } from '../utils/medDisplay.js';
 import { idadeParaTexto } from '../utils/idade.js';
 import { suggestAdministration } from '../utils/medSuggest.js';
 import { pickedMedFromDataset, restorePickedMed, pickedCardModel } from '../utils/pickedMed.js';
@@ -469,6 +469,13 @@ export class PrescriptionModal {
                 cpf: document.getElementById('presc-cpf')?.value || '',
                 items: this.items,
             });
+        }
+
+        // Esquema do tratamento (módulo do médico): folha gráfica para o paciente, feita da própria receita
+        const planoBtn = this.container.querySelector('#btn-open-plano');
+        if (planoBtn && this.soloMode) {
+            planoBtn.style.display = '';
+            planoBtn.onclick = () => this.imprimirPlanoTratamento();
         }
 
         const val = (id) => (document.getElementById(id)?.value || '').trim();
@@ -2520,6 +2527,20 @@ export class PrescriptionModal {
                 if (e.target.id === 'type-selection-overlay') close(null);
             }
         });
+    }
+
+    /** Folha "Seu tratamento" (quadro do dia + linha do tempo) a partir dos itens da receita. */
+    async imprimirPlanoTratamento() {
+        const meds = this.items.filter((i) => !i.isObs && String(i.name || '').trim());
+        if (!meds.length) { Toast.error('Adicione ao menos um medicamento à receita.'); return; }
+        const [{ montarPlano }, { PlanoTratamentoView }, { PrintUtils }] = await Promise.all([
+            import('../utils/planoTratamento.js'), import('./PlanoTratamentoView.js'), import('./PrintUtils.js'),
+        ]);
+        const limpa = (t) => String(t ?? '').replace(/\s+/g, ' ').trim();
+        const plano = montarPlano(this.items, { nomeDe: (i) => limpa(medDisplayLines(i.display, i.name, NOME_RECEITA).title) || limpa(i.name) });
+        const info = PrintUtils.resolveDoctorInfo({});
+        const html = PlanoTratamentoView.getPrintHTML(plano, { paciente: { name: document.getElementById('presc-name')?.value || '' }, medico: { nome: info.doctorName } });
+        PrintUtils.openPrintWindow(html);
     }
 
     async printPrescription(tipoReceitaPreDefinido = null, { enviar = false } = {}) {
