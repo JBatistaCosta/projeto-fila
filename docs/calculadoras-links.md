@@ -1,6 +1,6 @@
 # Endereços das calculadoras (página pública)
 
-GERADO por `scripts/gerar-links-calculadoras.mjs` (não editar à mão). 64 calculadoras. Cada uma abre direto no **link curto /c/código** (regra `/c/**` do firebase.json; o formato antigo calculadoras.html#código também continua valendo); a página é aberta ao público (sem login, sem Firebase), mas não tem busca de paciente. O código (`id`) nunca muda; se uma calculadora for renomeada, o link continua valendo.
+GERADO por `scripts/gerar-links-calculadoras.mjs` (não editar à mão). 66 calculadoras. Cada uma abre direto no **link curto /c/código** (regra `/c/**` do firebase.json; o formato antigo calculadoras.html#código também continua valendo); a página é aberta ao público (sem login, sem Firebase), mas não tem busca de paciente. O código (`id`) nunca muda; se uma calculadora for renomeada, o link continua valendo.
 
 | Calculadora | Especialidade | Código | Link |
 |---|---|---|---|
@@ -23,6 +23,7 @@ GERADO por `scripts/gerar-links-calculadoras.mjs` (não editar à mão). 64 calc
 | Escala de coma de Glasgow | Urgência, Neurologia | `glasgow` | /c/glasgow |
 | Esclerose sistêmica: critérios ACR/EULAR 2013 | Reumatologia, Clínica médica | `ssc-2013` | /c/ssc-2013 |
 | Escore de Alvarado | Urgência, Cirurgia | `alvarado` | /c/alvarado |
+| Escore de Downes (desconforto respiratório do recém-nascido) | Pediatria, Urgência | `downes` | /c/downes |
 | Escore de Risco Global, Framingham 2008 (ER2020 da SBC) | Cardiologia, Clínica médica, Endocrinologia | `framingham-2008` | /c/framingham-2008 |
 | Escore de Wells (embolia pulmonar) | Urgência, Clínica médica | `wells-tep` | /c/wells-tep |
 | Escore de Wells (trombose venosa profunda) | Urgência, Clínica médica | `wells-tvp` | /c/wells-tvp |
@@ -60,6 +61,7 @@ GERADO por `scripts/gerar-links-calculadoras.mjs` (não editar à mão). 64 calc
 | Peso estimado pela altura do joelho e circunferência do braço (Chumlea) | Clínica médica, Endocrinologia | `chumlea-peso` | /c/chumlea-peso |
 | Poliangiite microscópica (MPA): critérios ACR/EULAR 2022 | Reumatologia, Nefrologia, Clínica médica | `mpa-2022` | /c/mpa-2022 |
 | Polimialgia reumática: critérios EULAR/ACR 2012 | Reumatologia, Clínica médica | `pmr-2012` | /c/pmr-2012 |
+| PRAM: gravidade da crise de asma na criança | Pediatria, Urgência | `pram` | /c/pram |
 | qSOFA (suspeita de sepse) | Urgência, Clínica médica | `qsofa` | /c/qsofa |
 | Risco cardiovascular em 10 anos (PREVENT, AHA) | Cardiologia, Clínica médica, Endocrinologia | `prevent-10a` | /c/prevent-10a |
 | Risco de DCV aterosclerótica em 10 anos (Pooled Cohort Equations, ACC/AHA) | Cardiologia, Clínica médica | `pce-2013` | /c/pce-2013 |
