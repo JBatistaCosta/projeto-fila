@@ -310,3 +310,11 @@ Total 68 calculadoras, "a conferir". O João notou que a tabela do POP difere do
 - `pews-rio`: **versão do POP PRO-PED-0001** (SMS-Rio/SUBHUE, 01/2025), com FC e FR numéricas por faixa etária, comportamento 0 a 3, vômito e nebulizador (+2 cada). Faixas 0; 1-2; 3-4; 5 ou mais; o fluxograma do POP está como **recomendação** (desligada por padrão no Gerenciador clínico).
 Diferenças principais: o original é qualitativo (cor, enchimento capilar, retração, oxigênio) e o do Rio usa só FC/FR numéricas; nebulização a cada 20 min (artigo) contra 15 min (POP); o original soma +2 uma vez.
 A conferir pelo João: no `pews-rio`, **lacunas** da tabela (ex.: FC 160-179 em menores de 3 meses) contam 1 ponto com aviso; linha do nebulizador ambígua; corte do 5; no `pews-brighton`, "acima do normal" depende da idade (o médico compara com a tabela do serviço); artigo de 2005 não lido.
+
+## 36. Doses e diluição de emergência, 02/12/2026
+Pedido do João; escopo escolhido: **adulto e criança, lista enxuta**. Três calculadoras (total 71), todas `a_conferir`, tema "dose", lógica em `public/src/utils/dosesEmergencia.js` (testes `dosesEmergencia.test.mjs`):
+- `emerg-parada`: adrenalina, amiodarona, lidocaína e energia de desfibrilação na criança (AHA 2020).
+- `emerg-intubacao`: etomidato, cetamina, propofol, succinilcolina, rocurônio e fentanil (referências públicas de sequência rápida).
+- `emerg-outras`: adenosina, atropina (bradicardia) e glicose (hipoglicemia grave).
+Entrada: tipo de paciente (adulto/criança) e peso. Saída por medicação: dose, volume a aspirar na concentração **assumida** (sempre escrita na linha) e preparo da diluição. Criança tem tetos (adrenalina 1 mg, amiodarona 300 mg, adenosina 6/12 mg, atropina 0,5 mg).
+A conferir pelo João: todas as doses e tetos contra a diretriz; concentrações dos frascos (adrenalina 0,1 mg/mL após diluir, succinilcolina 10 mg/mL, etc., variam por fabricante); succinilcolina da criança (2 mg/kg), propofol e fentanil (faixas de referências, não de diretriz AHA); glicose do adulto (25 g). Os valores principais foram confirmados em buscas secundárias, o texto oficial da AHA não foi lido linha a linha. Recomenda-se **ocultar da página pública** (Gerenciador clínico) até a revisão.
