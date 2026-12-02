@@ -16,8 +16,8 @@ function analisar(v) {
 }
 const opcoes = (lista) => lista.map(([valor, rotulo, pontos]) => ({ valor, rotulo, pontos }));
 export default {
-    id: 'pews',
-    nome: 'PEWS: escala de alerta precoce pediátrica',
+    id: 'pews-rio',
+    nome: 'PEWS: versão do protocolo SMS-Rio (FC e FR por faixa etária)',
     tipo: 'formula',
     especialidades: ['pediatria', 'urgencia'],
     finalidade: 'Somar pontos de frequência cardíaca, frequência respiratória, comportamento, vômitos no pós-operatório e uso de nebulizador para sinalizar risco de deterioração clínica da criança internada.',
@@ -74,7 +74,7 @@ export default {
         { id: 'lacunas', rotulo: 'Lacunas na tabela', descricao: 'A tabela do POP não pontua alguns intervalos de FC e FR (ex.: FC de 160 a 179 em menores de 3 meses; FC de 100 a 139 aos 12-17 anos). Aqui contam 1 ponto, com aviso. Confirmar a regra com o serviço.' },
         { id: 'nebulizador', rotulo: 'Linha do nebulizador', descricao: 'O texto da coluna 0 ("frequência maior que cada 15 min ou contínua") parece ambíguo; aqui só "a cada 15 minutos" pontua 2.' },
         { id: 'corte5', rotulo: 'Corte de 5 pontos', descricao: 'O fluxograma diz "3 ou 4" e ">5"; o 5 foi colocado na faixa alta.' },
-        { id: 'fonte', rotulo: 'Fonte', descricao: 'A tabela vem do POP PRO-PED-0001 (SMS-Rio/SUBHUE, 01/2025) enviado pelo João, sem link público; o artigo original (Monaghan 2005) não foi lido; a tabela vem do POP enviado pelo João.' },
+        { id: 'origem', rotulo: 'Origem da tabela', descricao: 'A tabela vem do POP PRO-PED-0001 (SMS-Rio/SUBHUE, 01/2025) enviado pelo João, sem link público; o artigo original (Monaghan 2005) não foi lido; a tabela vem do POP enviado pelo João.' },
     ],
     casosTeste: [
         { valores: { idade: 'a5a11', fc: '100', fr: '25' }, valor: 0, faixa: 'Escore 0', avisos: 0 },
