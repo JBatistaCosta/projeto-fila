@@ -1,6 +1,6 @@
 # Endereços das calculadoras (página pública)
 
-GERADO por `scripts/gerar-links-calculadoras.mjs` (não editar à mão). 66 calculadoras. Cada uma abre direto no **link curto /c/código** (regra `/c/**` do firebase.json; o formato antigo calculadoras.html#código também continua valendo); a página é aberta ao público (sem login, sem Firebase), mas não tem busca de paciente. O código (`id`) nunca muda; se uma calculadora for renomeada, o link continua valendo.
+GERADO por `scripts/gerar-links-calculadoras.mjs` (não editar à mão). 67 calculadoras. Cada uma abre direto no **link curto /c/código** (regra `/c/**` do firebase.json; o formato antigo calculadoras.html#código também continua valendo); a página é aberta ao público (sem login, sem Firebase), mas não tem busca de paciente. O código (`id`) nunca muda; se uma calculadora for renomeada, o link continua valendo.
 
 | Calculadora | Especialidade | Código | Link |
 |---|---|---|---|
@@ -59,6 +59,7 @@ GERADO por `scripts/gerar-links-calculadoras.mjs` (não editar à mão). 66 calc
 | Peso estimado com dobra subescapular (Chumlea 1988) | Clínica médica, Endocrinologia | `chumlea-peso-1988` | /c/chumlea-peso-1988 |
 | Peso estimado em paciente acamado (Rabito 2006) | Clínica médica, Endocrinologia | `rabito-peso` | /c/rabito-peso |
 | Peso estimado pela altura do joelho e circunferência do braço (Chumlea) | Clínica médica, Endocrinologia | `chumlea-peso` | /c/chumlea-peso |
+| PEWS: escala de alerta precoce pediátrica | Pediatria, Urgência | `pews` | /c/pews |
 | Poliangiite microscópica (MPA): critérios ACR/EULAR 2022 | Reumatologia, Nefrologia, Clínica médica | `mpa-2022` | /c/mpa-2022 |
 | Polimialgia reumática: critérios EULAR/ACR 2012 | Reumatologia, Clínica médica | `pmr-2012` | /c/pmr-2012 |
 | PRAM: gravidade da crise de asma na criança | Pediatria, Urgência | `pram` | /c/pram |
