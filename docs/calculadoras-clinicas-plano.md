@@ -303,3 +303,10 @@ Duas calculadoras de gravidade (total 66), "a conferir", só resultado e interpr
 - `pram`: asma na criança (Chalut 2000; Ducharme 2008). 5 itens, 0 a 12; leve 0-3, moderada 4-7, grave 8-12. As fontes publicam 9-12 para grave (sem o 8); aqui o 8 entra em grave. Conferir.
 - `downes`: desconforto respiratório do recém-nascido, 5 itens, 0 a 10; leve até 3, moderado 4-6, grave 7 ou mais. Itens e cortes conferidos só em fontes secundárias, que divergem; comparar com o protocolo do serviço.
 **PEWS (Brighton) ficou de fora**: a tabela completa (critérios cardiovasculares e a pontuação extra de nebulização/vômito) não foi achada em fonte confiável aberta; entra se o João mandar o artigo (Monaghan 2005, Paediatric Nursing) ou outra versão oficial.
+
+## 35. PEWS: duas versões, 02/12/2026
+Total 68 calculadoras, "a conferir". O João notou que a tabela do POP difere do original; por isso há duas:
+- `pews-brighton`: o **original** (Monaghan 2005), conforme a Tabela 1 de Özel 2024 (PDF enviado pelo João). Três domínios de 0 a 3 (comportamento; cardiovascular = maior entre cor/perfusão e FC; respiratório = maior entre FR, esforço e oxigênio) mais 2 pontos extras (vômito persistente no pós-operatório ou nebulização a cada 20 min, inclusive contínua). O artigo não traz faixas de risco: o resultado mostra a soma, os parciais e um aviso se algum domínio tem 3 pontos.
+- `pews-rio`: **versão do POP PRO-PED-0001** (SMS-Rio/SUBHUE, 01/2025), com FC e FR numéricas por faixa etária, comportamento 0 a 3, vômito e nebulizador (+2 cada). Faixas 0; 1-2; 3-4; 5 ou mais; o fluxograma do POP está como **recomendação** (desligada por padrão no Gerenciador clínico).
+Diferenças principais: o original é qualitativo (cor, enchimento capilar, retração, oxigênio) e o do Rio usa só FC/FR numéricas; nebulização a cada 20 min (artigo) contra 15 min (POP); o original soma +2 uma vez.
+A conferir pelo João: no `pews-rio`, **lacunas** da tabela (ex.: FC 160-179 em menores de 3 meses) contam 1 ponto com aviso; linha do nebulizador ambígua; corte do 5; no `pews-brighton`, "acima do normal" depende da idade (o médico compara com a tabela do serviço); artigo de 2005 não lido.
