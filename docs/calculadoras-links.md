@@ -1,6 +1,6 @@
 # Endereços das calculadoras (página pública)
 
-GERADO por `scripts/gerar-links-calculadoras.mjs` (não editar à mão). 71 calculadoras. Cada uma abre direto no **link curto /c/código** (regra `/c/**` do firebase.json; o formato antigo calculadoras.html#código também continua valendo); a página é aberta ao público (sem login, sem Firebase), mas não tem busca de paciente. O código (`id`) nunca muda; se uma calculadora for renomeada, o link continua valendo.
+GERADO por `scripts/gerar-links-calculadoras.mjs` (não editar à mão). 73 calculadoras. Cada uma abre direto no **link curto /c/código** (regra `/c/**` do firebase.json; o formato antigo calculadoras.html#código também continua valendo); a página é aberta ao público (sem login, sem Firebase), mas não tem busca de paciente. O código (`id`) nunca muda; se uma calculadora for renomeada, o link continua valendo.
 
 | Calculadora | Especialidade | Código | Link |
 |---|---|---|---|
@@ -49,6 +49,8 @@ GERADO por `scripts/gerar-links-calculadoras.mjs` (não editar à mão). 71 calc
 | Indicação de rastreamento de diabetes tipo 2 (SBD) | Endocrinologia, Clínica médica | `dm2-rastreamento-sbd` | /c/dm2-rastreamento-sbd |
 | Índice de Apgar | Pediatria, Urgência | `apgar` | /c/apgar |
 | Índice de massa corporal (IMC) | Clínica médica | `imc` | /c/imc |
+| Infusão contínua: da dose para mL/h | Urgência, Clínica médica, Pediatria | `infusao-ml-h` | /c/infusao-ml-h |
+| Infusão contínua: de mL/h para a dose | Urgência, Clínica médica, Pediatria | `infusao-dose` | /c/infusao-dose |
 | Início da insulina NPH no DM2 (SBD) | Endocrinologia, Clínica médica | `dm2-nph-inicio-sbd` | /c/dm2-nph-inicio-sbd |
 | Insulina rápida na refeição com correção (SBD) | Endocrinologia, Clínica médica | `insulina-bolus-correcao-sbd` | /c/insulina-bolus-correcao-sbd |
 | LDL-colesterol calculado (Friedewald) | Cardiologia, Endocrinologia, Clínica médica | `ldl-friedewald` | /c/ldl-friedewald |

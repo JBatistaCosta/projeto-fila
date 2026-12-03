@@ -318,3 +318,12 @@ Pedido do João; escopo escolhido: **adulto e criança, lista enxuta**. Três ca
 - `emerg-outras`: adenosina, atropina (bradicardia) e glicose (hipoglicemia grave).
 Entrada: tipo de paciente (adulto/criança) e peso. Saída por medicação: dose, volume a aspirar na concentração **assumida** (sempre escrita na linha) e preparo da diluição. Criança tem tetos (adrenalina 1 mg, amiodarona 300 mg, adenosina 6/12 mg, atropina 0,5 mg).
 A conferir pelo João: todas as doses e tetos contra a diretriz; concentrações dos frascos (adrenalina 0,1 mg/mL após diluir, succinilcolina 10 mg/mL, etc., variam por fabricante); succinilcolina da criança (2 mg/kg), propofol e fentanil (faixas de referências, não de diretriz AHA); glicose do adulto (25 g). Os valores principais foram confirmados em buscas secundárias, o texto oficial da AHA não foi lido linha a linha. Recomenda-se **ocultar da página pública** (Gerenciador clínico) até a revisão.
+
+## 37. Infusão contínua (mL/h), 03/12/2026
+
+Etapa 1 de "doses mais completas e práticas". Duas calculadoras de **conversão pura** (`infusao-ml-h`: dose → mL/h; `infusao-dose`: mL/h → dose), motor em `utils/infusoes.js`.
+- Usa a concentração da solução **que o médico preparou** (quantidade do fármaco ÷ volume final). Não há doses de referência, faixas nem concentrações assumidas: por isso não depende de bula nem de conduta.
+- Unidades: mcg/kg/min, mcg/kg/h, mg/kg/h, mg/kg/min, mcg/min, mg/h, U/min, U/h, U/kg/h; quantidade em mg, mcg ou U. Unidade por kg exige peso; mistura de unidades incompatíveis (massa x U) é recusada.
+- Extras: concentração, "para cada 1 mL/h" e volume em 24 h.
+- Tudo "a conferir". Próximas etapas: apresentação do frasco selecionável e mais fármacos (etapa 2); peso/tubo/lâmina por idade e cartão imprimível (etapa 3).
+
