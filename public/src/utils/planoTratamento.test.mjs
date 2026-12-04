@@ -28,7 +28,7 @@ test('linha do plano: intervalo, vezes ao dia, sob demanda, dose única, periód
 
 test('folha do paciente: quadro, linha do tempo e texto escapado', () => {
     const plano = montarPlano([
-        { name: 'Amoxicilina <b>', posology: P('1', 'cápsula', 'interval', '8', '7', 'dias') },
+        { name: 'Amoxicilina <b>', finalidade: 'Tratar <infecção>', posology: P('1', 'cápsula', 'interval', '8', '7', 'dias') },
         { name: 'Pomada', usage: 'Passar <i>à noite</i>.' },
         { name: 'Obs', isObs: true, usage: 'x' },
     ]);
@@ -37,4 +37,5 @@ test('folha do paciente: quadro, linha do tempo e texto escapado', () => {
     assert.ok(h.includes('Seu tratamento') && h.includes('Quando tomar, no dia a dia') && h.includes('Por quanto tempo'));
     assert.ok(h.includes('Amoxicilina &lt;b&gt;') && !h.includes('<b>Amoxicilina <b>'));
     assert.ok(h.includes('Passar &lt;i&gt;') && h.includes('06h'));
+    assert.ok(h.includes('Para: Tratar &lt;infecção&gt;'));
 });
