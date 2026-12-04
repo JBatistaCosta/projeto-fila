@@ -53,6 +53,14 @@ function linhaDoTempo(plano, inicio) {
     return `<h2>Por quanto tempo</h2><div class="tempo"><div class="eixo">${eixo}</div>${barras}</div>`;
 }
 
+const dataLonga = (iso) => new Date(`${iso}T12:00:00`).toLocaleDateString('pt-BR', { weekday: 'long', day: '2-digit', month: '2-digit', year: 'numeric' });
+function rodapeHtml(r = {}) {
+    const retorno = /^\d{4}-\d{2}-\d{2}$/.test(r?.retorno || '') ? r.retorno : '';
+    const exames = String(r?.exames || '').trim();
+    if (!retorno && !exames) return '';
+    return `<div class="volta">${retorno ? `<div><b>Voltar ao consultório em:</b> ${esc(dataLonga(retorno))}</div>` : ''}${exames ? `<div><b>Exames para levar:</b> ${esc(exames)}</div>` : ''}</div>`;
+}
+
 export const PlanoTratamentoView = {
     /** plano: resultado de montarPlano; ctx: { paciente: {name}, medico: {nome}, inicio: 'AAAA-MM-DD' } */
     getPrintHTML(plano, ctx = {}) {
@@ -85,6 +93,7 @@ td.on { background: color-mix(in srgb, var(--c) 18%, #fff); border-color: var(--
 .tr { position:absolute; left: 1mm; top: 6mm; font-size: 8.5pt; color:#333; white-space: nowrap; }
 .tl { padding-bottom: 2.6mm; }
 .extra { margin-top: 4mm; font-size: 10.5pt; } .extra li { margin-bottom: 1mm; }
+.volta { break-inside: avoid; margin-top: 4mm; padding: 3mm; border: 2px solid #111; border-radius: 2mm; font-size: 11.5pt; } .volta div + div { margin-top: 1.5mm; }
 .aviso { break-inside: avoid; margin-top: 5mm; padding: 3mm; border: 1px solid #999; border-radius: 2mm; font-size: 9.5pt; background:#fafafa; }
 </style></head><body>
 <h1>Seu tratamento<small>${esc(ctx.paciente?.name || '')}${ctx.medico?.nome ? ` · ${esc(ctx.medico.nome)}` : ''} · começando em ${esc(dataBR(new Date(`${inicio}T12:00:00`)))}</small></h1>
@@ -92,6 +101,7 @@ ${quadro}
 ${sob.length ? `<ul class="extra"><b>Só se precisar:</b>${sob.map((l) => `<li><b>${esc(l.nome)}</b>${l.finalidade ? ` (para: ${esc(l.finalidade)})` : ''}${l.dose ? ` — ${esc(l.dose)}` : ''}${l.condicao ? `, se ${esc(l.condicao.toLowerCase())}` : ''}${l.momento ? `, ${esc(l.momento.toLowerCase())}` : ''}</li>`).join('')}</ul>` : ''}
 ${livres.length ? `<ul class="extra"><b>Outras orientações da receita:</b>${livres.map((l) => `<li><b>${esc(l.nome)}</b> — ${esc(l.texto)}</li>`).join('')}</ul>` : ''}
 ${linhaDoTempo(plano, inicio)}
+${rodapeHtml(ctx.rodape)}
 <div class="aviso">Este esquema é um resumo da sua receita para ajudar a lembrar. Siga sempre o que está escrito na receita e as orientações do seu médico. Em caso de dúvida, não mude por conta própria: pergunte.</div>
 </body></html>`;
     },
