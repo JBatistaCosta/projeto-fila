@@ -5,6 +5,7 @@ export default {
     id: 'emerg-parada',
     nome: GRUPOS.parada.nome,
     tipo: 'formula',
+    impressao: true,
     especialidades: ['urgencia', 'pediatria', 'clinica_medica'],
     finalidade: 'Calcular dose, diluição e volume a aspirar de adrenalina, amiodarona e lidocaína na parada, e a energia de desfibrilação na criança.',
     populacao: 'Adultos e crianças em emergência, com peso conhecido ou estimado.',

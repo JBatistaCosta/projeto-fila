@@ -5,6 +5,7 @@ export default {
     id: 'emerg-intubacao',
     nome: GRUPOS.intubacao.nome,
     tipo: 'formula',
+    impressao: true,
     especialidades: ['urgencia', 'pediatria', 'clinica_medica'],
     finalidade: 'Calcular dose, diluição e volume a aspirar de etomidato, cetamina, propofol, succinilcolina, rocurônio e fentanil na sequência rápida de intubação.',
     populacao: 'Adultos e crianças em emergência, com peso conhecido ou estimado.',

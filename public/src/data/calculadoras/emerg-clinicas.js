@@ -5,6 +5,7 @@ export default {
     id: 'emerg-clinicas',
     nome: GRUPOS.clinicas.nome,
     tipo: 'formula',
+    impressao: true,
     especialidades: ['urgencia', 'pediatria', 'clinica_medica'],
     finalidade: 'Calcular dose e volume a aspirar de adrenalina IM, midazolam, diazepam, fenitoína, naloxona, flumazenil, magnésio, cálcio, bicarbonato, hidrocortisona e salbutamol em emergências clínicas.',
     populacao: 'Adultos e crianças em emergência, com peso conhecido ou estimado.',
