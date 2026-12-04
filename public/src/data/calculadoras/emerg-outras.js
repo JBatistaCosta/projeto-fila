@@ -5,6 +5,7 @@ export default {
     id: 'emerg-outras',
     nome: GRUPOS.outras.nome,
     tipo: 'formula',
+    impressao: true,
     especialidades: ['urgencia', 'pediatria', 'clinica_medica'],
     finalidade: 'Calcular dose, diluição e volume a aspirar de adenosina, atropina e glicose em taquicardia supraventricular, bradicardia e hipoglicemia grave.',
     populacao: 'Adultos e crianças em emergência, com peso conhecido ou estimado.',

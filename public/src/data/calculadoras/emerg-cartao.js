@@ -7,6 +7,7 @@ export default {
     id: 'emerg-cartao',
     nome: 'Cartão de emergência: peso, via aérea e doses',
     tipo: 'formula',
+    impressao: true,
     especialidades: ['urgencia', 'pediatria', 'clinica_medica'],
     finalidade: 'Reunir, para um paciente, o peso (medido ou estimado pela idade), o tubo traqueal e a lâmina, e as doses das calculadoras de emergência, para copiar para o prontuário ou imprimir.',
     populacao: 'Adultos e crianças em emergência. Na criança sem peso medido, informe a idade.',

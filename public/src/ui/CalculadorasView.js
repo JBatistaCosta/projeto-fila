@@ -105,7 +105,7 @@ export function htmlResultado(calc, r, cfg = null) {
             ${r.faixa?.recomendacao && recomendacaoAtiva(cfg, calc) ? `<div class="calc-rec"><b>Recomendação (a conferir):</b> ${esc(r.faixa.recomendacao)}<br><small>${esc(calc.recomendacoesFonte)}</small></div>` : ''}
             ${avisoAtivo(cfg, 'populacao') ? r.avisos.map(a => `<div class="aviso">⚠ ${esc(a)}</div>`).join('') : ''}
             ${r.marcados.length ? `<details><summary>Como foi calculado</summary><ul>${r.marcados.map(m => `<li>${esc(m.rotulo)} <b>${formatarPontos(m.pontos)}</b></li>`).join('')}</ul></details>` : ''}
-            <div class="linhas"><button class="btn prim" type="button" id="calc-copiar">Copiar texto para o prontuário</button></div>
+            <div class="linhas"><button class="btn prim" type="button" id="calc-copiar">Copiar texto para o prontuário</button>${calc.impressao ? '<button class="btn" type="button" data-calc-imprimir="a5" title="Imprime em folha A5 (meia folha), uma coluna">🖨 Imprimir A5</button><button class="btn" type="button" data-calc-imprimir="a4" title="Imprime em folha A4, duas colunas">🖨 Imprimir A4</button>' : ''}</div>
         </div>${aviso}`;
 }
 

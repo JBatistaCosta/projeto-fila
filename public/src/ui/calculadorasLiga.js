@@ -5,6 +5,17 @@ import { htmlResultado, htmlCalendario, estadoCalcInicial } from './Calculadoras
 import { calculadoraPorId } from '../data/calculadoras/index.js';
 import { calcular as calcularCalc, textoResultado as textoCalc, textoMarcos } from '../utils/calculadoras.js';
 import { aprimorarCampoData } from './CampoData.js';
+import { htmlImpressao } from '../utils/impressaoCalculadora.js';
+
+/** Abre a página de impressão da calculadora (A5 ou A4) numa janela e chama a impressão. Nada é gravado. */
+export function imprimirCalculadora(calc, r, formato) {
+    const w = window.open('', '_blank', 'width=900,height=800');
+    if (!w) return false;
+    w.document.write(htmlImpressao(calc, r, { formato, data: new Date().toLocaleDateString('pt-BR') }));
+    w.document.close();
+    w.onload = () => { w.focus(); w.print(); };
+    return true;
+}
 
 /** Link curto público de uma calculadora: https://site/c/código (a regra /c/** do firebase.json abre calculadoras.html). */
 export const linkDaCalculadora = (id) => new URL(`/c/${encodeURIComponent(id)}`, (typeof location !== 'undefined' ? location.href : 'https://exemplo.local/')).href;
@@ -46,9 +57,14 @@ export function ligarCalculadorasComuns({ app, el, desenhar, toast, aoAbrir, aoV
             catch { toast.error('Não foi possível copiar. Selecione o texto e copie à mão.'); }
         });
     };
+    const ligarImprimir = () => document.querySelectorAll('[data-calc-imprimir]').forEach(b => b.addEventListener('click', () => {
+        const r = calcularCalc(calc, app.calc.valores);
+        if (!imprimirCalculadora(calc, r, b.dataset.calcImprimir)) toast.error('O navegador bloqueou a janela de impressão. Libere pop-ups para este site.');
+    }));
     const atualizar = () => {
         const r = calcularCalc(calc, app.calc.valores);
         el('calc-resultado').innerHTML = htmlResultado(calc, r, app.cfgClinica);
+        ligarImprimir();
         ligarCalendario(r);
         const bc = el('calc-calcular'); if (bc) bc.textContent = r.completo ? 'Recalcular' : 'Calcular';
         el('calc-copiar')?.addEventListener('click', async () => {
@@ -66,6 +82,7 @@ export function ligarCalculadorasComuns({ app, el, desenhar, toast, aoAbrir, aoV
         try { await navigator.clipboard.writeText(textoCalc(calc, r, app.cfgClinica)); toast.success('Resultado copiado em texto.'); }
         catch { toast.error('Não foi possível copiar. Selecione o texto e copie à mão.'); }
     });
+    ligarImprimir();
     ligarCalendario(calcularCalc(calc, app.calc.valores));
     document.querySelectorAll('input[type="date"][data-calc-campo]').forEach(inp => aprimorarCampoData(inp));   // campo de data do módulo (digitar/colar dd/mm/aaaa)
     document.querySelectorAll('[data-calc-campo]').forEach(inp => {

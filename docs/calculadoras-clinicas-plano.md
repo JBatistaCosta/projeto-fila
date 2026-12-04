@@ -359,3 +359,10 @@ Quatro calculadoras (80 no total), motor comum em `utils/reposicaoEletrolitos.js
 - `repos-potassio`: mEq → mL do KCl 10/15/19,1% (mEq/mL pela massa molar), tempo mínimo no limite da via (periférica 10 mEq/h; central 20 mEq/h com monitor; outras fontes citam 40) e concentração/velocidade se informar o volume. **Sem fórmula de déficit** (não confirmada).
 - `repos-magnesio`: g → mL (10%: 1 g/10 mL; 50%: 1 g/2 mL), mmol e mEq, tempo a 1 g/h e esquema grave de referência (2 a 4 g em 5 a 10 min). Esquemas de 1 a 2 g em 15 min a 1 h não confirmados.
 - Fontes lidas só por busca (NEJM Adrogué-Madias, protocolo do MoH da Arábia Saudita, Manual MSD): tudo "a conferir". Ferro carboximaltose (tabela da bula) aguarda o PDF da bula.
+
+## 42. Impressão A5/A4 do cartão e das doses de emergência, 04/12/2026
+
+Botões "🖨 Imprimir A5" e "🖨 Imprimir A4" nas cinco calculadoras de emergência (`emerg-parada`, `emerg-intubacao`, `emerg-outras`, `emerg-clinicas`, `emerg-cartao`; campo `impressao: true` na calculadora). Página montada por `utils/impressaoCalculadora.js` (`htmlImpressao`, função pura) e aberta por `imprimirCalculadora` em `ui/calculadorasLiga.js` (vale na aba do médico e na página pública; nada é gravado).
+- **A5**: uma coluna, fonte menor; o cartão completo ocupa 2 páginas (frente e verso). **A4**: duas colunas; o cartão completo cabe em 1 folha.
+- Cada folha leva a data, a fonte, a versão e o aviso "a conferir". O tamanho do papel vem do `@page` (se a impressora estiver em outro tamanho, escolher o papel certo na janela de impressão).
+- Visualização de teste (PDF) em /mnt/project-files/calculadoras-cartao/. Testes: `impressaoCalculadora.test.mjs`. Ainda sem os alertas de segurança (succinilcolina e hipercalemia, etomidato, obesidade).
