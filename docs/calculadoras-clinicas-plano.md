@@ -366,3 +366,11 @@ Botões "🖨 Imprimir A5" e "🖨 Imprimir A4" nas cinco calculadoras de emerg�
 - **A5**: uma coluna, fonte menor; o cartão completo ocupa 2 páginas (frente e verso). **A4**: duas colunas; o cartão completo cabe em 1 folha.
 - Cada folha leva a data, a fonte, a versão e o aviso "a conferir". O tamanho do papel vem do `@page` (se a impressora estiver em outro tamanho, escolher o papel certo na janela de impressão).
 - Visualização de teste (PDF) em /mnt/project-files/calculadoras-cartao/. Testes: `impressaoCalculadora.test.mjs`. Ainda sem os alertas de segurança (succinilcolina e hipercalemia, etomidato, obesidade).
+
+## 43. Lote de reumatologia: IgG4, CPPD e miopatias inflamatórias, 04/12/2026
+
+Três critérios de classificação (83 calculadoras no total), **com os pesos lidos nas tabelas dos artigos oficiais** (PDFs do ACR em assets.contentstack.io, baixados por link público, sem contornar bloqueio):
+- `igg4-2019` (Wallace 2020, Tabela 4): entrada, exclusão (um interruptor com a lista resumida), inclusão em 8 domínios (histopatologia, imunocoloração, IgG4 sérica, glândulas, tórax, pâncreas/vias biliares, rim, retroperitônio), corte ≥ 20. Máximo 101.
+- `cppd-2023` (Abhishek 2023, Tabela 2): entrada, exclusão, critérios suficientes (dente coroado ou cristais de CPP), exigência de imagem, domínios A a H, corte > 56. Máximo 83, mínimo −17.
+- `miopatias-2017` (Lundberg 2017, Tabela 2): fórmula com dois conjuntos de pesos (sem e com biópsia), cortes 5,3/5,5/7,5 sem biópsia e 6,5/6,7/8,7 com biópsia; idade < 18 soma 0. **A árvore de subclassificação (Figura 2) não foi incluída.**
+- A exclusão do IgG4 é um único interruptor (a lista completa de 32 itens está no artigo). Tudo "a conferir"; só o João marca "revisado". Testes: `data/calculadoras/reumatoLote.test.mjs`.

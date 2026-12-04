@@ -1,6 +1,6 @@
 # Endereços das calculadoras (página pública)
 
-GERADO por `scripts/gerar-links-calculadoras.mjs` (não editar à mão). 80 calculadoras. Cada uma abre direto no **link curto /c/código** (regra `/c/**` do firebase.json; o formato antigo calculadoras.html#código também continua valendo); a página é aberta ao público (sem login, sem Firebase), mas não tem busca de paciente. O código (`id`) nunca muda; se uma calculadora for renomeada, o link continua valendo.
+GERADO por `scripts/gerar-links-calculadoras.mjs` (não editar à mão). 83 calculadoras. Cada uma abre direto no **link curto /c/código** (regra `/c/**` do firebase.json; o formato antigo calculadoras.html#código também continua valendo); a página é aberta ao público (sem login, sem Firebase), mas não tem busca de paciente. O código (`id`) nunca muda; se uma calculadora for renomeada, o link continua valendo.
 
 | Calculadora | Especialidade | Código | Link |
 |---|---|---|---|
@@ -21,6 +21,8 @@ GERADO por `scripts/gerar-links-calculadoras.mjs` (não editar à mão). 80 calc
 | Diagnóstico de diabetes e pré-diabetes (critérios da SBD) | Endocrinologia, Clínica médica | `dm-diagnostico-sbd` | /c/dm-diagnostico-sbd |
 | Doença de Behçet: critérios ICBD 2014 | Reumatologia, Clínica médica | `behcet-icbd` | /c/behcet-icbd |
 | Doença de Behçet: critérios ISG 1990 | Reumatologia, Clínica médica | `behcet-isg` | /c/behcet-isg |
+| Doença por deposição de pirofosfato de cálcio (CPPD): critérios ACR/EULAR 2023 | Reumatologia, Clínica médica | `cppd-2023` | /c/cppd-2023 |
+| Doença relacionada à IgG4: critérios ACR/EULAR 2019 | Reumatologia, Clínica médica | `igg4-2019` | /c/igg4-2019 |
 | Dose diária de insulina no DM1 (SBD) | Endocrinologia, Pediatria, Clínica médica | `dm1-dose-insulina-sbd` | /c/dm1-dose-insulina-sbd |
 | Doses de emergência: anafilaxia, convulsão, intoxicações, eletrólitos e asma | Urgência, Pediatria, Clínica médica | `emerg-clinicas` | /c/emerg-clinicas |
 | Doses de emergência: bradicardia, taquicardia e hipoglicemia | Urgência, Pediatria, Clínica médica | `emerg-outras` | /c/emerg-outras |
@@ -65,6 +67,7 @@ GERADO por `scripts/gerar-links-calculadoras.mjs` (não editar à mão). 80 calc
 | Lúpus eritematoso sistêmico: critérios SLICC 2012 | Reumatologia, Clínica médica | `slicc-2012` | /c/slicc-2012 |
 | Metas de controle glicêmico no diabetes (SBD) | Endocrinologia, Clínica médica | `dm-metas-controle-sbd` | /c/dm-metas-controle-sbd |
 | Metas de glicemia capilar na gestação com diabetes (SBD) | Endocrinologia, Clínica médica | `gestacao-metas-glicemicas-sbd` | /c/gestacao-metas-glicemicas-sbd |
+| Miopatias inflamatórias (adulto e juvenil): critérios EULAR/ACR 2017 | Reumatologia, Clínica médica, Neurologia, Pediatria | `miopatias-2017` | /c/miopatias-2017 |
 | Níveis de hipoglicemia (SBD) | Endocrinologia, Clínica médica, Urgência | `hipoglicemia-niveis-sbd` | /c/hipoglicemia-niveis-sbd |
 | Peso estimado com dobra subescapular (Chumlea 1988) | Clínica médica, Endocrinologia | `chumlea-peso-1988` | /c/chumlea-peso-1988 |
 | Peso estimado em paciente acamado (Rabito 2006) | Clínica médica, Endocrinologia | `rabito-peso` | /c/rabito-peso |

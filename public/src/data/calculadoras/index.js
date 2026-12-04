@@ -65,6 +65,9 @@ import emergOutras from './emerg-outras.js';
 import emergClinicas from './emerg-clinicas.js';
 import emergCartao from './emerg-cartao.js';
 import deficitFerro from './deficit-ferro-ganzoni.js';
+import igg42019 from './igg4-2019.js';
+import cppd2023 from './cppd-2023.js';
+import miopatias2017 from './miopatias-2017.js';
 import reposSodio from './repos-sodio.js';
 import reposAguaLivre from './repos-agua-livre.js';
 import reposPotassio from './repos-potassio.js';
@@ -80,7 +83,7 @@ import capurro from './capurro-somatico.js';
 import newBallard from './new-ballard.js';
 import crescimentoOms from './crescimento-oms.js';
 
-const TODAS = [alvarado, curb65, ckdepi2021, gota, wellsTep, chadsVasc, qsofa, glasgow, imc, superficieCorporal, centorMcisaac, wellsTvp, ar2010, behcetIcbd, behcetIsg, les2019, ssc2013, sjogren2016, pmr2012, gca2022, takayasu2022, gpa2022, mpa2022, egpa2022, saf2023, slicc2012, caspar2006, asasAxial2009, asasPeriferica2011, ldlFriedewald, ldlSampson, naoHdl, homaIr, homaBeta, chumleaEstatura, chumleaPeso, rabitoPeso, rabitoAltura, chumleaPeso1988, prevent10a, pce2013, dmDiagnostico, findrisc, dm2Rastreamento, gestMetas, gestHba1c, dmMetas, hipoNiveis, dm1Dose, nphInicio, nphTitulacao, bolusCorrecao, nphGlargina, igDpp, framingham2008, apgar, silverman, pram, downes, pewsBrighton, pewsRio, emergParada, emergIntubacao, emergOutras, emergClinicas, emergCartao, deficitFerro, reposSodio, reposAguaLivre, reposPotassio, reposMagnesio, infusaoMlH, infusaoDose, westley, glasgowPed, idadeCorrigida, hollidaySegar, capurro, newBallard, crescimentoOms];
+const TODAS = [alvarado, curb65, ckdepi2021, gota, wellsTep, chadsVasc, qsofa, glasgow, imc, superficieCorporal, centorMcisaac, wellsTvp, ar2010, behcetIcbd, behcetIsg, les2019, ssc2013, sjogren2016, pmr2012, gca2022, takayasu2022, gpa2022, mpa2022, egpa2022, saf2023, slicc2012, caspar2006, asasAxial2009, asasPeriferica2011, igg42019, cppd2023, miopatias2017, ldlFriedewald, ldlSampson, naoHdl, homaIr, homaBeta, chumleaEstatura, chumleaPeso, rabitoPeso, rabitoAltura, chumleaPeso1988, prevent10a, pce2013, dmDiagnostico, findrisc, dm2Rastreamento, gestMetas, gestHba1c, dmMetas, hipoNiveis, dm1Dose, nphInicio, nphTitulacao, bolusCorrecao, nphGlargina, igDpp, framingham2008, apgar, silverman, pram, downes, pewsBrighton, pewsRio, emergParada, emergIntubacao, emergOutras, emergClinicas, emergCartao, deficitFerro, reposSodio, reposAguaLivre, reposPotassio, reposMagnesio, infusaoMlH, infusaoDose, westley, glasgowPed, idadeCorrigida, hollidaySegar, capurro, newBallard, crescimentoOms];
 
 export const ESPECIALIDADES = {
     urgencia: 'Urgência', cirurgia: 'Cirurgia', clinica_medica: 'Clínica médica', nefrologia: 'Nefrologia',
@@ -104,7 +107,7 @@ const TEMA_POR_ID = {
     alvarado: 'diagnostico', 'curb65': 'gravidade', ckdepi2021: 'laboratorio', gota: 'diagnostico', 'wells-tep': 'diagnostico', 'chads-vasc': 'risco', qsofa: 'gravidade', glasgow: 'gravidade',
     imc: 'antropometria', 'superficie-corporal': 'antropometria', 'centor-mcisaac': 'diagnostico', 'wells-tvp': 'diagnostico', 'ar-2010': 'diagnostico', 'behcet-icbd': 'diagnostico', 'behcet-isg': 'diagnostico',
     'les-2019': 'diagnostico', 'ssc-2013': 'diagnostico', 'sjogren-2016': 'diagnostico', 'pmr-2012': 'diagnostico', 'gca-2022': 'diagnostico', 'takayasu-2022': 'diagnostico', 'gpa-2022': 'diagnostico',
-    'mpa-2022': 'diagnostico', 'egpa-2022': 'diagnostico', 'saf-2023': 'diagnostico', 'slicc-2012': 'diagnostico', 'caspar-2006': 'diagnostico', 'asas-axial-2009': 'diagnostico', 'asas-periferica-2011': 'diagnostico', 'ldl-friedewald': 'laboratorio', 'ldl-sampson': 'laboratorio', 'nao-hdl': 'laboratorio', 'homa-ir': 'laboratorio', 'homa-beta': 'laboratorio',
+    'mpa-2022': 'diagnostico', 'egpa-2022': 'diagnostico', 'saf-2023': 'diagnostico', 'slicc-2012': 'diagnostico', 'igg4-2019': 'diagnostico', 'cppd-2023': 'diagnostico', 'miopatias-2017': 'diagnostico', 'caspar-2006': 'diagnostico', 'asas-axial-2009': 'diagnostico', 'asas-periferica-2011': 'diagnostico', 'ldl-friedewald': 'laboratorio', 'ldl-sampson': 'laboratorio', 'nao-hdl': 'laboratorio', 'homa-ir': 'laboratorio', 'homa-beta': 'laboratorio',
     'chumlea-estatura': 'antropometria', 'chumlea-peso': 'antropometria', 'rabito-peso': 'antropometria', 'rabito-altura': 'antropometria', 'chumlea-peso-1988': 'antropometria',
     'prevent-10a': 'risco', 'pce-2013': 'risco', 'dm-diagnostico-sbd': 'diagnostico', findrisc: 'risco', 'dm2-rastreamento-sbd': 'risco',
     'gestacao-metas-glicemicas-sbd': 'metas', 'gestacao-hba1c-preconcepcional-sbd': 'metas', 'dm-metas-controle-sbd': 'metas', 'hipoglicemia-niveis-sbd': 'metas',
