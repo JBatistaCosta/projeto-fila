@@ -476,6 +476,24 @@ assert.equal(await pg.inputValue('#presc-name'), 'José da Conceição');
 await pg.evaluate(() => { const m = window.__prescricao.modal; m.items = []; m.refreshList(); });
 step('atestado a partir da receita: página inteira com o paciente atendido e a barra fina; Voltar devolve a receita intacta');
 
+// Esquema do tratamento para o paciente: quadro do dia + linha do tempo, a partir da posologia em blocos da receita
+await pg.evaluate(() => {
+  window.open = (...a) => ({ document: { open() {}, write(h) { window.__ultimoHtml = h; }, close() {} }, focus() {}, print() {}, close() {} });
+  const m = window.__prescricao.modal;
+  m.items = [
+    { name: 'Amoxicilina 500 mg', usage: '1 cápsula de 8/8 horas por 7 dias.', posology: { dose: { qty: '1', unit: 'cápsula' }, frequency: { kind: 'interval', value: '8' }, duration: { value: '7', unit: 'dias' }, timing: 'apos_refeicoes' } },
+    { name: 'Losartana 50 mg', usage: '1 comprimido pela manhã.', posology: { dose: { qty: '1', unit: 'comprimido' }, frequency: { kind: 'daily', value: '1' }, duration: { value: '', unit: 'continuo' } } },
+    { name: 'Pomada X', usage: 'Passar na lesão à noite.' },
+  ];
+  m.refreshList(); window.__ultimoHtml = '';
+});
+assert.ok(await pg.locator('#btn-open-plano').isVisible());
+await pg.click('#btn-open-plano');
+await pg.waitForFunction(() => /Seu tratamento/.test(window.__ultimoHtml || ''));
+const htmlPlano = await pg.evaluate(() => window.__ultimoHtml);
+assert.match(htmlPlano, /Quando tomar, no dia a dia/); assert.match(htmlPlano, /Amoxicilina 500 mg/); assert.match(htmlPlano, /06h · 14h|06h/);
+assert.match(htmlPlano, /uso contínuo, sem data para parar/); assert.match(htmlPlano, /Passar na lesão à noite/);
+
 // LME (medicamento de alto custo do SUS): botão na receita; só os itens com selo LME entram; imprime o formulário oficial de fundo
 await pg.evaluate(() => {
   window.open = (...a) => ({ document: { open() {}, write(h) { window.__ultimoHtml = h; }, close() {} }, focus() {}, print() {}, close() {} });
