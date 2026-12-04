@@ -30,6 +30,14 @@ const classificar = (s, b) => {
     if (s >= possivel) return 'Miopatia inflamatória possível (probabilidade de 50% a menos de 55%)';
     return 'Não classificado como miopatia inflamatória (probabilidade abaixo de 50%)';
 };
+/** Árvore de subclassificação (Figura 2 do artigo). Só vale para quem já é classificado como miopatia inflamatória (probabilidade de 55% ou mais). */
+export const subtipo = (v) => {
+    const pele = !!(v.heliotropo || v.papulas || v.sinal);
+    if (v.idade < 18) return pele ? 'Dermatomiosite juvenil' : 'Miosite juvenil que não é dermatomiosite juvenil (definida por opinião de especialistas; polimiosite juvenil e outras não se separam por estes critérios)';
+    if (pele) return (v.msup || v.minf || v.pescoco || v.proxdist) ? 'Dermatomiosite' : 'Dermatomiosite amiopática (sem fraqueza objetiva)';
+    if ((v.flexoresDedos && v.semResposta) || (v.biopsia && v.vacuolos)) return 'Miosite com corpos de inclusão';
+    return 'Polimiosite (inclui miopatia necrosante imunomediada, que estes critérios não separam)';
+};
 export default {
     id: 'miopatias-2017',
     nome: 'Miopatias inflamatórias (adulto e juvenil): critérios EULAR/ACR 2017',
@@ -41,12 +49,14 @@ export default {
         'São critérios de classificação, não de diagnóstico, e só valem se nenhuma outra explicação melhor existe para o quadro.',
         'Em quem tem erupção patognomônica de dermatomiosite ou dermatomiosite juvenil, use a versão sem biópsia; sem erupção cutânea, a biópsia muscular é necessária para classificar (consenso de especialistas citado no artigo).',
         'A pontuação de idade só vale a partir de 18 anos; antes disso a idade de início soma 0.',
-        'As subclassificações (polimiosite, miosite com corpos de inclusão, dermatomiosite etc.) usam uma árvore própria que não está nesta calculadora.',
+        'O subtipo (dermatomiosite, miosite com corpos de inclusão, polimiosite etc.) só aparece para quem já atinge o corte de provável (55%); polimiosite juvenil, miopatia necrosante imunomediada e dermatomiosite hipomiopática não se separam por estes critérios.',
     ],
     campos: [
         { id: 'idade', rotulo: 'Idade ao início do primeiro sintoma atribuído à doença', tipo: 'numero', unidade: 'anos', min: 0, max: 110, passo: 1 },
         { id: 'biopsia', rotulo: 'Há resultado de biópsia muscular (usa a versão com biópsia)', tipo: 'sim_nao' },
         ...ITENS.map(it => ({ id: it.id, rotulo: it.rotulo, tipo: 'sim_nao', ...(it.biopsia ? { dica: 'Só pontua com "há biópsia" marcado.' } : {}) })),
+        { id: 'flexoresDedos', rotulo: 'Só para o subtipo: fraqueza dos flexores dos dedos', tipo: 'sim_nao', dica: 'Não soma pontos. Entra só na árvore de subclassificação (miosite com corpos de inclusão).' },
+        { id: 'semResposta', rotulo: 'Só para o subtipo: não melhorou com o tratamento', tipo: 'sim_nao', dica: 'Não soma pontos. Entra só na árvore de subclassificação (miosite com corpos de inclusão).' },
     ],
     calcular: (v) => pontos(v),
     casasDecimais: 1,
@@ -56,6 +66,7 @@ export default {
         { rotulo: 'Versão usada', texto: b ? 'com biópsia muscular' : 'sem biópsia muscular' },
         { rotulo: 'Classificação', texto: classificar(s, b) },
         { rotulo: 'Cortes desta versão', texto: b ? 'possível ≥ 6,5; provável ≥ 6,7; definitiva ≥ 8,7' : 'possível ≥ 5,3; provável ≥ 5,5; definitiva ≥ 7,5' },
+        ...(s >= (b ? 6.7 : 5.5) ? [{ rotulo: 'Subtipo pela árvore de subclassificação', texto: subtipo(v) }] : []),
     ]; },
     avisosPopulacao: [{ quando: (v) => v.idade < 18, texto: 'Menor de 18 anos: a idade de início soma 0 pontos; em dermatomiosite juvenil com erupção típica, use a versão sem biópsia.' }],
     faixas: [],
@@ -63,13 +74,14 @@ export default {
     fontes: [
         { citacao: 'Lundberg IE et al. 2017 European League Against Rheumatism/American College of Rheumatology classification criteria for adult and juvenile idiopathic inflammatory myopathies and their major subgroups. Arthritis Rheumatol 2017;69(12):2271-2282.', link: 'https://doi.org/10.1002/art.40320' },
     ],
-    versao: '1', atualizadoEm: '2026-12-04',
+    versao: '2', atualizadoEm: '2026-12-04',
+    mudancas: [{ versao: '1', data: '2026-12-04', texto: 'Criada a partir da Tabela 2 do artigo oficial (pesos sem e com biópsia).' }, { versao: '2', data: '2026-12-04', texto: 'Acrescentada a árvore de subclassificação (Figura 2) como linha extra do resultado.' }],
     aviso: 'Apoio à decisão clínica. Não substitui o julgamento do médico. Conteúdo a conferir.',
     licenca: 'Critérios de classificação publicados pelo EULAR/ACR; rótulos e textos escritos com palavras próprias.',
     status: 'a_conferir',
     revisao: [
         { id: 'pesos', rotulo: 'Pesos e cortes', descricao: 'Pesos das duas versões (sem e com biópsia) lidos na Tabela 2 do artigo oficial (PDF do ACR); cortes 5,3/5,5/7,5 e 6,5/6,7/8,7 do texto. Conferir contra a tabela e a calculadora oficial do ACR.' },
-        { id: 'arvore', rotulo: 'Árvore de subclassificação', descricao: 'A árvore de subclassificação (Figura 2) não foi incluída.' },
+        { id: 'arvore', rotulo: 'Árvore de subclassificação', descricao: 'Figura 2 do artigo, lida na imagem: idade < 18 e pele (JDM ou outra miosite juvenil); idade ≥ 18 com pele e fraqueza objetiva (DM) ou sem fraqueza (DM amiopática); sem pele, miosite com corpos de inclusão se (fraqueza dos flexores dos dedos e sem resposta ao tratamento) ou vacúolos com borda na biópsia, senão polimiosite. A leitura de "fraqueza dos flexores dos dedos E sem resposta" vem da legenda da figura e deve ser conferida.' },
     ],
     casosTeste: [
         { valores: { idade: '45', msup: true, heliotropo: true, jo1: true }, valor: 9.8 },
