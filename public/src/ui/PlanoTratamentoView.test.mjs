@@ -20,3 +20,8 @@ test('letra maior: só com a opção ligada', () => {
     assert.match(PlanoTratamentoView.getPrintHTML(plano, { rodape: { letraGrande: true } }), /<body class="grande">/);
     assert.doesNotMatch(PlanoTratamentoView.getPrintHTML(plano, {}), /<body class="grande">/);
 });
+
+test('cuidados por medicamento aparecem na folha e são escapados', () => {
+    const p = montarPlano([{ name: 'Losartana 50 mg', cuidados: 'evitar <sol>', posology: { dose: '1 comprimido', frequency: { kind: 'daily', value: 1 }, duration: { value: 30, unit: 'days' } } }], { nomeDe: (i) => i.name });
+    assert.match(PlanoTratamentoView.getPrintHTML(p, {}), /Cuidado: evitar &lt;sol&gt;/);
+});

@@ -50,7 +50,7 @@ export function diasDeDuracao(d) {
  */
 export function linhaDoPlano(item, nome) {
     const p = item?.posology || null;
-    const base = { nome, finalidade: String(item?.finalidade || '').replace(/\s+/g, ' ').trim().slice(0, 80), dose: '', momento: '', condicao: '', freq: '', quando: [], tipo: 'fixo', dias: null, continuo: false, diasSemana: [], texto: String(item?.usage || '').trim(), semEstrutura: false, avisoDia: '' };
+    const base = { nome, finalidade: String(item?.finalidade || '').replace(/\s+/g, ' ').trim().slice(0, 80), cuidados: String(item?.cuidados || '').replace(/\s+/g, ' ').trim().slice(0, 120), dose: '', momento: '', condicao: '', freq: '', quando: [], tipo: 'fixo', dias: null, continuo: false, diasSemana: [], texto: String(item?.usage || '').trim(), semEstrutura: false, avisoDia: '' };
     if (!p?.frequency) return { ...base, semEstrutura: true, tipo: 'livre' };
     const f = p.frequency;
     const linha = {

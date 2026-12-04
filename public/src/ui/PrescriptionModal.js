@@ -2578,8 +2578,8 @@ export class PrescriptionModal {
         ]);
         const limpa = (t) => String(t ?? '').replace(/\s+/g, ' ').trim();
         const nomeDe = (i) => limpa(medDisplayLines(i.display, i.name, NOME_RECEITA).title) || limpa(i.name);
-        abrirPlanoDialog(meds.map((i) => ({ nome: nomeDe(i), finalidade: i.finalidade || '', classe: i.catalog?.therapeutic_class || '' })), (finalidades, rodape) => {
-            meds.forEach((i, k) => { i.finalidade = finalidades[k]; });   // lembra durante a receita; não vai para a impressão da receita
+        abrirPlanoDialog(meds.map((i) => ({ nome: nomeDe(i), finalidade: i.finalidade || '', cuidados: i.cuidados || '', classe: i.catalog?.therapeutic_class || '' })), (finalidades, rodape) => {
+            meds.forEach((i, k) => { i.finalidade = finalidades[k]; i.cuidados = rodape?.cuidados?.[k] || ''; });   // lembra durante a receita; não vai para a impressão da receita
             const plano = montarPlano(this.items, { nomeDe });
             const info = PrintUtils.resolveDoctorInfo({});
             PrintUtils.openPrintWindow(PlanoTratamentoView.getPrintHTML(plano, { paciente: { name: document.getElementById('presc-name')?.value || '' }, medico: { nome: info.doctorName }, rodape }),

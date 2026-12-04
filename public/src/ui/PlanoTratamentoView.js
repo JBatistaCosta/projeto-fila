@@ -7,7 +7,7 @@ const dataBR = (d) => d.toLocaleDateString('pt-BR', { day: '2-digit', month: '2-
 const somaDias = (iso, n) => { const d = new Date(`${iso}T12:00:00`); d.setDate(d.getDate() + n); return d; };
 
 const textoUso = (l) => [l.momento && l.momento.toLowerCase(), l.condicao && `se ${l.condicao.toLowerCase()}`].filter(Boolean).join(' · ');
-const paraQue = (l) => (l.finalidade ? `<small class="para">Para: ${esc(l.finalidade)}</small>` : '');
+const paraQue = (l) => (l.finalidade ? `<small class="para">Para: ${esc(l.finalidade)}</small>` : '') + (l.cuidados ? `<small class="cui">Cuidado: ${esc(l.cuidados)}</small>` : '');
 
 function quadroDoDia(plano) {
     const fixos = plano.linhas.map((l, i) => ({ l, cor: CORES[i % CORES.length] })).filter(({ l }) => l.quando.length);
@@ -81,7 +81,7 @@ table.q { width: 100%; border-collapse: collapse; table-layout: fixed; }
 table.q th, table.q td { border: 1px solid #bbb; padding: 1.4mm 2mm; text-align: center; vertical-align: middle; }
 table.q thead th { background: #f3f4f6; font-size: 10.5pt; } table.q thead th small { display:block; font-weight: 400; color:#555; font-size: 8.5pt; } .pi { font-size: 17pt; }
 table.q thead th:first-child { width: 34%; }
-table.q th.nome { text-align: left; font-size: 11.5pt; } th.nome small.para, .tn small.para { color: #111; font-weight: 700; font-size: 9.5pt; } .tn small { display:block; font-weight: 400; font-size: 9pt; color:#444; } th.nome small { display:block; font-weight: 400; color:#444; font-size: 9pt; margin-top: .6mm; }
+table.q th.nome { text-align: left; font-size: 11.5pt; } small.cui { display:block; font-weight: 400; font-style: italic; font-size: 9pt; color:#222; } th.nome small.para, .tn small.para { color: #111; font-weight: 700; font-size: 9.5pt; } .tn small { display:block; font-weight: 400; font-size: 9pt; color:#444; } th.nome small { display:block; font-weight: 400; color:#444; font-size: 9pt; margin-top: .6mm; }
 td.on { background: color-mix(in srgb, var(--c) 18%, #fff); border-color: var(--c); } td.on b { display:block; font-size: 11pt; } td.on .h { display:block; font-size: 9pt; color:#333; }
 .nota { font-size: 9pt; color:#555; margin: 1.5mm 0 0; }
 .tempo { position: relative; margin-top: 2mm; }
@@ -99,7 +99,7 @@ td.on { background: color-mix(in srgb, var(--c) 18%, #fff); border-color: var(--
 </style></head><body${ctx.rodape?.letraGrande ? ' class="grande"' : ''}>
 <h1>Seu tratamento<small>${esc(ctx.paciente?.name || '')}${ctx.medico?.nome ? ` · ${esc(ctx.medico.nome)}` : ''} · começando em ${esc(dataBR(new Date(`${inicio}T12:00:00`)))}</small></h1>
 ${quadro}
-${sob.length ? `<ul class="extra"><b>Só se precisar:</b>${sob.map((l) => `<li><b>${esc(l.nome)}</b>${l.finalidade ? ` (para: ${esc(l.finalidade)})` : ''}${l.dose ? ` — ${esc(l.dose)}` : ''}${l.condicao ? `, se ${esc(l.condicao.toLowerCase())}` : ''}${l.momento ? `, ${esc(l.momento.toLowerCase())}` : ''}</li>`).join('')}</ul>` : ''}
+${sob.length ? `<ul class="extra"><b>Só se precisar:</b>${sob.map((l) => `<li><b>${esc(l.nome)}</b>${l.finalidade ? ` (para: ${esc(l.finalidade)})` : ''}${l.cuidados ? ` · cuidado: ${esc(l.cuidados)}` : ''}${l.dose ? ` — ${esc(l.dose)}` : ''}${l.condicao ? `, se ${esc(l.condicao.toLowerCase())}` : ''}${l.momento ? `, ${esc(l.momento.toLowerCase())}` : ''}</li>`).join('')}</ul>` : ''}
 ${livres.length ? `<ul class="extra"><b>Outras orientações da receita:</b>${livres.map((l) => `<li><b>${esc(l.nome)}</b> — ${esc(l.texto)}</li>`).join('')}</ul>` : ''}
 ${linhaDoTempo(plano, inicio)}
 ${rodapeHtml(ctx.rodape)}

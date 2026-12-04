@@ -6,7 +6,7 @@ import { aprimorarCampoData, primeiraDataInvalida } from './CampoData.js';
 import { Toast } from './toast.js';
 
 /**
- * itens: [{ nome, finalidade (já digitada), classe (catalog.therapeutic_class) }]
+ * itens: [{ nome, finalidade (já digitada), cuidados (já digitado), classe (catalog.therapeutic_class) }]
  * aoImprimir(finalidades: string[], rodape: {retorno:'AAAA-MM-DD'|'', exames:string}) recebe um texto por item, na mesma ordem. Devolve a função de fechar.
  */
 export function abrirPlanoDialog(itens = [], aoImprimir = () => {}) {
@@ -19,6 +19,7 @@ export function abrirPlanoDialog(itens = [], aoImprimir = () => {}) {
         return `<div class="px-3 py-2">
           <div class="text-sm font-bold text-gray-800">${esc(it.nome)}</div>
           <input data-fin="${i}" maxlength="80" value="${esc(valor)}" placeholder="Para que serve (ex.: para a pressão)" class="mt-1 w-full text-sm border border-gray-300 rounded px-2 py-1.5">
+          <input data-cui="${i}" maxlength="120" value="${esc(it.cuidados || '')}" placeholder="Cuidados (opcional; ex.: evitar sol, tomar com água)" class="mt-1 w-full text-sm border border-gray-300 rounded px-2 py-1.5">
           ${!it.finalidade && sug ? '<div class="text-[11px] text-indigo-600 mt-0.5">Sugestão automática pela classe do medicamento: confira.</div>' : ''}
         </div>`;
     }).join('');
@@ -55,7 +56,8 @@ export function abrirPlanoDialog(itens = [], aoImprimir = () => {}) {
         const erro = primeiraDataInvalida(ov);
         if (erro) { Toast.error(erro); return; }
         const vals = itens.map((_, i) => ov.querySelector(`[data-fin="${i}"]`).value.trim());
-        const rodape = { retorno: ov.querySelector('#plano-retorno').value || '', exames: ov.querySelector('#plano-exames').value.trim(), letraGrande: ov.querySelector('#plano-grande').checked };
+        const cuidados = itens.map((_, i) => ov.querySelector(`[data-cui="${i}"]`).value.trim());
+        const rodape = { retorno: ov.querySelector('#plano-retorno').value || '', exames: ov.querySelector('#plano-exames').value.trim(), letraGrande: ov.querySelector('#plano-grande').checked, cuidados };
         fechar();
         aoImprimir(vals, rodape);
     };
