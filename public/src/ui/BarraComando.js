@@ -15,7 +15,7 @@ const COR = { pausa: '#fee2e2', dose: '#dbeafe', via: '#ccfbf1', frequencia: '#f
  */
 export function bindBarraComando(root, { aplicar, getContexto = () => ({ hoje: new Date(), itens: [] }) }) {
     const host = root.querySelector('#cmd-host');
-    if (!host) return { setReadOnly() {} };
+    if (!host) return { setReadOnly() {}, setTexto() {} };
     host.innerHTML = `
         <div class="border border-indigo-200 rounded bg-indigo-50/40 p-2 space-y-1.5" data-cmd-wrap>
             <div class="flex items-center gap-2">
@@ -62,5 +62,5 @@ export function bindBarraComando(root, { aplicar, getContexto = () => ({ hoje: n
     input.addEventListener('input', atualizar);
     input.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); aplicarAgora(); } });
     btn.addEventListener('click', aplicarAgora);
-    return { setReadOnly(on) { input.disabled = !!on; if (on) btn.disabled = true; host.style.display = on ? 'none' : ''; } };
+    return { setTexto(t) { input.value = t; atualizar(); input.focus(); host.scrollIntoView?.({ block: 'nearest' }); }, setReadOnly(on) { input.disabled = !!on; if (on) btn.disabled = true; host.style.display = on ? 'none' : ''; } };
 }

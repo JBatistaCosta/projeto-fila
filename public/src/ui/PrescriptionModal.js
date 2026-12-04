@@ -43,6 +43,7 @@ import { pickedMedFromDataset, restorePickedMed, pickedCardModel } from '../util
 import { validatePosology, composePosology } from '../utils/posology.js';
 import { bindPosologyBlocks } from './PosologyBlocks.js';
 import { bindBarraComando } from './BarraComando.js';
+import { interpretarPosologia } from '../utils/interpretaPosologia.js';
 import { bindPartesPosologia } from './PartesPosologia.js';
 import { estadoDePartes, parteParaBlocos, substituirParte } from '../utils/partesPosologia.js';
 import { bindCasesPanel } from './CasesPanel.js';
@@ -1022,6 +1023,16 @@ export class PrescriptionModal {
             ),
         });
         if (this._isViewOnly) { this._cmd?.setReadOnly(true); this._partes?.setReadOnly(true); this._posology.setReadOnly(true); this._totalSigma.setReadOnly(true); this._cases.setReadOnly(true); }
+        // "Estruturar texto": lê a posologia escrita por extenso e leva para a barra de digitação rápida (o médico confere e aplica)
+        const btnEstruturar = this.container.querySelector('#btn-pos-estruturar');
+        if (btnEstruturar) btnEstruturar.onclick = () => {
+            const texto = (document.getElementById('input-med-usage')?.value || '').trim();
+            if (!texto) { Toast.info('Escreva a posologia no campo de texto primeiro.'); return; }
+            const r = interpretarPosologia(texto);
+            if (!r.resultado.posologias.length) { Toast.info('Não consegui estruturar este texto. Use a barra de digitação rápida ou os blocos.', 6000); return; }
+            this._cmd?.setTexto(r.comando);
+            Toast.info(r.completo ? 'Entendi. Confira a barra de digitação rápida e clique em Aplicar.' : 'Entendi só em parte. Veja o aviso em vermelho na barra de digitação rápida e corrija antes de aplicar.', 7000);
+        };
         const btnPosGen = this.container.querySelector('#btn-pos-generate');
         if (btnPosGen) btnPosGen.onclick = () => this.handleGeneratePosology();
 

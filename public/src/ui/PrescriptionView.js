@@ -392,6 +392,7 @@ export const PrescriptionView = {
                                         <div id="pb-host"></div>
                                         <div class="flex items-center justify-between gap-2">
                                             <span class="text-[10px] text-gray-500">O texto acima é atualizado enquanto você monta os blocos, até você editá-lo à mão. É o texto que vai impresso.</span>
+                                            <button type="button" id="btn-pos-estruturar" class="shrink-0 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 font-bold px-3 py-1.5 rounded border border-indigo-200 transition text-xs" title="Lê o texto da posologia escrito por extenso e leva para a barra de digitação rápida, para você conferir antes de aplicar">Estruturar texto</button>
                                             <button type="button" id="btn-pos-generate" class="shrink-0 bg-blue-50 hover:bg-blue-100 text-blue-700 font-bold px-3 py-1.5 rounded border border-blue-200 transition text-xs" title="Gera o texto de novo a partir dos blocos, substituindo o que está escrito">Refazer texto</button>
                                         </div>
                                     </div>
