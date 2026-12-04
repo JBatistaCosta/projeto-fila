@@ -1,6 +1,6 @@
 # Endereços das calculadoras (página pública)
 
-GERADO por `scripts/gerar-links-calculadoras.mjs` (não editar à mão). 75 calculadoras. Cada uma abre direto no **link curto /c/código** (regra `/c/**` do firebase.json; o formato antigo calculadoras.html#código também continua valendo); a página é aberta ao público (sem login, sem Firebase), mas não tem busca de paciente. O código (`id`) nunca muda; se uma calculadora for renomeada, o link continua valendo.
+GERADO por `scripts/gerar-links-calculadoras.mjs` (não editar à mão). 76 calculadoras. Cada uma abre direto no **link curto /c/código** (regra `/c/**` do firebase.json; o formato antigo calculadoras.html#código também continua valendo); a página é aberta ao público (sem login, sem Firebase), mas não tem busca de paciente. O código (`id`) nunca muda; se uma calculadora for renomeada, o link continua valendo.
 
 | Calculadora | Especialidade | Código | Link |
 |---|---|---|---|
@@ -17,6 +17,7 @@ GERADO por `scripts/gerar-links-calculadoras.mjs` (não editar à mão). 75 calc
 | Conversão de NPH para glargina (SBD) | Endocrinologia, Clínica médica, Pediatria | `nph-glargina-sbd` | /c/nph-glargina-sbd |
 | Crescimento infantil: z-score e percentil (curvas da OMS) | Pediatria | `crescimento-oms` | /c/crescimento-oms |
 | CURB-65 | Clínica médica, Urgência | `curb65` | /c/curb65 |
+| Déficit de ferro (Ganzoni) e suplementação | Clínica médica, Pediatria | `deficit-ferro-ganzoni` | /c/deficit-ferro-ganzoni |
 | Diagnóstico de diabetes e pré-diabetes (critérios da SBD) | Endocrinologia, Clínica médica | `dm-diagnostico-sbd` | /c/dm-diagnostico-sbd |
 | Doença de Behçet: critérios ICBD 2014 | Reumatologia, Clínica médica | `behcet-icbd` | /c/behcet-icbd |
 | Doença de Behçet: critérios ISG 1990 | Reumatologia, Clínica médica | `behcet-isg` | /c/behcet-isg |
