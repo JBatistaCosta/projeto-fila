@@ -22,7 +22,7 @@ export function bindBarraComando(root, { aplicar, getContexto = () => ({ hoje: n
         <div class="border border-indigo-200 rounded bg-indigo-50/40 p-2 space-y-1.5" data-cmd-wrap>
             <div class="flex items-center gap-2">
                 <span class="text-[11px] font-bold text-indigo-700 whitespace-nowrap">Digitação rápida</span>
-                <button type="button" data-cmd-ajuda class="shrink-0 w-5 h-5 rounded-full bg-indigo-600 text-white text-[11px] font-bold leading-none" title="Manual dos códigos" aria-label="Manual dos códigos">?</button>
+                <button type="button" data-cmd-ajuda class="shrink-0 bg-indigo-600 hover:bg-indigo-500 text-white font-bold" style="width:22px;height:22px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;font-size:13px;line-height:1;padding:0" title="Manual dos códigos" aria-label="Manual dos códigos">?</button>
                 <input type="text" data-cmd-input autocomplete="off" spellcheck="false" class="flex-1 px-2 py-1.5 rounded border border-indigo-200 text-sm font-mono" placeholder="Ex.: 1cp vo 8/8h 7d    ·    5ml vo 6/6h ?febre    ·    1cp vo 12/12h apos uc">
                 <button type="button" data-cmd-aplicar class="shrink-0 bg-indigo-600 hover:bg-indigo-500 text-white font-bold px-3 py-1.5 rounded text-xs disabled:opacity-40" disabled>Aplicar</button>
             </div>
