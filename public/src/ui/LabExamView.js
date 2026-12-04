@@ -45,9 +45,9 @@ export const LabExamView = {
             return `<div class="ex${custom ? ' ex-custom' : ''}"><span class="ex-n">${counter}</span><span class="ex-box">☐</span><span class="ex-nome">${esc(ex.name)}${obs}</span><span class="ex-cod">${codigos}</span></div>`;
         };
         const catalogHtml = Object.entries(grouped).map(([cat, exams]) =>
-            `<div class="cat">${esc(cat)}</div>${exams.map(ex => linha(ex, false)).join('')}`).join('');
+            `<div class="cat"></div>${exams.map(ex => linha(ex, false)).join('')}`).join('');
         const customHtml = customExams.length
-            ? `<div class="cat cat-custom">✏️ Exames adicionais / personalizados</div>${customExams.map(ex => linha(ex, true)).join('')}`
+            ? `<div class="cat"></div>${customExams.map(ex => linha(ex, true)).join('')}`
             : '';
         const totalExames = (request.exams || []).length;
         const duasColunas = totalExames > 8;
@@ -74,9 +74,9 @@ export const LabExamView = {
         .clinical-box .clinical-label { margin-top: 0; }
         .exam-list { font-size: 9pt; line-height: 1.25; }
         .exam-list.cols { column-count: 2; column-gap: 8mm; column-rule: 1px solid #e5e7eb; }
-        /* Grupos (Bioquímica etc.) discretos: só um rótulo pequeno e cinza, sem faixa colorida */
-        .cat { color: #9ca3af; font-weight: 600; font-size: 6.5pt; text-transform: uppercase; letter-spacing: .5px; padding: 0 2px; margin-top: 5px; break-after: avoid; break-inside: avoid; }
-        .cat-custom { color: #b45309; }
+        /* Grupos (Bioquímica etc.): só agrupam, sem nome na folha; um espaço pequeno separa um grupo do outro */
+        .cat { height: 5px; break-inside: avoid; break-after: avoid; }
+        .cat:first-child { display: none; }
         .ex { display: flex; align-items: baseline; gap: 4px; padding: 1.5px 2px; border-bottom: 1px solid #f3f4f6; break-inside: avoid; }
         .ex-n { width: 15px; text-align: right; color: #6b7280; font-size: 7pt; flex: none; }
         .ex-box { flex: none; }
