@@ -58,7 +58,7 @@ export function parseFases(texto) {
         if (cicloBruto || diasBruto) errosH.push('Doses em horários diferentes não combinam com ciclo ou dias do mês.');
         if (/>/.test(semInicio)) errosH.push('Doses em horários diferentes não combinam com várias fases (>).');
         const fase = { posology: hor.posologias[0] || null, chips: hor.chips, desconhecidos: hor.desconhecidos, erros: errosH, frase: hor.frase };
-        return { fases: [fase], posologias: hor.posologias, ciclo: null, diasMes: null, horarios: hor.doses, frase: hor.frase, total: hor.total, inicio: inicioH, desconhecidos: hor.desconhecidos, erros: errosH };
+        return { fases: [fase], posologias: hor.posologias, ciclo: null, diasMes: null, horarios: hor.posologias.length ? { doses: hor.doses, ...hor.info } : null, frase: hor.frase, total: hor.total, inicio: inicioH, desconhecidos: hor.desconhecidos, erros: errosH };
     }
     const pedacos = partirFases(semInicio);
     const fases = [];

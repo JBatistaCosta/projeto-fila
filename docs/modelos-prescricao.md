@@ -80,3 +80,11 @@ Palavras compostas na barra de comando: `{texto}` = observação; `?{dor ou febr
 
 ## Horário de relógio e antes/depois de refeição (04/12/2026)
 `utils/horariosTexto.js`: `às 8h`, `às 8h30`, `08:00` (relógio exige "às" ou ":"; `8h` sozinho continua "de 8 em 8 horas") e `antes café`, `apos almoço`, `antes 30min jantar`. Vale em dose única (vira o momento: "…, às 8h, …", "…, após o almoço, …") e nas doses por horário (`6ui sc antes café + 14ui sc antes jantar uc`; `8ui sc 08:00, 20:00 uc`). Na mesma dose em vários horários, repita antes/após ("antes almoço e antes jantar"). Sem cálculo: é só texto; o médico confere.
+
+## Lista de partes no editor estruturado (04/12/2026)
+Quando a barra de comando aplica algo composto (fases, ciclo, dias do mês, doses por horário), aparece abaixo dela a **lista de partes** (`ui/PartesPosologia.js`, lógica em `utils/partesPosologia.js`). Cada linha tem "Editar nos blocos": a parte vai para os blocos; mexendo neles e clicando "Salvar parte", o texto e o total do item inteiro são refeitos (fases: `fraseFases`; ciclo e dias do mês: base editada; horários: `fraseHorarios`, via e duração valem para todas as doses; observações e a frase do início são mantidas). "Cancelar" volta os blocos para a 1ª parte.
+- A lista só aparece enquanto o texto da posologia continua igual ao gerado; se você editar o texto à mão, o item passa a valer pelo texto e a lista some.
+- Ao reabrir um item para editar, a lista volta (o item guarda `fases`, `ciclo`, `dias_mes`, `horarios` {doses, rota, duracao, notas}, `inicio`, `inicio_data`, `inicio_texto`). Itens salvos antes de 04/12 podem não ter o texto do início: nesse caso o início deixa de acompanhar o texto.
+- "Refazer texto" com item composto avisa que as outras partes serão perdidas e, se confirmado, limpa a lista.
+- O total só é trocado se o campo Total estiver vazio; senão aparece um aviso com o valor sugerido.
+- Testes: `node --test public/src/utils/partesPosologia.test.mjs`; navegador `tests/browser/partesPosologia.e2e.mjs`. A ligação na janela da receita (`PrescriptionModal.js`) não tem teste de navegador: **testar na tela real**. FHIR ainda exporta só a 1ª parte.

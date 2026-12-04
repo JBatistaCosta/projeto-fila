@@ -7,7 +7,7 @@ test('insulina: duas doses em horários diferentes', () => {
     const r = parseFases('6ui sc manhã, 14ui sc noite 30d');
     assert.deepEqual(r.erros, []);
     assert.equal(r.frase, 'Aplicar 6 UI pela manhã e 14 UI à noite, por via subcutânea, todos os dias, por 30 dias.');
-    assert.equal(r.horarios.length, 2);
+    assert.equal(r.horarios.doses.length, 2);
     assert.equal(parseFases('6ui sc manhã + 14 ui noite uc').erros.length, 0);
 });
 test('mesma dose em vários horários', () => {
