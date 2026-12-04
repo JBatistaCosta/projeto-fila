@@ -1,6 +1,7 @@
 // Barra de comando da posologia: lê uma linha digitada ("1cp vo 8/8h 7d", "15mg/kg 6/6h ?febre") e devolve a posologia
 // estruturada (mesma da caixa de blocos), os chips reconhecidos e o que não foi entendido. Sem Firebase, só regras de texto.
 // Nada é adivinhado em silêncio: o que não é reconhecido volta em `desconhecidos` e a tela não aplica até o médico corrigir.
+import { unificaHorarios, ehTokenHorario, fraseHorario } from './horariosTexto.js';
 import { normalizePosology, validatePosology, composePosology, durationText, parseFrequencyInput, parseDurationInput, DOSE_UNITS, ROUTES } from './posology.js';
 
 const SEM = (t) => String(t ?? '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
@@ -82,7 +83,7 @@ function lerDuracao(tok) {
  */
 export function parseComando(texto, base = null) {
     texto = protegerChaves(texto);
-    const bruto = SEM(texto).replace(/,(?!\d)/g, ' ').replace(/(\d)\s+(dias?|semanas?|meses|mes)\b/g, '$1$2').replace(/\s*\/\s*(?=\d)/g, '/').replace(/\bdose unica\b/g, 'du').replace(/\buso continuo\b/g, 'uc').replace(/\bse necessario\b/g, 'sos').replace(/\bapos refeicoes?\b/g, 'apos').replace(/\bantes (das )?refeicoes?\b/g, 'antes').replace(/\bao deitar\b/g, 'hs').replace(/\bpela manha\b/g, 'manha').replace(/\bem jejum\b/g, 'jejum').replace(/\s+/g, ' ').trim();
+    const bruto = unificaHorarios(SEM(texto)).replace(/,(?!\d)/g, ' ').replace(/(\d)\s+(dias?|semanas?|meses|mes)\b/g, '$1$2').replace(/\s*\/\s*(?=\d)/g, '/').replace(/\bdose unica\b/g, 'du').replace(/\buso continuo\b/g, 'uc').replace(/\bse necessario\b/g, 'sos').replace(/\bapos refeicoes?\b/g, 'apos').replace(/\bantes (das )?refeicoes?\b/g, 'antes').replace(/\bao deitar\b/g, 'hs').replace(/\bpela manha\b/g, 'manha').replace(/\bem jejum\b/g, 'jejum').replace(/\s+/g, ' ').trim();
     const toks = bruto ? bruto.split(' ') : [];
     const p = { notes: [] };
     const chips = [], desconhecidos = [];
@@ -109,6 +110,7 @@ export function parseComando(texto, base = null) {
         if (VIAS[t] && !p.route) { p.route = VIAS[t]; marca(t, 'via'); continue; }
         const f = !p.frequency && lerFrequencia(t);
         if (f) { p.frequency = f; marca(t, 'frequencia'); continue; }
+        if (ehTokenHorario(t) && !p.timing) { p.timing = fraseHorario(t); marca(fraseHorario(t), 'momento'); continue; }
         if (MOMENTOS[t] && !p.timing) { p.timing = MOMENTOS[t]; marca(t, 'momento'); continue; }
         const du = !p.duration && lerDuracao(t);
         if (du) { p.duration = du; marca(t, 'duracao'); continue; }

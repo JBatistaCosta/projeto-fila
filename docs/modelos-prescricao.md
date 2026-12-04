@@ -77,3 +77,6 @@ Na barra de comando, `utils/dosesPorHorario.js` (ligado em `fasesPosologia.js`):
 
 ## Texto livre entre chaves (04/12/2026)
 Palavras compostas na barra de comando: `{texto}` = observação; `?{dor ou febre}` ou `se {dor ou febre}` = condição (vira "se dor ou febre"); `momento{após o almoço}` = momento da dose. O conteúdo fica como digitado (maiúsculas, vírgulas, `>`, `+`) e é protegido da leitura por `protegerChaves` (`comandoPosologia.js`). Chave sem fechar aparece como "não entendi". Em doses por horário, observação entra no fim do texto; condição dá erro.
+
+## Horário de relógio e antes/depois de refeição (04/12/2026)
+`utils/horariosTexto.js`: `às 8h`, `às 8h30`, `08:00` (relógio exige "às" ou ":"; `8h` sozinho continua "de 8 em 8 horas") e `antes café`, `apos almoço`, `antes 30min jantar`. Vale em dose única (vira o momento: "…, às 8h, …", "…, após o almoço, …") e nas doses por horário (`6ui sc antes café + 14ui sc antes jantar uc`; `8ui sc 08:00, 20:00 uc`). Na mesma dose em vários horários, repita antes/após ("antes almoço e antes jantar"). Sem cálculo: é só texto; o médico confere.

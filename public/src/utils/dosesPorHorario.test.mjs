@@ -38,3 +38,14 @@ test('chaves { } guardam texto livre sem perder palavras', () => {
     assert.match(parseFases('6ui sc manhã + 14ui noite uc {aplicar no abdome}').frase, /Aplicar no abdome\.$/);
     assert.ok(parseFases('6ui sc manhã + 14ui noite uc ?{dor}').erros.length);
 });
+
+test('horário de relógio e antes/depois de refeição', () => {
+    assert.equal(parseFases('6ui sc às 8h + 14ui sc às 20h30 30d').frase, 'Aplicar 6 UI às 8h e 14 UI às 20h30, por via subcutânea, todos os dias, por 30 dias.');
+    assert.match(parseFases('6ui sc antes café + 14ui sc antes jantar uc').frase, /6 UI antes do café da manhã e 14 UI antes do jantar/);
+    assert.match(parseFases('8ui sc antes 30min almoço e antes jantar uc').frase, /8 UI 30 min antes do almoço e antes do jantar/);
+    assert.match(parseFases('8ui sc 08:00, 20:00 uc').frase, /8 UI às 8h e às 20h/);
+    // dose única: vira o momento da dose; "8h" sozinho continua sendo "de 8 em 8 horas"
+    assert.match(parseFases('1cp vo 24h apos almoço 7d').frase, /24\/24 horas, após o almoço, por 7 dias/);
+    assert.match(parseFases('1cp vo 12/12h 08:00 5d').frase, /12\/12 horas, às 8h, por 5 dias/);
+    assert.match(parseFases('1cp vo 8h 7d').frase, /de 8\/8 horas/);
+});
