@@ -74,8 +74,9 @@ export const LabExamView = {
         .clinical-box .clinical-label { margin-top: 0; }
         .exam-list { font-size: 9pt; line-height: 1.25; }
         .exam-list.cols { column-count: 2; column-gap: 8mm; column-rule: 1px solid #e5e7eb; }
-        .cat { background: #f0fdf4; color: #065f46; font-weight: 700; font-size: 7.5pt; text-transform: uppercase; letter-spacing: .4px; padding: 2px 5px; margin-top: 4px; break-after: avoid; break-inside: avoid; }
-        .cat-custom { background: #fffbeb; color: #92400e; }
+        /* Grupos (Bioquímica etc.) discretos: só um rótulo pequeno e cinza, sem faixa colorida */
+        .cat { color: #9ca3af; font-weight: 600; font-size: 6.5pt; text-transform: uppercase; letter-spacing: .5px; padding: 0 2px; margin-top: 5px; break-after: avoid; break-inside: avoid; }
+        .cat-custom { color: #b45309; }
         .ex { display: flex; align-items: baseline; gap: 4px; padding: 1.5px 2px; border-bottom: 1px solid #f3f4f6; break-inside: avoid; }
         .ex-n { width: 15px; text-align: right; color: #6b7280; font-size: 7pt; flex: none; }
         .ex-box { flex: none; }
