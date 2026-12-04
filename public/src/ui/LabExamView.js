@@ -33,43 +33,24 @@ export const LabExamView = {
             grouped[cat].push(ex);
         });
 
+        // Layout compacto (dez/2026): uma linha por exame (☐ nome ... TUSS / SUS) e, com mais de 8 exames,
+        // lista em duas colunas. Antes o TUSS saía duas vezes (ao lado do nome e na coluna) e o SUS quebrava
+        // em 3 linhas: 14 exames já passavam para a 2ª folha.
+        const esc = (t) => String(t == null ? '' : t).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
         let counter = 0;
-
-        const catalogHtml = Object.entries(grouped).map(([cat, exams]) => `
-            <tr>
-                <td colspan="4" style="background:#f0fdf4; font-weight:700; font-size:8pt; color:#065f46; padding:4px 8px; border-top:1px solid #d1fae5; text-transform:uppercase; letter-spacing:0.4px;">${cat}</td>
-            </tr>
-            ${exams.map(ex => {
-                counter++;
-                const tussDisplay = ex.tuss ? `<span style="font-size:7.5pt; color:#0d9488; font-family:monospace; background:#f0fdfa; border:1px solid #ccfbf1; padding:0 3px; border-radius:2px; margin-left:6px;">${ex.tuss}</span>` : '';
-                const obsLine = ex.observation ? `<br><span style="font-size:7.5pt; color:#6b7280; font-style:italic;">📝 ${ex.observation}</span>` : '';
-                return `
-            <tr>
-                <td style="width:22px; text-align:center; color:#6b7280; font-size:8pt; padding:4px 5px; border-bottom:1px solid #f3f4f6;">${counter}</td>
-                <td style="font-size:9.5pt; padding:4px 8px; border-bottom:1px solid #f3f4f6;">${ex.name}${tussDisplay}${obsLine}</td>
-                <td style="width:100px; text-align:center; font-size:7.5pt; color:#6b7280; font-family:monospace; border-bottom:1px solid #f3f4f6;">${ex.tuss || '—'}${ex.sus ? `<br><span title="${String(ex.susNome || '').replace(/"/g, '&quot;')}">SUS ${ex.sus}</span>` : ''}</td>
-                <td style="width:50px; text-align:center; border-bottom:1px solid #f3f4f6;">☐</td>
-            </tr>`;
-            }).join('')}
-        `).join('');
-
-        const customHtml = customExams.length ? `
-            <tr>
-                <td colspan="4" style="background:#fffbeb; font-weight:700; font-size:8pt; color:#92400e; padding:4px 8px; border-top:1px solid #fde68a; text-transform:uppercase; letter-spacing:0.4px;">✏️ EXAMES ADICIONAIS / PERSONALIZADO</td>
-            </tr>
-            ${customExams.map(ex => {
-                counter++;
-                const tussDisplay = ex.tuss ? `<span style="font-size:7.5pt; color:#d97706; font-family:monospace; background:#fef3c7; border:1px solid #fde68a; padding:0 3px; border-radius:2px; margin-left:6px;">${ex.tuss}</span>` : '';
-                const obsLine = ex.observation ? `<br><span style="font-size:7.5pt; color:#6b7280; font-style:italic;">📝 ${ex.observation}</span>` : '';
-                return `
-            <tr>
-                <td style="width:22px; text-align:center; color:#6b7280; font-size:8pt; padding:4px 5px; border-bottom:1px solid #f3f4f6;">${counter}</td>
-                <td style="font-size:9.5pt; padding:4px 8px; border-bottom:1px solid #f3f4f6; color:#92400e;">${ex.name}${tussDisplay}${obsLine}</td>
-                <td style="width:100px; text-align:center; font-size:7.5pt; color:#92400e; font-family:monospace; border-bottom:1px solid #f3f4f6;">${ex.tuss || '—'}${ex.sus ? `<br><span title="${String(ex.susNome || '').replace(/"/g, '&quot;')}">SUS ${ex.sus}</span>` : ''}</td>
-                <td style="width:50px; text-align:center; border-bottom:1px solid #f3f4f6;">☐</td>
-            </tr>`;
-            }).join('')}
-        ` : '';
+        const linha = (ex, custom) => {
+            counter++;
+            const codigos = [ex.tuss ? `<span>${esc(ex.tuss)}</span>` : '', ex.sus ? `<span class="sus" title="${esc(ex.susNome)}">SUS ${esc(ex.sus)}</span>` : ''].join('');
+            const obs = ex.observation ? `<div class="ex-obs">📝 ${esc(ex.observation)}</div>` : '';
+            return `<div class="ex${custom ? ' ex-custom' : ''}"><span class="ex-n">${counter}</span><span class="ex-box">☐</span><span class="ex-nome">${esc(ex.name)}${obs}</span><span class="ex-cod">${codigos}</span></div>`;
+        };
+        const catalogHtml = Object.entries(grouped).map(([cat, exams]) =>
+            `<div class="cat">${esc(cat)}</div>${exams.map(ex => linha(ex, false)).join('')}`).join('');
+        const customHtml = customExams.length
+            ? `<div class="cat cat-custom">✏️ Exames adicionais / personalizados</div>${customExams.map(ex => linha(ex, true)).join('')}`
+            : '';
+        const totalExames = (request.exams || []).length;
+        const duasColunas = totalExames > 8;
 
         return `<!DOCTYPE html>
 <html lang="pt-BR">
@@ -82,9 +63,23 @@ export const LabExamView = {
         .patient-box { border: 1px solid #000; border-radius: 4px; padding: 6px 8px; margin-bottom: 10px; font-size: 9pt; }
         .clinical-box { background: #f0fdf4; border: 1px solid #d1fae5; border-radius: 4px; padding: 8px; margin-bottom: 10px; font-size: 9pt; }
         .clinical-label { font-weight: bold; color: #065f46; font-size: 8pt; text-transform: uppercase; margin-bottom: 3px; }
-        .exam-table { width: 100%; border-collapse: collapse; margin-bottom: 12px; }
-        .exam-table th { background: #0d9488; color: #fff; padding: 5px 8px; text-align: left; font-size: 8pt; border: 1px solid #0f766e; }
-        .tiss-notice { font-size: 7.5pt; color: #6b7280; border: 1px solid #e5e7eb; border-radius: 4px; padding: 4px 8px; margin-bottom: 8px; background: #f9fafb; }
+        .doc-title { margin: 4px 0 6px 0; }
+        .patient-box { padding: 4px 8px; margin-bottom: 6px; line-height: 1.3; }
+        .clinical-box { padding: 5px 8px; margin-bottom: 6px; line-height: 1.3; }
+        .clinical-box .clinical-label { margin-top: 0; }
+        .exam-list { font-size: 9pt; line-height: 1.25; }
+        .exam-list.cols { column-count: 2; column-gap: 8mm; column-rule: 1px solid #e5e7eb; }
+        .cat { background: #f0fdf4; color: #065f46; font-weight: 700; font-size: 7.5pt; text-transform: uppercase; letter-spacing: .4px; padding: 2px 5px; margin-top: 4px; break-after: avoid; break-inside: avoid; }
+        .cat-custom { background: #fffbeb; color: #92400e; }
+        .ex { display: flex; align-items: baseline; gap: 4px; padding: 1.5px 2px; border-bottom: 1px solid #f3f4f6; break-inside: avoid; }
+        .ex-n { width: 15px; text-align: right; color: #6b7280; font-size: 7pt; flex: none; }
+        .ex-box { flex: none; }
+        .ex-nome { flex: 1; min-width: 0; }
+        .ex-custom .ex-nome { color: #92400e; }
+        .ex-cod { flex: none; display: flex; flex-direction: column; font-family: monospace; font-size: 6.3pt; line-height: 1.15; color: #6b7280; text-align: right; }
+        .ex-obs { font-size: 7.5pt; color: #6b7280; font-style: italic; }
+        .tiss-notice { font-size: 6.5pt; color: #6b7280; margin-top: 6px; line-height: 1.25; }
+        @media print { .signature-area { margin-top: 14px !important; } .signature-area > div:first-child { height: 22px !important; } .system-footer { margin-top: 8px; } }
     </style>
 </head>
 <body>
@@ -113,18 +108,10 @@ export const LabExamView = {
             ${request.obs ? `<div class="clinical-label" style="margin-top:6px;">Observações de Coleta</div><div style="margin-top:3px;">${request.obs}</div>` : ''}
         </div>` : ''}
 
-        <div class="tiss-notice">Os códigos TUSS seguem a Terminologia Unificada da Saúde Suplementar (ANS) — padrão TISS. O código SUS é o da Tabela de Procedimentos do SUS (SIGTAP), pelo mapeamento oficial TUSS x SIGTAP da ANS; confirme na tabela vigente antes de faturar.</div>
+        <div class="section-label">EXAMES SOLICITADOS (${totalExames})</div>
+        <div class="exam-list${duasColunas ? ' cols' : ''}">${catalogHtml}${customHtml}</div>
 
-        <div class="section-label">EXAMES SOLICITADOS (${(request.exams || []).length})</div>
-        <table class="exam-table">
-            <thead><tr>
-                <th style="width:22px;">#</th>
-                <th>Exame / Análise</th>
-                <th style="width:100px; text-align:center;">TUSS / SUS</th>
-                <th style="width:50px; text-align:center;">✓</th>
-            </tr></thead>
-            <tbody>${catalogHtml}${customHtml}</tbody>
-        </table>
+        <div class="tiss-notice">TUSS: Terminologia Unificada da Saúde Suplementar (ANS), padrão TISS. SUS: Tabela de Procedimentos (SIGTAP), pelo mapeamento oficial TUSS x SIGTAP da ANS; confirme na tabela vigente antes de faturar.</div>
 
         ${PrintUtils.getSignatureArea(doctorName, config?.cidade, config?.uf, dateString)}
         ${PrintUtils.getSystemFooter(doctorName, dateString, timeString)}

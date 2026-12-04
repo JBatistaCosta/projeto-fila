@@ -943,7 +943,13 @@ assert.equal(regLab.pedido.exams[0].tuss, '40304361'); assert.equal(regLab.pedid
 await pg.evaluate(() => { window.__ultimoHtml = ''; });
 await pg.click('#btn-save-print-lab');
 await pg.waitForFunction(() => /SUS 0202010694/.test(window.__ultimoHtml || ''));
-assert.match(await pg.evaluate(() => window.__ultimoHtml), /TUSS \/ SUS/);
+assert.match(await pg.evaluate(() => window.__ultimoHtml), /class="ex-cod"[^>]*>.*SUS 0202010694/s);   // TUSS e SUS na mesma linha do exame
+{   // impressão compacta: 14 exames cabem em 1 folha A4 (antes passavam para a 2ª)
+  const html = await pg.evaluate(() => window.__ultimoHtml);
+  const pp = await browser.newPage(); await pp.setContent(html); await pp.emulateMedia({ media: 'print' });
+  const pdf = await pp.pdf({ preferCSSPageSize: true }); await pp.close();
+  assert.equal((pdf.toString('latin1').match(/\/Type\s*\/Page[^s]/g) || []).length, 1);
+}
 assert.match(await pg.evaluate(() => window.__ultimoHtml), /JOSÉ DA CONCEIÇÃO/);   // pedido de exames impresso: nome em MAIÚSCULAS
 await pg.click('#btn-cancel-lab');
 step('exames de laboratório: salva com o paciente, sem modelos da unidade; salvar duas vezes não duplica');
