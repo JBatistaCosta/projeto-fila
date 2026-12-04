@@ -24,3 +24,31 @@ test('uso contínuo não tem duração e item vira MedicationRequest', () => {
     assert.equal(r.resourceType, 'MedicationRequest');
     assert.equal(r.dosageInstruction[0].timing.repeat.boundsDuration, undefined);
 });
+
+import { parseFases } from './fasesPosologia.js';
+import { itemParaMedicationRequest as _mr } from './fhirDosage.js';
+const itemDe = (txt, extra = {}) => { const r = parseFases(txt); return { name: 'X', usage: r.frase, fases: r.posologias, ciclo: r.ciclo, dias_mes: r.diasMes, horarios: r.horarios, ...extra }; };
+
+test('FHIR: todas as fases, com pausa e início', () => {
+    const mr = _mr(itemDe('4cp vo 24h 5d > 0cp 6d > 1cp 5d', { inicio_data: '2026-12-20' }));
+    const di = mr.dosageInstruction;
+    assert.equal(di.length, 3);
+    assert.deepEqual(di.map((d) => d.sequence), [1, 2, 3]);
+    assert.equal(di[0].doseAndRate[0].doseQuantity.value, 4);
+    assert.match(di[1].text, /^Não tomar por 6 dias/);
+    assert.equal(di[1].doseAndRate, undefined);
+    assert.deepEqual(di[0].timing.event, ['2026-12-20']);
+});
+test('FHIR: doses por horário, ciclo e dias do mês', () => {
+    const h = _mr(itemDe('6ui sc manhã + 14ui sc noite uc')).dosageInstruction;
+    assert.equal(h.length, 2);
+    assert.equal(h[0].sequence, undefined);
+    assert.deepEqual([h[0].timing.repeat.when, h[1].timing.repeat.when], [['MORN'], ['NIGHT']]);
+    assert.equal(h[1].doseAndRate[0].doseQuantity.value, 14);
+    const c = _mr(itemDe('1cp vo 24h ciclo:21/7x6')).dosageInstruction;
+    assert.equal(c.length, 1);
+    assert.match(c[0].additionalInstruction[0].text, /21 dias tomando e 7 dias de pausa, repetido 6 vezes/);
+    const d = _mr(itemDe('1cp vo dias:1,15 6m')).dosageInstruction[0];
+    assert.match(d.additionalInstruction[0].text, /dias 1, 15 de cada mês/);
+    assert.equal(d.timing.repeat.period, undefined);
+});
