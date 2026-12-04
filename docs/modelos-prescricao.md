@@ -80,3 +80,32 @@ Palavras compostas na barra de comando: `{texto}` = observação; `?{dor ou febr
 
 ## Horário de relógio e antes/depois de refeição (04/12/2026)
 `utils/horariosTexto.js`: `às 8h`, `às 8h30`, `08:00` (relógio exige "às" ou ":"; `8h` sozinho continua "de 8 em 8 horas") e `antes café`, `apos almoço`, `antes 30min jantar`. Vale em dose única (vira o momento: "…, às 8h, …", "…, após o almoço, …") e nas doses por horário (`6ui sc antes café + 14ui sc antes jantar uc`; `8ui sc 08:00, 20:00 uc`). Na mesma dose em vários horários, repita antes/após ("antes almoço e antes jantar"). Sem cálculo: é só texto; o médico confere.
+
+## Lista de partes no editor estruturado (04/12/2026)
+Quando a barra de comando aplica algo composto (fases, ciclo, dias do mês, doses por horário), aparece abaixo dela a **lista de partes** (`ui/PartesPosologia.js`, lógica em `utils/partesPosologia.js`). Cada linha tem "Editar nos blocos": a parte vai para os blocos; mexendo neles e clicando "Salvar parte", o texto e o total do item inteiro são refeitos (fases: `fraseFases`; ciclo e dias do mês: base editada; horários: `fraseHorarios`, via e duração valem para todas as doses; observações e a frase do início são mantidas). "Cancelar" volta os blocos para a 1ª parte.
+- A lista só aparece enquanto o texto da posologia continua igual ao gerado; se você editar o texto à mão, o item passa a valer pelo texto e a lista some.
+- Ao reabrir um item para editar, a lista volta (o item guarda `fases`, `ciclo`, `dias_mes`, `horarios` {doses, rota, duracao, notas}, `inicio`, `inicio_data`, `inicio_texto`). Itens salvos antes de 04/12 podem não ter o texto do início: nesse caso o início deixa de acompanhar o texto.
+- "Refazer texto" com item composto avisa que as outras partes serão perdidas e, se confirmado, limpa a lista.
+- O total só é trocado se o campo Total estiver vazio; senão aparece um aviso com o valor sugerido.
+- Testes: `node --test public/src/utils/partesPosologia.test.mjs`; navegador `tests/browser/partesPosologia.e2e.mjs`. A ligação na janela da receita (`PrescriptionModal.js`) não tem teste de navegador: **testar na tela real**. FHIR exporta todas as partes (ver abaixo).
+
+## FHIR com todas as partes (04/12/2026)
+`itemParaMedicationRequest(item)` (`utils/fhirDosage.js`) agora entende o item composto: **fases** = um `dosageInstruction` por fase com `sequence` 1, 2, 3 (a pausa vira instrução só com texto e duração, sem dose); **doses por horário** = uma instrução por dose, sem `sequence`, cada uma com `timing.repeat.when` (MORN, NIGHT, HS) ou o horário no texto; **ciclo** e **dias do mês** = uma instrução com a regra em `additionalInstruction` (o FHIR R4 não tem campo próprio; em dias do mês a frequência diária é removida); **início** (`inicio_data`) = `timing.event` da 1ª instrução. Tudo a conferir; o texto impresso (`text`) é a referência. A função ainda não é chamada por nenhum botão: é só o conversor.
+
+## Estruturar texto: interpretador da posologia por extenso (04/12/2026)
+Botão **Estruturar texto** (ao lado de "Refazer texto"): lê o texto do campo de posologia ("Tomar 1 comprimido por via oral de 8 em 8 horas por 7 dias, após as refeições, se dor ou febre") e leva a linha equivalente para a barra de digitação rápida. Nada é aplicado sozinho: o médico confere os chips e a frase e clica em Aplicar (que ainda pergunta antes de substituir o texto).
+- `utils/interpretaPosologia.js` (`interpretarPosologia`): só regras de texto, sem IA. Entende verbos (tomar, aplicar, usar…), "por via oral/subcutânea…", olho/ouvido/narina/pele, "de 8 em 8 horas", "a cada 12 horas", "2 vezes ao dia", "1 vez por semana", "por 7 dias", "uso contínuo", "dose única", "após/antes das refeições", "em jejum", "pela manhã", "ao deitar", "se dor ou febre" (vira texto livre), "meio comprimido", fases ("depois", "em seguida") e doses por horário ("10 UI pela manhã e 6 UI à noite").
+- O que não é entendido continua na linha e a barra mostra "Não entendi"; falta de frequência ou via também é avisada (não se adivinha, ex.: "pela manhã" sozinho não vira "1 vez ao dia").
+- Ainda não ligado à importação PEC/Memed nem aos modelos antigos (próximo passo: pré-visualização em lote).
+- Cobertura por tipo de prescrição: docs/formas-de-prescrever.md (catálogo de 121 formas, com fontes ISMP/NHS).
+- Testes: `node --test public/src/utils/interpretaPosologia.test.mjs`. A ligação do botão em `PrescriptionModal.js` precisa ser testada na tela real.
+
+## Dose por peso/m², colheres, infusão e padrões (04/12/2026)
+Decisões do João: (1) **manhã, noite e ao deitar** sozinhos valem 1 vez ao dia; (2) unidades **colher de chá** (5 mL) e **colher de sopa** (15 mL): o texto mostra o mL entre parênteses (`1 colher de sopa (15 mL)`), conversão a conferir; (3) dose por peso ligada à fórmula Σ; (4) tópico sem dose vira só "Aplicar por via tópica…"; (5) parâmetros e limites seguem como texto livre `{...}`.
+- Na barra: `15mg/kg 6/6h`, `0,5ml/kg`, `2gotas/kg`, `75mg/m2` (novo modelo `mgm2_dose`, usa a superfície corporal `sc`) e `50mg/kg/dia 8/8h` (divide pelas doses do dia; sem frequência dá erro). A tela mostra "(calculado com o peso/superfície do paciente)"; a conta é feita ao adicionar o item, com o peso do paciente.
+- Infusão: unidades `mL/h`, `mg/h`, `mcg/kg/min` (`ehUnidadeInfusao`), sem frequência; a frase termina com "Em infusão contínua."
+- Interpretador (Estruturar texto) entende colher, mg/kg(/dia), mg/m², "dividido em N doses", mL/h, mcg/kg/min; "diluído em N mL de …" e "infundir em N minutos" viram texto livre `{...}`.
+- Doses em horários diferentes (`+`) com várias fases (`>`) agora dão erro (antes a parte `+` poderia sumir em silêncio).
+- Testes: `dosePorPeso.test.mjs`.
+- Mais medidas caseiras (pedido do João, 04/12/2026; mL **a conferir**): colher de sobremesa (10 mL, `csobr`), xícara de chá (240 mL, `xcha`), xícara de café (50 mL, `xcafe`), copo (200 mL, `copo`). O texto mostra o mL entre parênteses.
+- Botão (?) da barra abre o manual dos códigos num painel à direita (`ui/ManualBarraComando.js`); ao criar código novo, atualizar o manual.

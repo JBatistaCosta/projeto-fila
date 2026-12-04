@@ -23,6 +23,7 @@ const unifica = (t) => unificaHorarios(SEM(t).replace(/\bpela manha\b/g, 'manha'
 
 /** Separa o texto em "doses" (por + ou por vírgula seguida de dose). Devolve null se não for esse formato. */
 export function partirHorarios(texto) {
+    if (/>/.test(String(texto))) return null;   // com várias fases (>) cada fase é lida sozinha
     const t = unifica(texto).replace(/(?:^|\s)(?:ciclo|dias):\S+/g, ' ').replace(/(?<!\d),\s*(?=\d|½)|,\s+(?=\d|½)/g, ' + ').replace(/\s+e\s+(?=\d|½)/g, ' + ');
     if (/\s\+\s|\+\s*\d/.test(t) && !/^\s*\+/.test(t)) {
         const partes = t.split(/\s*\+\s*/).map((x) => x.trim()).filter(Boolean);
@@ -67,11 +68,17 @@ export function parseHorarios(texto) {
         if (p.condition) erros.push(`${pre}doses em horários fixos não aceitam condição (se dor...).`);
         notas.push(...(p.notes || []));
         rota ??= p.route; duracao ??= p.duration;
-        if (!rota && i === 0) erros.push('Falta a via (ex.: sc, vo, im).');
         doses.push({ dose: p.dose, horario: h ? valorHor(h).value : '', frase: h ? valorHor(h).frase : '', nota: p.notes?.[0] || '' });
     });
+    if (!rota) erros.push('Falta a via (ex.: sc, vo, im).');
     if (!duracao) erros.push('Falta a duração (ex.: 30d ou uc).');
     if (erros.length || desconhecidos.length || !doses.length) return { posologias: [], doses, frase: '', total: null, desconhecidos, erros, chips };
+    const { frase, posology, total } = fraseHorarios({ doses, rota, duracao, notas });
+    return { posologias: [posology], doses, info: { rota, duracao, notas }, frase, total, desconhecidos, erros, chips };
+}
+
+/** Texto, posologia (1ª dose) e total de uma lista de doses por horário. Também usada ao editar uma dose nos blocos. */
+export function fraseHorarios({ doses, rota, duracao, notas = [] }) {
     const via = ROUTES.find((r) => r.value === rota);
     const verbo = via?.verb || 'Usar';
     const mesma = doses.every((d) => d.dose.qty === doses[0].dose.qty && d.dose.unit === doses[0].dose.unit);
@@ -88,5 +95,5 @@ export function parseHorarios(texto) {
         const soma = doses.reduce((s, d) => s + Number(String(d.dose.qty).replace(',', '.')), 0);
         if (Number.isFinite(soma) && !['UI', 'mg', 'mcg', 'g', 'mL'].includes(doses[0].dose.unit)) total = { qty: String(soma * dias), unit: doses[0].dose.unit };
     }
-    return { posologias: [posology], doses, frase, total, desconhecidos, erros, chips };
+    return { frase, posology, total };
 }

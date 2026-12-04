@@ -1,6 +1,6 @@
 // Exporta a posologia estruturada (utils/posology.js) para HL7 FHIR R4: MedicationRequest.dosageInstruction[].
 // Só dados: não envia nada a lugar nenhum. Códigos de via em SNOMED CT (a conferir); a unidade vai em UCUM quando existe.
-import { normalizePosology } from './posology.js';
+import { normalizePosology, composePosology, durationText } from './posology.js';
 
 const SNOMED = 'http://snomed.info/sct';
 const UCUM = 'http://unitsofmeasure.org';
@@ -64,10 +64,56 @@ export function posologiaParaFhir(posology, texto = '', sequence = 1) {
     return out;
 }
 
-/** Item da receita → MedicationRequest (rascunho, sem paciente nem prescritor). */
+const ehPausa = (p) => !!p?.dose && Number(String(p.dose.qty).replace(',', '.')) === 0;
+const horaDoHorario = (v) => (v === 'ao_deitar' ? 'HS' : v === 'manha' ? 'MORN' : v === 'noite' ? 'NIGHT' : null);
+
+/** Fase de pausa: sem dose; só o texto e a duração (a ordem `sequence` mostra quando as outras voltam). */
+function pausaParaFhir(p, sequence) {
+    const out = { sequence, text: `Não tomar ${durationText(p.duration)} (pausa).` };
+    const t = timing({ ...p, frequency: null, timing: '' });
+    if (t) out.timing = t;
+    return out;
+}
+
+/**
+ * Item da receita → MedicationRequest (rascunho, sem paciente nem prescritor). Entende o que o item guarda de composto:
+ * - `fases`: um `dosageInstruction` por fase, `sequence` 1, 2, 3 (pausa vira instrução só com texto e duração);
+ * - `horarios` (doses em horários do dia): uma instrução por dose, sem `sequence` (tomadas no mesmo dia, cada uma no seu horário);
+ * - `ciclo` e `dias_mes`: uma instrução com o texto inteiro e a regra em `additionalInstruction` (FHIR R4 não tem campo próprio);
+ * - `inicio_data`: `timing.event` da primeira instrução.
+ * Tudo a conferir; o texto impresso (`text`) é a referência.
+ */
 export function itemParaMedicationRequest(item) {
-    const di = posologiaParaFhir(item.posology, item.usage);
-    return { resourceType: 'MedicationRequest', status: 'draft', intent: 'order', medicationCodeableConcept: { text: item.name }, dosageInstruction: di ? [di] : [] };
+    const usage = String(item.originalUsage || item.usage || '').trim();
+    let di = [];
+    if (item.horarios?.doses?.length) {
+        const { doses, rota, duracao } = item.horarios;
+        di = doses.map((d) => {
+            const p = { dose: d.dose, route: rota, frequency: { kind: 'daily', value: '1' }, duration: duracao, timing: horaDoHorario(d.horario) ? d.horario : '' };
+            const x = posologiaParaFhir(p, `${d.dose.qty} ${d.dose.unit} ${d.frase}`);
+            delete x.sequence;
+            if (!horaDoHorario(d.horario)) x.additionalInstruction = [...(x.additionalInstruction || []), { text: d.frase }];
+            return x;
+        });
+        if (di[0]) di[0].additionalInstruction = [...(di[0].additionalInstruction || []), { text: usage }];
+    } else if (item.ciclo || item.dias_mes) {
+        const x = posologiaParaFhir(item.fases?.[0] || item.posology, usage);
+        if (x) {
+            if (item.ciclo) x.additionalInstruction = [{ text: `Ciclo: ${item.ciclo.com} dias tomando e ${item.ciclo.sem} dias de pausa, repetido ${item.ciclo.vezes} vezes.` }, ...(x.additionalInstruction || [])];
+            else {
+                x.additionalInstruction = [{ text: `Nos dias ${item.dias_mes.dias.join(', ')} de cada mês.` }, ...(x.additionalInstruction || [])];
+                if (x.timing?.repeat) { delete x.timing.repeat.frequency; delete x.timing.repeat.period; delete x.timing.repeat.periodUnit; }
+            }
+            di = [x];
+        }
+    } else if (Array.isArray(item.fases) && item.fases.length > 1) {
+        di = item.fases.map((p, i) => (ehPausa(p) ? pausaParaFhir(p, i + 1) : posologiaParaFhir(p, composePosology(p), i + 1))).filter(Boolean);
+    } else {
+        const x = posologiaParaFhir(item.posology, item.usage);
+        di = x ? [x] : [];
+    }
+    if (item.inicio_data && di[0]) di[0].timing = { ...(di[0].timing || {}), event: [item.inicio_data] };
+    return { resourceType: 'MedicationRequest', status: 'draft', intent: 'order', medicationCodeableConcept: { text: item.name }, dosageInstruction: di };
 }
 
 /** Várias fases → vários `dosageInstruction` com `sequence` 1, 2, 3 (FHIR liga as fases em ordem). */

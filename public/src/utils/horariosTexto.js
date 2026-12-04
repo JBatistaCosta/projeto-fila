@@ -9,6 +9,8 @@ const REFEICAO = /^(antes|apos)(\d*):(cafe|almoco|jantar)$/;
 export function unificaHorarios(t) {
     const hora = (h, m) => (Number(h) <= 23 && Number(m || 0) <= 59 ? ` hora:${String(h).padStart(2, '0')}:${String(m || '00').padStart(2, '0')} ` : null);
     return String(t)
+        // "às 8h, 14h e 20h": os horários seguintes herdam o "às"
+        .replace(/\bas\s+(\d{1,2}h(?:\d{2})?)((?:\s*(?:,|\be\b)\s*\d{1,2}h(?:\d{2})?)+)/g, (m, a, resto) => `as ${a} ${resto.split(/\s*(?:,|\be\b)\s*/).filter(Boolean).map((x) => `e as ${x}`).join(' ')}`)
         .replace(/\bas\s+(\d{1,2})\s*h\s*(\d{2})?(?!\d)/g, (x, h, m) => hora(h, m) || x)
         .replace(/(?<![\d:])(\d{1,2}):(\d{2})(?!\d)/g, (x, h, m) => hora(h, m) || x)
         .replace(/\b(antes|apos|pos)\s+(?:de\s+|do\s+|da\s+)?(?:(\d{1,3})\s*(?:min|minutos?)\s+(?:de\s+|do\s+|da\s+)?)?(cafe|almoco|jantar)\b/g,
