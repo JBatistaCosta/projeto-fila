@@ -2,7 +2,8 @@
 // estruturada (mesma da caixa de blocos), os chips reconhecidos e o que não foi entendido. Sem Firebase, só regras de texto.
 // Nada é adivinhado em silêncio: o que não é reconhecido volta em `desconhecidos` e a tela não aplica até o médico corrigir.
 import { unificaHorarios, ehTokenHorario, fraseHorario } from './horariosTexto.js';
-import { normalizePosology, validatePosology, composePosology, durationText, parseFrequencyInput, parseDurationInput, DOSE_UNITS, ROUTES } from './posology.js';
+import { normalizePosology, validatePosology, composePosology, durationText, parseFrequencyInput, parseDurationInput, DOSE_UNITS, ROUTES, ehUnidadeInfusao } from './posology.js';
+import { buildFormula, dosesPerDay } from './doseFormulas.js';
 
 const SEM = (t) => String(t ?? '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
 
@@ -13,6 +14,7 @@ const UNIDADES = {
     ml: 'mL', gt: 'gota', gts: 'gota', gota: 'gota', gotas: 'gota',
     mg: 'mg', g: 'g', mcg: 'mcg', ug: 'mcg', ui: 'UI',
     amp: 'ampola', ampola: 'ampola', ampolas: 'ampola', sache: 'sachê', saches: 'sachê',
+    csopa: 'colher de sopa', ccha: 'colher de chá', 'ml/h': 'mL/h', 'mg/h': 'mg/h', 'mcg/kg/min': 'mcg/kg/min',
     sup: 'supositório', supositorio: 'supositório', adesivo: 'adesivo', jato: 'jato', jatos: 'jato', puff: 'jato', aplic: 'aplicação', aplicacao: 'aplicação',
 };
 
@@ -49,17 +51,40 @@ const CHAVE = /^(#|\?|se|momento)?§([0-9a-f]*)§$/;
 
 const num = (s) => String(s).replace('.', ',');
 
+/** Dose por peso, superfície ou por kg: unidade digitada → modelo do Σ (doseFormulas.js) e unidade do resultado. */
+const POR_PESO = {
+    'mg/kg': { tpl: 'mgkg_dose', unit: 'mg', rot: 'mg/kg' }, 'mg/kg/dia': { tpl: 'mgkg_dia', unit: 'mg', rot: 'mg/kg/dia' },
+    'ml/kg': { tpl: 'mlkg_dose', unit: 'mL', rot: 'mL/kg' }, 'gotas/kg': { tpl: 'gotas_kg', unit: 'gota', rot: 'gotas/kg' }, 'gt/kg': { tpl: 'gotas_kg', unit: 'gota', rot: 'gotas/kg' },
+    'mg/m2': { tpl: 'mgm2_dose', unit: 'mg', rot: 'mg/m²' },
+    'mcg/kg': { tpl: 'livre', unit: 'mcg', rot: 'mcg/kg', f: (x) => `${x}*peso` }, 'ui/kg': { tpl: 'livre', unit: 'UI', rot: 'UI/kg', f: (x) => `${x}*peso` }, 'g/kg': { tpl: 'livre', unit: 'g', rot: 'g/kg', f: (x) => `${x}*peso` },
+};
+
+/** Rótulo curto de uma dose calculada ("15 mg/kg") para mostrar no lugar da fórmula; '' se a dose não é calculada. */
+export function rotuloDose(dose) {
+    const m = dose?.formula_meta;
+    if (!m) return '';
+    const x = m.params?.x ?? m.params?.formula;
+    const t = Object.values(POR_PESO).find((v) => v.tpl === m.template && (m.template !== 'livre' || v.unit === dose.unit));
+    return t && x !== undefined && m.template !== 'livre' ? `${String(x).replace('.', ',')} ${t.rot}` : (t && m.params?.formula ? `${String(m.params.formula).replace('*peso', '').replace('.', ',')} ${t.rot}` : '');
+}
+
 /** Reconhece "1", "0,5", "½", "1/2" (+ unidade junto ou separada). Devolve { qty, unit? } ou null. */
 function lerDose(tok, proximo) {
-    const m = tok.match(/^(\d+(?:[.,]\d+)?|½|1\/2)\s*([a-z]*)$/);
+    const m = tok.match(/^(\d+(?:[.,]\d+)?|½|1\/2)\s*([a-z]*(?:\/[a-z0-9]+)*)$/);
     if (!m) return null;
     const qty = m[1] === '½' || m[1] === '1/2' ? '0,5' : num(m[1]);
-    if (m[2]) {
-        const u = UNIDADES[m[2]];
-        return u ? { qty, unit: u, usou: 1 } : null;
+    const un = m[2] || (proximo && (POR_PESO[proximo] || UNIDADES[proximo]) ? proximo : '');
+    const usou = m[2] ? 1 : 2;
+    if (!un) return null;
+    if (POR_PESO[un]) {
+        const t = POR_PESO[un];
+        const x = qty.replace(',', '.');
+        const params = t.tpl === 'livre' ? { formula: t.f(x) } : { x };
+        const formula = buildFormula(t.tpl, params);
+        return formula ? { qty: formula, unit: t.unit, formula_meta: { template: t.tpl, params }, usou } : null;
     }
-    const u = proximo && UNIDADES[proximo];
-    return u ? { qty, unit: u, usou: 2 } : null;
+    const u = UNIDADES[un];
+    return u ? { qty, unit: u, usou } : null;
 }
 
 function lerFrequencia(tok) {
@@ -94,7 +119,7 @@ export function parseComando(texto, base = null) {
         if (!p.dose && (t === 'pausa' || t === 'pausar' || t === 'suspender')) { p.dose = { qty: '0', unit: 'comprimido' }; marca(t, 'pausa'); continue; }
         if (!p.dose) {
             const d = lerDose(t, toks[i + 1]);
-            if (d) { p.dose = { qty: d.qty, unit: d.unit }; marca(d.usou === 2 ? `${t} ${toks[i + 1]}` : t, 'dose'); i += d.usou - 1; continue; }
+            if (d) { p.dose = { qty: d.qty, unit: d.unit, ...(d.formula_meta ? { formula_meta: d.formula_meta } : {}) }; marca(d.usou === 2 ? `${t} ${toks[i + 1]}` : t, 'dose'); i += d.usou - 1; continue; }
         }
         const ch = t.match(CHAVE);
         if (ch) {
@@ -127,6 +152,11 @@ export function parseComando(texto, base = null) {
         if (IGNORAR.has(t)) continue;
         desconhecidos.push(t);
     }
+    // Defaults que o médico autorizou: manhã, noite e ao deitar sozinhos = 1 vez ao dia; tópico sem dose = "aplicação"
+    if (!p.frequency && !p.condition && ['manha', 'noite', 'ao_deitar'].includes(p.timing)) { p.frequency = { kind: 'daily', value: '1' }; marca('1x/dia (pelo horário)', 'frequencia'); }
+    if (!p.dose && p.route === 'topica') { p.dose = { qty: '1', unit: 'aplicação' }; marca('aplicação', 'dose'); }
+    const infusao = !!p.dose && ehUnidadeInfusao(p.dose.unit);
+    if (infusao && !p.notes.some((n) => /infus/i.test(n))) { p.notes.push('em infusão contínua'); marca('infusão contínua', 'obs'); }
     if (base) { p.route ??= base.route; p.frequency ??= base.frequency; p.timing ??= base.timing; }
     if (p.condition && !p.frequency) p.frequency = { kind: 'prn', value: '' };
     const posology = normalizePosology({ ...p, notes: p.notes, note_modes: p.notes.map(() => 'sentence') });
@@ -141,7 +171,8 @@ export function parseComando(texto, base = null) {
     const erros = posology ? validatePosology(posology) : [];
     if (posology && !posology.dose) erros.push('Falta a dose (ex.: 1cp, 5ml, 500mg).');
     if (posology && !posology.route) erros.push('Falta a via (ex.: vo, iv, im, sc, top).');
-    if (posology && !posology.frequency) erros.push('Falta a frequência (ex.: 8/8h, 2x, sos).');
+    if (posology && !posology.frequency && !infusao) erros.push('Falta a frequência (ex.: 8/8h, 2x, sos).');
+    if (posology?.dose?.formula_meta?.template === 'mgkg_dia' && !dosesPerDay(posology.frequency)) erros.push('mg/kg/dia precisa da frequência em horas ou vezes ao dia (ex.: 8/8h ou 3x) para dividir a dose.');
     return { posology, chips, desconhecidos, erros, frase: posology ? composePosology(posology) : '' };
 }
 

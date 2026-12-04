@@ -18,7 +18,15 @@ export const DOSE_UNITS = [
     { value: 'UI',         plural: 'UI',          pack: null },
     { value: 'jato',       plural: 'jatos',       pack: null },
     { value: 'aplicação',  plural: 'aplicações',  pack: null },
+    { value: 'colher de chá',  plural: 'colheres de chá',  pack: null, ml: 5 },
+    { value: 'colher de sopa', plural: 'colheres de sopa', pack: null, ml: 15 },
+    { value: 'mL/h',        plural: 'mL/h',        pack: null, infusao: true },
+    { value: 'mg/h',        plural: 'mg/h',        pack: null, infusao: true },
+    { value: 'mcg/kg/min',  plural: 'mcg/kg/min',  pack: null, infusao: true },
 ];
+
+/** Unidade de velocidade de infusão (mL/h, mg/h, mcg/kg/min): a dose já é "por tempo", sem frequência. */
+export const ehUnidadeInfusao = (unit) => !!DOSE_UNITS.find((u) => u.value === unit)?.infusao;
 
 export const ROUTES = [
     { value: 'oral',         label: 'Oral',         verb: 'Tomar',      phrase: 'por via oral' },
@@ -267,7 +275,9 @@ export function doseText(dose) {
     const n = toNumber(dose.qty);
     // fórmula (${...}) não tem valor conhecido na hora: usa o plural
     const plural = hasFormula(dose.qty) || (n !== null && n > 1);
-    return `${q} ${plural ? unit.plural : unit.value}`;
+    // medida caseira: o valor em mL vem entre parênteses (a conferir: colher de chá 5 mL, de sopa 15 mL)
+    const ml = unit.ml && n !== null && !hasFormula(dose.qty) ? ` (${qtyTexto(String(Math.round(n * unit.ml * 100) / 100))} mL)` : '';
+    return `${q} ${plural ? unit.plural : unit.value}${ml}`;
 }
 
 export function frequencyText(f) {
@@ -317,7 +327,9 @@ function noteSentence(n) {
  */
 export function composePosology(p) {
     if (!p?.dose) return '';
-    const dose = doseText(p.dose);
+    // "1 aplicação" por via tópica = sem dose escrita ("Aplicar por via tópica, 2 vezes ao dia")
+    const semDose = p.dose.unit === 'aplicação' && String(p.dose.qty).trim() === '1' && p.route === 'topica';
+    const dose = semDose ? '-' : doseText(p.dose);
     if (!dose) return '';
 
     const route = ROUTES.find(r => r.value === p.route);
@@ -333,7 +345,7 @@ export function composePosology(p) {
     };
 
     const order = normalizeOrder(p.order, p);
-    const parts = [`${verb} ${dose}`];
+    const parts = [semDose ? verb : `${verb} ${dose}`];
     const notes = [];
     let prev = 'dose';   // último bloco que entrou na frase (observação em frase separada não conta)
     for (let i = 1; i < order.length; i++) {

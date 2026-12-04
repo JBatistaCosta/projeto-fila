@@ -954,7 +954,7 @@ export class PrescriptionModal {
             getContext: () => {
                 const dob = document.getElementById('presc-dob')?.value || '';
                 const c = this.prepareContext(document.getElementById('presc-weight')?.value || '', dob);
-                return { peso: c.peso, anos: c.anos, meses: c.meses, hasAge: !!dob };
+                return { peso: c.peso, sc: c.sc, anos: c.anos, meses: c.meses, hasAge: !!dob };
             },
             previewFormula: (formula, extra) => this.resolveFormulas(formula, document.getElementById('presc-weight')?.value || '', document.getElementById('presc-dob')?.value || '', extra),
             onHelp: () => showFormulaHelp(),

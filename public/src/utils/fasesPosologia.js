@@ -72,7 +72,7 @@ export function parseFases(texto) {
     let posologias = fases.map((f) => f.posology).filter(Boolean);
     const desconhecidos = fases.flatMap((f) => f.desconhecidos);
     const errosInicio = [...(inicio?.erro ? [inicio.erro] : []), ...(iniciosBrutos.length > 1 ? ['Use só um início (@...) por medicamento.'] : [])];
-    const erros = [...errosInicio, ...fases.flatMap((f, i) => f.erros.map((e) => (fases.length > 1 ? `Fase ${i + 1}: ${e}` : e)))];
+    const erros = [...errosInicio, ...(pedacos.length > 1 && pedacos.some((t) => /\+/.test(t)) ? ['Doses em horários diferentes (+) não combinam com várias fases (>).'] : []), ...fases.flatMap((f, i) => f.erros.map((e) => (fases.length > 1 ? `Fase ${i + 1}: ${e}` : e)))];
     fases.forEach((f, i) => {
         if (f.pausa && i === fases.length - 1) erros.push(`Fase ${i + 1}: a pausa não pode ser a última fase (depois dela, o que volta?).`);
     });

@@ -17,7 +17,7 @@ test('fases e doses por horário', () => {
     assert.ok(r.completo);
 });
 test('nada em silêncio: o que falta ou não se entende fica marcado', () => {
-    const a = ip('Tomar meio comprimido por via oral à noite, uso contínuo');
+    const a = ip('Tomar meio comprimido por via oral, uso contínuo');
     assert.equal(a.completo, false);
     assert.ok(a.resultado.erros.some((e) => /frequência/.test(e)));
     const b = ip('Tomar 1 comprimido por via oral de 8/8 horas por 7 dias com bastante água');

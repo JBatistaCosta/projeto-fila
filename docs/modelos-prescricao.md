@@ -99,3 +99,11 @@ Botão **Estruturar texto** (ao lado de "Refazer texto"): lê o texto do campo d
 - Ainda não ligado à importação PEC/Memed nem aos modelos antigos (próximo passo: pré-visualização em lote).
 - Cobertura por tipo de prescrição: docs/formas-de-prescrever.md (catálogo de 121 formas, com fontes ISMP/NHS).
 - Testes: `node --test public/src/utils/interpretaPosologia.test.mjs`. A ligação do botão em `PrescriptionModal.js` precisa ser testada na tela real.
+
+## Dose por peso/m², colheres, infusão e padrões (04/12/2026)
+Decisões do João: (1) **manhã, noite e ao deitar** sozinhos valem 1 vez ao dia; (2) unidades **colher de chá** (5 mL) e **colher de sopa** (15 mL): o texto mostra o mL entre parênteses (`1 colher de sopa (15 mL)`), conversão a conferir; (3) dose por peso ligada à fórmula Σ; (4) tópico sem dose vira só "Aplicar por via tópica…"; (5) parâmetros e limites seguem como texto livre `{...}`.
+- Na barra: `15mg/kg 6/6h`, `0,5ml/kg`, `2gotas/kg`, `75mg/m2` (novo modelo `mgm2_dose`, usa a superfície corporal `sc`) e `50mg/kg/dia 8/8h` (divide pelas doses do dia; sem frequência dá erro). A tela mostra "(calculado com o peso/superfície do paciente)"; a conta é feita ao adicionar o item, com o peso do paciente.
+- Infusão: unidades `mL/h`, `mg/h`, `mcg/kg/min` (`ehUnidadeInfusao`), sem frequência; a frase termina com "Em infusão contínua."
+- Interpretador (Estruturar texto) entende colher, mg/kg(/dia), mg/m², "dividido em N doses", mL/h, mcg/kg/min; "diluído em N mL de …" e "infundir em N minutos" viram texto livre `{...}`.
+- Doses em horários diferentes (`+`) com várias fases (`>`) agora dão erro (antes a parte `+` poderia sumir em silêncio).
+- Testes: `dosePorPeso.test.mjs`.
