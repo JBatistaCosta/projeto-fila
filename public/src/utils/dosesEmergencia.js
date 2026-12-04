@@ -49,11 +49,56 @@ export const FARMACOS = [
         if (crianca) return { texto: `${faixa(0.5 * peso, 1 * peso, (n) => `${f(n, 1)} g`)} IV = ${faixa(5 * peso, 10 * peso, ml)} de glicose a 10% (0,5 a 1 g/kg).` };
         return { texto: '25 g IV = 50 mL de glicose a 50% (5 ampolas de 10 mL), ou 250 mL de glicose a 10%.' };
     } },
+    // ---- Emergências clínicas (anafilaxia, convulsão, intoxicações, eletrólitos, asma)
+    { id: 'adrenalina-im', grupo: 'clinicas', nome: 'Adrenalina IM (anafilaxia)', fn: ({ crianca, peso }) => {
+        const d = crianca ? lim(0.01 * peso, 0.5) : 0.5;
+        return { texto: `${mg(d)} IM na coxa = ${ml(d / 1)} da ampola 1 mg/mL sem diluir${crianca ? ' (0,01 mg/kg, máximo 0,5 mg)' : ''}; repetir a cada 5 a 15 min se necessário.` };
+    } },
+    { id: 'midazolam', grupo: 'clinicas', nome: 'Midazolam (convulsão)', fn: ({ crianca, peso }) => {
+        if (!crianca && peso > 40) return { texto: '10 mg IM = 2 mL (ampola 5 mg/mL), dose única; ou 0,1 a 0,2 mg/kg IV lento.' };
+        const d = lim(0.2 * peso, 10);
+        return { texto: `IV lento ${faixa(0.1 * peso, 0.2 * peso, mg)} = ${faixa((0.1 * peso) / 5, (0.2 * peso) / 5, ml)} (0,1 a 0,2 mg/kg, máximo 10 mg; ampola 5 mg/mL); IM ${mg(d)} (0,2 mg/kg).` };
+    } },
+    { id: 'diazepam', grupo: 'clinicas', nome: 'Diazepam (convulsão)', fn: ({ crianca, peso }) => {
+        const k = crianca ? 0.3 : 0.15;
+        const d = lim(k * peso, 10);
+        return { texto: `${mg(d)} IV lento = ${ml(d / 5)} (${f(k, 2)} mg/kg, máximo 10 mg; ampola 5 mg/mL), sem diluir, no máximo 5 mg/min. Pode repetir uma vez.` };
+    } },
+    { id: 'fenitoina', grupo: 'clinicas', nome: 'Fenitoína (ataque)', fn: ({ crianca, peso }) => {
+        const a = 15 * peso, b = 20 * peso;
+        return { texto: `${faixa(a, b, mg)} IV (15 a 20 mg/kg) = ${faixa(a / 50, b / 50, ml)} da ampola 50 mg/mL, diluir só em SF 0,9% (não usar glicose); velocidade máxima ${crianca ? '1 mg/kg/min' : '50 mg/min'}.` };
+    } },
+    { id: 'naloxona', grupo: 'clinicas', nome: 'Naloxona (intoxicação por opioide)', fn: ({ crianca, peso }) => {
+        if (crianca) { const d = lim(0.1 * peso, 2); return { texto: `${mg(d)} IV/IM = ${ml(d / 0.4)} (0,1 mg/kg, máximo 2 mg; ampola 0,4 mg/mL); repetir a cada 2 a 3 min.` }; }
+        return { texto: '0,4 a 2 mg IV = 1 a 5 mL (ampola 0,4 mg/mL); repetir a cada 2 a 3 min conforme resposta.' };
+    } },
+    { id: 'flumazenil', grupo: 'clinicas', nome: 'Flumazenil (intoxicação por benzodiazepínico)', fn: ({ crianca, peso }) => {
+        if (crianca) { const d = lim(0.01 * peso, 0.2); return { texto: `${mg(d)} IV = ${ml(d / 0.1)} (0,01 mg/kg, máximo 0,2 mg; ampola 0,1 mg/mL). Cuidado: pode causar convulsão.` }; }
+        return { texto: '0,2 mg IV = 2 mL (ampola 0,1 mg/mL) em 15 s; repetir 0,2 mg a cada 1 min, até 1 mg. Cuidado: pode causar convulsão.' };
+    } },
+    { id: 'magnesio', grupo: 'clinicas', nome: 'Sulfato de magnésio', fn: ({ crianca, peso }) => {
+        if (crianca) { const d = lim(50 * peso, 2000); return { texto: `Asma grave: ${mg(25 * peso)} a ${mg(d)} IV em 20 min (25 a 50 mg/kg, máximo 2 g) = ${ml((25 * peso) / 500)} a ${ml(d / 500)} da solução a 50% (500 mg/mL), diluída.` }; }
+        return { texto: 'Eclâmpsia: 4 a 6 g IV em 20 min (8 a 12 mL da solução a 50%, diluídos), depois 1 a 2 g/h. Asma grave: 2 g IV em 20 min (4 mL a 50%, diluídos).' };
+    } },
+    { id: 'calcio', grupo: 'clinicas', nome: 'Gluconato de cálcio 10% (hipercalemia)', fn: ({ crianca, peso }) => {
+        if (crianca) { const d = lim(100 * peso, 3000); return { texto: `${mg(50 * peso)} a ${mg(d)} IV lento (50 a 100 mg/kg, máximo 3 g) = ${ml((50 * peso) / 100)} a ${ml(d / 100)} da solução a 10% (100 mg/mL), com monitor.` }; }
+        return { texto: '1 a 2 g IV em 5 a 10 min = 10 a 20 mL da solução a 10% (100 mg/mL), com monitor; repetir se o ECG continuar alterado.' };
+    } },
+    { id: 'bicarbonato', grupo: 'clinicas', nome: 'Bicarbonato de sódio 8,4%', fn: ({ crianca, peso }) => ({ texto: `${f(1 * peso, 0)} mEq IV = ${ml(1 * peso)} da solução a 8,4% (1 mEq/mL), 1 mEq/kg; ${crianca ? 'em criança pequena diluir 1:1 com SF' : 'indicação restrita'} (hipercalemia grave, acidose grave, intoxicação por bloqueadores de sódio).` }) },
+    { id: 'hidrocortisona', grupo: 'clinicas', nome: 'Hidrocortisona', fn: ({ crianca, peso }) => {
+        if (crianca) { const d = lim(4 * peso, 100); return { texto: `${faixa(2 * peso, d, mg)} IV (2 a 4 mg/kg, máximo 100 mg) = ${faixa((2 * peso) / 50, d / 50, ml)} com o frasco de 100 mg reconstituído em 2 mL (50 mg/mL).` }; }
+        return { texto: '100 a 200 mg IV = 2 a 4 mL com o frasco de 100 mg reconstituído em 2 mL (50 mg/mL).' };
+    } },
+    { id: 'salbutamol', grupo: 'clinicas', nome: 'Salbutamol (crise de asma)', fn: ({ crianca, peso }) => {
+        if (crianca) return { texto: `Nebulização: ${peso < 20 ? '2,5 mg' : '5 mg'} a cada 20 min na primeira hora, em SF; ou spray 100 mcg/jato com espaçador, 4 a 10 jatos a cada 20 min.` };
+        return { texto: 'Nebulização 2,5 a 5 mg a cada 20 min na primeira hora; ou spray 100 mcg/jato com espaçador, 4 a 8 jatos a cada 20 min.' };
+    } },
 ];
 
 export const GRUPOS = {
     parada: { id: 'parada', nome: 'Doses de emergência: parada cardiorrespiratória' },
     intubacao: { id: 'intubacao', nome: 'Doses de emergência: intubação (sequência rápida)' },
+    clinicas: { id: 'clinicas', nome: 'Doses de emergência: anafilaxia, convulsão, intoxicações, eletrólitos e asma' },
     outras: { id: 'outras', nome: 'Doses de emergência: bradicardia, taquicardia e hipoglicemia' },
 };
 

@@ -1,6 +1,6 @@
 # Endereços das calculadoras (página pública)
 
-GERADO por `scripts/gerar-links-calculadoras.mjs` (não editar à mão). 73 calculadoras. Cada uma abre direto no **link curto /c/código** (regra `/c/**` do firebase.json; o formato antigo calculadoras.html#código também continua valendo); a página é aberta ao público (sem login, sem Firebase), mas não tem busca de paciente. O código (`id`) nunca muda; se uma calculadora for renomeada, o link continua valendo.
+GERADO por `scripts/gerar-links-calculadoras.mjs` (não editar à mão). 74 calculadoras. Cada uma abre direto no **link curto /c/código** (regra `/c/**` do firebase.json; o formato antigo calculadoras.html#código também continua valendo); a página é aberta ao público (sem login, sem Firebase), mas não tem busca de paciente. O código (`id`) nunca muda; se uma calculadora for renomeada, o link continua valendo.
 
 | Calculadora | Especialidade | Código | Link |
 |---|---|---|---|
@@ -20,6 +20,7 @@ GERADO por `scripts/gerar-links-calculadoras.mjs` (não editar à mão). 73 calc
 | Doença de Behçet: critérios ICBD 2014 | Reumatologia, Clínica médica | `behcet-icbd` | /c/behcet-icbd |
 | Doença de Behçet: critérios ISG 1990 | Reumatologia, Clínica médica | `behcet-isg` | /c/behcet-isg |
 | Dose diária de insulina no DM1 (SBD) | Endocrinologia, Pediatria, Clínica médica | `dm1-dose-insulina-sbd` | /c/dm1-dose-insulina-sbd |
+| Doses de emergência: anafilaxia, convulsão, intoxicações, eletrólitos e asma | Urgência, Pediatria, Clínica médica | `emerg-clinicas` | /c/emerg-clinicas |
 | Doses de emergência: bradicardia, taquicardia e hipoglicemia | Urgência, Pediatria, Clínica médica | `emerg-outras` | /c/emerg-outras |
 | Doses de emergência: intubação (sequência rápida) | Urgência, Pediatria, Clínica médica | `emerg-intubacao` | /c/emerg-intubacao |
 | Doses de emergência: parada cardiorrespiratória | Urgência, Pediatria, Clínica médica | `emerg-parada` | /c/emerg-parada |

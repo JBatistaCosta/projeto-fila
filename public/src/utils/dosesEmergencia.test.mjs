@@ -42,3 +42,18 @@ test('avisos de peso e todo fármaco tem grupo e texto', () => {
     assert.equal(avisosPeso({ crianca: false, peso: 70 }).length, 0);
     for (const x of FARMACOS) for (const c of [true, false]) assert.ok(x.fn({ crianca: c, peso: 25 }).texto.length > 10, x.id);
 });
+
+test('emergências clínicas: volumes e tetos', () => {
+    assert.match(t('clinicas', { crianca: false, peso: 70 }, 'adrenalina im'), /^0,5 mg IM.*= 0,5 mL/);
+    assert.match(t('clinicas', { crianca: true, peso: 20 }, 'adrenalina im'), /^0,2 mg IM.*= 0,2 mL/);
+    assert.match(t('clinicas', { crianca: true, peso: 100 }, 'adrenalina im'), /^0,5 mg IM/);
+    assert.match(t('clinicas', { crianca: false, peso: 70 }, 'midazolam'), /^10 mg IM = 2 mL/);
+    assert.match(t('clinicas', { crianca: true, peso: 20 }, 'diazepam'), /^6 mg IV lento = 1,2 mL/);
+    assert.match(t('clinicas', { crianca: false, peso: 100 }, 'diazepam'), /^10 mg/);
+    assert.match(t('clinicas', { crianca: false, peso: 70 }, 'fenitoína'), /1\.050 mg a 1\.400 mg.*21 mL a 28 mL.*50 mg\/min/);
+    assert.match(t('clinicas', { crianca: true, peso: 20 }, 'naloxona'), /^2 mg IV\/IM = 5 mL/);
+    assert.match(t('clinicas', { crianca: true, peso: 20 }, 'flumazenil'), /^0,2 mg IV = 2 mL/);
+    assert.match(t('clinicas', { crianca: true, peso: 20 }, 'bicarbonato'), /^20 mEq IV = 20 mL/);
+    assert.match(t('clinicas', { crianca: true, peso: 10 }, 'gluconato'), /500 mg a 1\.000 mg.*5 mL a 10 mL/);
+    assert.match(t('clinicas', { crianca: true, peso: 15 }, 'salbutamol'), /2,5 mg/);
+});
