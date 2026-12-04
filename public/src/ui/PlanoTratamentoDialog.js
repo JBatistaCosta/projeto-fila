@@ -33,7 +33,7 @@ export function abrirPlanoDialog(itens = [], aoImprimir = () => {}) {
           <div class="px-3 py-3 border-t bg-gray-50">
             <label class="flex items-center gap-2 text-sm text-gray-800 mb-3"><input type="checkbox" class="sw" id="plano-grande"> Letra maior (para idosos; pode ocupar mais de uma folha)</label>
             <div class="text-sm font-bold text-gray-800">Rodapé do esquema (opcional)</div>
-            <label class="block text-xs text-gray-600 mt-2">Voltar em (data do retorno)</label>
+            <label class="block text-xs text-gray-600 mt-2">Retorno (data)</label>
             <div class="max-w-[220px]"><input type="date" id="plano-retorno" class="w-full text-sm border border-gray-300 rounded px-2 py-1.5"></div>
             <label class="block text-xs text-gray-600 mt-2" for="plano-exames">Exames para levar na volta</label>
             <textarea id="plano-exames" rows="2" maxlength="300" placeholder="Ex.: hemograma, glicemia de jejum" class="w-full text-sm border border-gray-300 rounded px-2 py-1.5"></textarea>

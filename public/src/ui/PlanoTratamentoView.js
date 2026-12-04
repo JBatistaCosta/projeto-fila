@@ -58,7 +58,7 @@ function rodapeHtml(r = {}) {
     const retorno = /^\d{4}-\d{2}-\d{2}$/.test(r?.retorno || '') ? r.retorno : '';
     const exames = String(r?.exames || '').trim();
     if (!retorno && !exames) return '';
-    return `<div class="volta">${retorno ? `<div><b>Voltar ao consultório em:</b> ${esc(dataLonga(retorno))}</div>` : ''}${exames ? `<div><b>Exames para levar:</b> ${esc(exames)}</div>` : ''}</div>`;
+    return `<div class="volta">${retorno ? `<div><b>Retorno:</b> ${esc(dataLonga(retorno))}</div>` : ''}${exames ? `<div><b>Exames para levar:</b> ${esc(exames)}</div>` : ''}</div>`;
 }
 
 export const PlanoTratamentoView = {

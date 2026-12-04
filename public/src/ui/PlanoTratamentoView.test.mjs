@@ -7,7 +7,7 @@ const plano = montarPlano([{ name: 'Losartana 50 mg', posology: { dose: '1 compr
 
 test('rodapé: retorno e exames aparecem quando preenchidos', () => {
     const h = PlanoTratamentoView.getPrintHTML(plano, { rodape: { retorno: '2026-12-21', exames: 'hemograma <b>' } });
-    assert.match(h, /Voltar ao consultório em:/);
+    assert.match(h, /Retorno:/);
     assert.match(h, /21\/12\/2026/);
     assert.match(h, /Exames para levar:<\/b> hemograma &lt;b&gt;/);
 });

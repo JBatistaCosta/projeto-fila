@@ -498,7 +498,7 @@ await pg.click('#plano-imprimir');
 await pg.waitForFunction(() => /Seu tratamento/.test(window.__ultimoHtml || ''));
 const htmlPlano = await pg.evaluate(() => window.__ultimoHtml);
 assert.match(htmlPlano, /Quando tomar, no dia a dia/); assert.match(htmlPlano, /Amoxicilina 500 mg/); assert.match(htmlPlano, /06h · 14h|06h/);
-assert.match(htmlPlano, /Para: Tratar a infecção da garganta/); assert.match(htmlPlano, /Para: Controlar a pressão/); assert.match(htmlPlano, /uso contínuo, sem data para parar/); assert.match(htmlPlano, /Passar na lesão à noite/); assert.match(htmlPlano, /Voltar ao consultório em:/); assert.match(htmlPlano, /21\/12\/2030/); assert.match(htmlPlano, /Exames para levar:<\/b> hemograma e glicemia/);
+assert.match(htmlPlano, /Para: Tratar a infecção da garganta/); assert.match(htmlPlano, /Para: Controlar a pressão/); assert.match(htmlPlano, /uso contínuo, sem data para parar/); assert.match(htmlPlano, /Passar na lesão à noite/); assert.match(htmlPlano, /Retorno:/); assert.match(htmlPlano, /21\/12\/2030/); assert.match(htmlPlano, /Exames para levar:<\/b> hemograma e glicemia/);
 
 // LME (medicamento de alto custo do SUS): botão na receita; só os itens com selo LME entram; imprime o formulário oficial de fundo
 await pg.evaluate(() => {
