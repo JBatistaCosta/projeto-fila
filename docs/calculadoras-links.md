@@ -1,6 +1,6 @@
 # Endereços das calculadoras (página pública)
 
-GERADO por `scripts/gerar-links-calculadoras.mjs` (não editar à mão). 74 calculadoras. Cada uma abre direto no **link curto /c/código** (regra `/c/**` do firebase.json; o formato antigo calculadoras.html#código também continua valendo); a página é aberta ao público (sem login, sem Firebase), mas não tem busca de paciente. O código (`id`) nunca muda; se uma calculadora for renomeada, o link continua valendo.
+GERADO por `scripts/gerar-links-calculadoras.mjs` (não editar à mão). 75 calculadoras. Cada uma abre direto no **link curto /c/código** (regra `/c/**` do firebase.json; o formato antigo calculadoras.html#código também continua valendo); a página é aberta ao público (sem login, sem Firebase), mas não tem busca de paciente. O código (`id`) nunca muda; se uma calculadora for renomeada, o link continua valendo.
 
 | Calculadora | Especialidade | Código | Link |
 |---|---|---|---|
@@ -10,6 +10,7 @@ GERADO por `scripts/gerar-links-calculadoras.mjs` (não editar à mão). 74 calc
 | Artrite psoriásica: critérios CASPAR 2006 | Reumatologia, Clínica médica | `caspar-2006` | /c/caspar-2006 |
 | Artrite reumatoide: critérios ACR/EULAR 2010 | Reumatologia, Clínica médica | `ar-2010` | /c/ar-2010 |
 | Boletim de Silverman-Andersen | Pediatria, Urgência | `silverman-andersen` | /c/silverman-andersen |
+| Cartão de emergência: peso, via aérea e doses | Urgência, Pediatria, Clínica médica | `emerg-cartao` | /c/emerg-cartao |
 | Centor / McIsaac (dor de garganta) | Otorrinolaringologia, Clínica médica, Pediatria | `centor-mcisaac` | /c/centor-mcisaac |
 | CHA2DS2-VASc (fibrilação atrial) | Cardiologia, Clínica médica | `chads-vasc` | /c/chads-vasc |
 | Colesterol não-HDL | Cardiologia, Endocrinologia, Clínica médica | `nao-hdl` | /c/nao-hdl |

@@ -334,3 +334,12 @@ Etapa 2 de "doses mais completas". Nova calculadora `emerg-clinicas` (74 no tota
 - **Frasco selecionável: não feito.** O João recusou concentração selecionável para a succinilcolina; manteve-se o padrão de concentração assumida e visível. Se ele quiser, pode ser feito depois.
 - Doses de diretrizes citadas e referências conhecidas; o texto oficial não foi lido linha a linha. Tudo "a conferir": doses, tetos e concentrações.
 - Recomendado ocultar da página pública até a revisão (Gerenciador clínico).
+
+## 39. Cartão de emergência, 04/12/2026
+
+Etapa 3 de "doses mais completas". Calculadora `emerg-cartao` (75 no total; `utils/cartaoEmergencia.js`): paciente adulto ou criança, idade (criança) e peso medido opcional.
+- Sem peso medido, a criança recebe peso estimado pela idade (APLS: lactente meses/2 + 4; 1 a 5 anos 2 × idade + 8; 6 a 12 anos 3 × idade + 7) com aviso.
+- Via aérea: tubo com cuff = idade/4 + 3,5; sem cuff = idade/4 + 4; fixação = 3 × tubo sem cuff; lâmina por faixa etária. Adulto e lactente: faixas usuais.
+- Reúne as doses dos quatro grupos de emergência (parada, intubação, clínicas, outras) numa tela; o botão "Copiar texto para o prontuário" serve como cartão. **Impressão em A5 própria: não feita** (só copiar).
+- Infusões: o cartão só aponta para a calculadora de infusão (não sugere diluição nem dose).
+- Tudo "a conferir". Alertas de segurança (succinilcolina e hipercalemia, etomidato, obesidade): não incluídos ainda.
