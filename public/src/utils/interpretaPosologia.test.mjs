@@ -45,3 +45,23 @@ test('catálogo: dias da semana, alternados, mensal, ciclo, dias do mês, iníci
     assert.match(f('Usar 4 gotas no ouvido direito de 8 em 8 horas por 7 dias'), /[Oo]uvido direito/);
     assert.match(f('Inalar 2 jatos de 12 em 12 horas, uso contínuo'), /via inalatória/);
 });
+
+import { avisosDeEscrita } from './interpretaPosologia.js';
+test('siglas e esquema em números; avisos de escrita de risco', () => {
+    assert.match(f('1 cp VO BID por 7 dias'), /2 vezes ao dia, por 7 dias/);
+    assert.match(f('1 cp VO 12/12h AC por 10 dias'), /antes das refeições/);
+    assert.equal(f('1-0-1 cp vo por 30 dias'), 'Tomar 1 comprimido pela manhã e à noite, por via oral, todos os dias, por 30 dias.');
+    assert.match(f('1 cp VO SN'), /se necessário/);
+    assert.match(f('Tomar 1 comprimido por via oral às 8h, 14h e 20h por 7 dias'), /às 8h, às 14h e às 20h/);
+    assert.ok(avisosDeEscrita('1 cp VO QD').some((a) => /QID ou QOD/.test(a)));
+    assert.ok(avisosDeEscrita('10 U SC').some((a) => /UI/.test(a)));
+    assert.ok(avisosDeEscrita('Tomar 5,0 mg').some((a) => /Zero à direita/.test(a)));
+    assert.ok(avisosDeEscrita('1 cp ACM').some((a) => /critério médico/.test(a)));
+    assert.equal(avisosDeEscrita('Tomar 1 comprimido por via oral de 8 em 8 horas').length, 0);
+});
+test('titulação com continuação e orientação no meio da frase', () => {
+    const r = ip('Tomar 1 comprimido por via oral 1 vez ao dia por 7 dias, depois 2 comprimidos 1 vez ao dia por 7 dias, depois 3 comprimidos 1 vez ao dia, uso contínuo');
+    assert.ok(r.completo);
+    assert.equal(r.resultado.fases.length, 3);
+    assert.match(f('Tomar 1 comprimido por via oral de 8 em 8 horas por 7 dias, completar o tratamento mesmo sem sintomas'), /Completar o tratamento mesmo sem sintomas\.$/);
+});

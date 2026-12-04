@@ -27,17 +27,44 @@ export function interpretarPosologia(texto) {
     // Frases depois da primeira ("Evitar exposição ao sol.") são orientações: viram observação, do jeito que foram escritas
     const frases = String(texto ?? '').trim().split(/(?<=[.!?])\s+(?=\S)/);
     const extras = frases.slice(1).map((x) => x.trim().replace(/[{}]/g, '')).filter(Boolean);
-    const principal = (frases[0] || '').replace(/[.!?]\s*$/, '');
+    // Trechos de orientação no meio da frase ("..., repetir em 5 minutos", "..., completar o tratamento") também viram observação
+    const ORIENT = /^(?:enxaguar|completar|repetir(?! (?:por )?\d+ (?:ciclos?|vezes))|evitar|nao|manter|reduzir|lavar|agitar|aguardar|procurar|retornar|observar|suspender|associar|esperar|beber|ingerir com|tomar com)\b/;
+    const pedacos = (frases[0] || '').split(/,\s+/);
+    const principalPartes = [], orient = [];
+    pedacos.forEach((x, i) => { if (i > 0 && ORIENT.test(SEM(x).trim())) orient.push(x.trim().replace(/[.!?]\s*$/, '')); else principalPartes.push(x); });
+    extras.unshift(...orient.map((x) => x.replace(/^./, (c) => c.toUpperCase())));
+    const principal = principalPartes.join(', ').replace(/[.!?]\s*$/, '');
     const r = interpretarUma(principal);
+    r.avisos = avisosDeEscrita(texto);
     if (!extras.length) return r;
     const comando = `${r.comando} ${extras.map((x) => `{${x}}`).join(' ')}`.trim();
     const resultado = parseFases(comando);
-    return { comando, resultado, completo: !!resultado.posologias.length && !resultado.desconhecidos.length && !resultado.erros.length, desconhecidos: resultado.desconhecidos };
+    return { comando, resultado, completo: !!resultado.posologias.length && !resultado.desconhecidos.length && !resultado.erros.length, desconhecidos: resultado.desconhecidos, avisos: r.avisos };
+}
+
+/** Abreviaturas e formas de escrever que ISMP e Anvisa pedem para evitar (a leitura continua, mas o médico é avisado). */
+export function avisosDeEscrita(texto) {
+    const o = String(texto ?? ''), a = [];
+    if (/\bqd\b/i.test(o)) a.push('"QD" pode ser lido como QID ou QOD: escreva "1 vez ao dia".');
+    if (/\bacm\b/i.test(o)) a.push('"ACM" não é padronizado: escreva a condição (ex.: "se dor"). Mantive como "a critério médico".');
+    if (/\d\s*u\b(?!i)/i.test(o) && !/\d\s*ui\b/i.test(o)) a.push('"U" para unidades pode ser lido como 0: escreva "UI" ou "unidades".');
+    if (/µg|\bug\b/i.test(o)) a.push('"µg" pode ser lido como mg: escreva "mcg".');
+    if (/\b\d+[.,]0\b(?!\d)/.test(o)) a.push('Zero à direita (ex.: 5,0) pode virar 50: escreva 5.');
+    if (/(?:^|[\s(])[.,]\d/.test(o)) a.push('Falta o zero antes da vírgula (ex.: ,5): escreva 0,5.');
+    if (/\bsn\b/i.test(o)) a.push('"SN" é ambíguo: escreva "se necessário".');
+    return a;
 }
 
 function interpretarUma(texto) {
     let t = ` ${unificaHorarios(SEM(texto))} `;
     const brace = (x) => ` ${protegerChaves(`{${x}}`)} `;
+    // Siglas e atalhos que o médico digita (a receita sempre sai por extenso, como pedem ISMP e Anvisa)
+    t = t.replace(/\b(\d+(?:,\d+)?)\s*[-–+]\s*(\d+(?:,\d+)?)\s*[-–+]\s*(\d+(?:,\d+)?)(?:\s*(cp|comp|comprimidos?|caps?|capsulas?|gts?|gotas?|ml|mg|ui|amp|ampolas?))?\b/g, (m, a, b, c, u) => {
+        const un = u ? ` ${u}` : '';
+        return ' ' + [[a, 'manha'], [b, 'tarde'], [c, 'noite']].filter(([n]) => Number(n.replace(',', '.')) > 0).map(([n, h]) => `${n}${un} ${h}`).join(' + ') + ' ';
+    });
+    t = t.replace(/\bbid\b|\bbd\b/g, ' 2x/dia ').replace(/\btid\b|\btds\b/g, ' 3x/dia ').replace(/\bqid\b|\bqds\b/g, ' 4x/dia ').replace(/\bqd\b|\bod\b/g, ' 1x/dia ').replace(/\bqhs\b/g, ' hs 1x/dia ')
+        .replace(/\bprn\b|\bsn\b/g, ' sos ').replace(/\bjj\b/g, ' jejum ').replace(/\bacm\b/g, brace('a critério médico')).replace(/\b(\d{1,2})\s*x\s*\/?\s*d\b/g, ' $1x/dia ');
     // início: "iniciar em 15/12", "a partir de 15/12", "iniciar daqui a 30 dias"
     t = t.replace(/\b(?:iniciar|comecar|inicio|a partir)\s+(?:em|de|no dia|dia)?\s*(\d{1,2}\/\d{1,2}(?:\/\d{2,4})?)\s*:?/g, ' @$1 ')
         .replace(/\b(?:iniciar|comecar)\s+(?:daqui a|em)\s+(\d+)\s*(dias?|semanas?|meses|mes)\b\s*:?/g, (m, n, u) => ` @+${n}${u[0]} `);
@@ -52,6 +79,7 @@ function interpretarUma(texto) {
     t = t.replace(/\bmaximo\s+(?:de\s+)?(\d+)\s+([a-z]+)\s+(?:por|ao|no)\s+dia\b/g, (m, n, u) => brace(`máximo ${n} ${u} por dia`));
     t = t.replace(/\bate\s+acabar\b/g, brace('até acabar')).replace(/\bate\s+(?:a\s+)?(?:consulta de\s+)?retorno\b/g, brace('até a consulta de retorno'));
     t = t.replace(/\bse\s+([a-z]+(?:\s+[a-z]+)?\s+(?:acima|abaixo)\s+de\s+\d+(?:\s+por\s+\d+)?)/g, (m, c) => ` ${protegerChaves(`?{${c}}`)} `);
+    t = t.replace(/\b(?:junto|com)\s+(?:as|a|os|o)?\s*(refeicoes(?: principais)?|refeicao|alimentos)\b|\bdurante\s+(?:as|a|o)\s+(refeicoes|almoco|jantar|cafe da manha)\b/g, (m, a, b) => ` ${protegerChaves(`momento{junto ${a ? `às ${a.replace('refeicoes', 'refeições').replace('refeicao', 'refeição')}` : `ao ${b}`.replace('ao refeições', 'às refeições').replace('ao almoco', 'ao almoço')}}`)} `);
     t = t.replace(/\bcamada fina\b/g, ' ').replace(/\bsob a lingua\b/g, ' sl ');
     t = t.replace(/\b(olho|ouvido)\s+(direito|esquerdo)\b/g, (m, o, l) => `${o === 'olho' ? ' oft ' : ' oto '}${brace(`${o} ${l}`)}`);
     if (/\b(?:inalar|nebulizar)\b/.test(` ${SEM(texto)} `) && !/\b(?:vo|sc|im|iv|inal)\b/.test(t)) t += ' inal ';
@@ -81,19 +109,19 @@ function interpretarUma(texto) {
     t = t.replace(/\b(?:apos|depois d[aoe]s?)\s+(?:as\s+)?refeicoes\b/g, ' apos ').replace(/\bantes d[aoe]s?\s+(?:as\s+)?refeicoes\b/g, ' antes ');
     t = t.replace(/\b(?:em jejum|jejum)\b/g, ' jejum ').replace(/\bao deitar\b/g, ' hs ').replace(/\b(?:pela|de) manha\b/g, ' manha ').replace(/\b(?:a|de|durante a) noite\b/g, ' noite ');
     t = t.replace(/\buso continuo(?:\s+ou\s+continuado)?\b|\bcontinuamente\b|\bcontinuo\b/g, ' uc ');
+    // várias fases: "depois", "em seguida", "a seguir"
+    t = t.replace(/[,]?\s*\b(?:depois|em seguida|a seguir|seguido de|apos isso)\b[,]?/g, ' > ');
     // doses por horário: "1 comprimido de manhã e 2 à noite" → "1comprimido manha + 2comprimido noite"
     const reHor = new RegExp(`(\\d+(?:,\\d+)?)\\s*(${UNID})?\\s*(?:pela |de |no |na |a |ao |as )?(${HORARIO})\\b`, 'g');
     const reVia = /\b(vo|sc|im|iv|sl|top|oft|oto|nasal|inal|vr|vag|transd)\b/;
     const rota = (t.match(reVia) || [])[0] || '';
     const tSemVia = rota ? t.replace(new RegExp(`\\b${rota}\\b`, 'g'), ' ') : t;
     const achados = [...tSemVia.matchAll(reHor)];
-    if (achados.length >= 2 && !/\d\/\d+h|\dx\//.test(t)) {
+    if (achados.length >= 2 && !/\d\/\d+h|\dx\/|>/.test(t)) {
         let ultima = '';
         const partes = achados.map((m, i) => { ultima = m[2] || ultima; return `${m[1]}${m[2] ? ` ${m[2]}` : (ultima ? ` ${ultima}` : '')}${i === 0 && rota ? ` ${rota}` : ''} ${m[3] === 'deitar' ? 'hs' : m[3]}`; });
         t = `${partes.join(' + ')} ${tSemVia.replace(reHor, ' ')}`;
     }
-    // várias fases: "depois", "em seguida", "a seguir"
-    t = t.replace(/[,]?\s*\b(?:depois|em seguida|a seguir|seguido de|apos isso)\b[,]?/g, ' > ');
     // condição escrita por extenso ("se dor ou febre") vira texto livre protegido: ?{dor ou febre}
     t = t.replace(/(?:^|\s)se\s+((?!necessario)[a-z]+(?:\s+(?:ou|e|de|do|da|ao|a|no|na)\s+[a-z]+){0,3})(?=\s*(?:,|>|$|\d|uc\b|sos\b))/g, (m, c) => ` ${protegerChaves(`?{${c.trim()}}`)} `);
     // limpa palavras de ligação; o que sobra é mostrado ao médico

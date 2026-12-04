@@ -1031,6 +1031,7 @@ export class PrescriptionModal {
             const r = interpretarPosologia(texto);
             if (!r.resultado.posologias.length) { Toast.info('Não consegui estruturar este texto. Use a barra de digitação rápida ou os blocos.', 6000); return; }
             this._cmd?.setTexto(r.comando);
+            if (r.avisos?.length) Toast.info(`Atenção na escrita: ${r.avisos.join(' ')}`, 12000);
             Toast.info(r.completo ? 'Entendi. Confira a barra de digitação rápida e clique em Aplicar.' : 'Entendi só em parte. Veja o aviso em vermelho na barra de digitação rápida e corrija antes de aplicar.', 7000);
         };
         const btnPosGen = this.container.querySelector('#btn-pos-generate');

@@ -1,10 +1,15 @@
-# Formas de prescrever: catálogo e cobertura do interpretador (04/12/2026)
+# Formas de prescrever: catálogo e cobertura do interpretador (atualizado em 04/12/2026)
 
-Pedido do João: pesquisar várias formas de prescrever as mais variadas medicações. Este catálogo reúne **65 formas** agrupadas em 35 tipos, escritas como o médico escreveria por extenso, e mostra o que o botão **Estruturar texto** já entende (**46 OK**, 19 parciais). Os exemplos são padrões comuns da prática clínica (sem copiar texto de bula ou site comercial); nenhum é recomendação de dose, e tudo é **a conferir** pelo João.
+Pedido do João: pesquisar várias formas de prescrever as mais variadas medicações, **para todos os médicos, não só ele**. Este catálogo reúne **121 formas** em 55 tipos (por especialidade, por jeito de escrever e por siglas) e mostra o que o botão **Estruturar texto** entende hoje: **83 OK**, 38 parciais (avisa o que falta; nada é adivinhado). Os exemplos são padrões comuns da prática, sem copiar bula nem site comercial; **nenhum é recomendação de dose**; tudo a conferir pelo João.
 
-Referências abertas para o formato: [HL7 FHIR Dosage](https://www.hl7.org/fhir/dosage.html) (campos de dose, frequência, via, duração, "se necessário", máximo) e [RENAME](https://www.gov.br/saude/pt-br/composicao/sectics/rename) (lista oficial de medicamentos, para escolher o que testar).
+## Fontes consultadas (abertas)
 
-Legenda: OK = a frase vira estrutura sem dúvida; PARCIAL = entendeu em parte e **avisa** o que falta (nada é adivinhado).
+- [ISMP: lista de abreviaturas, símbolos e designações de dose propensas a erro](https://home.ecri.org/blogs/ismp-resources/list-of-error-prone-abbreviations) (versão 2024; PDF: [ISMP_ErrorProneAbbreviation_List](https://online.ecri.org/hubfs/ISMP/Resources/ISMP_ErrorProneAbbreviation_List.pdf)). Orientação: não usar em prescrição escrita, digitada ou falada. Por isso a **receita sai sempre por extenso**, mesmo se o médico digitar sigla; o app só *lê* a sigla e **avisa** nas de risco (QD, U, µg, zero à direita, falta de zero à esquerda, ACM, SN).
+- ISMP Brasil e Ministério da Saúde: o protocolo de segurança na prescrição recomenda evitar abreviaturas e siglas na prescrição (ver, por exemplo, o [informativo do Hospital São Camilo](https://guiafarmaceutico.hospitalsaocamilosp.org.br/informativos-cft/abreviaturas-nao-permitidas/setembro-22-abreviaturas-nao-permitidas-2)). A [Portaria SMS-SP 440/2023](https://www.prefeitura.sp.gov.br/cidade/secretarias/upload/saude/portaria_sms_g_n_440_2023.pdf) cita a RDC 471/2021 (DCB sem abreviaturas, com poucas exceções, como AAS).
+- [NHS Dose Syntax (FHIR)](https://nhsconnect.github.io/Dose-Syntax-Implementation/dosage-examples-standard.html) e o [guia UK Core de medicamentos](https://simplifier.net/guide/ukcoreimplementationguideformedicines/Structure-Dosage): exemplos de dose estruturada, inclusive dose que cai em sequência (ex.: prednisolona 60 mg por dia, reduzindo 10 mg por dia). [HL7 FHIR Dosage](https://www.hl7.org/fhir/dosage.html) para os campos.
+- [RENAME](https://www.gov.br/saude/pt-br/composicao/sectics/rename): lista oficial para escolher o que testar.
+
+Legenda: OK = a frase vira estrutura sem dúvida; PARCIAL/FALHA = entendeu em parte e **avisa** o que falta.
 
 ## Intervalo fixo
 
@@ -215,12 +220,16 @@ Legenda: OK = a frase vira estrutura sem dúvida; PARCIAL = entendeu em parte e 
 | Administrar 1 g por via intravenosa diluído em 100 mL de soro fisiológico em 30 minutos de 8 em 8 horas | PARCIAL | Falta: não entendi: diluido 100 ml soro fisiologico 30 minutos |
 | Administrar 5 mL/h por via intravenosa em infusão contínua | PARCIAL | Falta: Falta a dose (ex.: 1cp, 5ml, 500mg).; Falta a frequência (ex.: 8/8h, 2x, sos).; não entendi: 5 ml/h infusao continua |
 | Administrar 2 mcg/kg/min por via intravenosa em infusão contínua | PARCIAL | Falta: Falta a dose (ex.: 1cp, 5ml, 500mg).; Falta a frequência (ex.: 8/8h, 2x, sos).; não entendi: 2 mcg/kg/min infusao continua |
+| Administrar 4 g por via intravenosa de 6 em 6 horas diluídos em 100 mL, infundir em 30 minutos | PARCIAL | Falta: não entendi: diluidos 100 ml infundir 30 minutos |
+| Administrar 1 ampola por via intravenosa se náusea, de 8 em 8 horas, máximo 3 ampolas por dia | OK |  |
+| Administrar 1 comprimido por via oral às 8h, 14h e 20h | FALHA | Falta: Falta a duração (ex.: 30d ou uc). |
+| Aplicar 2 UI por via subcutânea se glicemia entre 150 e 200, 4 UI se acima de 200 | PARCIAL | Falta: não entendi: entre 150 200 4 ui 200 |
 
 ## Com alimentos
 
 | Exemplo | Situação | Comentário |
 |---|---|---|
-| Tomar 1 comprimido por via oral durante o almoço por 30 dias | PARCIAL | Falta: Falta a frequência (ex.: 8/8h, 2x, sos).; não entendi: almoco |
+| Tomar 1 comprimido por via oral durante o almoço por 30 dias | PARCIAL | Falta: Falta a frequência (ex.: 8/8h, 2x, sos). |
 | Tomar 1 comprimido por via oral em jejum, 30 minutos antes do café, uso contínuo | PARCIAL | Falta: Falta a frequência (ex.: 8/8h, 2x, sos).; não entendi: 30 minutos antes:cafe |
 
 ## Duração
@@ -246,12 +255,165 @@ Legenda: OK = a frase vira estrutura sem dúvida; PARCIAL = entendeu em parte e 
 | Tomar 1 comprimido por via oral de 12 em 12 horas por 7 dias. Evitar exposição ao sol. | OK | orientação junto |
 | Tomar 1 comprimido por via oral 1 vez ao dia, uso contínuo. Não suspender sem orientação. | OK |  |
 
-## O que ainda não cobrimos (por ordem de uso) e o que preciso decidir com você
+## Siglas (como se escreve no papel)
 
-1. **Horário sem frequência** ("1 comprimido pela manhã", "à noite", "ao deitar"): hoje a barra pede a frequência. Posso tratar manhã/noite/deitar sozinhos como 1 vez ao dia? (decisão clínica sua)
-2. **Medida caseira** (colher de sopa, colher de chá, copo): a unidade ainda não existe. Posso criar a unidade e deixar a conversão em mL como sugestão a conferir.
-3. **Dose por peso e por superfície corporal** (mg/kg, mg/kg/dia dividido em N doses, mg/m2): o editor tem fórmula com peso, mas a barra e o interpretador ainda não ligam as duas coisas.
-4. **Infusão e diluição** (mL/h, mcg/kg/min, "diluído em 100 mL em 30 minutos"): é o módulo hospitalar; falta ligar ao interpretador.
-5. **Tópico sem dose** ("aplicar na pele 2 vezes ao dia") e **óvulo**: faltam a unidade "aplicação fina" e a unidade óvulo.
-6. **Parâmetros e limites** ("se pressão acima de 160 por 100", "máximo 4 por dia"): hoje viram texto livre (observação ou condição); não há campo próprio nem trava de máximo.
-7. **"Durante o almoço"/"30 minutos antes do café"**: precisa de frequência e do tempo antes.
+| Exemplo | Situação | Comentário |
+|---|---|---|
+| 1 cp VO BID por 7 dias | OK | 2 vezes ao dia |
+| 1 cp VO TID por 7 dias | OK | 3 vezes ao dia |
+| 1 cp VO QID por 5 dias | OK | 4 vezes ao dia |
+| 1 cp VO QD, uso contínuo | OK | QD é da lista de risco ISMP: avisa |
+| 1 cp VO SN | OK | SN: avisa |
+| 1 cp VO 8/8h ACM | OK | ACM: vira "a critério médico" e avisa |
+| 1 cp VO 12/12h AC por 10 dias | OK | antes das refeições |
+| 2 gts VO TID por 7 dias | OK |  |
+| 1 cp VO 2x/d por 30 dias | OK |  |
+| 1 amp IM DU | OK |  |
+| 10 U SC antes do café | PARCIAL | Falta: Falta a dose (ex.: 1cp, 5ml, 500mg).; Falta a frequência (ex.: 8/8h, 2x, sos).; não entendi: 10 u |
+| 1 cp vo JJ por 30 dias | PARCIAL | Falta: Falta a frequência (ex.: 8/8h, 2x, sos). |
+
+## Esquema em números
+
+| Exemplo | Situação | Comentário |
+|---|---|---|
+| 1-0-1 cp vo por 30 dias | OK | manhã-tarde-noite |
+| 1-1-1 cp vo por 7 dias | OK |  |
+| 2-0-1 cp vo, uso contínuo | OK | doses diferentes |
+
+## Psiquiatria
+
+| Exemplo | Situação | Comentário |
+|---|---|---|
+| Tomar 1 comprimido por via oral à noite, uso contínuo | PARCIAL | Falta: Falta a frequência (ex.: 8/8h, 2x, sos). |
+| Tomar 1 comprimido por via oral 1 vez ao dia por 7 dias, depois 2 comprimidos 1 vez ao dia por 7 dias, depois 3 comprimidos 1 vez ao dia, uso contínuo | OK | titulação com continuação |
+| Tomar 1 comprimido por via oral se agitação, de 8 em 8 horas, máximo 3 comprimidos por dia | OK |  |
+
+## Neurologia
+
+| Exemplo | Situação | Comentário |
+|---|---|---|
+| Tomar 1 comprimido por via oral de 12 em 12 horas, uso contínuo. Não suspender sem orientação. | OK | antiepiléptico |
+| Tomar 1 comprimido por via oral 3 vezes ao dia, junto às refeições, uso contínuo | OK | levodopa |
+
+## Cardiologia
+
+| Exemplo | Situação | Comentário |
+|---|---|---|
+| Tomar 1 comprimido por via oral 1 vez ao dia à noite, uso contínuo | OK | estatina |
+| Colocar 1 comprimido sob a língua se dor no peito, repetir em 5 minutos se necessário | OK | nitrato |
+
+## Anticoagulação
+
+| Exemplo | Situação | Comentário |
+|---|---|---|
+| Tomar 1 comprimido por via oral às segundas, quartas e sextas e meio comprimido nos demais dias, uso contínuo | PARCIAL | Falta: não entendi: 0,5 comprimido demais dias |
+| Aplicar 40 mg por via subcutânea 1 vez ao dia por 10 dias | OK |  |
+
+## Nefrologia
+
+| Exemplo | Situação | Comentário |
+|---|---|---|
+| Tomar 1 comprimido por via oral após cada sessão de hemodiálise, 3 vezes por semana | PARCIAL | Falta: não entendi: sessao hemodialise |
+| Tomar 2 comprimidos por via oral junto às refeições principais, uso contínuo | PARCIAL | Falta: Falta a frequência (ex.: 8/8h, 2x, sos). |
+
+## Endocrinologia
+
+| Exemplo | Situação | Comentário |
+|---|---|---|
+| Tomar 1 comprimido por via oral em jejum, 1 vez ao dia, uso contínuo | OK | levotiroxina |
+| Aplicar 20 UI por via subcutânea ao deitar, uso contínuo | PARCIAL | Falta: Falta a frequência (ex.: 8/8h, 2x, sos). |
+| Aplicar 4 UI por via subcutânea antes do café, antes do almoço e antes do jantar, uso contínuo | OK | insulina rápida em 3 horários |
+
+## Pneumologia
+
+| Exemplo | Situação | Comentário |
+|---|---|---|
+| Inalar 1 jato de 12 em 12 horas, uso contínuo, enxaguar a boca depois | OK | corticoide inalatório |
+| Inalar 2 jatos se falta de ar, repetir a cada 20 minutos até 3 vezes | PARCIAL | Falta: não entendi: ar |
+
+## Dermatologia
+
+| Exemplo | Situação | Comentário |
+|---|---|---|
+| Aplicar na pele 2 vezes ao dia por 14 dias. Evitar exposição ao sol. | PARCIAL | Falta: Falta a dose (ex.: 1cp, 5ml, 500mg). |
+| Aplicar à noite na área afetada por 30 dias | PARCIAL | Falta: Falta a dose (ex.: 1cp, 5ml, 500mg).; Falta a via (ex.: vo, iv, im, sc, top).; Falta a frequência (ex.: 8/8h, 2x, sos).; não entendi: area afetada |
+
+## Oftalmologia
+
+| Exemplo | Situação | Comentário |
+|---|---|---|
+| Usar 1 gota em cada olho de 6 em 6 horas por 7 dias, reduzir gradualmente | OK | desmame livre |
+| Usar 1 gota no olho direito 4 vezes ao dia por 14 dias | OK |  |
+
+## Otorrino
+
+| Exemplo | Situação | Comentário |
+|---|---|---|
+| Usar 3 gotas no ouvido esquerdo de 8 em 8 horas por 7 dias | OK |  |
+
+## Ginecologia / obstetrícia
+
+| Exemplo | Situação | Comentário |
+|---|---|---|
+| Inserir 1 óvulo por via vaginal ao deitar por 7 dias | PARCIAL | Falta: Falta a dose (ex.: 1cp, 5ml, 500mg).; Falta a frequência (ex.: 8/8h, 2x, sos).; não entendi: 1 ovulo |
+| Tomar 1 comprimido por via oral 1 vez ao dia por 21 dias, pausa de 7 dias, repetir por 6 ciclos | OK | anticoncepcional |
+| Tomar 1 comprimido por via oral 1 vez ao dia durante a gestação | PARCIAL | Falta: não entendi: gestacao |
+
+## Pediatria
+
+| Exemplo | Situação | Comentário |
+|---|---|---|
+| Tomar 2,5 mL por via oral de 6 em 6 horas por 3 dias | OK |  |
+| Tomar 10 gotas por via oral de 6 em 6 horas se febre | OK | sem duração |
+| Tomar 1 mL por via oral 1 vez ao dia por 30 dias | OK | vitamina D |
+
+## Geriatria
+
+| Exemplo | Situação | Comentário |
+|---|---|---|
+| Tomar meio comprimido por via oral à noite por 15 dias, depois 1 comprimido à noite, uso contínuo | PARCIAL | Falta: Fase 1: Falta a frequência (ex.: 8/8h, 2x, sos).; Fase 2: Falta a frequência (ex.: 8/8h, 2x, sos). |
+
+## Oncologia
+
+| Exemplo | Situação | Comentário |
+|---|---|---|
+| Tomar 1 comprimido por via oral nos dias 1 a 14 a cada 21 dias | PARCIAL | Falta: não entendi: dias 1 14 |
+| Tomar 1 comprimido por via oral 1 hora antes da quimioterapia | PARCIAL | Falta: Falta a frequência (ex.: 8/8h, 2x, sos).; não entendi: 1 quimioterapia |
+
+## Dor / paliativo
+
+| Exemplo | Situação | Comentário |
+|---|---|---|
+| Tomar 10 gotas por via oral de 4 em 4 horas e 20 gotas ao deitar, uso contínuo. Dose de resgate: 10 gotas se dor. | PARCIAL | Falta: não entendi: 20 gotas |
+| Aplicar 1 adesivo na pele a cada 72 horas, uso contínuo | OK | adesivo trocado a cada 3 dias |
+
+## Antibiótico
+
+| Exemplo | Situação | Comentário |
+|---|---|---|
+| Tomar 1 comprimido por via oral de 8 em 8 horas por 7 dias, completar o tratamento mesmo sem sintomas | OK |  |
+| Tomar 2 comprimidos por via oral dose única | OK |  |
+
+## Antiparasitário
+
+| Exemplo | Situação | Comentário |
+|---|---|---|
+| Tomar 1 comprimido por via oral 1 vez ao dia por 3 dias, repetir em 15 dias | OK | repetição em data |
+
+## Suplementação
+
+| Exemplo | Situação | Comentário |
+|---|---|---|
+| Tomar 1 cápsula por via oral 1 vez ao dia durante o almoço, uso contínuo | OK | vitaminas |
+| Tomar 1 comprimido por via oral 1 vez por semana por 8 semanas | OK | vitamina D semanal |
+
+## O que ainda não cobrimos e o que preciso decidir com o João
+
+1. **Horário sem frequência** ("1 comprimido à noite", "ao deitar", "durante o almoço"): hoje a barra pede a frequência. Posso tratar manhã, noite e ao deitar sozinhos como 1 vez ao dia? (decisão clínica)
+2. **Medida caseira** (colher de sopa, de chá): falta a unidade, com conversão em mL como sugestão a conferir.
+3. **Dose por peso e por m²** (mg/kg, mg/kg/dia dividido em N doses, mg/m²) e **infusão** (mL/h, mcg/kg/min, diluição e tempo de infusão): maiores blocos; já existem no módulo hospitalar, falta ligar ao interpretador.
+4. **Tópico sem dose** ("aplicar na pele") e **óvulo**: faltam a unidade "aplicação" para pomadas e a unidade óvulo.
+5. **Parâmetros e escalas** ("se PA acima de 160", "2 UI se glicemia entre 150 e 200, 4 UI se acima de 200"): hoje viram texto livre; não há campo próprio nem trava de máximo.
+6. **Ligadas a evento** ("após cada hemodiálise", "1 hora antes da quimioterapia"), **dias do ciclo** ("dias 1 a 14 a cada 21 dias") e **repetição em data** ("repetir em 15 dias"): precisam de campos novos.
+7. **Doses diferentes por dia da semana** (varfarina) e **titulação por semana** com valores diferentes: a lista de partes já edita fases; falta escrever por dia da semana.
+8. **Nome do medicamento junto da posologia** ("Dipirona 500 mg VO ACM"): hoje o nome é marcado como não entendido; posso ignorar o nome quando ele já está no campo do medicamento.
