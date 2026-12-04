@@ -1,6 +1,6 @@
 # Endereços das calculadoras (página pública)
 
-GERADO por `scripts/gerar-links-calculadoras.mjs` (não editar à mão). 76 calculadoras. Cada uma abre direto no **link curto /c/código** (regra `/c/**` do firebase.json; o formato antigo calculadoras.html#código também continua valendo); a página é aberta ao público (sem login, sem Firebase), mas não tem busca de paciente. O código (`id`) nunca muda; se uma calculadora for renomeada, o link continua valendo.
+GERADO por `scripts/gerar-links-calculadoras.mjs` (não editar à mão). 80 calculadoras. Cada uma abre direto no **link curto /c/código** (regra `/c/**` do firebase.json; o formato antigo calculadoras.html#código também continua valendo); a página é aberta ao público (sem login, sem Firebase), mas não tem busca de paciente. O código (`id`) nunca muda; se uma calculadora for renomeada, o link continua valendo.
 
 | Calculadora | Especialidade | Código | Link |
 |---|---|---|---|
@@ -43,6 +43,8 @@ GERADO por `scripts/gerar-links-calculadoras.mjs` (não editar à mão). 76 calc
 | Granulomatose com poliangiite (GPA): critérios ACR/EULAR 2022 | Reumatologia, Nefrologia, Clínica médica | `gpa-2022` | /c/gpa-2022 |
 | Granulomatose eosinofílica com poliangiite (EGPA): critérios ACR/EULAR 2022 | Reumatologia, Clínica médica | `egpa-2022` | /c/egpa-2022 |
 | HbA1c para engravidar com diabetes (SBD) | Endocrinologia, Clínica médica | `gestacao-hba1c-preconcepcional-sbd` | /c/gestacao-hba1c-preconcepcional-sbd |
+| Hipernatremia: déficit de água livre | Clínica médica, Urgência, Nefrologia | `repos-agua-livre` | /c/repos-agua-livre |
+| Hiponatremia: efeito de 1 litro de solução (Adrogué-Madias) | Clínica médica, Urgência, Nefrologia | `repos-sodio` | /c/repos-sodio |
 | HOMA-beta (função da célula beta) | Endocrinologia, Clínica médica | `homa-beta` | /c/homa-beta |
 | HOMA-IR (resistência à insulina) | Endocrinologia, Clínica médica | `homa-ir` | /c/homa-ir |
 | Idade corrigida do prematuro | Pediatria | `idade-corrigida-prematuro` | /c/idade-corrigida-prematuro |
@@ -71,12 +73,14 @@ GERADO por `scripts/gerar-links-calculadoras.mjs` (não editar à mão). 76 calc
 | PEWS: versão do protocolo SMS-Rio (FC e FR por faixa etária) | Pediatria, Urgência | `pews-rio` | /c/pews-rio |
 | Poliangiite microscópica (MPA): critérios ACR/EULAR 2022 | Reumatologia, Nefrologia, Clínica médica | `mpa-2022` | /c/mpa-2022 |
 | Polimialgia reumática: critérios EULAR/ACR 2012 | Reumatologia, Clínica médica | `pmr-2012` | /c/pmr-2012 |
+| Potássio EV: volume do sal e tempo mínimo | Clínica médica, Urgência, Nefrologia | `repos-potassio` | /c/repos-potassio |
 | PRAM: gravidade da crise de asma na criança | Pediatria, Urgência | `pram` | /c/pram |
 | qSOFA (suspeita de sepse) | Urgência, Clínica médica | `qsofa` | /c/qsofa |
 | Risco cardiovascular em 10 anos (PREVENT, AHA) | Cardiologia, Clínica médica, Endocrinologia | `prevent-10a` | /c/prevent-10a |
 | Risco de DCV aterosclerótica em 10 anos (Pooled Cohort Equations, ACC/AHA) | Cardiologia, Clínica médica | `pce-2013` | /c/pce-2013 |
 | Síndrome antifosfolípide: critérios ACR/EULAR 2023 | Reumatologia, Clínica médica | `saf-2023` | /c/saf-2023 |
 | Síndrome de Sjögren primária: critérios ACR/EULAR 2016 | Reumatologia, Clínica médica | `sjogren-2016` | /c/sjogren-2016 |
+| Sulfato de magnésio EV: volume e conversões | Clínica médica, Urgência, Nefrologia | `repos-magnesio` | /c/repos-magnesio |
 | Superfície corporal (Mosteller) | Clínica médica, Pediatria | `superficie-corporal` | /c/superficie-corporal |
 | TFG estimada (CKD-EPI 2021) | Clínica médica, Nefrologia | `ckdepi2021` | /c/ckdepi2021 |
 | Titulação da NPH no DM2 (SBD) | Endocrinologia, Clínica médica | `dm2-nph-titulacao-sbd` | /c/dm2-nph-titulacao-sbd |

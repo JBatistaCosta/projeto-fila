@@ -350,3 +350,12 @@ Calculadora `deficit-ferro-ganzoni` (76 no total). Déficit (mg) = peso × (Hb a
 - Fontes: descrição da fórmula na norma da DGS (Portugal) e o PCDT do Ministério da Saúde de 2014 (texto de tratamento **não lido**). Dose oral de adulto e duração não incluídas (sem fonte confirmada).
 - A Hb alvo é digitada pelo médico (a bula do produto pode usar outra); alguns ferros EV (carboximaltose) usam tabela, não Ganzoni: aviso na tela.
 - Tudo "a conferir". Próximas (pedido do João): reposição de sódio, potássio e magnésio.
+
+## 41. Reposição de sódio, água livre, potássio e magnésio, 04/12/2026
+
+Quatro calculadoras (80 no total), motor comum em `utils/reposicaoEletrolitos.js`. Só aritmética e limites citados; **nenhuma sugere dose total**.
+- `repos-sodio` (Adrogué-Madias): ΔNa por 1 litro = (Na da solução + K adicionado − Na atual) ÷ (água corporal + 1); água corporal por grupo (0,6 / 0,5 / 0,45 × peso); déficit de sódio, volume até o alvo; aviso acima de 8 mEq/L em 24 h (faixa 6 a 8, 4 a 6 em alto risco: buscas secundárias). A fórmula tende a subestimar a elevação real.
+- `repos-agua-livre`: déficit = água corporal × (Na/140 − 1); sem velocidade de correção.
+- `repos-potassio`: mEq → mL do KCl 10/15/19,1% (mEq/mL pela massa molar), tempo mínimo no limite da via (periférica 10 mEq/h; central 20 mEq/h com monitor; outras fontes citam 40) e concentração/velocidade se informar o volume. **Sem fórmula de déficit** (não confirmada).
+- `repos-magnesio`: g → mL (10%: 1 g/10 mL; 50%: 1 g/2 mL), mmol e mEq, tempo a 1 g/h e esquema grave de referência (2 a 4 g em 5 a 10 min). Esquemas de 1 a 2 g em 15 min a 1 h não confirmados.
+- Fontes lidas só por busca (NEJM Adrogué-Madias, protocolo do MoH da Arábia Saudita, Manual MSD): tudo "a conferir". Ferro carboximaltose (tabela da bula) aguarda o PDF da bula.
