@@ -21,6 +21,7 @@ export function htmlCamposEndereco(p, enderecoDet = {}, legado = '') {
         ${campo(p + '-bairro', 'Bairro', e.bairro)}
         ${campo(p + '-cidade', 'Cidade', e.cidade)}
         ${campo(p + '-uf', 'UF', e.uf, 'maxlength="2" placeholder="CE"')}
+        <input type="hidden" id="${p}-ibge" value="${esc(e.ibge)}">
         <div class="largo">${campo(p + '-referencia', 'Ponto de referência (opcional)', e.referencia, 'placeholder="Ex.: perto da praça, zona rural"')}</div>`;
 }
 
@@ -44,12 +45,13 @@ export function ligarCamposEndereco(raiz, p) {
     let ultimo = '';
     cepInput?.addEventListener('input', async () => {
         const d = cepInput.value.replace(/\D/g, '');
-        if (d.length !== 8) { ultimo = ''; if (msg) msg.textContent = ''; return; }
+        if (d.length !== 8) { ultimo = ''; if (msg) msg.textContent = ''; const h = q('ibge'); if (h) h.value = ''; return; }
         if (d === ultimo) return;
         ultimo = d;
         if (msg) msg.textContent = 'Buscando endereço…';
         const r = await buscarCep(d);
         if (cepInput.value.replace(/\D/g, '') !== d) return;   // o CEP mudou enquanto buscava
+        const hib = q('ibge'); if (hib) hib.value = r?.ibge || '';   // o código do município acompanha o CEP
         if (!r) { if (msg) msg.textContent = 'Não achei esse CEP: preencha à mão.'; return; }
         for (const [id, valor] of [['logradouro', r.logradouro], ['bairro', r.bairro], ['cidade', r.cidade], ['uf', r.uf]]) {
             const c = q(id);
@@ -66,7 +68,7 @@ export function ligarCamposEndereco(raiz, p) {
 /** Lê o endereço (objeto `enderecoDet`) dos campos. */
 export function lerEnderecoDosCampos(raiz, p) {
     const v = (id) => raiz.querySelector('#' + p + '-' + id)?.value || '';
-    return normalizarEndereco({ cep: v('cep'), logradouro: v('logradouro'), numero: v('numero'), complemento: v('complemento'), bairro: v('bairro'), cidade: v('cidade'), uf: v('uf'), referencia: v('referencia') });
+    return normalizarEndereco({ cep: v('cep'), logradouro: v('logradouro'), numero: v('numero'), complemento: v('complemento'), bairro: v('bairro'), cidade: v('cidade'), uf: v('uf'), referencia: v('referencia'), ibge: v('ibge') });
 }
 
 /** Lê telefone, WhatsApp e contato de recado dos campos. */

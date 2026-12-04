@@ -8,7 +8,7 @@ const digitos = (v) => String(v ?? '').replace(/\D/g, '');
 /**
  * @param {object} c cadastro do paciente (ou parte dele): cpf, cns, nomeMae, telefone, address, enderecoDet, contatoNome, contatoParentesco, contatoTelefone
  * `endereco` = "rua, número, complemento — bairro" (campo 13 da APAC); sem endereço em campos, usa a linha antiga (`address`).
- * Município, UF e CEP só vêm do endereço em campos: nunca se chuta pelo local de atendimento do médico.
+ * Município, código IBGE, UF e CEP só vêm do endereço em campos: nunca se chuta pelo local de atendimento do médico.
  */
 export function dadosPacienteSus(c = {}) {
     const det = normalizarEndereco(c.enderecoDet || {});
@@ -16,7 +16,7 @@ export function dadosPacienteSus(c = {}) {
         cpf: digitos(c.cpf), cns: digitos(c.cns), mae: txt(c.nomeMae ?? c.mae),
         telefone: txt(c.telefone), responsavel: txt(c.contatoNome), parentesco: txt(c.contatoParentesco), telefoneResp: txt(c.contatoTelefone),
         endereco: ruaDoLocal(det) || txt(c.address),
-        municipio: det.cidade, uf: det.uf, cep: det.cep,
+        municipio: det.cidade, uf: det.uf, cep: det.cep, ibge: det.ibge,
     };
 }
 
@@ -34,6 +34,7 @@ export function faltandoPacienteApac(apac = {}) {
     if (!p.mae) f.push('9 - Nome da mãe');
     if (!p.endereco) f.push('13 - Endereço');
     if (!p.municipio) f.push('14 - Município de residência');
+    if (p.ibge.length !== 7) f.push('15 - Código IBGE do município (7 números)');
     if (!p.uf) f.push('16 - UF');
     if (p.cep.length !== 8) f.push('17 - CEP');
     return f;

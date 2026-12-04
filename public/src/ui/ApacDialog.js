@@ -56,7 +56,7 @@ export function abrirApacDialog(ctx = {}) {
             <div></div>
             <div class="sm:col-span-3">${inp('apac-end', '13 - Endereço (rua, nº, bairro)', pac.endereco || '')}</div>
             ${inp('apac-mun', '14 - Município de residência', pac.municipio || '')}
-            ${inp('apac-ibge', '15 - Cód. IBGE do município', '', 'inputmode="numeric" data-num="int" maxlength="7"')}
+            ${inp('apac-ibge', '15 - Cód. IBGE do município', pac.ibge || '', 'inputmode="numeric" data-num="int" maxlength="7"')}
             <div class="grid grid-cols-2 gap-2">${inp('apac-uf', '16 - UF', pac.uf || '', 'maxlength="2"')}${inp('apac-cep', '17 - CEP', mascaraCep(pac.cep || ''), 'inputmode="numeric" maxlength="9"')}</div>
           </section>
           <section class="grid grid-cols-1 sm:grid-cols-3 gap-2">

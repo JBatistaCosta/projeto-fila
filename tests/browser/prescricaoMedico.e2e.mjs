@@ -1049,10 +1049,11 @@ assert.ok(await pg.locator('#btn-apac-exam').isVisible());
 await pg.evaluate(() => { window.__ultimoHtml = ''; });   // o stub de window.open (acima) guarda o último HTML impresso
 // cadastro completo do paciente: CNS, mãe, endereço em campos e responsável vão para o laudo
 await pg.evaluate(() => Object.assign(window.__prescricao.examModal.patientData, { cns: '700000000000005', nomeMae: 'Maria da Conceição', telefone: '(88) 99999-0000',
-  enderecoDet: { logradouro: 'Rua A', numero: '10', bairro: 'Centro', cidade: 'Mucambo', uf: 'CE', cep: '62170000' }, contatoNome: 'Ana', contatoTelefone: '(88) 98888-0000' }));
+  enderecoDet: { logradouro: 'Rua A', numero: '10', bairro: 'Centro', cidade: 'Mucambo', uf: 'CE', cep: '62170000', ibge: '2309706' }, contatoNome: 'Ana', contatoTelefone: '(88) 98888-0000' }));
 await pg.click('#btn-apac-exam');
 await pg.locator('#apac-overlay').waitFor();
 assert.equal(await pg.inputValue('#apac-mae'), 'Maria da Conceição'); assert.equal(await pg.inputValue('#apac-end'), 'Rua A, 10 — Centro');
+assert.equal(await pg.inputValue('#apac-ibge'), '2309706');
 assert.equal(await pg.inputValue('#apac-mun'), 'Mucambo'); assert.equal(await pg.inputValue('#apac-uf'), 'CE'); assert.equal(await pg.inputValue('#apac-cep'), '62170-000');
 assert.equal(await pg.inputValue('#apac-resp'), 'Ana'); assert.equal(await pg.inputValue('#apac-telresp'), '(88) 98888-0000');
 assert.match(await pg.inputValue('#apac-cid1'), /^J18\.9$/);

@@ -11,7 +11,7 @@ test('CEP: máscara, colar formatado, validação', () => {
 });
 test('normalizar: só campos conhecidos, CEP em números, UF maiúscula', () => {
   const e = normalizarEndereco({ cep: '62170-000', logradouro: '  Rua  X ', uf: 'ce', lixo: 'x' });
-  assert.deepEqual(e, { cep: '62170000', logradouro: 'Rua X', numero: '', complemento: '', bairro: '', cidade: '', uf: 'CE', referencia: '' });
+  assert.deepEqual(e, { cep: '62170000', logradouro: 'Rua X', numero: '', complemento: '', bairro: '', cidade: '', uf: 'CE', referencia: '', ibge: '' });
   assert.equal(temEndereco({}), false); assert.equal(temEndereco({ bairro: 'Centro' }), true);
 });
 test('validar só confere o formato do que foi preenchido', () => {
