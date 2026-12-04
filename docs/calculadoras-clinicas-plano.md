@@ -327,3 +327,10 @@ Etapa 1 de "doses mais completas e práticas". Duas calculadoras de **conversão
 - Extras: concentração, "para cada 1 mL/h" e volume em 24 h.
 - Tudo "a conferir". Próximas etapas: apresentação do frasco selecionável e mais fármacos (etapa 2); peso/tubo/lâmina por idade e cartão imprimível (etapa 3).
 
+
+## 38. Doses de emergência clínicas, 04/12/2026
+
+Etapa 2 de "doses mais completas". Nova calculadora `emerg-clinicas` (74 no total), mesmo formato das três de emergência (adulto/criança + peso; concentração assumida mostrada em cada linha): adrenalina IM (anafilaxia), midazolam, diazepam, fenitoína, naloxona, flumazenil, sulfato de magnésio, gluconato de cálcio, bicarbonato, hidrocortisona e salbutamol (`utils/dosesEmergencia.js`, grupo `clinicas`).
+- **Frasco selecionável: não feito.** O João recusou concentração selecionável para a succinilcolina; manteve-se o padrão de concentração assumida e visível. Se ele quiser, pode ser feito depois.
+- Doses de diretrizes citadas e referências conhecidas; o texto oficial não foi lido linha a linha. Tudo "a conferir": doses, tetos e concentrações.
+- Recomendado ocultar da página pública até a revisão (Gerenciador clínico).
