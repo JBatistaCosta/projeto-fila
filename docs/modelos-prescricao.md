@@ -97,4 +97,5 @@ Botão **Estruturar texto** (ao lado de "Refazer texto"): lê o texto do campo d
 - `utils/interpretaPosologia.js` (`interpretarPosologia`): só regras de texto, sem IA. Entende verbos (tomar, aplicar, usar…), "por via oral/subcutânea…", olho/ouvido/narina/pele, "de 8 em 8 horas", "a cada 12 horas", "2 vezes ao dia", "1 vez por semana", "por 7 dias", "uso contínuo", "dose única", "após/antes das refeições", "em jejum", "pela manhã", "ao deitar", "se dor ou febre" (vira texto livre), "meio comprimido", fases ("depois", "em seguida") e doses por horário ("10 UI pela manhã e 6 UI à noite").
 - O que não é entendido continua na linha e a barra mostra "Não entendi"; falta de frequência ou via também é avisada (não se adivinha, ex.: "pela manhã" sozinho não vira "1 vez ao dia").
 - Ainda não ligado à importação PEC/Memed nem aos modelos antigos (próximo passo: pré-visualização em lote).
+- Cobertura por tipo de prescrição: docs/formas-de-prescrever.md (catálogo de 65 formas).
 - Testes: `node --test public/src/utils/interpretaPosologia.test.mjs`. A ligação do botão em `PrescriptionModal.js` precisa ser testada na tela real.

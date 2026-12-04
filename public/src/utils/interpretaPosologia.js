@@ -3,6 +3,7 @@
 // Nada é adivinhado em silêncio: palavras que não são reconhecidas continuam na linha, e a barra de comando as mostra como
 // "Não entendi" e não deixa aplicar até o médico corrigir. Quem usa mostra o resultado ao médico antes de aplicar.
 import { parseFases } from './fasesPosologia.js';
+import { unificaHorarios } from './horariosTexto.js';
 
 const SEM = (t) => String(t ?? '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
 const NUM_PALAVRA = { um: 1, uma: 1, dois: 2, duas: 2, tres: 3, quatro: 4, cinco: 5, seis: 6, sete: 7, oito: 8, nove: 9, dez: 10, doze: 12 };
@@ -12,8 +13,8 @@ const VIAS = {
     otologica: 'oto', nasal: 'nasal', inalatoria: 'inal', retal: 'vr', vaginal: 'vag', transdermica: 'transd',
 };
 const UNID = 'comprimidos?|capsulas?|gotas?|ml|mg|g|mcg|ui|ampolas?|saches?|supositorios?|adesivos?|jatos?|puffs?|aplicacoes?|aplicacao';
-const HORARIO = 'manha|cafe da manha|cafe|almoco|tarde|jantar|noite|deitar';
-const VERBOS = /\b(tomar|tome|aplicar|aplique|usar|use|administrar|ingerir|fazer|faca|instilar|pingar|passar|inalar|nebulizar)\b/g;
+const HORARIO = 'manha|cafe da manha|cafe|almoco|tarde|jantar|noite|deitar|hs|hora:\\d\\d:\\d\\d|(?:antes|apos)\\d*:(?:cafe|almoco|jantar)';
+const VERBOS = /\b(tomar|tome|aplicar|aplique|usar|use|administrar|ingerir|fazer|faca|instilar|pingar|passar|inalar|nebulizar|inserir|introduzir|colocar|mastigar)\b/g;
 const SOBRA = new Set(['via', 'as', 'os', 'o', 'a', 'ao', 'aos', 'no', 'na', 'nos', 'nas', 'pelo', 'pelos', 'das', 'do', 'dos', 'da', 'de', 'dose', 'doses', 'horas', 'hora', 'vezes', 'vez', 'dia', 'dias_', 'por', 'cada', 'e', 'durante', 'total', 'um', 'uma']);
 
 /**
@@ -22,11 +23,41 @@ const SOBRA = new Set(['via', 'as', 'os', 'o', 'a', 'ao', 'aos', 'no', 'na', 'no
  *   `comando` = linha para a barra de comando; `resultado` = parseFases(comando); `completo` = sem dúvida e sem erro.
  */
 export function interpretarPosologia(texto) {
-    let t = ` ${SEM(texto)} `;
+    // Frases depois da primeira ("Evitar exposição ao sol.") são orientações: viram observação, do jeito que foram escritas
+    const frases = String(texto ?? '').trim().split(/(?<=[.!?])\s+(?=\S)/);
+    const extras = frases.slice(1).map((x) => x.trim().replace(/[{}]/g, '')).filter(Boolean);
+    const principal = (frases[0] || '').replace(/[.!?]\s*$/, '');
+    const r = interpretarUma(principal);
+    if (!extras.length) return r;
+    const comando = `${r.comando} ${extras.map((x) => `{${x}}`).join(' ')}`.trim();
+    const resultado = parseFases(comando);
+    return { comando, resultado, completo: !!resultado.posologias.length && !resultado.desconhecidos.length && !resultado.erros.length, desconhecidos: resultado.desconhecidos };
+}
+
+function interpretarUma(texto) {
+    let t = ` ${unificaHorarios(SEM(texto))} `;
+    const brace = (x) => ` {${x}} `;
+    // início: "iniciar em 15/12", "a partir de 15/12", "iniciar daqui a 30 dias"
+    t = t.replace(/\b(?:iniciar|comecar|inicio|a partir)\s+(?:em|de|no dia|dia)?\s*(\d{1,2}\/\d{1,2}(?:\/\d{2,4})?)\s*:?/g, ' @$1 ')
+        .replace(/\b(?:iniciar|comecar)\s+(?:daqui a|em)\s+(\d+)\s*(dias?|semanas?|meses|mes)\b\s*:?/g, (m, n, u) => ` @+${n}${u[0]} `);
+    // ciclo e dias do mês escritos por extenso
+    t = t.replace(/\bpor\s+(\d+)\s*dias?\s*,?\s*(?:pausa|intervalo|descanso)\s+de\s+(\d+)\s*dias?\s*,?\s*(?:repetir|repetindo)\s+(?:por\s+)?(\d+)\s*(?:ciclos?|vezes)\b/g, ' ciclo:$1/$2x$3 ');
+    t = t.replace(/\bnos\s+dias\s+(\d{1,2}(?:\s*(?:,|e)\s*\d{1,2})*)\s+de\s+cada\s+mes\b/g, (m, l) => ` dias:${l.replace(/\s*(?:,|e)\s*/g, ',')} `);
+    // dias alternados, a cada N dias, por mês
+    t = t.replace(/\b(?:em )?dias alternados\b|\bdia sim,? dia nao\b|\bdia sim dia nao\b|\bdias intercalados\b/g, ' alternados ').replace(/\ba cada (\d{1,2}) dias\b/g, ' q$1d ')
+        .replace(/\b(?:1 vez|uma vez)\s*(?:ao|por|no)\s*mes\b|\bmensalmente\b|\bmensal\b/g, ' 1x/mes ').replace(/\b(\d{1,2})\s*vezes?\s*(?:ao|por|no)\s*mes\b/g, ' $1x/mes ')
+        .replace(/\bas?\s+(segundas?|tercas?|quartas?|quintas?|sextas?|sabados?|domingos?)((?:\s*(?:,|e)\s*(?:segundas?|tercas?|quartas?|quintas?|sextas?|sabados?|domingos?))*)/g, (m, a, b) => ` ${[a, ...b.split(/\s*(?:,|\be\b)\s*/).filter(Boolean)].map((x) => x.slice(0, 3)).join(' ')} `);
+    // limites e parâmetros viram texto livre
+    t = t.replace(/\bmaximo\s+(?:de\s+)?(\d+)\s+([a-z]+)\s+(?:por|ao|no)\s+dia\b/g, (m, n, u) => brace(`máximo ${n} ${u} por dia`));
+    t = t.replace(/\bate\s+acabar\b/g, brace('até acabar')).replace(/\bate\s+(?:a\s+)?(?:consulta de\s+)?retorno\b/g, brace('até a consulta de retorno'));
+    t = t.replace(/\bse\s+([a-z]+(?:\s+[a-z]+)?\s+(?:acima|abaixo)\s+de\s+\d+(?:\s+por\s+\d+)?)/g, (m, c) => ` ?{${c}} `);
+    t = t.replace(/\bcamada fina\b/g, ' ').replace(/\bsob a lingua\b/g, ' sl ');
+    t = t.replace(/\b(olho|ouvido)\s+(direito|esquerdo)\b/g, (m, o, l) => `${o === 'olho' ? ' oft ' : ' oto '}${brace(`${o} ${l}`)}`);
+    if (/\b(?:inalar|nebulizar)\b/.test(` ${SEM(texto)} `) && !/\b(?:vo|sc|im|iv|inal)\b/.test(t)) t += ' inal ';
     t = t.replace(/[;]/g, ' ').replace(/\s+/g, ' ');
     t = t.replace(VERBOS, ' ');
     // números por extenso → algarismos ("uma vez", "duas vezes", "1 comprimido e meio")
-    t = t.replace(/\b(\d+)\s+e\s+meio\b/g, (m, n) => `${n},5`).replace(/\bmeio\b|\bmeia\b/g, '0,5');
+    t = t.replace(new RegExp(`\\b(\\d+)\\s*(${UNID})\\s+e\\s+meio\\b`, 'g'), (m, n, u) => `${n},5 ${u}`).replace(/\b(\d+)\s+e\s+meio\b/g, (m, n) => `${n},5`).replace(/\bmeio\b|\bmeia\b/g, '0,5');
     t = t.replace(new RegExp(`\\b(${NP})\\b(?=\\s+(?:vezes?|dias?|semanas?|meses|mes|horas?|${UNID}))`, 'g'), (m, w) => String(NUM_PALAVRA[w]));
     // vias
     t = t.replace(/\b(?:por |pela |na |via )+(?:via )?(oral|subcutanea|intramuscular|intravenosa|endovenosa|sublingual|topica|oftalmica|otologica|nasal|inalatoria|retal|vaginal|transdermica)\b/g, (m, v) => ` ${VIAS[v]} `);
@@ -63,7 +94,7 @@ export function interpretarPosologia(texto) {
     // várias fases: "depois", "em seguida", "a seguir"
     t = t.replace(/[,]?\s*\b(?:depois|em seguida|a seguir|seguido de|apos isso)\b[,]?/g, ' > ');
     // condição escrita por extenso ("se dor ou febre") vira texto livre protegido: ?{dor ou febre}
-    t = t.replace(/(?:^|\s)se\s+((?!necessario)[a-z]+(?:\s+(?:ou|e|de|do|da|ao|a)\s+[a-z]+){0,3})(?=\s*(?:,|>|$|\d|uc\b|sos\b))/g, (m, c) => ` ?{${c.trim()}} `);
+    t = t.replace(/(?:^|\s)se\s+((?!necessario)[a-z]+(?:\s+(?:ou|e|de|do|da|ao|a|no|na)\s+[a-z]+){0,3})(?=\s*(?:,|>|$|\d|uc\b|sos\b))/g, (m, c) => ` ?{${c.trim()}} `);
     // limpa palavras de ligação; o que sobra é mostrado ao médico
     t = t.replace(/,(?!\d)/g, ' ').replace(/\s+/g, ' ').trim();
     const comando = t.split(' ').filter((w) => !SOBRA.has(w)).join(' ').replace(/\s+/g, ' ').trim();

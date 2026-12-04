@@ -30,3 +30,18 @@ test('condição com várias palavras e semanal', () => {
     assert.match(f('Tomar 20 gotas por via oral de 6 em 6 horas se dor ou febre'), /, se dor ou febre\.$/);
     assert.match(f('Tomar 1 comprimido por via oral 1 vez por semana, uso contínuo'), /1 vez por semana, uso contínuo/);
 });
+
+test('catálogo: dias da semana, alternados, mensal, ciclo, dias do mês, início e observações', () => {
+    assert.match(f('Tomar 1 comprimido por via oral às segundas, quartas e sextas, uso contínuo'), /às segundas, quartas e sextas/);
+    assert.match(f('Tomar 1 comprimido por via oral em dias alternados por 30 dias'), /a cada 2 dias/);
+    assert.match(f('Aplicar 1 ampola por via intramuscular 1 vez por mês, uso contínuo'), /1 vez ao mês/);
+    assert.match(f('Tomar 1 comprimido por via oral 1 vez ao dia por 21 dias, pausa de 7 dias, repetir por 6 ciclos'), /pausar por 7 dias e repetir o ciclo, num total de 6 ciclos/);
+    assert.match(f('Aplicar 1 ampola por via intramuscular nos dias 1 e 15 de cada mês por 6 meses'), /nos dias 1 e 15 de cada mês, por 6 meses/);
+    assert.ok(ip('Iniciar em 15/12: tomar 1 comprimido por via oral 1 vez ao dia por 30 dias').resultado.inicio);
+    assert.match(f('Tomar 1 comprimido por via oral de 12 em 12 horas por 7 dias. Evitar exposição ao sol.'), /Evitar exposição ao sol\.$/);
+    assert.match(f('Tomar 1 comprimido por via oral 1 vez ao dia até acabar'), /[Aa]té acabar/);
+    assert.match(f('Tomar 1 comprimido e meio por via oral 1 vez ao dia por 7 dias'), /1,5 comprimido/);
+    assert.match(f('Aplicar 10 UI por via subcutânea antes do café e 6 UI antes do jantar, uso contínuo'), /10 UI antes do café da manhã e 6 UI antes do jantar/);
+    assert.match(f('Usar 4 gotas no ouvido direito de 8 em 8 horas por 7 dias'), /ouvido direito/);
+    assert.match(f('Inalar 2 jatos de 12 em 12 horas, uso contínuo'), /via inalatória/);
+});

@@ -108,6 +108,16 @@ export function parseComando(texto, base = null) {
         if (t.startsWith('?') && t.length > 1) { const c = t.slice(1); p.condition = CONDICOES[c] || c.replace(/_/g, ' '); marca(t, 'condicao'); continue; }
         if (t === 'se' && toks[i + 1]) { const c = toks[i + 1]; p.condition = CONDICOES[c] || c; marca(`se ${c}`, 'condicao'); i++; continue; }
         if (VIAS[t] && !p.route) { p.route = VIAS[t]; marca(t, 'via'); continue; }
+        if (!p.frequency && /^(?:seg|segundas?|ter|tercas?|qua|quartas?|qui|quintas?|sex|sextas?|sab|sabados?|dom|domingos?)$/.test(t)) {
+            const dias = [t];
+            while (/^(?:seg|segundas?|ter|tercas?|qua|quartas?|qui|quintas?|sex|sextas?|sab|sabados?|dom|domingos?)$|^e$/.test(toks[i + 1] || '')) { const n = toks[++i]; if (n !== 'e') dias.push(n); }
+            const w = parseFrequencyInput(dias.join(' '));
+            if (w) { p.frequency = w; marca(dias.join(' '), 'frequencia'); continue; }
+            desconhecidos.push(...dias); continue;
+        }
+        if (!p.frequency && ['alternados', 'alternado', 'alt'].includes(t)) { p.frequency = { kind: 'days', value: '2' }; marca(t, 'frequencia'); continue; }
+        const qd = !p.frequency && t.match(/^q(\d{1,2})d$/);
+        if (qd) { const w = parseFrequencyInput(`${qd[1]}d`); if (w) { p.frequency = w; marca(t, 'frequencia'); continue; } }
         const f = !p.frequency && lerFrequencia(t);
         if (f) { p.frequency = f; marca(t, 'frequencia'); continue; }
         if (ehTokenHorario(t) && !p.timing) { p.timing = fraseHorario(t); marca(fraseHorario(t), 'momento'); continue; }
