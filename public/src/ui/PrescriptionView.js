@@ -383,6 +383,8 @@ export const PrescriptionView = {
                                     <div class="p-2"><div id="cases-host"></div></div>
                                 </details>
 
+                                <div id="cmd-host" class="mt-1"></div>
+
                                 <details id="posology-structured" class="mt-1 border border-gray-200 rounded bg-gray-50">
                                     <summary class="cursor-pointer text-[11px] font-bold text-gray-600 px-2 py-1 select-none">Posologia em blocos (opcional): monte a frase e o texto é gerado sozinho</summary>
                                     <div class="p-2 space-y-2">

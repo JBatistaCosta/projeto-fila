@@ -246,14 +246,28 @@ export function validatePosology(p) {
     return errors;
 }
 
+/**
+ * Quantidade como número escrito com segurança (regras do NHS Dose Syntax): zero à esquerda obrigatório (",5" → "0,5"),
+ * zero à direita proibido ("5,0" → "5", "0,50" → "0,5") e vírgula decimal. Fórmulas e textos não numéricos ficam como estão.
+ */
+export function qtyTexto(qty) {
+    const t = String(qty ?? '').trim();
+    if (!/^\d*[.,]?\d*$/.test(t) || !/\d/.test(t)) return t;
+    let [int, frac = ''] = t.replace('.', ',').split(',');
+    frac = frac.replace(/0+$/, '');
+    if (!int) int = '0';
+    return frac ? `${int},${frac}` : int;
+}
+
 export function doseText(dose) {
     if (!dose?.qty || !dose?.unit) return '';
     const unit = DOSE_UNITS.find(u => u.value === dose.unit);
-    if (!unit) return `${dose.qty} ${dose.unit}`;
+    const q = qtyTexto(dose.qty);
+    if (!unit) return `${q} ${dose.unit}`;
     const n = toNumber(dose.qty);
     // fórmula (${...}) não tem valor conhecido na hora: usa o plural
     const plural = hasFormula(dose.qty) || (n !== null && n > 1);
-    return `${dose.qty} ${plural ? unit.plural : unit.value}`;
+    return `${q} ${plural ? unit.plural : unit.value}`;
 }
 
 export function frequencyText(f) {

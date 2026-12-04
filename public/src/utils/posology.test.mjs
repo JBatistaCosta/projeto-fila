@@ -356,3 +356,15 @@ test('durações rápidas incluem 30 e 60 dias', () => {
     assert.ok(DURATION_CHIPS.includes(30) && DURATION_CHIPS.includes(60));
     assert.deepEqual(pd('60'), { value: '60', unit: 'dias' });
 });
+
+import { qtyTexto, composePosology as _compose } from './posology.js';
+test('travas de segurança da quantidade (zero à esquerda, sem zero à direita)', async () => {
+    const assert = (await import('node:assert/strict')).default;
+    assert.equal(qtyTexto('.5'), '0,5');
+    assert.equal(qtyTexto('5.0'), '5');
+    assert.equal(qtyTexto('0,50'), '0,5');
+    assert.equal(qtyTexto('0.25'), '0,25');
+    assert.equal(qtyTexto('10'), '10');
+    assert.equal(qtyTexto('${peso}'), '${peso}');
+    assert.match(_compose({ dose: { qty: '.5', unit: 'mL' }, route: 'oral' }), /^Tomar 0,5 mL|^Usar 0,5 mL/);
+});
