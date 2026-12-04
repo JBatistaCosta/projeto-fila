@@ -384,14 +384,14 @@ export class LabExamModal {
 
     render() {
         const categoriesHtml = Object.entries(LAB_EXAM_CATEGORIES).map(([cat, exams]) => `
-            <div class="mb-2">
+            <div class="mb-1">
                 <button type="button" onclick="this.nextElementSibling.classList.toggle('hidden')"
-                    class="w-full text-left px-3 py-2 bg-teal-50 hover:bg-teal-100 text-teal-800 font-bold text-xs rounded-lg border border-teal-200 transition flex justify-between items-center">
+                    class="w-full text-left px-3 py-1 bg-teal-50 hover:bg-teal-100 text-teal-800 font-bold text-xs rounded-lg border border-teal-200 transition flex justify-between items-center">
                     ${cat} <span class="text-[9px] text-teal-400 font-mono">${exams.length}</span> <span class="text-teal-400 text-sm">▾</span>
                 </button>
                 <div class="hidden mt-1 grid grid-cols-1 gap-0.5 pl-2">
                     ${exams.map(ex => `
-                        <label class="flex items-center gap-2 cursor-pointer text-xs text-gray-700 py-1 px-2 hover:bg-gray-50 rounded group">
+                        <label class="flex items-center gap-2 cursor-pointer text-xs text-gray-700 py-0.5 px-2 hover:bg-gray-50 rounded group">
                             <input type="checkbox" class="lab-exam-check" value="${esc(ex.name)}" data-cat="${esc(cat)}" data-tuss="${ex.tuss || ''}" data-sus="${ex.sus || ''}" data-susnome="${esc(ex.susNome || '')}" onchange="window._labModalToggle(this)">
                             <span class="flex-1">${esc(ex.name)}</span>
                             <span class="text-[9px] text-gray-300 font-mono group-hover:text-teal-500 transition" title="${ex.sus ? 'SUS (SIGTAP): ' + esc(ex.susNome) : 'Sem código SUS no mapeamento'}">${ex.tuss || ''}${ex.sus ? ' · ' + ex.sus : ''}</span>
@@ -403,10 +403,10 @@ export class LabExamModal {
         <div id="lab-exam-modal-overlay" class="fixed inset-0 bg-black bg-opacity-50 flex justify-center items-center z-[75] backdrop-blur-sm">
             <div id="lab-exam-card" class="bg-white rounded-xl shadow-2xl w-full max-w-4xl max-h-[92vh] flex flex-col overflow-hidden border border-gray-200 relative">
                 <!-- Header -->
-                <div id="lab-exam-header" class="bg-teal-600 text-white p-4 flex justify-between items-center flex-shrink-0">
+                <div id="lab-exam-header" class="bg-teal-600 text-white px-4 py-2 flex justify-between items-center flex-shrink-0">
                     <div>
                         <h2 class="text-lg font-bold">🔬 Solicitação de Exames <span class="text-xs font-semibold bg-teal-700 px-2 py-0.5 rounded-full align-middle">Laboratório</span></h2>
-                        <p class="text-sm opacity-90 text-teal-100">Paciente: <strong>${this.patientData?.name || 'N/D'}</strong></p>
+                        <p class="text-xs opacity-90 text-teal-100">Paciente: <strong>${this.patientData?.name || 'N/D'}</strong></p>
                     </div>
                     <div class="flex items-center gap-2">
                         <button id="lab-btn-open-templates" class="bg-teal-700 hover:bg-teal-800 text-white px-3 py-1.5 rounded text-xs font-bold transition flex items-center gap-1">📑 Modelos</button>
@@ -414,54 +414,52 @@ export class LabExamModal {
                     </div>
                 </div>
 
-                <div id="lab-exam-body" class="flex-1 overflow-y-auto p-4 grid grid-cols-1 lg:grid-cols-2 gap-4 bg-gray-50">
+                <div id="lab-exam-body" class="flex-1 overflow-y-auto p-3 grid grid-cols-1 lg:grid-cols-2 gap-3 bg-gray-50">
 
                     <!-- LEFT: Exam Picker -->
-                    <div class="flex flex-col gap-3">
+                    <div class="flex flex-col gap-2">
                         <div id="lab-mais-pedidos-box" class="hidden bg-white rounded-lg border border-gray-200 p-3">
                             <h3 class="text-xs font-bold text-gray-600 uppercase mb-2">⭐ Meus mais pedidos <span class="font-normal normal-case text-gray-400">(clique para adicionar)</span></h3>
                             <div id="lab-mais-pedidos" class="flex flex-wrap gap-1.5"></div>
                         </div>
                         <!-- Search by name or TUSS code -->
                         <div class="bg-white rounded-lg border border-gray-200 p-3">
-                            <h3 class="text-xs font-bold text-gray-600 uppercase mb-2">Busca por Nome, Código TUSS ou SUS</h3>
+                            <h3 class="text-xs font-bold text-gray-600 uppercase mb-1">Busca por Nome, Código TUSS ou SUS</h3>
                             <input type="text" id="lab-exam-search" oninput="window._labModalSearch(this.value)"
                                 placeholder="Ex: hemograma, TSH, EAS, 40304361, tireoide… (Enter adiciona o primeiro)" autocomplete="off"
                                 class="w-full border border-gray-300 rounded-lg p-2 text-sm focus:ring-2 focus:ring-teal-500 outline-none">
-                            <p class="text-[10px] text-gray-400 mt-1">Catálogo TUSS (ANS) com ${LAB_RESTO.length + Object.values(LAB_EXAM_CATEGORIES).flat().length} exames e código SUS (SIGTAP) quando há correspondência segura.</p>
+                            <p class="text-[10px] text-gray-400 mt-0.5">Catálogo TUSS (ANS) com ${LAB_RESTO.length + Object.values(LAB_EXAM_CATEGORIES).flat().length} exames e código SUS (SIGTAP) quando há correspondência segura.</p>
                             <div id="lab-search-results" class="mt-2 max-h-56 overflow-y-auto space-y-1"></div>
                         </div>
 
-                        <!-- Custom exam -->
-                        <div class="bg-amber-50 rounded-lg border border-amber-200 p-3">
-                            <h3 class="text-xs font-bold text-amber-700 uppercase mb-2">✏️ Exame Personalizado (Texto Livre)</h3>
-                            <div class="flex gap-2 mb-2">
+                        <!-- Custom exam (uma linha só) -->
+                        <div class="bg-amber-50 rounded-lg border border-amber-200 p-2">
+                            <h3 class="text-xs font-bold text-amber-700 uppercase mb-1">✏️ Exame Personalizado (Texto Livre)</h3>
+                            <div class="flex gap-2">
                                 <input type="text" id="lab-custom-exam-input"
                                     placeholder="Nome do exame..."
-                                    class="flex-1 border border-amber-300 rounded-lg p-2 text-sm focus:ring-2 focus:ring-amber-400 outline-none bg-white">
+                                    class="flex-1 min-w-0 border border-amber-300 rounded-lg px-2 py-1.5 text-sm focus:ring-2 focus:ring-amber-400 outline-none bg-white">
+                                <input type="text" id="lab-custom-tuss-input"
+                                    placeholder="TUSS (opcional)"
+                                    class="w-36 border border-amber-200 rounded-lg px-2 py-1.5 text-xs focus:ring-2 focus:ring-amber-400 outline-none bg-white font-mono"
+                                    maxlength="10">
                                 <button type="button" id="lab-btn-add-custom"
                                     class="bg-amber-500 hover:bg-amber-600 text-white font-bold px-4 rounded-lg text-sm transition shadow-sm">+</button>
-                            </div>
-                            <div class="flex gap-2">
-                                <input type="text" id="lab-custom-tuss-input"
-                                    placeholder="Código TUSS (opcional)"
-                                    class="flex-1 border border-amber-200 rounded-lg p-2 text-xs focus:ring-2 focus:ring-amber-400 outline-none bg-white font-mono"
-                                    maxlength="10">
                             </div>
                         </div>
 
                         <!-- Categories -->
-                        <div class="bg-white rounded-lg border border-gray-200 p-3 flex-1 overflow-y-auto max-h-[40vh]">
-                            <h3 class="text-xs font-bold text-gray-600 uppercase mb-2">Categorias</h3>
+                        <div class="bg-white rounded-lg border border-gray-200 p-2 flex-1 overflow-y-auto max-h-[40vh]">
+                            <h3 class="text-xs font-bold text-gray-600 uppercase mb-1">Categorias</h3>
                             ${categoriesHtml}
                         </div>
                     </div>
 
                     <!-- RIGHT: Selected List + Options -->
-                    <div id="lab-coluna-direita" class="flex flex-col gap-3">
+                    <div id="lab-coluna-direita" class="flex flex-col gap-2">
                         <!-- Selected exams -->
-                        <div class="bg-white rounded-lg border border-gray-200 p-3 flex-1">
-                            <div class="flex justify-between items-center mb-2">
+                        <div class="bg-white rounded-lg border border-gray-200 p-2 flex-1">
+                            <div class="flex justify-between items-center mb-1">
                                 <h3 class="text-xs font-bold text-gray-600 uppercase">
                                     Exames Selecionados <span id="lab-selected-count" class="text-teal-600 font-bold">0</span>
                                 </h3>
@@ -473,12 +471,11 @@ export class LabExamModal {
                         </div>
 
                         <!-- Options -->
-                        <div class="bg-white rounded-lg border border-gray-200 p-3 space-y-3">
-                            <h3 class="text-xs font-bold text-gray-600 uppercase mb-2">Opções</h3>
+                        <div class="bg-white rounded-lg border border-gray-200 p-2 space-y-2">
                             <div>
-                                <label class="text-xs font-bold text-gray-600 block mb-1">Justificativa / CID</label>
+                                <label class="text-xs font-bold text-gray-600 block mb-0.5">Justificativa / CID</label>
                                 <input type="text" id="lab-justification"
-                                    class="w-full border border-gray-300 rounded-lg p-2 text-sm focus:ring-2 focus:ring-teal-500 outline-none"
+                                    class="w-full border border-gray-300 rounded-lg px-2 py-1.5 text-sm focus:ring-2 focus:ring-teal-500 outline-none"
                                     placeholder="Ex: Investigação diagnóstica / J18.9">
                                 <div class="relative mt-1">
                                     <input type="text" id="lab-cid-busca" autocomplete="off" placeholder="🔎 Buscar CID-10 (código ou nome) e inserir na justificativa"
@@ -500,9 +497,9 @@ export class LabExamModal {
                                 </div>
                             </div>
                             <div>
-                                <label class="text-xs font-bold text-gray-600 block mb-1">Observações Gerais</label>
+                                <label class="text-xs font-bold text-gray-600 block mb-0.5">Observações Gerais</label>
                                 <textarea id="lab-obs" rows="2"
-                                    class="w-full border border-gray-300 rounded-lg p-2 text-sm focus:ring-2 focus:ring-teal-500 outline-none resize-none"
+                                    class="w-full border border-gray-300 rounded-lg px-2 py-1 text-sm focus:ring-2 focus:ring-teal-500 outline-none resize-none"
                                     placeholder="Instruções de coleta, urgência, etc."></textarea>
                             </div>
                         </div>
@@ -510,7 +507,7 @@ export class LabExamModal {
                 </div>
 
                 <!-- Footer -->
-                <div id="lab-exam-footer" class="bg-white border-t border-gray-200 p-4 flex justify-end gap-3 flex-shrink-0">
+                <div id="lab-exam-footer" class="bg-white border-t border-gray-200 px-4 py-2 flex justify-end gap-3 flex-shrink-0">
                     <button id="btn-cancel-lab" class="px-4 py-2 text-sm font-bold text-gray-600 hover:bg-gray-100 rounded transition">Cancelar</button>
                     <button id="btn-save-print-lab" class="px-5 py-2 bg-teal-600 hover:bg-teal-700 text-white text-sm font-bold rounded shadow transition flex items-center gap-2">
                         🖨️ Salvar e Imprimir
@@ -686,18 +683,18 @@ export class LabExamModal {
                 : `<span class="text-gray-400 text-[10px]">${e.category}</span>`;
             const tussLabel = (e.tuss ? `<span class="text-[9px] font-mono text-teal-500 bg-teal-50 border border-teal-200 px-1 rounded ml-1">${esc(e.tuss)}</span>` : '')
                 + (e.sus ? `<span class="text-[9px] font-mono text-blue-600 bg-blue-50 border border-blue-200 px-1 rounded ml-1" title="${esc(e.susNome || '')}">SUS ${esc(e.sus)}</span>` : '');
-            const obsDisplay = e.observation ? `<div class="text-[10px] text-gray-500 italic mt-0.5 truncate max-w-[200px]">📝 ${e.observation}</div>` : '';
+            const obsDisplay = e.observation ? `<div class="text-[10px] text-gray-500 italic mt-0.5 truncate max-w-[320px]">📝 ${e.observation}</div>` : '';
 
             return `
-            <div class="flex items-center gap-1 ${bgClass} border rounded px-2 py-1.5 text-xs group" draggable="true"
+            <div class="flex items-center gap-1 ${bgClass} border rounded px-2 py-0.5 text-xs group" draggable="true"
                  ondragstart="window._labDragStart(event, ${i})" ondragover="event.preventDefault()" ondrop="window._labDrop(event, ${i})">
                 <div class="flex flex-col gap-0.5 opacity-50 group-hover:opacity-100 transition mr-1">
                     <button type="button" onclick="window._labMoveItem(${i}, -1)" class="text-[10px] text-gray-400 hover:text-teal-600 leading-none"${i === 0 ? ' disabled' : ''}>▲</button>
                     <button type="button" onclick="window._labMoveItem(${i}, 1)" class="text-[10px] text-gray-400 hover:text-teal-600 leading-none"${i === this.selectedExams.length - 1 ? ' disabled' : ''}>▼</button>
                 </div>
                 <div class="flex-1 min-w-0">
-                    <div class="text-gray-800 font-medium truncate" title="${esc(e.name)}">${esc(e.name)}${tussLabel}</div>
-                    ${catLabel}${obsDisplay}
+                    <div class="flex items-baseline gap-1 min-w-0"><span class="text-gray-800 font-medium truncate" title="${esc(e.name)}">${esc(e.name)}</span><span class="flex-none whitespace-nowrap">${tussLabel}</span><span class="flex-none ml-auto pl-1">${catLabel}</span></div>
+                    ${obsDisplay}
                 </div>
                 <div class="flex items-center gap-0.5 opacity-0 group-hover:opacity-100 transition">
                     <button type="button" onclick="window._labEditObs(${i})" class="text-blue-400 hover:text-blue-600 p-0.5 rounded hover:bg-blue-50" title="Observação">✏️</button>
