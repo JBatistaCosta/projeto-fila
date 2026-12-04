@@ -74,3 +74,6 @@ Na barra de comando, `utils/dosesPorHorario.js` (ligado em `fasesPosologia.js`):
 - Diferente das fases (uma depois da outra): aqui as doses são todo dia. Não combina com ciclo, dias do mês nem fases; não digite frequência; duração obrigatória.
 - Cada dose precisa do horário; o item guarda `horarios` (lista) só enquanto o texto continua igual; os blocos mostram a 1ª dose. Total não é calculado (UI/mg/mL: o médico preenche). Não exporta para FHIR ainda (só a 1ª dose). Tudo "a conferir".
 - Testes: `node --test public/src/utils/dosesPorHorario.test.mjs`.
+
+## Texto livre entre chaves (04/12/2026)
+Palavras compostas na barra de comando: `{texto}` = observação; `?{dor ou febre}` ou `se {dor ou febre}` = condição (vira "se dor ou febre"); `momento{após o almoço}` = momento da dose. O conteúdo fica como digitado (maiúsculas, vírgulas, `>`, `+`) e é protegido da leitura por `protegerChaves` (`comandoPosologia.js`). Chave sem fechar aparece como "não entendi". Em doses por horário, observação entra no fim do texto; condição dá erro.

@@ -2,7 +2,7 @@
 // "Tomar 2 comprimidos ..., por 5 dias. Em seguida, tomar 1 comprimido ..., por 5 dias." Sem Firebase.
 // Na barra de comando as fases se separam por ">" (ou "depois", "em seguida"); fases seguintes herdam via, frequência e
 // momento da anterior quando não os repetem (ex.: "2cp vo 24h 5d > 1cp 5d").
-import { parseComando } from './comandoPosologia.js';
+import { parseComando, protegerChaves } from './comandoPosologia.js';
 import { parseInicio } from './inicioItem.js';
 import { parseHorarios } from './dosesPorHorario.js';
 import { parseCiclo, parseDiasMes, aplicarCiclo, aplicarDiasMes } from './cicloDiasMes.js';
@@ -41,6 +41,7 @@ export function totalFases(posologias) {
  *   `fases[i]` = resultado de parseComando; `posologias` só das fases com posologia.
  */
 export function parseFases(texto) {
+    texto = protegerChaves(texto);
     // `@...` vale para o item inteiro (início); sai do texto antes de separar as fases
     const iniciosBrutos = (String(texto ?? '').match(/(?:^|\s)@\S+/g) || []).map((x) => x.trim());
     let semInicio = String(texto ?? '').replace(/(?:^|\s)@\S+/g, ' ');

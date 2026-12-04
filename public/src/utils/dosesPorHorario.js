@@ -49,7 +49,7 @@ export function parseHorarios(texto) {
     } else partes = sep.partes;
     const horDe = (p) => NOMES.find((n) => p.split(/\s+/).includes(n));
     const rs = partes.map((p) => parseComando(p.split(/\s+/).filter((x) => !NOMES.includes(x)).join(' '), null));
-    const doses = [];
+    const doses = [], notas = [];
     let rota = null, duracao = null;
     rs.forEach((r, i) => {
         const pre = rs.length > 1 ? `Dose ${i + 1}: ` : '';
@@ -61,6 +61,8 @@ export function parseHorarios(texto) {
         if (h) chips.push({ texto: h, tipo: 'momento' });
         if (!h) erros.push(`${pre}falta o horário (manhã, almoço, jantar, noite...).`);
         if (p.frequency && p.frequency.kind !== 'daily') erros.push(`${pre}não digite a frequência: cada dose é uma vez por dia no horário indicado.`);
+        if (p.condition) erros.push(`${pre}doses em horários fixos não aceitam condição (se dor...).`);
+        notas.push(...(p.notes || []));
         rota ??= p.route; duracao ??= p.duration;
         if (!rota && i === 0) erros.push('Falta a via (ex.: sc, vo, im).');
         doses.push({ dose: p.dose, horario: h ? HORARIOS[h].value : '', frase: h ? HORARIOS[h].frase : '', nota: p.notes?.[0] || '' });
@@ -75,7 +77,7 @@ export function parseHorarios(texto) {
         ? `${dtxt(doses[0].dose)} ${lista(doses.map((d) => d.frase))}`
         : lista(doses.map((d) => `${dtxt(d.dose)} ${d.frase}`));
     const dur = durationText(duracao);
-    const frase = `${verbo} ${corpo}${via ? `, ${via.phrase}` : ''}, todos os dias${dur ? `, ${dur}` : ''}.`;
+    const frase = `${verbo} ${corpo}${via ? `, ${via.phrase}` : ''}, todos os dias${dur ? `, ${dur}` : ''}.${notas.map((n) => { const t = String(n).trim(); const u = t[0].toUpperCase() + t.slice(1); return ` ${/[.!?]$/.test(u) ? u : `${u}.`}`; }).join('')}`;
     const posology = { dose: doses[0].dose, route: rota, frequency: { kind: 'daily', value: '1' }, duration: duracao, timing: doses[0].horario };
     let total = null;
     const dias = duracao && duracao.unit !== 'continuo' ? Number(duracao.value) * ({ dias: 1, semanas: 7, meses: 30 }[duracao.unit] || 1) : null;

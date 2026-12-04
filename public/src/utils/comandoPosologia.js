@@ -30,6 +30,22 @@ const MOMENTOS = {
 const CONDICOES = { dor: 'dor', febre: 'febre', nausea: 'nausea', colica: 'colica', coceira: 'prurido', prurido: 'prurido' };
 const IGNORAR = new Set(['por', 'de', 'em', 'a', 'cada', 'e', 'com', 'x']);
 
+/**
+ * Texto livre entre chaves: `{lembrar de jejum}` = observação; `?{dor ou febre}` ou `se {dor ou febre}` = condição;
+ * `momento{após o almoço}` = momento da dose. O conteúdo é guardado como está (maiúsculas, acentos, vírgulas, `>`, `+`...)
+ * e protegido (vira `§hex§`) para o restante da leitura não separar nem mudar as palavras. Pode ser chamada de novo sem efeito.
+ */
+const paraHex = (t) => Array.from(new TextEncoder().encode(t), (b) => b.toString(16).padStart(2, '0')).join('');
+const deHex = (h) => new TextDecoder().decode(Uint8Array.from(h.match(/../g) || [], (x) => parseInt(x, 16)));
+export function protegerChaves(texto) {
+    return String(texto ?? '').replace(/(?:(^|\s)(se|momento)\s*|([#?]))?\{([^{}]*)\}/gi, (m, esp, pal, sim, conteudo) => {
+        const c = conteudo.trim();
+        if (!c) return ' ';
+        return `${esp || ' '}${(pal || '').toLowerCase()}${sim || ''}§${paraHex(c)}§ `;
+    });
+}
+const CHAVE = /^(#|\?|se|momento)?§([0-9a-f]*)§$/;
+
 const num = (s) => String(s).replace('.', ',');
 
 /** Reconhece "1", "0,5", "½", "1/2" (+ unidade junto ou separada). Devolve { qty, unit? } ou null. */
@@ -65,6 +81,7 @@ function lerDuracao(tok) {
  * @returns {{ posology: object|null, chips: {texto:string,tipo:string}[], desconhecidos: string[], erros: string[], frase: string }}
  */
 export function parseComando(texto, base = null) {
+    texto = protegerChaves(texto);
     const bruto = SEM(texto).replace(/,(?!\d)/g, ' ').replace(/(\d)\s+(dias?|semanas?|meses|mes)\b/g, '$1$2').replace(/\s*\/\s*(?=\d)/g, '/').replace(/\bdose unica\b/g, 'du').replace(/\buso continuo\b/g, 'uc').replace(/\bse necessario\b/g, 'sos').replace(/\bapos refeicoes?\b/g, 'apos').replace(/\bantes (das )?refeicoes?\b/g, 'antes').replace(/\bao deitar\b/g, 'hs').replace(/\bpela manha\b/g, 'manha').replace(/\bem jejum\b/g, 'jejum').replace(/\s+/g, ' ').trim();
     const toks = bruto ? bruto.split(' ') : [];
     const p = { notes: [] };
@@ -77,6 +94,14 @@ export function parseComando(texto, base = null) {
         if (!p.dose) {
             const d = lerDose(t, toks[i + 1]);
             if (d) { p.dose = { qty: d.qty, unit: d.unit }; marca(d.usou === 2 ? `${t} ${toks[i + 1]}` : t, 'dose'); i += d.usou - 1; continue; }
+        }
+        const ch = t.match(CHAVE);
+        if (ch) {
+            const livre = deHex(ch[2]);
+            if (!ch[1] || ch[1] === '#') { p.notes.push(livre); marca(`{${livre}}`, 'obs'); }
+            else if (ch[1] === 'momento') { if (!p.timing) { p.timing = livre; marca(`{${livre}}`, 'momento'); } else desconhecidos.push(`{${livre}}`); }
+            else { p.condition = /^(se|quando|caso)\s/i.test(livre) ? livre : `se ${livre}`; marca(`{${livre}}`, 'condicao'); }
+            continue;
         }
         if (t.startsWith('#')) { const nota = String(texto).split(/\s+/).find((x) => SEM(x) === t) || t; p.notes.push(nota.slice(1).replace(/_/g, ' ')); marca(t, 'obs'); continue; }
         if (t.startsWith('?') && t.length > 1) { const c = t.slice(1); p.condition = CONDICOES[c] || c.replace(/_/g, ' '); marca(t, 'condicao'); continue; }

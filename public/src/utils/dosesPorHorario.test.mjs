@@ -28,3 +28,13 @@ test('erros: sem duração, sem horário, com frequência, com ciclo ou fases', 
     assert.ok(parseFases('6ui sc manhã + 14ui noite 30d ciclo:21/7x6').erros.length);
     assert.ok(parseFases('6ui sc manhã + 14ui noite 5d > 1ui sc noite 5d').erros.length);
 });
+
+test('chaves { } guardam texto livre sem perder palavras', () => {
+    const r = parseFases('1cp vo 8/8h 7d momento{após o almoço} ?{dor ou febre} {Lembrar: não deitar > logo}');
+    assert.deepEqual(r.erros, []);
+    assert.equal(r.frase, 'Tomar 1 comprimido por via oral, de 8/8 horas, após o almoço, por 7 dias, se dor ou febre. Lembrar: não deitar > logo.');
+    assert.match(parseFases('1cp vo 12/12h 5d se {dor, ou Febre}').frase, /se dor, ou Febre\./);
+    assert.ok(parseFases('1cp vo 8/8h 5d {sem fechar').desconhecidos.length);
+    assert.match(parseFases('6ui sc manhã + 14ui noite uc {aplicar no abdome}').frase, /Aplicar no abdome\.$/);
+    assert.ok(parseFases('6ui sc manhã + 14ui noite uc ?{dor}').erros.length);
+});
