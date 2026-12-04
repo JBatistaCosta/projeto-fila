@@ -15,3 +15,8 @@ test('rodapé: sem dados não cria o quadro; data inválida é ignorada', () => 
     assert.doesNotMatch(PlanoTratamentoView.getPrintHTML(plano, {}), /<div class="volta">/);
     assert.doesNotMatch(PlanoTratamentoView.getPrintHTML(plano, { rodape: { retorno: 'lixo', exames: '' } }), /<div class="volta">/);
 });
+
+test('letra maior: só com a opção ligada', () => {
+    assert.match(PlanoTratamentoView.getPrintHTML(plano, { rodape: { letraGrande: true } }), /<body class="grande">/);
+    assert.doesNotMatch(PlanoTratamentoView.getPrintHTML(plano, {}), /<body class="grande">/);
+});

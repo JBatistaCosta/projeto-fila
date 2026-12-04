@@ -72,6 +72,7 @@ export const PlanoTratamentoView = {
 <style>
 @page { size: A4 portrait; margin: 12mm; }
 * { box-sizing: border-box; }
+body.grande { zoom: 1.25; }
 body { font-family: Arial, Helvetica, sans-serif; color: #111; margin: 0; padding-right: 1.5mm; font-size: 11.5pt; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
 h1 { font-size: 20pt; margin: 0 0 1mm; } h1 small { display:block; font-size: 10.5pt; font-weight: 400; color: #444; }
 h2 { font-size: 13.5pt; margin: 5mm 0 2mm; border-bottom: 2px solid #111; padding-bottom: 1mm; }
@@ -95,7 +96,7 @@ td.on { background: color-mix(in srgb, var(--c) 18%, #fff); border-color: var(--
 .extra { margin-top: 4mm; font-size: 10.5pt; } .extra li { margin-bottom: 1mm; }
 .volta { break-inside: avoid; margin-top: 4mm; padding: 3mm; border: 2px solid #111; border-radius: 2mm; font-size: 11.5pt; } .volta div + div { margin-top: 1.5mm; }
 .aviso { break-inside: avoid; margin-top: 5mm; padding: 3mm; border: 1px solid #999; border-radius: 2mm; font-size: 9.5pt; background:#fafafa; }
-</style></head><body>
+</style></head><body${ctx.rodape?.letraGrande ? ' class="grande"' : ''}>
 <h1>Seu tratamento<small>${esc(ctx.paciente?.name || '')}${ctx.medico?.nome ? ` · ${esc(ctx.medico.nome)}` : ''} · começando em ${esc(dataBR(new Date(`${inicio}T12:00:00`)))}</small></h1>
 ${quadro}
 ${sob.length ? `<ul class="extra"><b>Só se precisar:</b>${sob.map((l) => `<li><b>${esc(l.nome)}</b>${l.finalidade ? ` (para: ${esc(l.finalidade)})` : ''}${l.dose ? ` — ${esc(l.dose)}` : ''}${l.condicao ? `, se ${esc(l.condicao.toLowerCase())}` : ''}${l.momento ? `, ${esc(l.momento.toLowerCase())}` : ''}</li>`).join('')}</ul>` : ''}

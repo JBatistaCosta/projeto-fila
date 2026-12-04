@@ -31,6 +31,7 @@ export function abrirPlanoDialog(itens = [], aoImprimir = () => {}) {
         <div class="overflow-y-auto">
           <div class="divide-y">${linhas}</div>
           <div class="px-3 py-3 border-t bg-gray-50">
+            <label class="flex items-center gap-2 text-sm text-gray-800 mb-3"><input type="checkbox" class="sw" id="plano-grande"> Letra maior (para idosos; pode ocupar mais de uma folha)</label>
             <div class="text-sm font-bold text-gray-800">Rodapé do esquema (opcional)</div>
             <label class="block text-xs text-gray-600 mt-2">Voltar em (data do retorno)</label>
             <div class="max-w-[220px]"><input type="date" id="plano-retorno" class="w-full text-sm border border-gray-300 rounded px-2 py-1.5"></div>
@@ -54,7 +55,7 @@ export function abrirPlanoDialog(itens = [], aoImprimir = () => {}) {
         const erro = primeiraDataInvalida(ov);
         if (erro) { Toast.error(erro); return; }
         const vals = itens.map((_, i) => ov.querySelector(`[data-fin="${i}"]`).value.trim());
-        const rodape = { retorno: ov.querySelector('#plano-retorno').value || '', exames: ov.querySelector('#plano-exames').value.trim() };
+        const rodape = { retorno: ov.querySelector('#plano-retorno').value || '', exames: ov.querySelector('#plano-exames').value.trim(), letraGrande: ov.querySelector('#plano-grande').checked };
         fechar();
         aoImprimir(vals, rodape);
     };
