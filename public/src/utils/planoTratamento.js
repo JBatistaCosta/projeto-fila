@@ -33,6 +33,32 @@ function vezesAoDia(n, timing) {
     return horariosDoIntervalo(24 / n).map((h) => ({ periodo: periodoDaHora(h).id, hora: h }));
 }
 
+// Refeições: "antes do almoço", "após o jantar", "antes das refeições"... A dose vai para o período da refeição e o quadro mostra o rótulo.
+const semAcento = (t) => String(t ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+const REFEICOES = [
+    { id: 'cafe', nome: 'café da manhã', periodo: 'manha', re: /cafe|desjejum/ },
+    { id: 'almoco', nome: 'almoço', periodo: 'tarde', re: /almoco/ },
+    { id: 'jantar', nome: 'jantar', periodo: 'noite', re: /jantar|janta\b/ },
+    { id: 'ceia', nome: 'ceia', periodo: 'noite', re: /ceia/ },
+];
+const relacaoDe = (t) => (/antes|pre[- ]/.test(t) ? 'antes' : /apos|depois|pos[- ]/.test(t) ? 'apos' : /durante|junto|com (o|a) /.test(t) ? 'durante' : '');
+const rotuloRefeicao = (r, rel) => `${rel === 'antes' ? 'antes do' : rel === 'apos' ? 'após o' : rel === 'durante' ? 'durante o' : 'no'} ${r.nome}`;
+
+/** "Momento" de refeição → lista de { periodo, rotulo } para `n` doses por dia; null se o momento não fala de refeição ou não dá para distribuir. */
+export function quandoPorRefeicao(timing, n = 1) {
+    const t = semAcento(timing);
+    if (!t) return null;
+    const rel = relacaoDe(t);
+    const nomeada = REFEICOES.find((r) => r.re.test(t));
+    if (nomeada) return n === 1 ? [{ periodo: nomeada.periodo, rotulo: rotuloRefeicao(nomeada, rel) }] : null;
+    if (/refeic/.test(t) && rel) {
+        const ids = n === 2 ? ['cafe', 'jantar'] : n === 3 ? ['cafe', 'almoco', 'jantar'] : null;
+        if (!ids) return null;
+        return ids.map((id) => { const r = REFEICOES.find((x) => x.id === id); return { periodo: r.periodo, rotulo: rotuloRefeicao(r, rel) }; });
+    }
+    return null;
+}
+
 const rotuloMomento = (t) => (t ? (TIMINGS.find((x) => x.value === t)?.label || t) : '');
 const rotuloCondicao = (c) => (c ? (CONDITIONS.find((x) => x.value === c)?.label || c) : '');
 
@@ -65,10 +91,11 @@ export function linhaDoPlano(item, nome) {
     };
     const n = num(f.value);
     if (f.kind === 'prn') return { ...linha, tipo: 'sob_demanda' };
-    if (f.kind === 'once') return { ...linha, tipo: 'unica', dias: 1, quando: [{ periodo: p.timing === 'noite' ? 'noite' : p.timing === 'ao_deitar' ? 'madrugada' : 'manha' }] };
+    const porRef = (f.kind === 'once' || f.kind === 'daily') ? quandoPorRefeicao(p.timing, f.kind === 'once' ? 1 : n) : null;
+    if (f.kind === 'once') return { ...linha, tipo: 'unica', dias: 1, quando: porRef || [{ periodo: p.timing === 'noite' ? 'noite' : p.timing === 'ao_deitar' ? 'madrugada' : 'manha' }] };
     if (f.kind === 'interval' && n) return { ...linha, quando: horariosDoIntervalo(n).map((h) => ({ periodo: periodoDaHora(h).id, hora: h })) };
-    if (f.kind === 'daily' && n) return { ...linha, quando: vezesAoDia(n, p.timing) };
-    const um = [{ periodo: p.timing === 'noite' ? 'noite' : p.timing === 'ao_deitar' ? 'madrugada' : 'manha' }];
+    if (f.kind === 'daily' && n) return { ...linha, quando: porRef || vezesAoDia(n, p.timing) };
+    const um = quandoPorRefeicao(p.timing, 1) || [{ periodo: p.timing === 'noite' ? 'noite' : p.timing === 'ao_deitar' ? 'madrugada' : 'manha' }];
     if (f.kind === 'weekdays') {
         const dias = parseWeekdays(f.value) || [];
         return { ...linha, tipo: 'periodico', quando: um, diasSemana: dias, avisoDia: dias.map((d) => WEEKDAYS[d - 1].short).join(', ') };

@@ -17,7 +17,7 @@ function quadroDoDia(plano) {
         const celulas = PERIODOS.map((p) => {
             const aqui = l.quando.filter((q) => q.periodo === p.id);
             if (!aqui.length) return '<td></td>';
-            const horas = aqui.filter((q) => q.hora != null).map((q) => hh(q.hora)).join(' · ');
+            const horas = aqui.map((q) => q.rotulo || (q.hora != null ? hh(q.hora) : '')).filter(Boolean).join(' · ');
             return `<td class="on" style="--c:${cor}"><b>${esc(l.dose || 'tomar')}</b>${horas ? `<span class="h">${esc(horas)}</span>` : ''}${l.avisoDia ? `<span class="h">${esc(l.avisoDia)}</span>` : ''}</td>`;
         }).join('');
         const uso = textoUso(l);
