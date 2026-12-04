@@ -190,7 +190,7 @@ function htmlHistorico(lista, mostrarPaciente, chave) {
 
 const textoSimples = (html) => String(html || '').replace(/<[^>]+>/g, ' ').replace(/&nbsp;/g, ' ').replace(/\s+/g, ' ').trim();
 
-const rotuloTipoEnvio = (t) => ({ receita: 'Receita', atestado: 'Atestado/declaração', exame: 'Pedido de exames' }[t] || t);
+const rotuloTipoEnvio = (t) => ({ receita: 'Receita', atestado: 'Atestado/declaração', exame: 'Pedido de exames', esquema: 'Esquema do tratamento' }[t] || t);
 
 /** Envios de documentos ao paciente (só quando, tipo, canal e contato mascarado; nunca o conteúdo). */
 function htmlEnvios(lista) {
