@@ -1,6 +1,7 @@
 // Barra de comando da posologia: lê uma linha digitada ("1cp vo 8/8h 7d", "15mg/kg 6/6h ?febre") e devolve a posologia
 // estruturada (mesma da caixa de blocos), os chips reconhecidos e o que não foi entendido. Sem Firebase, só regras de texto.
 // Nada é adivinhado em silêncio: o que não é reconhecido volta em `desconhecidos` e a tela não aplica até o médico corrigir.
+import { unificaHorarios, ehTokenHorario, fraseHorario } from './horariosTexto.js';
 import { normalizePosology, validatePosology, composePosology, durationText, parseFrequencyInput, parseDurationInput, DOSE_UNITS, ROUTES } from './posology.js';
 
 const SEM = (t) => String(t ?? '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
@@ -29,6 +30,22 @@ const MOMENTOS = {
 
 const CONDICOES = { dor: 'dor', febre: 'febre', nausea: 'nausea', colica: 'colica', coceira: 'prurido', prurido: 'prurido' };
 const IGNORAR = new Set(['por', 'de', 'em', 'a', 'cada', 'e', 'com', 'x']);
+
+/**
+ * Texto livre entre chaves: `{lembrar de jejum}` = observação; `?{dor ou febre}` ou `se {dor ou febre}` = condição;
+ * `momento{após o almoço}` = momento da dose. O conteúdo é guardado como está (maiúsculas, acentos, vírgulas, `>`, `+`...)
+ * e protegido (vira `§hex§`) para o restante da leitura não separar nem mudar as palavras. Pode ser chamada de novo sem efeito.
+ */
+const paraHex = (t) => Array.from(new TextEncoder().encode(t), (b) => b.toString(16).padStart(2, '0')).join('');
+const deHex = (h) => new TextDecoder().decode(Uint8Array.from(h.match(/../g) || [], (x) => parseInt(x, 16)));
+export function protegerChaves(texto) {
+    return String(texto ?? '').replace(/(?:(^|\s)(se|momento)\s*|([#?]))?\{([^{}]*)\}/gi, (m, esp, pal, sim, conteudo) => {
+        const c = conteudo.trim();
+        if (!c) return ' ';
+        return `${esp || ' '}${(pal || '').toLowerCase()}${sim || ''}§${paraHex(c)}§ `;
+    });
+}
+const CHAVE = /^(#|\?|se|momento)?§([0-9a-f]*)§$/;
 
 const num = (s) => String(s).replace('.', ',');
 
@@ -65,7 +82,8 @@ function lerDuracao(tok) {
  * @returns {{ posology: object|null, chips: {texto:string,tipo:string}[], desconhecidos: string[], erros: string[], frase: string }}
  */
 export function parseComando(texto, base = null) {
-    const bruto = SEM(texto).replace(/,(?!\d)/g, ' ').replace(/(\d)\s+(dias?|semanas?|meses|mes)\b/g, '$1$2').replace(/\s*\/\s*(?=\d)/g, '/').replace(/\bdose unica\b/g, 'du').replace(/\buso continuo\b/g, 'uc').replace(/\bse necessario\b/g, 'sos').replace(/\bapos refeicoes?\b/g, 'apos').replace(/\bantes (das )?refeicoes?\b/g, 'antes').replace(/\bao deitar\b/g, 'hs').replace(/\bpela manha\b/g, 'manha').replace(/\bem jejum\b/g, 'jejum').replace(/\s+/g, ' ').trim();
+    texto = protegerChaves(texto);
+    const bruto = unificaHorarios(SEM(texto)).replace(/,(?!\d)/g, ' ').replace(/(\d)\s+(dias?|semanas?|meses|mes)\b/g, '$1$2').replace(/\s*\/\s*(?=\d)/g, '/').replace(/\bdose unica\b/g, 'du').replace(/\buso continuo\b/g, 'uc').replace(/\bse necessario\b/g, 'sos').replace(/\bapos refeicoes?\b/g, 'apos').replace(/\bantes (das )?refeicoes?\b/g, 'antes').replace(/\bao deitar\b/g, 'hs').replace(/\bpela manha\b/g, 'manha').replace(/\bem jejum\b/g, 'jejum').replace(/\s+/g, ' ').trim();
     const toks = bruto ? bruto.split(' ') : [];
     const p = { notes: [] };
     const chips = [], desconhecidos = [];
@@ -78,12 +96,21 @@ export function parseComando(texto, base = null) {
             const d = lerDose(t, toks[i + 1]);
             if (d) { p.dose = { qty: d.qty, unit: d.unit }; marca(d.usou === 2 ? `${t} ${toks[i + 1]}` : t, 'dose'); i += d.usou - 1; continue; }
         }
+        const ch = t.match(CHAVE);
+        if (ch) {
+            const livre = deHex(ch[2]);
+            if (!ch[1] || ch[1] === '#') { p.notes.push(livre); marca(`{${livre}}`, 'obs'); }
+            else if (ch[1] === 'momento') { if (!p.timing) { p.timing = livre; marca(`{${livre}}`, 'momento'); } else desconhecidos.push(`{${livre}}`); }
+            else { p.condition = /^(se|quando|caso)\s/i.test(livre) ? livre : `se ${livre}`; marca(`{${livre}}`, 'condicao'); }
+            continue;
+        }
         if (t.startsWith('#')) { const nota = String(texto).split(/\s+/).find((x) => SEM(x) === t) || t; p.notes.push(nota.slice(1).replace(/_/g, ' ')); marca(t, 'obs'); continue; }
         if (t.startsWith('?') && t.length > 1) { const c = t.slice(1); p.condition = CONDICOES[c] || c.replace(/_/g, ' '); marca(t, 'condicao'); continue; }
         if (t === 'se' && toks[i + 1]) { const c = toks[i + 1]; p.condition = CONDICOES[c] || c; marca(`se ${c}`, 'condicao'); i++; continue; }
         if (VIAS[t] && !p.route) { p.route = VIAS[t]; marca(t, 'via'); continue; }
         const f = !p.frequency && lerFrequencia(t);
         if (f) { p.frequency = f; marca(t, 'frequencia'); continue; }
+        if (ehTokenHorario(t) && !p.timing) { p.timing = fraseHorario(t); marca(fraseHorario(t), 'momento'); continue; }
         if (MOMENTOS[t] && !p.timing) { p.timing = MOMENTOS[t]; marca(t, 'momento'); continue; }
         const du = !p.duration && lerDuracao(t);
         if (du) { p.duration = du; marca(t, 'duracao'); continue; }

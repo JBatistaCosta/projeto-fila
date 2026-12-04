@@ -60,3 +60,23 @@ Pedido do João: iniciar vitaminas (ácido fólico, B12, ferro) em momentos dife
 - O item guarda `inicio` ({ tipo, ..., data }) e `inicio_data` (AAAA-MM-DD), só enquanto a frase do início continua no texto; o texto impresso é o campo de posologia. A data é apoio: o médico confere antes de imprimir. Se a receita for reimpressa depois, a data escrita não muda.
 - Código: `utils/inicioItem.js` (`parseInicio`, `calcularInicio`, `duracaoDiasItem`), integração em `fasesPosologia.js`, `ui/BarraComando.js` e `PrescriptionModal`. Testes: `node --test public/src/utils/inicioItem.test.mjs`; navegador `tests/browser/barraComando.e2e.mjs`.
 - **Limites:** cálculo em dias corridos (mês = 30 dias); mudar a duração do item A depois **não** recalcula a data do item B já adicionado (apagar e refazer o B); ainda sem "ciclos" nem "dias do mês".
+
+## Ciclos e dias do mês (01/12/2026)
+Dois modificadores na barra de comando, em `utils/cicloDiasMes.js` (ligados em `fasesPosologia.js`):
+- **`ciclo:21/7x6`**: 21 dias tomando, 7 de pausa, repetido 6 vezes. A duração é a dos dias "com" (não digite outra). Texto: "…por 21 dias. Em seguida, pausar por 7 dias e repetir o ciclo, num total de 6 ciclos." Total = total de um ciclo × 6. Dias do tratamento = (21+7)×6 − 7 (a última pausa não conta; usado em `@apos:`).
+- **`dias:1,15`** + duração (ex.: `6m`): "…nos dias 1 e 15 de cada mês, por 6 meses." Total = dose × dias × meses (mês = 30 dias).
+- Não combinam entre si, nem com várias fases, nem com duração digitada no ciclo; a barra mostra o erro e não deixa aplicar.
+- O item guarda `ciclo` / `dias_mes` só enquanto o texto da posologia continua igual ao gerado. Limite: ao reabrir o item para editar, a barra não restaura o ciclo. Tudo "a conferir" pelo médico.
+- Testes: `node --test public/src/utils/cicloDiasMes.test.mjs`.
+
+## Doses em horários diferentes no mesmo dia (04/12/2026, pedido: insulina)
+Na barra de comando, `utils/dosesPorHorario.js` (ligado em `fasesPosologia.js`): `6ui sc manhã + 14ui noite uc` (separe as doses com `+` ou vírgula antes da próxima dose) ou `8ui sc almoço e jantar 30d` (mesma dose em vários horários). Horários: café, manhã, almoço, tarde, jantar, noite, hs. Texto: "Aplicar 6 UI pela manhã e 14 UI à noite, por via subcutânea, todos os dias, por 30 dias."
+- Diferente das fases (uma depois da outra): aqui as doses são todo dia. Não combina com ciclo, dias do mês nem fases; não digite frequência; duração obrigatória.
+- Cada dose precisa do horário; o item guarda `horarios` (lista) só enquanto o texto continua igual; os blocos mostram a 1ª dose. Total não é calculado (UI/mg/mL: o médico preenche). Não exporta para FHIR ainda (só a 1ª dose). Tudo "a conferir".
+- Testes: `node --test public/src/utils/dosesPorHorario.test.mjs`.
+
+## Texto livre entre chaves (04/12/2026)
+Palavras compostas na barra de comando: `{texto}` = observação; `?{dor ou febre}` ou `se {dor ou febre}` = condição (vira "se dor ou febre"); `momento{após o almoço}` = momento da dose. O conteúdo fica como digitado (maiúsculas, vírgulas, `>`, `+`) e é protegido da leitura por `protegerChaves` (`comandoPosologia.js`). Chave sem fechar aparece como "não entendi". Em doses por horário, observação entra no fim do texto; condição dá erro.
+
+## Horário de relógio e antes/depois de refeição (04/12/2026)
+`utils/horariosTexto.js`: `às 8h`, `às 8h30`, `08:00` (relógio exige "às" ou ":"; `8h` sozinho continua "de 8 em 8 horas") e `antes café`, `apos almoço`, `antes 30min jantar`. Vale em dose única (vira o momento: "…, às 8h, …", "…, após o almoço, …") e nas doses por horário (`6ui sc antes café + 14ui sc antes jantar uc`; `8ui sc 08:00, 20:00 uc`). Na mesma dose em vários horários, repita antes/após ("antes almoço e antes jantar"). Sem cálculo: é só texto; o médico confere.
