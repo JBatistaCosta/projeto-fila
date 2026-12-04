@@ -39,3 +39,19 @@ test('folha do paciente: quadro, linha do tempo e texto escapado', () => {
     assert.ok(h.includes('Passar &lt;i&gt;') && h.includes('06h'));
     assert.ok(h.includes('Para: Tratar &lt;infecção&gt;'));
 });
+
+import { quandoPorRefeicao } from './planoTratamento.js';
+test('refeições: antes do almoço vai para a tarde, após o jantar para a noite', () => {
+    assert.deepEqual(quandoPorRefeicao('antes do almoço', 1), [{ periodo: 'tarde', rotulo: 'antes do almoço' }]);
+    assert.deepEqual(quandoPorRefeicao('Após o jantar', 1), [{ periodo: 'noite', rotulo: 'após o jantar' }]);
+    assert.deepEqual(quandoPorRefeicao('antes do café da manhã', 1), [{ periodo: 'manha', rotulo: 'antes do café da manhã' }]);
+});
+test('refeições: "antes/após as refeições" distribui 2x (café e jantar) e 3x (café, almoço, jantar)', () => {
+    assert.deepEqual(quandoPorRefeicao('após as refeições', 2).map((q) => q.periodo), ['manha', 'noite']);
+    assert.deepEqual(quandoPorRefeicao('antes_refeicoes', 3).map((q) => q.rotulo), ['antes do café da manhã', 'antes do almoço', 'antes do jantar']);
+    assert.equal(quandoPorRefeicao('em jejum', 1), null);
+});
+test('plano: insulina "antes do almoço" 1x/dia cai na coluna da tarde com rótulo', () => {
+    const l = linhaDoPlano({ name: 'NPH', posology: { dose: { value: 6, unit: 'UI' }, frequency: { kind: 'daily', value: 1 }, timing: 'antes do almoço', duration: { unit: 'continuo' } } }, 'NPH');
+    assert.deepEqual(l.quando, [{ periodo: 'tarde', rotulo: 'antes do almoço' }]);
+});
