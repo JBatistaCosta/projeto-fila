@@ -83,3 +83,9 @@ test('filtrar envios por situação e por nome (sem acento)', () => {
     assert.deepEqual(filtrarEnvios(lista, { busca: 'jose', agora: 1000 }).map(e => e.id), ['1']);
     assert.deepEqual(filtrarEnvios(lista, { situacao: 'ativo', status: { [a]: { situacao: 'bloqueado' } }, agora: 1000 }), []);
 });
+
+test('tipo esquema: mensagem, arquivo e aviso', () => {
+    assert.match(mensagemPadrao({ tipo: 'esquema' }), /esquema do tratamento/);
+    assert.equal(nomeArquivoPdf({ tipo: 'esquema', paciente: 'Ana Lima', data: new Date('2026-12-04T15:00:00Z') }), 'esquema-tratamento-ana-lima-2026-12-04.pdf');
+    assert.match(avisoValidade({ tipo: 'esquema' }), /resumo/);
+});

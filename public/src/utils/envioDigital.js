@@ -9,6 +9,7 @@ export const TIPOS_DOCUMENTO = {
     receita: { rotulo: 'receita', artigo: 'sua receita', arquivo: 'receita' },
     atestado: { rotulo: 'atestado', artigo: 'seu documento (atestado/declaração)', arquivo: 'atestado' },
     exame: { rotulo: 'pedido de exames', artigo: 'seu pedido de exames', arquivo: 'pedido-exames' },
+    esquema: { rotulo: 'esquema do tratamento', artigo: 'seu esquema do tratamento', arquivo: 'esquema-tratamento' },
 };
 
 /** E-mail em minúsculas e sem espaços; vazio se não parecer um e-mail. */
@@ -110,6 +111,7 @@ export function avisoValidade({ tipo = 'receita', controleEspecial = false } = {
         return 'Receita de controle especial (Portaria 344/98): a farmácia exige a via original, assinada, ou assinatura digital ICP-Brasil. Este PDF, sozinho, é só uma cópia para o paciente consultar.';
     }
     if (tipo === 'receita') return 'Sem assinatura digital ICP-Brasil, o PDF é uma cópia para o paciente consultar; a farmácia pode exigir a via assinada.';
+    if (tipo === 'esquema') return 'O esquema é só um resumo para ajudar o paciente a se organizar; vale sempre a receita.';
     return 'Sem assinatura digital ICP-Brasil, o PDF é uma cópia; quem exigir o documento original pode não aceitar.';
 }
 

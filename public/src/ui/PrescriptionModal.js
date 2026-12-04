@@ -2582,7 +2582,8 @@ export class PrescriptionModal {
             meds.forEach((i, k) => { i.finalidade = finalidades[k]; });   // lembra durante a receita; não vai para a impressão da receita
             const plano = montarPlano(this.items, { nomeDe });
             const info = PrintUtils.resolveDoctorInfo({});
-            PrintUtils.openPrintWindow(PlanoTratamentoView.getPrintHTML(plano, { paciente: { name: document.getElementById('presc-name')?.value || '' }, medico: { nome: info.doctorName }, rodape }));
+            PrintUtils.openPrintWindow(PlanoTratamentoView.getPrintHTML(plano, { paciente: { name: document.getElementById('presc-name')?.value || '' }, medico: { nome: info.doctorName }, rodape }),
+                this.soloMode && !this.isTestMode() ? { tipo: 'esquema', paciente: { id: this.patientData?.id, name: document.getElementById('presc-name')?.value || '' } } : null);
         });
     }
 
