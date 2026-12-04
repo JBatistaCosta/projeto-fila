@@ -8,7 +8,7 @@ test('busca por nome, finalidade ou especialidade, sem acento', () => {
     assert.deepEqual(filtrarCalculadoras('apendicite').map(c => c.id), ['alvarado']);
     assert.deepEqual(filtrarCalculadoras('PNEUMONIA').map(c => c.id), ['curb65']);
     assert.deepEqual(filtrarCalculadoras('nefrologia').map(c => c.id), ['ckdepi2021', 'gpa-2022', 'mpa-2022']);
-    assert.equal(filtrarCalculadoras("").length, 75);
+    assert.equal(filtrarCalculadoras("").length, 76);
     assert.deepEqual(filtrarCalculadoras('gota').map(c => c.id), ['gota']);
     assert.deepEqual(filtrarCalculadoras('behcet').map(c => c.id), ['behcet-icbd', 'behcet-isg']);
     assert.deepEqual(filtrarCalculadoras('lupus').map(c => c.id), ['les-2019', 'slicc-2012']);
@@ -18,7 +18,7 @@ test('busca por nome, finalidade ou especialidade, sem acento', () => {
 
 test('filtra por especialidade e objetivo; agrupa com título de grupo; toda calculadora tem objetivo', () => {
     assert.ok(CALCULADORAS.every(c => c.tema), 'toda calculadora tem tema');
-    assert.deepEqual(filtrarCalculadoras('', CALCULADORAS, { tema: 'dose' }).length, 13);
+    assert.deepEqual(filtrarCalculadoras('', CALCULADORAS, { tema: 'dose' }).length, 14);
     assert.ok(filtrarCalculadoras('', CALCULADORAS, { esp: 'reumatologia' }).every(c => c.especialidades.includes('reumatologia')));
     assert.equal(filtrarCalculadoras('', CALCULADORAS, { esp: 'reumatologia', tema: 'dose' }).length, 0);
     const h = htmlListaCalculadoras({ agrupar: 'tema' });

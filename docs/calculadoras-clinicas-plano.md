@@ -343,3 +343,10 @@ Etapa 3 de "doses mais completas". Calculadora `emerg-cartao` (75 no total; `uti
 - Reúne as doses dos quatro grupos de emergência (parada, intubação, clínicas, outras) numa tela; o botão "Copiar texto para o prontuário" serve como cartão. **Impressão em A5 própria: não feita** (só copiar).
 - Infusões: o cartão só aponta para a calculadora de infusão (não sugere diluição nem dose).
 - Tudo "a conferir". Alertas de segurança (succinilcolina e hipercalemia, etomidato, obesidade): não incluídos ainda.
+
+## 40. Déficit de ferro (Ganzoni), 04/12/2026
+
+Calculadora `deficit-ferro-ganzoni` (76 no total). Déficit (mg) = peso × (Hb alvo − Hb atual) × 2,4 + reserva (500 mg com 35 kg ou mais; 15 mg/kg abaixo). Extras: conta passo a passo, número de ampolas de 100 mg, faixa de ferro oral de 3 a 6 mg/kg/dia (referência pediátrica, fonte secundária) e unidades do produto oral que o médico informar (mg de ferro elementar por unidade).
+- Fontes: descrição da fórmula na norma da DGS (Portugal) e o PCDT do Ministério da Saúde de 2014 (texto de tratamento **não lido**). Dose oral de adulto e duração não incluídas (sem fonte confirmada).
+- A Hb alvo é digitada pelo médico (a bula do produto pode usar outra); alguns ferros EV (carboximaltose) usam tabela, não Ganzoni: aviso na tela.
+- Tudo "a conferir". Próximas (pedido do João): reposição de sódio, potássio e magnésio.
