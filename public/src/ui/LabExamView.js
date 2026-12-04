@@ -63,6 +63,11 @@ export const LabExamView = {
         .patient-box { border: 1px solid #000; border-radius: 4px; padding: 6px 8px; margin-bottom: 10px; font-size: 9pt; }
         .clinical-box { background: #f0fdf4; border: 1px solid #d1fae5; border-radius: 4px; padding: 8px; margin-bottom: 10px; font-size: 9pt; }
         .clinical-label { font-weight: bold; color: #065f46; font-size: 8pt; text-transform: uppercase; margin-bottom: 3px; }
+        /* Cabeçalho, emitente, paciente (thead) e assinatura/rodapé (tfoot) se repetem em TODA folha impressa */
+        table.layout { width: 100%; border-collapse: collapse; }
+        table.layout > thead > tr > td, table.layout > tfoot > tr > td, table.layout > tbody > tr > td { padding: 0; border: 0; vertical-align: top; }
+        table.layout > thead { display: table-header-group; } table.layout > tfoot { display: table-footer-group; }
+        @media print { table.layout > tbody > tr { break-inside: auto; page-break-inside: auto; } }
         .doc-title { margin: 4px 0 6px 0; }
         .patient-box { padding: 4px 8px; margin-bottom: 6px; line-height: 1.3; }
         .clinical-box { padding: 5px 8px; margin-bottom: 6px; line-height: 1.3; }
@@ -84,6 +89,7 @@ export const LabExamView = {
 </head>
 <body>
     <div class="sheet">
+    <table class="layout"><thead><tr><td>
         ${PrintUtils.getSharedHeader(config)}
 
         <div class="doc-title">SOLICITAÇÃO DE EXAMES</div>
@@ -102,6 +108,12 @@ export const LabExamView = {
             ${patient.address ? `<div><strong>Endereço:</strong> ${patient.address}</div>` : ''}
         </div>
 
+    </td></tr></thead>
+    <tfoot><tr><td>
+        ${PrintUtils.getSignatureArea(doctorName, config?.cidade, config?.uf, dateString)}
+        ${PrintUtils.getSystemFooter(doctorName, dateString, timeString)}
+    </td></tr></tfoot>
+    <tbody><tr><td>
         ${(request.justification || request.obs) ? `
         <div class="clinical-box">
             ${request.justification ? `<div class="clinical-label">Indicação Clínica / CID-10</div><div style="margin-top:3px;">${request.justification}</div>` : ''}
@@ -113,8 +125,7 @@ export const LabExamView = {
 
         <div class="tiss-notice">TUSS: Terminologia Unificada da Saúde Suplementar (ANS), padrão TISS. SUS: Tabela de Procedimentos (SIGTAP), pelo mapeamento oficial TUSS x SIGTAP da ANS; confirme na tabela vigente antes de faturar.</div>
 
-        ${PrintUtils.getSignatureArea(doctorName, config?.cidade, config?.uf, dateString)}
-        ${PrintUtils.getSystemFooter(doctorName, dateString, timeString)}
+    </td></tr></tbody></table>
     </div>
 </body>
 </html>`;
