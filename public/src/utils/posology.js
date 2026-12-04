@@ -259,7 +259,7 @@ export function qtyTexto(qty) {
     return frac ? `${int},${frac}` : int;
 }
 
-function doseText(dose) {
+export function doseText(dose) {
     if (!dose?.qty || !dose?.unit) return '';
     const unit = DOSE_UNITS.find(u => u.value === dose.unit);
     const q = qtyTexto(dose.qty);

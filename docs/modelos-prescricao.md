@@ -68,3 +68,9 @@ Dois modificadores na barra de comando, em `utils/cicloDiasMes.js` (ligados em `
 - Não combinam entre si, nem com várias fases, nem com duração digitada no ciclo; a barra mostra o erro e não deixa aplicar.
 - O item guarda `ciclo` / `dias_mes` só enquanto o texto da posologia continua igual ao gerado. Limite: ao reabrir o item para editar, a barra não restaura o ciclo. Tudo "a conferir" pelo médico.
 - Testes: `node --test public/src/utils/cicloDiasMes.test.mjs`.
+
+## Doses em horários diferentes no mesmo dia (04/12/2026, pedido: insulina)
+Na barra de comando, `utils/dosesPorHorario.js` (ligado em `fasesPosologia.js`): `6ui sc manhã + 14ui noite uc` (separe as doses com `+` ou vírgula antes da próxima dose) ou `8ui sc almoço e jantar 30d` (mesma dose em vários horários). Horários: café, manhã, almoço, tarde, jantar, noite, hs. Texto: "Aplicar 6 UI pela manhã e 14 UI à noite, por via subcutânea, todos os dias, por 30 dias."
+- Diferente das fases (uma depois da outra): aqui as doses são todo dia. Não combina com ciclo, dias do mês nem fases; não digite frequência; duração obrigatória.
+- Cada dose precisa do horário; o item guarda `horarios` (lista) só enquanto o texto continua igual; os blocos mostram a 1ª dose. Total não é calculado (UI/mg/mL: o médico preenche). Não exporta para FHIR ainda (só a 1ª dose). Tudo "a conferir".
+- Testes: `node --test public/src/utils/dosesPorHorario.test.mjs`.

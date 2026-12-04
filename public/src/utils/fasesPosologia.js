@@ -4,6 +4,7 @@
 // momento da anterior quando não os repetem (ex.: "2cp vo 24h 5d > 1cp 5d").
 import { parseComando } from './comandoPosologia.js';
 import { parseInicio } from './inicioItem.js';
+import { parseHorarios } from './dosesPorHorario.js';
 import { parseCiclo, parseDiasMes, aplicarCiclo, aplicarDiasMes } from './cicloDiasMes.js';
 import { composePosology, durationText, suggestTotal } from './posology.js';
 
@@ -48,6 +49,16 @@ export function parseFases(texto) {
     const diasBruto = (semInicio.match(/(?:^|\s)dias:\S+/i) || [])[0]?.trim();
     semInicio = semInicio.replace(/(?:^|\s)(?:ciclo|dias):\S+/gi, ' ');
     if (diasBruto && !/\bdu\b/i.test(semInicio)) semInicio += ' du';   // dias do mês = uma tomada por dia marcado
+    // Doses diferentes no mesmo dia ("6ui sc manhã + 14ui noite", "8ui sc almoço e jantar"): trata como um item só
+    const hor = parseHorarios(semInicio);
+    if (hor) {
+        const inicioH = iniciosBrutos.length ? parseInicio(iniciosBrutos[0]) : null;
+        const errosH = [...hor.erros, ...(inicioH?.erro ? [inicioH.erro] : []), ...(iniciosBrutos.length > 1 ? ['Use só um início (@...) por medicamento.'] : [])];
+        if (cicloBruto || diasBruto) errosH.push('Doses em horários diferentes não combinam com ciclo ou dias do mês.');
+        if (/>/.test(semInicio)) errosH.push('Doses em horários diferentes não combinam com várias fases (>).');
+        const fase = { posology: hor.posologias[0] || null, chips: hor.chips, desconhecidos: hor.desconhecidos, erros: errosH, frase: hor.frase };
+        return { fases: [fase], posologias: hor.posologias, ciclo: null, diasMes: null, horarios: hor.doses, frase: hor.frase, total: hor.total, inicio: inicioH, desconhecidos: hor.desconhecidos, erros: errosH };
+    }
     const pedacos = partirFases(semInicio);
     const fases = [];
     let base = null;
