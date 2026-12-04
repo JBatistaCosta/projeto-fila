@@ -42,6 +42,6 @@ test('catálogo: dias da semana, alternados, mensal, ciclo, dias do mês, iníci
     assert.match(f('Tomar 1 comprimido por via oral 1 vez ao dia até acabar'), /[Aa]té acabar/);
     assert.match(f('Tomar 1 comprimido e meio por via oral 1 vez ao dia por 7 dias'), /1,5 comprimido/);
     assert.match(f('Aplicar 10 UI por via subcutânea antes do café e 6 UI antes do jantar, uso contínuo'), /10 UI antes do café da manhã e 6 UI antes do jantar/);
-    assert.match(f('Usar 4 gotas no ouvido direito de 8 em 8 horas por 7 dias'), /ouvido direito/);
+    assert.match(f('Usar 4 gotas no ouvido direito de 8 em 8 horas por 7 dias'), /[Oo]uvido direito/);
     assert.match(f('Inalar 2 jatos de 12 em 12 horas, uso contínuo'), /via inalatória/);
 });

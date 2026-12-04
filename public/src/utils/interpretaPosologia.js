@@ -3,6 +3,7 @@
 // Nada é adivinhado em silêncio: palavras que não são reconhecidas continuam na linha, e a barra de comando as mostra como
 // "Não entendi" e não deixa aplicar até o médico corrigir. Quem usa mostra o resultado ao médico antes de aplicar.
 import { parseFases } from './fasesPosologia.js';
+import { protegerChaves } from './comandoPosologia.js';
 import { unificaHorarios } from './horariosTexto.js';
 
 const SEM = (t) => String(t ?? '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
@@ -36,7 +37,7 @@ export function interpretarPosologia(texto) {
 
 function interpretarUma(texto) {
     let t = ` ${unificaHorarios(SEM(texto))} `;
-    const brace = (x) => ` {${x}} `;
+    const brace = (x) => ` ${protegerChaves(`{${x}}`)} `;
     // início: "iniciar em 15/12", "a partir de 15/12", "iniciar daqui a 30 dias"
     t = t.replace(/\b(?:iniciar|comecar|inicio|a partir)\s+(?:em|de|no dia|dia)?\s*(\d{1,2}\/\d{1,2}(?:\/\d{2,4})?)\s*:?/g, ' @$1 ')
         .replace(/\b(?:iniciar|comecar)\s+(?:daqui a|em)\s+(\d+)\s*(dias?|semanas?|meses|mes)\b\s*:?/g, (m, n, u) => ` @+${n}${u[0]} `);
@@ -50,7 +51,7 @@ function interpretarUma(texto) {
     // limites e parâmetros viram texto livre
     t = t.replace(/\bmaximo\s+(?:de\s+)?(\d+)\s+([a-z]+)\s+(?:por|ao|no)\s+dia\b/g, (m, n, u) => brace(`máximo ${n} ${u} por dia`));
     t = t.replace(/\bate\s+acabar\b/g, brace('até acabar')).replace(/\bate\s+(?:a\s+)?(?:consulta de\s+)?retorno\b/g, brace('até a consulta de retorno'));
-    t = t.replace(/\bse\s+([a-z]+(?:\s+[a-z]+)?\s+(?:acima|abaixo)\s+de\s+\d+(?:\s+por\s+\d+)?)/g, (m, c) => ` ?{${c}} `);
+    t = t.replace(/\bse\s+([a-z]+(?:\s+[a-z]+)?\s+(?:acima|abaixo)\s+de\s+\d+(?:\s+por\s+\d+)?)/g, (m, c) => ` ${protegerChaves(`?{${c}}`)} `);
     t = t.replace(/\bcamada fina\b/g, ' ').replace(/\bsob a lingua\b/g, ' sl ');
     t = t.replace(/\b(olho|ouvido)\s+(direito|esquerdo)\b/g, (m, o, l) => `${o === 'olho' ? ' oft ' : ' oto '}${brace(`${o} ${l}`)}`);
     if (/\b(?:inalar|nebulizar)\b/.test(` ${SEM(texto)} `) && !/\b(?:vo|sc|im|iv|inal)\b/.test(t)) t += ' inal ';
@@ -94,7 +95,7 @@ function interpretarUma(texto) {
     // várias fases: "depois", "em seguida", "a seguir"
     t = t.replace(/[,]?\s*\b(?:depois|em seguida|a seguir|seguido de|apos isso)\b[,]?/g, ' > ');
     // condição escrita por extenso ("se dor ou febre") vira texto livre protegido: ?{dor ou febre}
-    t = t.replace(/(?:^|\s)se\s+((?!necessario)[a-z]+(?:\s+(?:ou|e|de|do|da|ao|a|no|na)\s+[a-z]+){0,3})(?=\s*(?:,|>|$|\d|uc\b|sos\b))/g, (m, c) => ` ?{${c.trim()}} `);
+    t = t.replace(/(?:^|\s)se\s+((?!necessario)[a-z]+(?:\s+(?:ou|e|de|do|da|ao|a|no|na)\s+[a-z]+){0,3})(?=\s*(?:,|>|$|\d|uc\b|sos\b))/g, (m, c) => ` ${protegerChaves(`?{${c.trim()}}`)} `);
     // limpa palavras de ligação; o que sobra é mostrado ao médico
     t = t.replace(/,(?!\d)/g, ' ').replace(/\s+/g, ' ').trim();
     const comando = t.split(' ').filter((w) => !SOBRA.has(w)).join(' ').replace(/\s+/g, ' ').trim();
