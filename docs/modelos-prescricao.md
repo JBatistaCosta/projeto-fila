@@ -107,3 +107,4 @@ Decisões do João: (1) **manhã, noite e ao deitar** sozinhos valem 1 vez ao di
 - Interpretador (Estruturar texto) entende colher, mg/kg(/dia), mg/m², "dividido em N doses", mL/h, mcg/kg/min; "diluído em N mL de …" e "infundir em N minutos" viram texto livre `{...}`.
 - Doses em horários diferentes (`+`) com várias fases (`>`) agora dão erro (antes a parte `+` poderia sumir em silêncio).
 - Testes: `dosePorPeso.test.mjs`.
+- Mais medidas caseiras (pedido do João, 04/12/2026; mL **a conferir**): colher de sobremesa (10 mL, `csobr`), xícara de chá (240 mL, `xcha`), xícara de café (50 mL, `xcafe`), copo (200 mL, `copo`). O texto mostra o mL entre parênteses.

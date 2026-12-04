@@ -14,7 +14,7 @@ const UNIDADES = {
     ml: 'mL', gt: 'gota', gts: 'gota', gota: 'gota', gotas: 'gota',
     mg: 'mg', g: 'g', mcg: 'mcg', ug: 'mcg', ui: 'UI',
     amp: 'ampola', ampola: 'ampola', ampolas: 'ampola', sache: 'sachê', saches: 'sachê',
-    csopa: 'colher de sopa', ccha: 'colher de chá', 'ml/h': 'mL/h', 'mg/h': 'mg/h', 'mcg/kg/min': 'mcg/kg/min',
+    csopa: 'colher de sopa', ccha: 'colher de chá', csobr: 'colher de sobremesa', xcha: 'xícara de chá', xcafe: 'xícara de café', copo: 'copo', copos: 'copo', 'ml/h': 'mL/h', 'mg/h': 'mg/h', 'mcg/kg/min': 'mcg/kg/min',
     sup: 'supositório', supositorio: 'supositório', adesivo: 'adesivo', jato: 'jato', jatos: 'jato', puff: 'jato', aplic: 'aplicação', aplicacao: 'aplicação',
 };
 

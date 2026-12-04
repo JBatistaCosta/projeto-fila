@@ -89,7 +89,7 @@ function interpretarUma(texto) {
     t = t.replace(new RegExp(`\\b(\\d+)\\s*(${UNID})\\s+e\\s+meio\\b`, 'g'), (m, n, u) => `${n},5 ${u}`).replace(/\b(\d+)\s+e\s+meio\b/g, (m, n) => `${n},5`).replace(/\bmeio\b|\bmeia\b/g, '0,5');
     t = t.replace(new RegExp(`\\b(${NP})\\b(?=\\s+(?:vezes?|dias?|semanas?|meses|mes|horas?|${UNID}))`, 'g'), (m, w) => String(NUM_PALAVRA[w]));
     // medida caseira, dose por peso/superfície e infusão
-    t = t.replace(/\bcolh(?:er|eres)\s+(?:de\s+)?sopa\b/g, ' csopa ').replace(/\bcolh(?:er|eres)\s+(?:de\s+)?cha\b/g, ' ccha ');
+    t = t.replace(/\bx[ií]caras?\s+(?:de\s+)?cha\b/g, ' xcha ').replace(/\bx[ií]caras?\s+(?:de\s+)?cafe\b/g, ' xcafe ').replace(/\bcolh(?:er|eres)\s+(?:de\s+)?sobremesa\b/g, ' csobr ').replace(/\bcopos?\s+(?:de\s+)?(?:agua\s+)?(?=\d|$)/g, ' copo ').replace(/\bcolh(?:er|eres)\s+(?:de\s+)?sopa\b/g, ' csopa ').replace(/\bcolh(?:er|eres)\s+(?:de\s+)?cha\b/g, ' ccha ');
     t = t.replace(/(\d)\s*mg\s*\/\s*m(?:2|²)(?![\w²])/g, '$1mg/m2').replace(/\bpor\s+dose\b/g, ' ').replace(/\b(\d+(?:,\d+)?)\s*(mg|ml|mcg|g|ui|gotas?|gts?)\s*\/\s*kg\s*\/\s*dia\b/g, (m, n, u) => ` ${n}${u === 'mg' ? 'mg' : u}/kg/dia `);
     t = t.replace(/\bdividid[oa]s?\s+em\s+(\d{1,2})\s+doses?\b/g, ' $1x/dia ').replace(/\b(\d+(?:,\d+)?)\s*(mg|ml|mcg|g|ui|gotas?|gts?)\s*\/\s*kg\b(?!\s*\/\s*dia)/g, (m, n, u) => ` ${n}${u.replace(/^gotas?$/, 'gotas')}/kg `);
     t = t.replace(/\b(\d+(?:,\d+)?)\s*(ml|mg)\s*\/\s*h(?:ora)?\b/g, ' $1$2/h ').replace(/\b(\d+(?:,\d+)?)\s*mcg\s*\/\s*kg\s*\/\s*min(?:uto)?\b/g, ' $1mcg/kg/min ').replace(/\bem\s+infusao\s+continua\b|\binfusao\s+continua\b|\bem\s+bomba\s+de\s+infusao\b/g, ' ');

@@ -20,6 +20,10 @@ export const DOSE_UNITS = [
     { value: 'aplicação',  plural: 'aplicações',  pack: null },
     { value: 'colher de chá',  plural: 'colheres de chá',  pack: null, ml: 5 },
     { value: 'colher de sopa', plural: 'colheres de sopa', pack: null, ml: 15 },
+    { value: 'colher de sobremesa', plural: 'colheres de sobremesa', pack: null, ml: 10 },
+    { value: 'xícara de chá',  plural: 'xícaras de chá',  pack: null, ml: 240 },
+    { value: 'xícara de café', plural: 'xícaras de café', pack: null, ml: 50 },
+    { value: 'copo',           plural: 'copos',           pack: null, ml: 200 },
     { value: 'mL/h',        plural: 'mL/h',        pack: null, infusao: true },
     { value: 'mg/h',        plural: 'mg/h',        pack: null, infusao: true },
     { value: 'mcg/kg/min',  plural: 'mcg/kg/min',  pack: null, infusao: true },
@@ -275,7 +279,7 @@ export function doseText(dose) {
     const n = toNumber(dose.qty);
     // fórmula (${...}) não tem valor conhecido na hora: usa o plural
     const plural = hasFormula(dose.qty) || (n !== null && n > 1);
-    // medida caseira: o valor em mL vem entre parênteses (a conferir: colher de chá 5 mL, de sopa 15 mL)
+    // medida caseira: o valor em mL vem entre parênteses (a conferir: colher de chá 5 mL, sobremesa 10, sopa 15, xícara de chá 240, de café 50, copo 200)
     const ml = unit.ml && n !== null && !hasFormula(dose.qty) ? ` (${qtyTexto(String(Math.round(n * unit.ml * 100) / 100))} mL)` : '';
     return `${q} ${plural ? unit.plural : unit.value}${ml}`;
 }

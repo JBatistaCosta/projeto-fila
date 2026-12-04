@@ -43,3 +43,10 @@ test('interpretador: colher, mg/kg, m², diluição e infusão', () => {
 test('modelo mgm2_dose multiplica pela superfície', () => {
     assert.match(buildFormula('mgm2_dose', { x: '75' }), /75\*sc/);
 });
+test('xícara, copo e colher de sobremesa mostram o mL', () => {
+    assert.match(frase('1xcha vo 2x 5d'), /1 xícara de chá \(240 mL\)/);
+    assert.match(frase('1xcafe vo 2x 5d'), /1 xícara de café \(50 mL\)/);
+    assert.match(frase('1csobr vo 2x 5d'), /colher de sobremesa \(10 mL\)/);
+    assert.match(ip('Tomar 1 xícara de chá por via oral 2 vezes ao dia por 5 dias').comando, /1\s*xcha/);
+    assert.match(ip('Tomar 1 colher de sobremesa por via oral 2 vezes ao dia por 5 dias').comando, /csobr/);
+});
