@@ -2569,18 +2569,21 @@ export class PrescriptionModal {
         });
     }
 
-    /** Folha "Seu tratamento" (quadro do dia + linha do tempo) a partir dos itens da receita. */
+    /** Folha "Seu tratamento" (quadro do dia + linha do tempo): antes, o médico confere "para que serve" de cada medicamento. */
     async imprimirPlanoTratamento() {
         const meds = this.items.filter((i) => !i.isObs && String(i.name || '').trim());
         if (!meds.length) { Toast.error('Adicione ao menos um medicamento à receita.'); return; }
-        const [{ montarPlano }, { PlanoTratamentoView }, { PrintUtils }] = await Promise.all([
-            import('../utils/planoTratamento.js'), import('./PlanoTratamentoView.js'), import('./PrintUtils.js'),
+        const [{ montarPlano }, { PlanoTratamentoView }, { PrintUtils }, { abrirPlanoDialog }] = await Promise.all([
+            import('../utils/planoTratamento.js'), import('./PlanoTratamentoView.js'), import('./PrintUtils.js'), import('./PlanoTratamentoDialog.js'),
         ]);
         const limpa = (t) => String(t ?? '').replace(/\s+/g, ' ').trim();
-        const plano = montarPlano(this.items, { nomeDe: (i) => limpa(medDisplayLines(i.display, i.name, NOME_RECEITA).title) || limpa(i.name) });
-        const info = PrintUtils.resolveDoctorInfo({});
-        const html = PlanoTratamentoView.getPrintHTML(plano, { paciente: { name: document.getElementById('presc-name')?.value || '' }, medico: { nome: info.doctorName } });
-        PrintUtils.openPrintWindow(html);
+        const nomeDe = (i) => limpa(medDisplayLines(i.display, i.name, NOME_RECEITA).title) || limpa(i.name);
+        abrirPlanoDialog(meds.map((i) => ({ nome: nomeDe(i), finalidade: i.finalidade || '', classe: i.catalog?.therapeutic_class || '' })), (finalidades) => {
+            meds.forEach((i, k) => { i.finalidade = finalidades[k]; });   // lembra durante a receita; não vai para a impressão da receita
+            const plano = montarPlano(this.items, { nomeDe });
+            const info = PrintUtils.resolveDoctorInfo({});
+            PrintUtils.openPrintWindow(PlanoTratamentoView.getPrintHTML(plano, { paciente: { name: document.getElementById('presc-name')?.value || '' }, medico: { nome: info.doctorName } }));
+        });
     }
 
     async printPrescription(tipoReceitaPreDefinido = null, { enviar = false } = {}) {
