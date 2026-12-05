@@ -373,6 +373,12 @@ service cloud.firestore {
       allow write: if isSuperAdmin();
     }
 
+    // --- 10e1f. POSOLOGIAS DAS BULAS (posologias gerais sugeridas a partir de bula_texts; um documento por bula; "a conferir" até o revisor aprovar) ---
+    match /posologias_bula/{id} {
+      allow read: if isAuthenticated();
+      allow write: if isSuperAdmin();
+    }
+
     // --- 10e1d. CLINICAL REVIEWS (revisão clínica das calculadoras: porções revisadas, revisor, data, observações e histórico) ---
     match /clinical_reviews/{id} {
       allow read: if isAuthenticated();

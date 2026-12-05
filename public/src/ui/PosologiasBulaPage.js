@@ -1,0 +1,153 @@
+// src/ui/PosologiasBulaPage.js
+// Super Admin > Segurança > Posologias das bulas. Lê as bulas já coletadas (bula_texts), propõe posologias GERAIS (uma por
+// faixa de peso/idade/público, cada uma com seu rótulo) e deixa o revisor editar o comando da barra, aprovar ou descartar.
+// Nada disso chega ao médico ainda. Ver docs/bulasmed-bulas.md.
+import { extrairPosologiasDeSecoes } from '../utils/posologiaBula.js';
+import { parseFases } from '../utils/fasesPosologia.js';
+import { mesclarBula, editarComando, decidirItem, validarMeta, itensPlanos, contagem } from '../utils/posologiasBula.js';
+import { paginar } from '../utils/paginacao.js';
+import { aprimorarCampoData } from './CampoData.js';
+
+const esc = (s) => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+const hojeISO = () => new Date().toLocaleDateString('en-CA', { timeZone: 'America/Sao_Paulo' });
+const br = (iso) => (iso ? iso.split('-').reverse().join('/') : '');
+const SEM = (t) => String(t || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
+const ESTADOS = [['todos', 'Todas'], ['a_conferir', 'A conferir'], ['aprovada', 'Aprovadas'], ['descartada', 'Descartadas']];
+const ROTULO = { a_conferir: 'a conferir', aprovada: 'aprovada', descartada: 'descartada' };
+const COR = { a_conferir: 'bg-slate-600/40 text-slate-300', aprovada: 'bg-emerald-500/20 text-emerald-300', descartada: 'bg-red-500/20 text-red-300' };
+
+export class PosologiasBulaPage {
+    /** @param {{carregar?:Function, salvar?:Function, lerBulas?:Function, toast?:object, usuario?:string, uid?:string}} opcoes injetáveis para teste */
+    constructor(container, { carregar = null, salvar = null, lerBulas = null, toast = null, usuario = '' } = {}) {
+        this.el = container; this.carregarFn = carregar; this.salvarFn = salvar; this.lerFn = lerBulas; this.toast = toast;
+        this.usuario = usuario; this.docs = {}; this.busca = ''; this.estado = 'a_conferir'; this.pagina = 1; this.somenteOk = false;
+        this.revisor = usuario; this.data = hojeISO(); this.erro = ''; this.erro2 = ''; this.ultimo = null; this.acabou = false; this.lote = 30; this.lendo = false; this.relato = '';
+    }
+
+    async servicos() {
+        if (!this.carregarFn) { const s = await import('../services/posologiasBulaService.js'); this.carregarFn = s.carregarSugestoes; this.salvarFn = s.salvarSugestoes; this.lerFn = s.lerBulasDoBanco; }
+        if (!this.toast) this.toast = (await import('./toast.js')).Toast;
+        if (!this.usuario) { try { const { auth } = await import('../config/firebase.js'); this.usuario = auth.currentUser?.displayName || auth.currentUser?.email || ''; this.revisor = this.usuario; } catch { /* sem login no teste */ } }
+    }
+
+    async render() {
+        this.el.innerHTML = '<div class="p-6 text-slate-400 text-sm">Carregando posologias…</div>';
+        try { await this.servicos(); this.docs = await this.carregarFn(); }
+        catch (e) { this.erro = 'Não consegui ler as sugestões: ' + (e?.message || e); }
+        this.desenhar();
+    }
+
+    itens() {
+        const b = SEM(this.busca);
+        return itensPlanos(this.docs).filter((i) =>
+            (this.estado === 'todos' || i.status === this.estado)
+            && (!this.somenteOk || i.completo)
+            && (!b || SEM(`${i.nome} ${i.label} ${i.trecho}`).includes(b)));
+    }
+
+    desenhar() {
+        const todos = itensPlanos(this.docs);
+        const c = contagem(todos);
+        const lista = this.itens();
+        const p = paginar(lista, this.pagina); this.pagina = p.pagina;
+        const linhas = p.itens.map((i) => {
+            const r = parseFases(i.comando || '');
+            const pend = [...(r.desconhecidos || []).map((d) => `não entendi: ${d}`), ...(r.erros || [])];
+            return `<div class="p-3 rounded-lg border border-slate-700 bg-slate-800/60 space-y-1.5" data-pos-linha="${esc(i.id)}">
+                <div class="flex items-start gap-2"><div class="flex-1 min-w-0">
+                    <div class="text-sm font-semibold text-white">${esc(i.nome)}${i.label ? ` <span class="ml-1 px-2 py-0.5 rounded-full bg-indigo-500/20 text-indigo-200 text-xs">${esc(i.label)}</span>` : ''}</div>
+                    <div class="text-xs text-slate-500">${esc(i.fonte || '?')} · ${esc(i.publico_bula || '?')}${i.data_bula ? ' · ' + esc(i.data_bula) : ''} · ${esc(i.secao || '')}${i.sumiu ? ' · <b class="text-amber-300">não aparece mais na bula</b>' : ''}</div></div>
+                    <span class="text-xs px-2 py-1 rounded-full ${COR[i.status]} whitespace-nowrap">${ROTULO[i.status]}</span></div>
+                <div class="text-xs text-slate-300"><span class="text-slate-500">Trecho da bula:</span> ${esc(i.trecho)}</div>
+                <label class="block text-xs text-slate-400">Comando da barra<input data-pos-cmd="${esc(i.id)}" class="mt-1 w-full px-2 py-1.5 rounded bg-slate-900 border border-slate-700 text-sm text-white font-mono" value="${esc(i.comando)}"></label>
+                <div class="text-sm text-emerald-200">${esc(r.frase || '—')}</div>
+                ${pend.length ? `<div class="text-xs text-amber-300">⚠ ${esc(pend.join('; '))}</div>` : ''}
+                ${i.status !== 'a_conferir' ? `<div class="text-xs text-slate-500">${ROTULO[i.status][0].toUpperCase() + ROTULO[i.status].slice(1)} por ${esc(i.revisor)}, ${esc(br(i.data))}${i.obs ? ' · ' + esc(i.obs) : ''}</div>` : ''}
+                <div class="flex flex-wrap gap-2 pt-1">
+                    <button data-pos-ap="${esc(i.id)}" class="px-3 py-1 rounded bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold">Aprovar</button>
+                    <button data-pos-ds="${esc(i.id)}" class="px-3 py-1 rounded bg-red-700 hover:bg-red-600 text-white text-xs">Descartar</button>
+                    ${i.status !== 'a_conferir' ? `<button data-pos-vc="${esc(i.id)}" class="px-3 py-1 rounded bg-slate-700 text-white text-xs">Voltar a "a conferir"</button>` : ''}</div></div>`;
+        }).join('') || '<div class="text-sm text-slate-400 p-3">Nenhuma posologia nesse filtro. Use "Ler próximas bulas do banco" para buscar candidatas.</div>';
+        const sel = (id, k, opcoes) => `<select id="${id}" class="px-3 py-2 rounded-lg bg-slate-800 border border-slate-700 text-sm text-white">${opcoes.map(([v, t]) => `<option value="${v}"${v === k ? ' selected' : ''}>${t}</option>`).join('')}</select>`;
+        this.el.innerHTML = `<div class="p-6 max-w-4xl space-y-4">
+            <div><h2 class="text-2xl font-bold text-white">Posologias das bulas</h2>
+                <p class="text-sm text-slate-400 mt-1">Posologias <b>gerais</b> sugeridas pelas bulas já coletadas (BulasMed e Anvisa): cada faixa de peso, idade ou público é uma prescrição distinta, com seu rótulo. São sugestões "a conferir", não a prescrição de um paciente. Edite o comando, confira a frase e aprove ou descarte, com seu nome e a data. Nada disso aparece para o médico ainda.</p></div>
+            ${this.erro ? `<div class="rounded-lg border border-red-500/40 bg-red-500/10 text-red-200 text-sm p-3">${esc(this.erro)}</div>` : ''}
+            <div class="p-3 rounded-lg border border-slate-700 bg-slate-800/40 space-y-2">
+                <div class="flex flex-wrap items-center gap-2 text-sm text-slate-200">
+                    <button id="pos-ler" class="px-4 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-sm font-semibold disabled:opacity-40" ${this.lendo || this.acabou ? 'disabled' : ''}>${this.lendo ? 'Lendo…' : this.acabou ? 'Todas as bulas já foram lidas' : 'Ler próximas bulas do banco'}</button>
+                    ${sel('pos-lote', String(this.lote), [['10', '10 bulas'], ['30', '30 bulas'], ['60', '60 bulas'], ['100', '100 bulas']])}
+                    <span class="text-xs text-slate-400">cada bula pode ser grande; leia poucas por vez</span></div>
+                ${this.relato ? `<div class="text-xs text-slate-300">${esc(this.relato)}</div>` : ''}
+                <div class="grid grid-cols-2 gap-3"><label class="text-xs text-slate-300">Nome do revisor<input id="pos-nome" class="mt-1 w-full px-2 py-1.5 rounded bg-slate-800 border border-slate-700 text-sm text-white" value="${esc(this.revisor)}"></label>
+                    <label class="text-xs text-slate-300">Data da revisão<input id="pos-data" type="date" class="mt-1 w-full px-2 py-1.5 rounded bg-slate-800 border border-slate-700 text-sm text-white" value="${esc(this.data)}"></label></div>
+                ${this.erro2 ? `<div class="text-sm text-red-300">${esc(this.erro2)}</div>` : ''}</div>
+            <div class="flex flex-wrap items-center gap-2">
+                <input id="pos-busca" class="px-3 py-2 rounded-lg bg-slate-800 border border-slate-700 text-sm text-white" placeholder="Buscar medicação, rótulo ou trecho" value="${esc(this.busca)}">
+                ${sel('pos-estado', this.estado, ESTADOS.map(([k, t]) => [k, k === 'todos' ? `${t} (${todos.length})` : `${t} (${c[k] || 0})`]))}
+                <label class="flex items-center gap-2 text-xs text-slate-300"><input type="checkbox" id="pos-ok" class="sw" ${this.somenteOk ? 'checked' : ''}> só as que o leitor entendeu por inteiro</label></div>
+            <div class="space-y-2">${linhas}</div>
+            <div class="flex items-center gap-3 text-xs text-slate-400">
+                <button class="px-2 py-1 rounded bg-slate-700 text-white disabled:opacity-40" id="pos-ant" ${p.pagina <= 1 ? 'disabled' : ''}>← Anterior</button>
+                <span>${p.de}–${p.ate} de ${p.total} · página ${p.pagina} de ${p.paginas}</span>
+                <button class="px-2 py-1 rounded bg-slate-700 text-white disabled:opacity-40" id="pos-prox" ${p.pagina >= p.paginas ? 'disabled' : ''}>Próxima →</button></div></div>`;
+        this.ligar();
+    }
+
+    guardar() {
+        const g = (id) => this.el.querySelector(id);
+        if (g('#pos-nome')) this.revisor = g('#pos-nome').value;
+        if (g('#pos-data')) this.data = g('#pos-data').value;
+    }
+
+    ligar() {
+        const q = (s) => this.el.querySelector(s);
+        const b = q('#pos-busca');
+        b?.addEventListener('input', () => { this.guardar(); this.busca = b.value; this.pagina = 1; this.desenhar(); const n = q('#pos-busca'); n.focus(); n.setSelectionRange(n.value.length, n.value.length); });
+        q('#pos-estado')?.addEventListener('change', (e) => { this.guardar(); this.estado = e.target.value; this.pagina = 1; this.desenhar(); });
+        q('#pos-lote')?.addEventListener('change', (e) => { this.lote = Number(e.target.value) || 30; });
+        q('#pos-ok')?.addEventListener('change', (e) => { this.guardar(); this.somenteOk = e.target.checked; this.pagina = 1; this.desenhar(); });
+        q('#pos-ant')?.addEventListener('click', () => { this.guardar(); this.pagina--; this.desenhar(); });
+        q('#pos-prox')?.addEventListener('click', () => { this.guardar(); this.pagina++; this.desenhar(); });
+        const d = q('#pos-data'); if (d) { aprimorarCampoData(d); d.addEventListener('change', () => this.guardar()); }
+        q('#pos-ler')?.addEventListener('click', () => this.lerProximas());
+        this.el.querySelectorAll('[data-pos-cmd]').forEach((i) => i.addEventListener('change', () => this.mudar(i.dataset.posCmd, (it) => editarComando(it, i.value))));
+        for (const [attr, st] of [['data-pos-ap', 'aprovada'], ['data-pos-ds', 'descartada'], ['data-pos-vc', 'a_conferir']]) {
+            this.el.querySelectorAll(`[${attr}]`).forEach((bt) => bt.addEventListener('click', () => {
+                this.guardar();
+                if (st !== 'a_conferir') { const erro = validarMeta({ revisor: this.revisor, data: this.data }); if (erro) { this.erro2 = erro; return this.desenhar(); } }
+                this.mudar(bt.getAttribute(attr), (it) => decidirItem(it, st, { revisor: this.revisor, data: this.data }));
+            }));
+        }
+    }
+
+    /** Aplica `fn` ao item e grava o documento da bula dele. */
+    async mudar(idItemAlvo, fn) {
+        this.erro2 = '';
+        const bulaId = Object.keys(this.docs).find((k) => (this.docs[k].itens || []).some((i) => i.id === idItemAlvo));
+        if (!bulaId) return;
+        const doc = { ...this.docs[bulaId], itens: this.docs[bulaId].itens.map((i) => (i.id === idItemAlvo ? fn(i) : i)), atualizado_ms: Date.now() };
+        try { await this.salvarFn([{ id: bulaId, doc }]); this.docs[bulaId] = doc; }
+        catch (e) { this.erro2 = 'Não consegui salvar: ' + (e?.message || e); }
+        this.desenhar();
+    }
+
+    async lerProximas() {
+        this.guardar(); this.lendo = true; this.erro2 = ''; this.desenhar();
+        try {
+            const { bulas, ultimo, acabou } = await this.lerFn({ n: this.lote, depois: this.ultimo });
+            const grava = []; let achadas = 0;
+            for (const bl of bulas) {
+                const ach = extrairPosologiasDeSecoes(bl.sections);
+                if (!ach.length && !this.docs[bl.id]) continue;
+                const doc = mesclarBula(this.docs[bl.id] || null, bl, ach);
+                achadas += ach.length; grava.push({ id: bl.id, doc });
+            }
+            if (grava.length) await this.salvarFn(grava);
+            grava.forEach(({ id, doc }) => { this.docs[id] = doc; });
+            this.ultimo = ultimo; this.acabou = acabou;
+            this.relato = `Li ${bulas.length} bula(s): ${grava.length} com posologia reconhecida (${achadas} frase(s)).`;
+        } catch (e) { this.erro2 = 'Não consegui ler as bulas: ' + (e?.message || e); }
+        this.lendo = false; this.desenhar();
+    }
+}
