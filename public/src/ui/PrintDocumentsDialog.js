@@ -70,16 +70,18 @@ const reducedMotion = () => typeof matchMedia === 'function' && matchMedia('(pre
 
 /**
  * @param {object[]} items  itens da receita (medicamentos e observações)
+ * @param {{locais?: {id:string,nome:string}[], localId?: string}} [opcoes] locais do médico (só com 2 ou mais aparece o seletor de local)
  * @returns {Promise<Array|null>} documentos escolhidos para imprimir (formato de buildDocuments) ou null se cancelou
  */
 const QR_KEY = 'receitaImprimirComQr';
 function readWithQr() { try { return localStorage.getItem(QR_KEY) !== '0'; } catch { return true; } }
 function saveWithQr(v) { try { localStorage.setItem(QR_KEY, v ? '1' : '0'); } catch { /* sem armazenamento: só vale nesta tela */ } }
 
-export function openPrintDocumentsDialog(items) {
+export function openPrintDocumentsDialog(items, { locais = [], localId = '' } = {}) {
     ensureStyles();
     return new Promise((resolve) => {
         let manual = false;
+        let localSel = locais.some(l => l.id === localId) ? localId : (locais[0]?.id || '');   // local cujo cabeçalho sai na receita
         let withQr = readWithQr();             // imprimir com QR de verificação (lembra a última escolha)
         let overrides = {};
         let sheets = {};                       // { índice do medicamento: nº da receita dentro do tipo }
@@ -115,6 +117,9 @@ export function openPrintDocumentsDialog(items) {
                     <div class="pd-tools"><label><input type="checkbox" data-pd="manual" ${manual ? 'checked' : ''}> Agrupamento manual</label>
                         <span style="color:#64748b;font-size:11px">${manual ? 'Escolha em qual tipo de documento cada medicamento vai.' : 'Automático, pelo tipo de receita de cada medicamento.'}</span></div>
                 </div>
+                ${locais.length > 1 ? `<div class="pd-qr" style="border-top:0;border-bottom:1px solid #e2e8f0"><label style="cursor:default">Local do cabeçalho
+                    <select class="pd-sel" style="max-width:340px" data-pd="local" aria-label="Local de atendimento do cabeçalho da receita">${locais.map(l => `<option value="${esc(l.id)}" ${l.id === localSel ? 'selected' : ''}>${esc(l.nome || 'Local sem nome')}</option>`).join('')}</select></label>
+                    <span>Endereço, telefones e logotipos do cabeçalho desta receita. Vale também para as próximas, como o "Em uso" do cadastro.</span></div>` : ''}
                 <div class="pd-body" data-pd-body>
                     ${moved ? `<div class="pd-warn">Agrupamento manual: ${moved} medicamento(s) movido(s) para um tipo diferente do automático.</div>` : ''}
                     ${bodyHtml(docs) || '<div style="color:#64748b">Nenhum medicamento na receita.</div>'}
@@ -221,7 +226,7 @@ export function openPrintDocumentsDialog(items) {
             if (!b) return;
             const act = b.dataset.pd;
             if (act === 'cancel') close(null);
-            else if (act === 'print' && !b.disabled) close({ documents: chosen(), withQr });
+            else if (act === 'print' && !b.disabled) close({ documents: chosen(), withQr, localId: localSel });
             else if (act === 'split') { const k = b.dataset.key; if (splitOpen.has(k)) splitOpen.delete(k); else splitOpen.add(k); render(); }
             else if (act === 'splitall') { setSheets(splitAll(items, overrides, sheets, b.dataset.key)); splitOpen.add(b.dataset.key); render(); }
             else if (act === 'mergeall') { setSheets(mergeAll(items, overrides, sheets, b.dataset.key)); render(); }
@@ -235,6 +240,7 @@ export function openPrintDocumentsDialog(items) {
         root.addEventListener('change', (e) => {
             const el = e.target.closest('[data-pd]');
             if (!el) return;
+            if (el.dataset.pd === 'local') { localSel = el.value; return; }
             if (el.dataset.pd === 'qr') { withQr = el.checked; saveWithQr(withQr); render(); return; }
             if (el.dataset.pd === 'manual') {
                 manual = el.checked;

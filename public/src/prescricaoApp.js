@@ -1200,6 +1200,13 @@ async function novaReceitaImpl(paciente = null, itensIniciais = null, opcoes = {
     modal.pageMode = true;   // receita em página inteira (barra fina ao rolar), não em janela
     modal.onClose = () => desenhar();   // ao voltar, a lista de receitas e pacientes é redesenhada
     modal.institutionOverride = config;
+    modal.locaisOpcoes = app.locais.map(l => ({ id: l.id, nome: l.nome }));   // seletor de local na janela de impressão
+    modal.localAtualId = escolherLocal(app.locais, app.localId)?.id || '';
+    modal.onTrocarLocal = (id) => {   // devolve o cabeçalho novo; vira o local "Em uso" (histórico e próximas receitas)
+        if (!app.locais.some(l => l.id === id)) return null;
+        app.localId = id; lembrarLocal();
+        return prepararEmitente()?.config || null;
+    };
     modal.onIssued = aoEmitir;
     modal.onOpenCertificate = (snapshot) => novoAtestado({ snapshot });   // botão Atestado da receita
     modal.onOpenLme = (snapshot) => abrirLme(snapshot);   // botão LME da receita (medicamento de alto custo)
