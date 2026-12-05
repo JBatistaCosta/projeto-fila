@@ -109,3 +109,11 @@ Decisões do João: (1) **manhã, noite e ao deitar** sozinhos valem 1 vez ao di
 - Testes: `dosePorPeso.test.mjs`.
 - Mais medidas caseiras (pedido do João, 04/12/2026; mL **a conferir**): colher de sobremesa (10 mL, `csobr`), xícara de chá (240 mL, `xcha`), xícara de café (50 mL, `xcafe`), copo (200 mL, `copo`). O texto mostra o mL entre parênteses.
 - Botão (?) da barra abre o manual dos códigos num painel à direita (`ui/ManualBarraComando.js`); ao criar código novo, atualizar o manual.
+
+## Colírio, solução otológica, pomada: local e quantidade (05/12/2026)
+Pedido do João: "1 gota em cada olho", "4 gotas na orelha esquerda", "5 gotas em orelha afetada", "fina camada em região afetada", "1 cm de pomada no saco conjuntival do olho direito".
+- Novas unidades: **cm de pomada** (`1cm`) e **fina camada** (`camada`; "1 fina camada" lê-se "fina camada", sem número). Com elas o verbo é sempre "Aplicar" (mesmo na via oftálmica, que usa "Instilar" para gotas).
+- **Local de aplicação** vira observação: na barra, tokens por extenso `cadaolho`, `ambosolhos`, `olhodir`, `olhoesq`, `olhoafetado`, `cadaouvido`, `ambosouvidos`, `ouvidodir`, `ouvidoesq`, `ouvidoafetado`, `orelhaafetada`, `regiaoafetada`, `saco`. Siglas OD/OE/AD/AE **não** são aceitas (ISMP: confundem); ficam marcadas como não entendidas. Outro local: `{texto livre}`.
+- "Estruturar texto" entende "em cada olho", "em ambos os olhos", "olho/ouvido/orelha direito/esquerdo/afetado", "saco conjuntival (do olho X)", "região/área/local afetada", "fina camada (de pomada/creme)" e "N cm de pomada". Antes, "em cada olho" e "camada fina" sumiam em silêncio; agora aparecem na frase.
+- O texto de ouvido/olho direito/esquerdo agora sai como "No ouvido esquerdo." (antes "Ouvido esquerdo.").
+- Testes: `dosePorPeso.test.mjs`. Manual (?) atualizado.

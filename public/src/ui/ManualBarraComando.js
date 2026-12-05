@@ -38,6 +38,13 @@ const SECOES = [
         ['1xcha', 'xícara de chá (240 mL)'],
         ['1copo', 'copo (200 mL)'],
     ]],
+    ['Colírio, ouvido e pomada: local e quantidade', [
+        ['1gota oft cadaolho 6/6h 7d', '"Instilar 1 gota por via oftálmica… Em cada olho."'],
+        ['locais', 'cadaolho, ambosolhos, olhodir, olhoesq, olhoafetado · cadaouvido, ambosouvidos, ouvidodir, ouvidoesq, ouvidoafetado, orelhaafetada · regiaoafetada · saco (saco conjuntival). Escritos por extenso de propósito: siglas como OD/OE confundem e a barra as marca como não entendidas.'],
+        ['1cm oft saco olhodir', 'pomada em centímetros: "Aplicar 1 cm de pomada por via oftálmica… No saco conjuntival. No olho direito."'],
+        ['camada top regiaoafetada 2x 14d', '"Aplicar fina camada por via tópica… Na região afetada."'],
+        ['{texto}', 'qualquer outro local: {na prega nasolabial}.'],
+    ]],
     ['Infusão contínua', [
         ['5ml/h iv', '(também mg/h e mcg/kg/min) não pede frequência; a frase termina com "Em infusão contínua".'],
     ]],

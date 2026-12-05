@@ -18,6 +18,8 @@ export const DOSE_UNITS = [
     { value: 'UI',         plural: 'UI',          pack: null },
     { value: 'jato',       plural: 'jatos',       pack: null },
     { value: 'aplicação',  plural: 'aplicações',  pack: null },
+    { value: 'cm de pomada',  plural: 'cm de pomada',  pack: null },
+    { value: 'fina camada',  plural: 'finas camadas',  pack: null },
     { value: 'colher de chá',  plural: 'colheres de chá',  pack: null, ml: 5 },
     { value: 'colher de sopa', plural: 'colheres de sopa', pack: null, ml: 15 },
     { value: 'colher de sobremesa', plural: 'colheres de sobremesa', pack: null, ml: 10 },
@@ -275,6 +277,8 @@ export function doseText(dose) {
     if (!dose?.qty || !dose?.unit) return '';
     const unit = DOSE_UNITS.find(u => u.value === dose.unit);
     const q = qtyTexto(dose.qty);
+    // "1 fina camada" lê-se "fina camada" (sem número)
+    if (dose.unit === 'fina camada' && String(dose.qty).trim() === '1') return 'fina camada';
     if (!unit) return `${q} ${dose.unit}`;
     const n = toNumber(dose.qty);
     // fórmula (${...}) não tem valor conhecido na hora: usa o plural
@@ -337,7 +341,8 @@ export function composePosology(p) {
     if (!dose) return '';
 
     const route = ROUTES.find(r => r.value === p.route);
-    const verb = route?.verb || (['comprimido', 'cápsula'].includes(p.dose.unit) ? 'Tomar' : 'Usar');
+    // pomada e camada: sempre "Aplicar" (mesmo na via oftálmica, que usa "Instilar" para gotas)
+    const verb = ['cm de pomada', 'fina camada'].includes(p.dose.unit) ? 'Aplicar' : route?.verb || (['comprimido', 'cápsula'].includes(p.dose.unit) ? 'Tomar' : 'Usar');
     const routePhrase = route ? route.phrase : (p.route || '');
 
     const segText = {
