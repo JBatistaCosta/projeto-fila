@@ -56,7 +56,7 @@ export function avisosDeEscrita(texto) {
 }
 
 const ORD = { primeira: 1, segunda: 2, terceira: 3, quarta: 4, quinta: 5, sexta: 6, setima: 7, oitava: 8 };
-const RE_SEMANA = new RegExp(`(?:(a partir d[aoe]s?\\s+)?(?:na |nas |da |das |a |as )?)(?:(\\d{1,2})\\s*[ªa°o]?\\s*(?:(?:a|ate|-|–)\\s*(?:a\\s+)?(\\d{1,2})\\s*[ªa°o]?\\s*|e\\s+(\\d{1,2})\\s*[ªa°o]?\\s*)?semanas?|semanas?\\s+(\\d{1,2})(?:\\s*(?:a|ate|-|–)\\s*(\\d{1,2}))?|(${Object.keys(ORD).join('|')})\\s+semana)\\s*(?:de tratamento)?\\s*[:,;-]?`, 'g');
+const RE_SEMANA = new RegExp(`(?:(a partir d[aoe]s?\\s+)?(?:na |nas |da |das |a |as )?)(?:(\\d{1,2})\\s*[ªa°o]?\\s*(?:(?:a|ate|-|–)\\s*(?:a\\s+)?(\\d{1,2})\\s*[ªa°o]?\\s*|e\\s+(\\d{1,2})\\s*[ªa°o]?\\s*)?semanas?|semanas?\\s+(\\d{1,2})(?:\\s*(?:a|ate|-|–)\\s*(\\d{1,2}))?|(${Object.keys(ORD).join('|')})\\s+semana)(\\s+em diante)?\\s*(?:de tratamento)?\\s*[:,;-]?`, 'g');
 
 /**
  * Esquema por semana ("1ª semana: 1 comprimido 1x/dia; 2ª semana: 2 comprimidos 1x/dia; a partir da 3ª semana: ...")
@@ -66,7 +66,7 @@ const RE_SEMANA = new RegExp(`(?:(a partir d[aoe]s?\\s+)?(?:na |nas |da |das |a 
 const marcasDe = (t) => [...t.matchAll(RE_SEMANA)].map((m) => {
     const ini = Number(m[2] || m[5] || ORD[m[7]] || 0);
     const fim = Number(m[3] || m[6] || m[4] || 0);
-    return { i: m.index, len: m[0].length, ini, fim: fim || ini, aberta: !!m[1] };
+    return { i: m.index, len: m[0].length, ini, fim: fim || ini, aberta: !!(m[1] || m[8]) };
 }).filter((m) => m.ini > 0);
 
 function dividirSemanas(t) {
@@ -76,7 +76,10 @@ function dividirSemanas(t) {
     const reVia = new RegExp(`\\b(?:por |pela |na |via )+(?:via )?(?:${Object.keys(VIAS).filter((v) => v !== 'via oral').join('|')})\\b`);
     const via = (t.match(reVia) || [''])[0].trim();
     if (via) { t = t.replace(reVia, ' '); marcas = marcasDe(t); if (marcas.length < 2) return null; }
-    const limpa = (x) => x.replace(/^[\s,;:.-]+|[\s,;:.-]+$/g, '').replace(/\s+e$/, '').trim();
+    // "caso seja bem tolerado aumentar para:" liga uma semana à próxima (não é dose); "como manutenção…" vira observação
+    const limpa = (x) => x.replace(/[,;]?\s*(?:caso|se)\s+(?:seja\s+)?bem\s+tolerad[oa]s?\s*,?\s*(?:aumentar|aumente)\s+para\s*:?/g, ' ')
+        .replace(/[,;]?\s*como\s+manutencao\s+d[oa]\s+tratamento/g, ` ${protegerChaves('{como manutenção do tratamento}')} `)
+        .replace(/^[\s,;:.-]+|[\s,;:.-]+$/g, '').replace(/\s+e$/, '').trim();
     const prefixo = t.slice(0, marcas[0].i).trim();
     // "1ª semana: dose; 2ª semana: dose" (marca antes da dose) ou "dose na 1ª semana, dose na 2ª semana" (marca depois)
     const marcaDepois = /\d/.test(prefixo) && !/^(?:tomar|usar|aplicar)?$/.test(prefixo);
@@ -193,5 +196,7 @@ function interpretarUma(texto) {
     const comando = t.split(' ').filter((w) => !SOBRA.has(w)).join(' ').replace(/\s+/g, ' ').trim();
     const resultado = parseFases(comando);
     const completo = !!resultado.posologias.length && !resultado.desconhecidos.length && !resultado.erros.length;
-    return { comando, resultado, completo, desconhecidos: resultado.desconhecidos };
+    // a linha mostrada ao médico leva as observações entre chaves (a forma interna §hex§ é só do processamento)
+    const legivel = comando.replace(/(#|\?|\bse|\bmomento)?§([0-9a-f]*)§/g, (m, pre, hex) => `${pre || ''}{${decodeURIComponent(hex.replace(/(..)/g, '%$1'))}}`);
+    return { comando: legivel, resultado, completo, desconhecidos: resultado.desconhecidos };
 }
