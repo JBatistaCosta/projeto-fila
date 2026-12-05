@@ -33,6 +33,7 @@ import { htmlCamposEndereco, htmlCamposContato, ligarCamposEndereco, lerEndereco
 import { ligarMascara } from './ui/MascaraCampo.js';
 import { mascaraCep } from './utils/enderecoMedico.js';
 import { paginar } from './utils/paginacao.js';
+import { normalizarMedida, registrarMedida, removerMedida, imc } from './utils/medidasPaciente.js';
 import { perguntar, avisarErro } from './ui/dialogos.js';
 import { carregarConfigClinica } from './services/configClinicaService.js';
 import { carregarRevisoes } from './services/revisaoCalculadorasService.js';
@@ -56,7 +57,7 @@ const imgForm = () => ({ esquerda: { file: null, remover: false }, direita: { fi
 const LIMITE_HISTORICO = 500;   // receitas carregadas por vez; a tela mostra 10 por página
 const app = {
     user: null, profissional: {}, locais: [], localId: '', editandoId: null,
-    aba: 'receita', imgForm: imgForm(), pacientes: [], busca: '', buscaAplicada: '', revelar: false, verArquivados: false, dup: null, resultados: null, buscando: false, pacienteSel: null, ucEditando: null, historico: [], recentes: [], pag: { pacientes: 1, recentes: 1, historico: 1, atestados: 1, atestadosPac: 1, exames: 1, examesPac: 1, envios: 1, enviosPac: 1, calc: 1, locais: 1, uc: 1, dup: 1 },
+    aba: 'receita', imgForm: imgForm(), pacientes: [], busca: '', buscaAplicada: '', revelar: false, verArquivados: false, dup: null, resultados: null, buscando: false, pacienteSel: null, ucEditando: null, historico: [], recentes: [], pag: { pacientes: 1, recentes: 1, historico: 1, atestados: 1, atestadosPac: 1, exames: 1, examesPac: 1, envios: 1, enviosPac: 1, medidas: 1, calc: 1, locais: 1, uc: 1, dup: 1 },
     atestados: [], atestadosPac: [], exames: [], examesPac: [], enviosPac: [], envios: [], envStatus: {}, envFiltro: 'todos', envBusca: '', envCarregando: false,
     calc: estadoCalcInicial(),   // aba Calculadoras: só na memória, nada é gravado
 };
@@ -564,6 +565,53 @@ async function completarIbgeDosPacientes() {
     finally { ibgeRodando = false; if (botao) { botao.disabled = false; botao.textContent = texto; } }
 }
 
+const hojeISO = () => new Date().toLocaleDateString('en-CA', { timeZone: 'America/Sao_Paulo' });
+
+/** Liga o quadro de medidas da ficha (campo de data, números, registrar e apagar). Chamada ao desenhar e ao atualizar só o quadro. */
+function ligarMedidas() {
+    if (!el('m-data')) return;
+    aprimorarCampoData(el('m-data'));
+    el('btn-registrar-medida')?.addEventListener('click', registrarMedidaDaFicha);
+    document.querySelectorAll('[data-del-medida]').forEach(b => b.addEventListener('click', () => apagarMedidaDaFicha(Number(b.dataset.delMedida))));
+    document.querySelectorAll('#quadro-medidas [data-pag]').forEach(b => b.addEventListener('click', () => {   // paginar sem redesenhar a ficha
+        app.pag.medidas = Number(b.dataset.pag.split(':')[1]);
+        const sel = app.pacientes.find(p => p.id === app.pacienteSel);
+        el('quadro-medidas').innerHTML = htmlMedidas(sel); el('quadro-medidas').querySelector('details').open = true; ligarMedidas();
+    }));
+}
+
+/** Grava a lista de medidas do paciente aberto (peso e altura atuais passam a ser os da medida mais recente) e atualiza só o quadro, sem perder o que está digitado na ficha. */
+async function gravarMedidas(medidas) {
+    const sel = app.pacientes.find(p => p.id === app.pacienteSel);
+    if (!sel) return;
+    const dados = normalizarPaciente({ ...sel, medidas, weight: '', height: '', pesoData: '', alturaData: '' });   // atuais derivados do histórico
+    await salvarPaciente(app.user.uid, dados, sel.id);
+    Object.assign(sel, dados);
+    const q = el('quadro-medidas');
+    if (q) { q.innerHTML = htmlMedidas(sel); q.querySelector('details').open = true; ligarMedidas(); }
+    if (el('pc-weight')) el('pc-weight').value = sel.weight;
+    if (el('pc-height')) el('pc-height').value = sel.height;
+}
+
+async function registrarMedidaDaFicha() {
+    const dataRuim = primeiraDataInvalida(el('quadro-medidas'));
+    if (dataRuim) return Toast.error(dataRuim);
+    const sel = app.pacientes.find(p => p.id === app.pacienteSel);
+    const v = (k) => el('m-' + k)?.value || '';
+    const nova = { data: v('data'), peso: v('peso'), altura: v('altura'), pc: v('pc'), pa: v('pa'), fc: v('fc'), fr: v('fr'), temp: v('temp'), sat: v('sat'), glicemia: v('glicemia'), obs: v('obs') };
+    if (!normalizarMedida(nova)) return Toast.error('Preencha pelo menos uma medida.');
+    if (!nova.data) return Toast.error('Informe a data da medida.');
+    try { await gravarMedidas(registrarMedida(sel.medidas, nova)); Toast.success('Medida registrada.'); }
+    catch (e) { console.error(e); Toast.error('Não foi possível registrar a medida.'); }
+}
+
+async function apagarMedidaDaFicha(indice) {
+    const sel = app.pacientes.find(p => p.id === app.pacienteSel);
+    if (!sel || !(await perguntar('Apagar esta medida?', 'O registro sai do histórico. Se for a mais recente, o peso e a altura atuais voltam para a medida anterior.', { confirmar: 'Apagar', perigo: true }))) return;
+    try { await gravarMedidas(removerMedida(sel.medidas, indice)); Toast.success('Medida apagada.'); }
+    catch (e) { console.error(e); Toast.error('Não foi possível apagar a medida.'); }
+}
+
 async function recalcularDuplicados() {
     const d = app.dup;
     if (d.soComHistorico && !d.idsHist) {
@@ -590,6 +638,26 @@ function htmlUsoContinuo(p) {
         ${lista.length ? `<div class="linhas"><button class="btn prim" id="btn-receita-uc" ${prontoParaReceita() ? '' : 'disabled'}>Nova receita com o uso contínuo</button></div>` : ''}`;
 }
 
+/** Histórico de medidas (sinais vitais e antropometria): tabela paginada e formulário para registrar uma nova medida. Peso e altura atuais = a mais recente. */
+function htmlMedidas(sel) {
+    const lista = (sel.medidas || []).map((m, i) => ({ m, i }));
+    const pg = paginar(lista, app.pag.medidas);
+    const cel = (v) => `<td style="padding:3px 6px;white-space:nowrap">${esc(v || '–')}</td>`;
+    const linhas = pg.itens.map(({ m, i }) => `<tr>${cel(m.data ? dataBR(m.data) : 'sem data')}${cel(m.peso)}${cel(m.altura)}${cel(imc(m.peso, m.altura))}${cel(m.pc)}${cel(m.pa)}${cel(m.fc)}${cel(m.fr)}${cel(m.temp)}${cel(m.sat)}${cel(m.glicemia)}${cel(m.obs)}<td><button class="btn perigo" style="padding:1px 7px" data-del-medida="${i}" title="Apagar esta medida">✕</button></td></tr>`).join('');
+    return `<details style="margin-top:6px" ${lista.length ? '' : ''}><summary style="cursor:pointer;font-size:12px;font-weight:700;color:#1d4ed8">Medidas e sinais vitais (${lista.length} registro${lista.length === 1 ? '' : 's'})</summary>
+        <p class="ajuda">O peso e a altura acima são sempre a medida mais recente deste histórico. Registre uma nova medida abaixo; ao mudar o peso ou a altura lá em cima e salvar, o valor também entra aqui.</p>
+        ${lista.length ? `<div style="overflow-x:auto"><table style="border-collapse:collapse;font-size:12px;width:100%"><thead><tr style="text-align:left;color:#475569">${['Data', 'Peso kg', 'Alt. cm', 'IMC', 'PC cm', 'PA', 'FC', 'FR', 'T °C', 'Sat %', 'Glic.', 'Obs.', ''].map((t) => `<th style="padding:3px 6px;white-space:nowrap">${t}</th>`).join('')}</tr></thead><tbody>${linhas}</tbody></table></div>${navPaginas('medidas', pg)}` : '<p class="ajuda">Nenhuma medida registrada.</p>'}
+        <div class="grade" style="margin-top:8px">
+            <label class="campo">Data<input type="date" id="m-data" value="${hojeISO()}"></label>
+            ${campo('m-peso', 'Peso (kg)', '', 'inputmode="decimal" data-num="dec"')}${campo('m-altura', 'Altura (cm)', '', 'inputmode="decimal" data-num="dec"')}${campo('m-pc', 'Perímetro cefálico (cm)', '', 'inputmode="decimal" data-num="dec"')}
+            ${campo('m-pa', 'PA (mmHg)', '', 'placeholder="120/80" maxlength="9"')}${campo('m-fc', 'FC (bpm)', '', 'inputmode="numeric" data-num="int"')}${campo('m-fr', 'FR (irpm)', '', 'inputmode="numeric" data-num="int"')}
+            ${campo('m-temp', 'Temperatura (°C)', '', 'inputmode="decimal" data-num="dec"')}${campo('m-sat', 'SatO₂ (%)', '', 'inputmode="numeric" data-num="int"')}${campo('m-glicemia', 'Glicemia (mg/dL)', '', 'inputmode="numeric" data-num="int"')}
+            <div class="largo">${campo('m-obs', 'Observação (opcional)', '', 'maxlength="200"')}</div>
+        </div>
+        <div class="linhas"><button class="btn prim" type="button" id="btn-registrar-medida">Registrar medida</button></div>
+    </details>`;
+}
+
 function htmlPacientes() {
     const sel = app.pacienteSel === 'novo' ? {} : app.pacientes.find(p => p.id === app.pacienteSel);
     const form = sel ? `<section class="card">
@@ -609,6 +677,7 @@ function htmlPacientes() {
             ${campo('pc-height', 'Altura (cm)', sel.height, 'inputmode="decimal" data-num="dec"')}
             <div class="largo">${[sel.pesoData && sel.weight ? `Peso de ${dataBR(sel.pesoData)}` : '', sel.alturaData && sel.height ? `altura de ${dataBR(sel.alturaData)}` : ''].filter(Boolean).length ? `<p class="ajuda">${[sel.pesoData && sel.weight ? `Peso de ${dataBR(sel.pesoData)}` : '', sel.alturaData && sel.height ? `altura de ${dataBR(sel.alturaData)}` : ''].filter(Boolean).join(' · ')}.</p>` : ''}
                 ${avisoPesoAntigo(sel) ? `<div class="aviso">⚠ ${esc(avisoPesoAntigo(sel))}</div>` : ''}</div>
+            ${app.pacienteSel === 'novo' ? '' : `<div class="largo" id="quadro-medidas">${htmlMedidas(sel)}</div>`}
             <div class="largo">${campo('pc-allergies', 'Alergias', sel.allergies, 'placeholder="Ex.: dipirona, penicilina" style="color:#b91c1c;font-weight:600"')}</div>
             ${htmlCamposContato('pc', sel)}
             <div class="largo" style="margin-top:4px"><b style="font-size:12px">Endereço</b></div>
@@ -771,7 +840,7 @@ function ligar() {
     ligarCamposNumericos();
     ligarCalculadoras();
     document.querySelectorAll('[data-aba]').forEach(b => b.addEventListener('click', () => abrirAba(b.dataset.aba)));
-    document.querySelectorAll('[data-pag]').forEach(b => b.addEventListener('click', () => {
+    [...document.querySelectorAll('[data-pag]')].filter(b => !b.closest('#quadro-medidas')).forEach(b => b.addEventListener('click', () => {
         const [chave, n] = b.dataset.pag.split(':');
         app.pag[chave] = Number(n);
         desenhar();
@@ -866,6 +935,7 @@ function ligar() {
     el('dup-historico')?.addEventListener('change', (ev) => { app.dup.soComHistorico = ev.target.checked; recalcularDuplicados(); });
     el('btn-novo-pac')?.addEventListener('click', () => abrirPaciente('novo'));
     el('btn-fechar-pac')?.addEventListener('click', () => { app.pacienteSel = null; desenhar(); });
+    ligarMedidas();
     el('btn-salvar-pac')?.addEventListener('click', async () => {
         const dataRuim = primeiraDataInvalida(el('conteudo'));
         if (dataRuim) return Toast.error(dataRuim);

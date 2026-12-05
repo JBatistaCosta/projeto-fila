@@ -4,6 +4,7 @@ import { receitaParaTexto } from './receitaTexto.js';
 import { normalizarEmail } from './envioDigital.js';
 import { tokenize, scoreFields, phoneticKey, editDistance, maxEdits } from './medFuzzy.js';
 import { normalizarEndereco, enderecoEmLinha, validarEndereco } from './enderecoMedico.js';
+import { sincronizarMedidas } from './medidasPaciente.js';
 
 const txt = (v) => String(v ?? '').trim();
 const digitos = (v) => String(v ?? '').replace(/\D/g, '');
@@ -27,6 +28,7 @@ export function cpfValido(cpf) {
 /** Campos guardados do paciente (nascimento no formato AAAA-MM-DD, o mesmo da tela de receita). */
 export function normalizarPaciente(p = {}) {
     const enderecoDet = normalizarEndereco(p.enderecoDet);
+    const atuais = sincronizarMedidas({ medidas: p.medidas, weight: txt(p.weight), height: txt(p.height), pesoData: txt(p.pesoData), alturaData: txt(p.alturaData) });   // peso/altura = medida mais recente do histórico
     return {
         name: txt(p.name),
         birthdate: txt(p.birthdate),
@@ -36,10 +38,11 @@ export function normalizarPaciente(p = {}) {
         nomeMae: txt(p.nomeMae),
         passaporte: txt(p.passaporte),
         passaportePais: txt(p.passaportePais),
-        weight: txt(p.weight),
-        pesoData: /^\d{4}-\d{2}-\d{2}$/.test(txt(p.pesoData)) ? txt(p.pesoData) : '',
-        height: txt(p.height),
-        alturaData: /^\d{4}-\d{2}-\d{2}$/.test(txt(p.alturaData)) ? txt(p.alturaData) : '',
+        weight: atuais.weight,
+        pesoData: atuais.pesoData,
+        height: atuais.height,
+        alturaData: atuais.alturaData,
+        medidas: atuais.medidas,
         allergies: txt(p.allergies),
         // Endereço em campos (`enderecoDet`); a linha `address` é montada deles. Sem campos, vale o texto antigo.
         enderecoDet,
