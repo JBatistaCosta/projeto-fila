@@ -544,19 +544,19 @@ async function completarIbgeDosPacientes() {
         const semCep = app.pacientes.filter(p => !(p.enderecoDet?.cep || '').replace(/\D/g, '') && !(p.enderecoDet?.ibge)).length;
         if (!alvo.length) { await avisarErro('Nada a completar', `Nenhum cadastro tem CEP sem o código IBGE.${semCep ? `\n${semCep} cadastro(s) estão sem CEP: preencha o CEP na ficha para o código vir junto.` : ''}`); return; }
         const r = await buscarIbgeEmLote(alvo, { buscar: buscarCep, aoProgresso: (f, t) => { if (botao) botao.textContent = `Consultando CEPs… ${f}/${t}`; } });
-        const exemplos = r.achados.slice(0, 5).map(({ paciente: p, ibge, cidade }) => `• ${formatarNomePessoa(p.name)}: ${cidade} (${ibge})`).join('\n');
+        const exemplos = [...r.achados].sort((a, b) => !!b.cidadeAntes - !!a.cidadeAntes).slice(0, 5).map(({ paciente: p, ibge, cidade, cidadeAntes }) => `• ${formatarNomePessoa(p.name)}: ${cidadeAntes ? cidadeAntes + ' → ' : ''}${cidade} (${ibge})`).join('\n');
         const linhas = [
             `${r.achados.length} cadastro(s) com o código encontrado.`,
-            r.divergentes.length ? `${r.divergentes.length} com cidade diferente da do CEP: não serão alterados, confira à mão.` : '',
+            r.divergentes.length ? `${r.divergentes.length} com cidade diferente da do CEP: a cidade será trocada pela do CEP (confira se o CEP está certo; aparece "antes → depois" abaixo).` : '',
             r.semResultado.length ? `${r.semResultado.length} com CEP não encontrado: ficam como estão.` : '',
             semCep ? `${semCep} sem CEP: preencha o CEP na ficha.` : '',
             exemplos ? `\nExemplos:\n${exemplos}` : '',
         ].filter(Boolean).join('\n');
         if (!r.achados.length) { await avisarErro('Nenhum código encontrado', linhas); return; }
-        if (!await perguntar('Completar código IBGE?', `${linhas}\n\nSó o código do município (e a cidade, se estava em branco) é gravado. Gravar agora?`, { confirmar: 'Gravar códigos', cancelar: 'Cancelar' })) return;
+        if (!await perguntar('Completar código IBGE?', `${linhas}\n\nSó o código do município e a cidade/UF do CEP são gravados. Gravar agora?`, { confirmar: 'Gravar códigos', cancelar: 'Cancelar' })) return;
         let gravados = 0;
-        for (const { paciente, ibge, cidade } of r.achados) {
-            try { await salvarPaciente(app.user.uid, comIbge(paciente, { ibge, cidade }), paciente.id); gravados++; } catch (e) { console.error(e); }
+        for (const { paciente, ibge, cidade, uf } of r.achados) {
+            try { await salvarPaciente(app.user.uid, comIbge(paciente, { ibge, cidade, uf }), paciente.id); gravados++; } catch (e) { console.error(e); }
         }
         app.pacientes = await listarPacientes(app.user.uid).catch(() => app.pacientes);
         Toast[gravados === r.achados.length ? 'success' : 'error'](`${gravados} de ${r.achados.length} cadastro(s) completados com o código IBGE.`);

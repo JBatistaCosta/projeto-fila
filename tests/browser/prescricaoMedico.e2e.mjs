@@ -194,7 +194,9 @@ await pg.fill('#lc-bairro', ''); await pg.fill('#lc-cidade', ''); await pg.fill(
 await pg.fill('#lc-cep', '60115000');
 await pg.waitForFunction(() => document.querySelector('#lc-cidade').value === 'Fortaleza');
 assert.equal(await pg.inputValue('#lc-bairro'), 'Aldeota'); assert.equal(await pg.inputValue('#lc-uf'), 'CE');
-assert.equal(await pg.inputValue('#lc-logradouro'), 'Rua A', 'o que já estava digitado não é sobrescrito');
+assert.equal(await pg.inputValue('#lc-logradouro'), 'Rua A', 'rua já digitada não é sobrescrita');
+await pg.fill('#lc-cidade', 'Cidade Errada'); await pg.fill('#lc-cep', ''); await pg.fill('#lc-cep', '60115000');   // cidade segue o CEP
+await pg.waitForFunction(() => document.querySelector('#lc-cidade').value === 'Fortaleza');
 assert.deepEqual(urlsCep, ['https://brasilapi.com.br/api/cep/v2/60115000']);   // só os 8 números do CEP saem
 await pg.click('#btn-cancelar-local');
 step('CEP completo preenche rua/bairro/cidade/UF vazios pela BrasilAPI sem sobrescrever e sem enviar dado pessoal');
@@ -1314,17 +1316,17 @@ await pg.click('#btn-ibge');                                                  //
 await pg.waitForFunction(() => globalThis.__ultimaPergunta !== undefined || true);
 await pg.waitForTimeout(1500);
 assert.equal(globalThis.__perguntou, 1);
-assert.match(globalThis.__ultimaPergunta || '', /2 cadastro\(s\) com o código encontrado/); assert.match(globalThis.__ultimaPergunta || '', /1 com cidade diferente/);
+assert.match(globalThis.__ultimaPergunta || '', /3 cadastro\(s\) com o código encontrado/); assert.match(globalThis.__ultimaPergunta || '', /1 com cidade diferente/); assert.match(globalThis.__ultimaPergunta || '', /Sobral → Fortaleza/);
 assert.equal((await pg.evaluate(() => globalThis.__fs.get('user_profiles/u1/pacientes/ibgeA'))).enderecoDet.ibge || '', '', 'recusou: nada gravado');
 assert.equal(urlsIbge.filter((u) => /brasilapi/.test(u) && /62170000/.test(u)).length, 1, 'um CEP, uma consulta, mesmo em dois cadastros');
 await pg.click('#btn-ibge');                                                  // agora aceita
 await pg.waitForFunction(() => globalThis.__fs.get('user_profiles/u1/pacientes/ibgeB').enderecoDet.ibge === '2309706', null, { timeout: 8000 });
 const ibgeBase = await pg.evaluate(() => ['ibgeA', 'ibgeB', 'ibgeC'].map((i) => globalThis.__fs.get('user_profiles/u1/pacientes/' + i).enderecoDet));
 assert.equal(ibgeBase[0].ibge, '2309706'); assert.equal(ibgeBase[1].cidade, 'Mucambo', 'cidade em branco recebe a do CEP');
-assert.equal(ibgeBase[2].ibge || '', '', 'cidade diferente da do CEP: não alterado');
+assert.equal(ibgeBase[2].ibge, '2304400'); assert.equal(ibgeBase[2].cidade, 'Fortaleza', 'cidade diferente: passa a ser a do CEP');
 await pg.unroute('https://viacep.com.br/ws/**'); await pg.unroute('https://brasilapi.com.br/api/cep/v2/*');
 for (const i of ['ibgeA', 'ibgeB', 'ibgeC', 'ibgeD']) await pg.evaluate((i) => globalThis.__fs.delete('user_profiles/u1/pacientes/' + i), i);
-step('Completar código IBGE: só quem tem CEP sem código, uma consulta por CEP, cidade divergente intacta, grava só após confirmar');
+step('Completar código IBGE: só quem tem CEP sem código, uma consulta por CEP, cidade diferente é trocada pela do CEP (com antes → depois), grava só após confirmar');
 
 // Paginação em todas as listas: "Envios ao paciente" na ficha passa de 10 por página
 await pg.evaluate(() => { for (let i = 0; i < 12; i++) globalThis.__fs.set('user_profiles/u1/envios_documentos/pg' + i, { pacienteId: 'dupA', pacienteNome: 'Dulce Teste Ramos', tipo: 'receita', canal: 'link', contato: '', linkId: '', expiraEm_ms: 0, enviado_em_ms: 1700000000000 + i * 1000 }); });

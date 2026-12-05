@@ -15,7 +15,7 @@ export function pacientesSemIbge(lista = [], { arquivados = true } = {}) {
 
 /**
  * Consulta o código de cada CEP (uma vez por CEP) e separa o resultado:
- * `achados` ({ paciente, ibge, cidade }), `divergentes` (a cidade do cadastro não é a do CEP: não se mexe) e `semResultado` (CEP não achado ou sem código).
+ * `achados` ({ paciente, ibge, cidade }), `divergentes` (a cidade do cadastro não é a do CEP: também entra em `achados` e será trocada pela do CEP) e `semResultado` (CEP não achado ou sem código).
  * @param {Array} pacientes de `pacientesSemIbge`
  * @param {{buscar:(cep:string)=>Promise<{cidade:string,ibge:string}|null>, aoProgresso?:(feitos:number,total:number)=>void, pausaMs?:number, parar?:()=>boolean}} o
  */
@@ -34,14 +34,15 @@ export async function buscarIbgeEmLote(pacientes = [], { buscar, aoProgresso = (
         const e = normalizarEndereco(p.enderecoDet);
         const r = porCep.get(e.cep);
         if (!r || !r.ibge) { out.semResultado.push(p); continue; }
-        if (e.cidade && semAcento(e.cidade) !== semAcento(r.cidade)) { out.divergentes.push(p); continue; }
-        out.achados.push({ paciente: p, ibge: r.ibge, cidade: r.cidade });
+        const troca = !!e.cidade && semAcento(e.cidade) !== semAcento(r.cidade);
+        if (troca) out.divergentes.push(p);   // também é atualizado: a cidade segue o CEP; o resumo mostra antes → depois
+        out.achados.push({ paciente: p, ibge: r.ibge, cidade: r.cidade, uf: r.uf || '', cidadeAntes: troca ? e.cidade : '' });
     }
     return out;
 }
 
-/** Paciente com o código IBGE acrescentado (e a cidade, se estava em branco); o resto do endereço fica como está. */
-export function comIbge(paciente = {}, { ibge = '', cidade = '' } = {}) {
+/** Paciente com o código IBGE e a cidade (e UF) do CEP; o resto do endereço fica como está. */
+export function comIbge(paciente = {}, { ibge = '', cidade = '', uf = '' } = {}) {
     const e = normalizarEndereco(paciente.enderecoDet);
-    return { ...paciente, enderecoDet: { ...e, ibge, cidade: e.cidade || cidade } };
+    return { ...paciente, enderecoDet: { ...e, ibge, cidade: cidade || e.cidade, uf: uf || e.uf } };
 }
