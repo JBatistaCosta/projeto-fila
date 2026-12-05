@@ -1,0 +1,43 @@
+name: Posologias lidas das bulas (relatório, só leitura)
+
+# Lê a coleção bula_texts (as bulas já coletadas) e gera um relatório Markdown de posologias candidatas
+# para a barra de comando. NÃO grava nada no banco. O relatório fica como arquivo da execução (Artifacts).
+on:
+  workflow_dispatch:
+    inputs:
+      limite:
+        description: 'Quantas bulas ler (1 a 500)'
+        required: false
+        default: '50'
+      nome:
+        description: 'Só bulas cujo nome contém este texto (opcional)'
+        required: false
+        default: ''
+
+jobs:
+  relatorio:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Instalar dependências das Functions
+        working-directory: functions
+        run: npm ci
+      - name: Autenticar no Google Cloud
+        uses: google-github-actions/auth@v2
+        with:
+          credentials_json: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+      - name: Gerar o relatório
+        env:
+          LIMITE: ${{ inputs.limite || '50' }}
+          NOME: ${{ inputs.nome || '' }}
+        run: |
+          node scripts/posologia-bulas-banco.mjs --limit "$LIMITE" --nome "$NOME" --saida posologias-bulas.md | tee resumo.log
+          { echo "## Posologias das bulas"; echo '```'; cat resumo.log; echo '```'; head -c 60000 posologias-bulas.md; } >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: posologias-bulas
+          path: posologias-bulas.md

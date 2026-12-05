@@ -6,7 +6,7 @@ import { interpretarPosologia } from './interpretaPosologia.js';
 import { describeCondition } from './caseLogic.js';
 
 // Bula do profissional: "8. POSOLOGIA E MODO DE USAR"; bula do paciente: "6. COMO DEVO USAR ESTE MEDICAMENTO?"
-const SECAO_POSOLOGIA = /posologia e modo de usar|como devo usar este medicamento/i;
+const SECAO_POSOLOGIA = /posologia e modo de usar|como devo usar este medicamento|^\W*posologia\W*$|modo de usar/i;
 const TEM_DOSE = /\b\d+(?:[.,]\d+)?\s*(?:mg|g|mcg|µg|ml|mL|ui|gotas?|comprimidos?|c[aá]psulas?|ampolas?|colher(?:es)?|aplica[cç][oõ]es|jatos?|cm)\b|\b(?:um|uma|dois|duas|meio|meia)\s+(?:comprimidos?|c[aá]psulas?|gotas?|colher)/i;
 const TEM_FREQ = /\bvez(?:es)?\b|\bhoras?\b|\bdi[aá]ri|\bpor dia\b|\bao dia\b|\bsemana|\d\s*\/\s*\d+\s*h|\ba cada\b/i;
 
@@ -64,7 +64,18 @@ export function frasesDe(texto) {
  */
 export function extrairPosologias(texto) {
     const secoes = dividirSecoes(texto).filter((s) => SECAO_POSOLOGIA.test(s.title));
-    const base = secoes.length ? secoes : dividirSecoes(texto); // sem título reconhecível: tenta o texto todo
+    return daSecoes(secoes.length ? secoes : dividirSecoes(texto)); // sem título reconhecível: tenta o texto todo
+}
+
+/**
+ * Mesmo leitor, para bulas já separadas em seções (documento `bula_texts` do banco: `sections: [{title, text}]`).
+ * Só as seções de posologia entram; sem seção reconhecida, devolve lista vazia (não chuta).
+ */
+export function extrairPosologiasDeSecoes(sections = []) {
+    return daSecoes((sections || []).filter((s) => SECAO_POSOLOGIA.test(String(s?.title || ''))).map((s) => ({ title: String(s.title), text: String(s.text || '') })));
+}
+
+function daSecoes(base) {
     const achados = [];
     for (const s of base) {
         for (const f of frasesDe(s.text)) {
@@ -76,7 +87,8 @@ export function extrairPosologias(texto) {
             const r = interpretarPosologia(fx ? fx.resto : semRot);
             achados.push({
                 secao: s.title.trim(), publico: rot ? rot[1].trim() : '', faixa: fx ? { cond: fx.cond, texto: describeCondition(fx.cond) } : null,
-                label: [rot ? rot[1].trim() : '', fx ? rotuloFaixa(fx.cond) : ''].filter(Boolean).join(' · '), trecho: f.slice(0, 500), comando: r.comando || '', frase: r.resultado?.frase || '',
+                label: [rot ? rot[1].trim() : '', fx ? rotuloFaixa(fx.cond) : ''].filter(Boolean).join(' · '),
+                trecho: f.slice(0, 500), comando: r.comando || '', frase: r.resultado?.frase || '',
                 completo: !!r.completo, desconhecidos: r.desconhecidos || [], avisos: [...(r.avisos || []), ...(r.resultado?.erros || [])],
             });
         }

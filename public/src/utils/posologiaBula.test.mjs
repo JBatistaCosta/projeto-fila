@@ -80,3 +80,15 @@ x
 y`;
     assert.deepEqual(extrairPosologias(t).map((x) => x.label), ['Adultos', '10 a 20 kg', 'acima de 20 kg', '6 a 12 meses']);
 });
+
+import { extrairPosologiasDeSecoes } from './posologiaBula.js';
+test('bula do banco (seções já separadas): só a seção de posologia entra', () => {
+    const secoes = [
+        { title: '1. INDICAÇÕES', text: 'Tomar 1 comprimido 3 vezes ao dia é errado aqui.' },
+        { title: '8. POSOLOGIA E MODO DE USAR', text: 'Adultos: 1 comprimido por via oral de 8 em 8 horas por 5 dias.\nAbaixo de 20 kg: 5 mL por via oral de 8 em 8 horas por 5 dias.' },
+    ];
+    const r = extrairPosologiasDeSecoes(secoes);
+    assert.deepEqual(r.map((x) => x.label), ['Adultos', 'abaixo de 20 kg']);
+    assert.deepEqual(extrairPosologiasDeSecoes([{ title: 'Indicações', text: 'x' }]), []);
+    assert.deepEqual(extrairPosologiasDeSecoes(undefined), []);
+});
