@@ -23,13 +23,16 @@ export function mesclarBula(existente, bula, achados) {
         const id = idItem(bula.id, a.trecho);
         vistos.add(id);
         const ant = antes.get(id);
+        const tipo = a.tipo || 'posologia';
         const base = {
-            id, label: a.label || '', secao: a.secao, trecho: a.trecho, faixa: a.faixa?.cond || null,
+            id, tipo, label: a.label || '', secao: a.secao, trecho: a.trecho, faixa: a.faixa?.cond || null,
             comando_bula: a.comando, frase_bula: a.frase, completo: !!a.completo,
-            pendencias: [...(a.desconhecidos || []).map((d) => `não entendi: ${d}`), ...(a.avisos || [])],
+            pendencias: [...(a.avisos || [])], nota: a.nota || '', via_inferida: !!a.viaInferida,
         };
+        // Só posologia tem comando; um comando antigo de frase que hoje é "limite/titulação/ajuste" não vale (a decisão já tomada, sim)
+        const comandoAnt = tipo === 'posologia' || ant?.status !== 'a_conferir' ? ant?.comando : undefined;
         return ant
-            ? { ...base, comando: ant.comando ?? a.comando, status: ant.status || 'a_conferir', revisor: ant.revisor || '', data: ant.data || '', obs: ant.obs || '' }
+            ? { ...base, comando: comandoAnt ?? a.comando, status: ant.status || 'a_conferir', revisor: ant.revisor || '', data: ant.data || '', obs: ant.obs || '' }
             : { ...base, comando: a.comando, status: 'a_conferir', revisor: '', data: '', obs: '' };
     });
     for (const ant of antes.values()) if (!vistos.has(ant.id) && ant.status !== 'a_conferir') itens.push({ ...ant, sumiu: true });
@@ -62,7 +65,7 @@ export function decidirItem(item, status, meta, obs = '') {
 /** Lista plana de itens (com a bula de origem) para a tela filtrar e paginar. */
 export function itensPlanos(docs) {
     const out = [];
-    for (const [bulaId, d] of Object.entries(docs || {})) for (const i of d.itens || []) out.push({ ...i, bulaId, nome: d.nome, fonte: d.fonte, publico_bula: d.publico_bula, data_bula: d.data_bula });
+    for (const [bulaId, d] of Object.entries(docs || {})) for (const i of d.itens || []) out.push({ tipo: 'posologia', ...i, bulaId, nome: d.nome, fonte: d.fonte, publico_bula: d.publico_bula, data_bula: d.data_bula });
     return out.sort((a, b) => String(a.nome).localeCompare(String(b.nome), 'pt-BR') || String(a.label).localeCompare(String(b.label), 'pt-BR'));
 }
 
@@ -87,12 +90,13 @@ export function exportarMarkdown(itens, { filtro = '', geradoEm = '' } = {}, fra
     let atual = null;
     for (const i of itens) {
         if (i.nome !== atual) { atual = i.nome; linhas.push(`## ${atual}`, `Fonte: ${i.fonte || '?'} · ${i.publico_bula || '?'}${i.data_bula ? ` · ${i.data_bula}` : ''}`, ''); }
-        linhas.push(`### ${i.label || '(sem rótulo)'} — ${i.status.replace('_', ' ')}`);
+        linhas.push(`### ${i.label || '(sem rótulo)'} — ${i.tipo && i.tipo !== 'posologia' ? `${i.tipo} · ` : ''}${i.status.replace('_', ' ')}`);
         linhas.push(`- Trecho da bula: ${String(i.trecho || '').replace(/\n/g, ' ')}`);
         linhas.push(`- Comando da barra: \`${i.comando || ''}\`${i.comando !== i.comando_bula ? ` (leitor propôs: \`${i.comando_bula || ''}\`)` : ''}`);
         const frase = fraseDe(i.comando);
         if (frase) linhas.push(`- Frase gerada: ${frase}`);
         if (i.pendencias?.length) linhas.push(`- Pendências: ${i.pendencias.join('; ')}`);
+        if (i.nota) linhas.push(`- Nota: ${i.nota}`);
         if (i.status !== 'a_conferir') linhas.push(`- ${i.status === 'aprovada' ? 'Aprovada' : 'Descartada'} por ${i.revisor || '?'}, ${i.data || '?'}${i.obs ? ` · ${i.obs}` : ''}`);
         if (i.sumiu) linhas.push('- Não aparece mais na bula.');
         linhas.push('');

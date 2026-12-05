@@ -113,7 +113,7 @@ function interpretarUma(texto) {
     // frequência por vezes ao dia
     t = t.replace(/\b(\d{1,2})\s*(?:vezes?|x)\s*(?:ao|por|no|\/)\s*dia\b/g, ' $1x/dia ').replace(/\b(\d{1,2})\s*(?:vezes?|x)\s*(?:na|por|\/)\s*semana\b/g, ' $1x/sem ').replace(/\b(?:1 vez|uma vez)\s*(?:na|por)\s*semana\b/g, ' 1x/sem ')
         .replace(/\b(?:1 vez|uma vez)\s*(?:ao|por|no)\s*dia\b/g, ' 1x/dia ').replace(/\b(\d{1,2})\s*x\s*dia\b/g, ' $1x/dia ');
-    t = t.replace(/\b(?:diariamente|todo dia|todos os dias)\b/g, ' 1x/dia ').replace(/\b(?:semanalmente|uma vez por semana)\b/g, ' 1x/sem ');
+    t = t.replace(/\b(?:durante|por)\s+(?:os\s+)?pr[oó]ximos?\s+(\d+)\s*(dias?|semanas?|meses)\b/g, ' $1$2 ').replace(/\b(?:di[aá]ri[oa]s|diariamente|todo dia|todos os dias)\b/g, ' 1x/dia ').replace(/\b(?:semanalmente|uma vez por semana)\b/g, ' 1x/sem ');
     // duração
     t = t.replace(/\b(?:por|durante|pelo prazo de|pelo periodo de)\s+(\d+)\s*(dias?|semanas?|meses|mes)\b/g, ' $1$2 ');
     t = t.replace(/\b(\d+)\s+(dias?|semanas?|meses|mes)\b/g, ' $1$2 ');
