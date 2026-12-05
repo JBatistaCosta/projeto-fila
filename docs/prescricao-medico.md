@@ -372,3 +372,10 @@ Queixa: o pedido ocupava muito espaço e "explodia" para outra folha. Medido com
 - Ficha do paciente › "Medidas e sinais vitais": tabela paginada (10 por página) com IMC calculado, formulário "Registrar medida" (data pelo campo de data padrão) e ✕ para apagar (SweetAlert2). Registrar/apagar atualiza só o quadro, sem perder o que está digitado na ficha.
 - Os valores dos sinais vitais são só registro: nada é interpretado nem gera alerta (conteúdo clínico é decisão do João). Entram na exportação dos dados do paciente (LGPD).
 - Testes: `medidasPaciente.test.mjs`; navegador `prescricaoMedico.e2e.mjs`.
+
+## Dados clínicos: alergias e comorbidades com data e situação (2026-12-05)
+- Cada alergia ou comorbidade é uma linha em `dadosClinicos` no cadastro do paciente: `tipo` (alergia/comorbidade), `nome`, `data`, `situacao` (ativa, latente ou resolvida), `fim` (só se resolvida) e `obs`. Código: `utils/dadosClinicos.js` (testes `dadosClinicos.test.mjs`); quadro "Dados clínicos" na ficha (`#quadro-clinicos`, tabela paginada + formulário).
+- O campo de texto `allergies` continua existindo (alerta vermelho, aviso ao prescrever, receita) e é **derivado**: alergias ativas e latentes. Alergia resolvida sai do alerta, mas fica guardada.
+- Cadastros antigos: o texto de `allergies` vira linhas ativas sem data. Tirar um nome do campo "Alergias" e salvar o marca como `resolvida` (nada é apagado); digitar de novo reativa.
+- Comorbidades ficam só no registro (não entram em alertas).
+- `lerPaciente()` preserva `medidas` e `dadosClinicos` ao salvar a ficha (antes o histórico de medidas poderia ser perdido).

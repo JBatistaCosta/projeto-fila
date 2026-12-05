@@ -34,6 +34,7 @@ import { ligarMascara } from './ui/MascaraCampo.js';
 import { mascaraCep } from './utils/enderecoMedico.js';
 import { paginar } from './utils/paginacao.js';
 import { normalizarMedida, registrarMedida, removerMedida, imc } from './utils/medidasPaciente.js';
+import { TIPOS_DADO, SITUACOES, sincronizarDadosClinicos, registrarDado, mudarSituacao, removerDado, alergiasEmTexto, normalizarDado } from './utils/dadosClinicos.js';
 import { perguntar, avisarErro } from './ui/dialogos.js';
 import { carregarConfigClinica } from './services/configClinicaService.js';
 import { carregarRevisoes } from './services/revisaoCalculadorasService.js';
@@ -57,7 +58,7 @@ const imgForm = () => ({ esquerda: { file: null, remover: false }, direita: { fi
 const LIMITE_HISTORICO = 500;   // receitas carregadas por vez; a tela mostra 10 por página
 const app = {
     user: null, profissional: {}, locais: [], localId: '', editandoId: null,
-    aba: 'receita', imgForm: imgForm(), pacientes: [], busca: '', buscaAplicada: '', revelar: false, verArquivados: false, dup: null, resultados: null, buscando: false, pacienteSel: null, ucEditando: null, historico: [], recentes: [], pag: { pacientes: 1, recentes: 1, historico: 1, atestados: 1, atestadosPac: 1, exames: 1, examesPac: 1, envios: 1, enviosPac: 1, medidas: 1, calc: 1, locais: 1, uc: 1, dup: 1 },
+    aba: 'receita', imgForm: imgForm(), pacientes: [], busca: '', buscaAplicada: '', revelar: false, verArquivados: false, dup: null, resultados: null, buscando: false, pacienteSel: null, ucEditando: null, historico: [], recentes: [], pag: { pacientes: 1, recentes: 1, historico: 1, atestados: 1, atestadosPac: 1, exames: 1, examesPac: 1, envios: 1, enviosPac: 1, medidas: 1, clinicos: 1, calc: 1, locais: 1, uc: 1, dup: 1 },
     atestados: [], atestadosPac: [], exames: [], examesPac: [], enviosPac: [], envios: [], envStatus: {}, envFiltro: 'todos', envBusca: '', envCarregando: false,
     calc: estadoCalcInicial(),   // aba Calculadoras: só na memória, nada é gravado
 };
@@ -568,16 +569,32 @@ async function completarIbgeDosPacientes() {
 const hojeISO = () => new Date().toLocaleDateString('en-CA', { timeZone: 'America/Sao_Paulo' });
 
 /** Liga o quadro de medidas da ficha (campo de data, números, registrar e apagar). Chamada ao desenhar e ao atualizar só o quadro. */
-function ligarMedidas() {
-    if (!el('m-data')) return;
+function ligarMedidas() { ligarQuadroMedidas(); ligarQuadroClinicos(); }
+
+/** Páginas do quadro: troca só o quadro (sem redesenhar a ficha) e liga de novo só ele. */
+function ligarPaginasDoQuadro(caixa, desenharQuadro, religar) {
+    caixa.querySelectorAll('[data-pag]').forEach(b => b.addEventListener('click', () => {
+        const [chave, n] = b.dataset.pag.split(':');
+        app.pag[chave] = Number(n);
+        caixa.innerHTML = desenharQuadro(app.pacientes.find(p => p.id === app.pacienteSel)); caixa.querySelector('details').open = true; religar();
+    }));
+}
+function ligarQuadroMedidas() {
+    const caixa = el('quadro-medidas');
+    if (!caixa) return;
     aprimorarCampoData(el('m-data'));
     el('btn-registrar-medida')?.addEventListener('click', registrarMedidaDaFicha);
-    document.querySelectorAll('[data-del-medida]').forEach(b => b.addEventListener('click', () => apagarMedidaDaFicha(Number(b.dataset.delMedida))));
-    document.querySelectorAll('#quadro-medidas [data-pag]').forEach(b => b.addEventListener('click', () => {   // paginar sem redesenhar a ficha
-        app.pag.medidas = Number(b.dataset.pag.split(':')[1]);
-        const sel = app.pacientes.find(p => p.id === app.pacienteSel);
-        el('quadro-medidas').innerHTML = htmlMedidas(sel); el('quadro-medidas').querySelector('details').open = true; ligarMedidas();
-    }));
+    caixa.querySelectorAll('[data-del-medida]').forEach(b => b.addEventListener('click', () => apagarMedidaDaFicha(Number(b.dataset.delMedida))));
+    ligarPaginasDoQuadro(caixa, htmlMedidas, ligarQuadroMedidas);
+}
+function ligarQuadroClinicos() {
+    const caixa = el('quadro-clinicos');
+    if (!caixa) return;
+    aprimorarCampoData(el('d-data'));
+    el('btn-registrar-dado')?.addEventListener('click', registrarDadoDaFicha);
+    caixa.querySelectorAll('[data-del-dado]').forEach(b => b.addEventListener('click', () => apagarDadoDaFicha(Number(b.dataset.delDado))));
+    caixa.querySelectorAll('[data-sit-dado]').forEach(x => x.addEventListener('change', () => mudarSituacaoDaFicha(Number(x.dataset.sitDado), x.value)));
+    ligarPaginasDoQuadro(caixa, htmlClinicos, ligarQuadroClinicos);
 }
 
 /** Grava a lista de medidas do paciente aberto (peso e altura atuais passam a ser os da medida mais recente) e atualiza só o quadro, sem perder o que está digitado na ficha. */
@@ -588,9 +605,42 @@ async function gravarMedidas(medidas) {
     await salvarPaciente(app.user.uid, dados, sel.id);
     Object.assign(sel, dados);
     const q = el('quadro-medidas');
-    if (q) { q.innerHTML = htmlMedidas(sel); q.querySelector('details').open = true; ligarMedidas(); }
+    if (q) { q.innerHTML = htmlMedidas(sel); q.querySelector('details').open = true; ligarQuadroMedidas(); }
     if (el('pc-weight')) el('pc-weight').value = sel.weight;
     if (el('pc-height')) el('pc-height').value = sel.height;
+}
+
+/** Grava a lista de dados clínicos; o texto de alergias passa a ser o das ativas e latentes. Atualiza só o quadro e o campo "Alergias". */
+async function gravarClinicos(lista) {
+    const sel = app.pacientes.find(p => p.id === app.pacienteSel);
+    if (!sel) return;
+    const dados = normalizarPaciente({ ...sel, dadosClinicos: lista, allergies: alergiasEmTexto(lista) });
+    await salvarPaciente(app.user.uid, dados, sel.id);
+    Object.assign(sel, dados);
+    const q = el('quadro-clinicos');
+    if (q) { q.innerHTML = htmlClinicos(sel); q.querySelector('details').open = true; ligarQuadroClinicos(); }
+    if (el('pc-allergies')) el('pc-allergies').value = sel.allergies;
+}
+const clinicosAtuais = () => sincronizarDadosClinicos(app.pacientes.find(p => p.id === app.pacienteSel) || {}).dadosClinicos;
+
+async function registrarDadoDaFicha() {
+    const dataRuim = primeiraDataInvalida(el('quadro-clinicos'));
+    if (dataRuim) return Toast.error(dataRuim);
+    const novo = { tipo: el('d-tipo').value, nome: el('d-nome').value, data: el('d-data').value, situacao: el('d-sit').value, obs: el('d-obs').value, fim: el('d-sit').value === 'resolvida' ? hojeISO() : '' };
+    if (!normalizarDado(novo)) return Toast.error('Informe o nome.');
+    try { await gravarClinicos(registrarDado(clinicosAtuais(), novo)); Toast.success('Registro salvo.'); }
+    catch (e) { console.error(e); Toast.error('Não foi possível salvar o registro.'); }
+}
+
+async function mudarSituacaoDaFicha(indice, situacao) {
+    try { await gravarClinicos(mudarSituacao(clinicosAtuais(), indice, situacao, hojeISO())); Toast.success('Situação atualizada.'); }
+    catch (e) { console.error(e); Toast.error('Não foi possível atualizar a situação.'); }
+}
+
+async function apagarDadoDaFicha(indice) {
+    if (!(await perguntar('Apagar este registro?', 'Ele sai da lista. Para só tirar do alerta de alergia, prefira mudar a situação para "resolvida", que mantém o histórico.', { confirmar: 'Apagar', perigo: true }))) return;
+    try { await gravarClinicos(removerDado(clinicosAtuais(), indice)); Toast.success('Registro apagado.'); }
+    catch (e) { console.error(e); Toast.error('Não foi possível apagar o registro.'); }
 }
 
 async function registrarMedidaDaFicha() {
@@ -638,6 +688,26 @@ function htmlUsoContinuo(p) {
         ${lista.length ? `<div class="linhas"><button class="btn prim" id="btn-receita-uc" ${prontoParaReceita() ? '' : 'disabled'}>Nova receita com o uso contínuo</button></div>` : ''}`;
 }
 
+/** Dados clínicos: alergias e comorbidades, cada uma com data e situação (ativa, latente, resolvida). O campo "Alergias" acima é o texto das ativas e latentes. */
+function htmlClinicos(sel) {
+    const lista = sincronizarDadosClinicos(sel).dadosClinicos.map((d, i) => ({ d, i }));
+    const pg = paginar(lista, app.pag.clinicos);
+    const cel = (v, extra = '') => `<td style="padding:3px 6px;${extra}">${esc(v || '–')}</td>`;
+    const linhas = pg.itens.map(({ d, i }) => `<tr${d.situacao === 'resolvida' ? ' style="color:#64748b"' : ''}>${cel(TIPOS_DADO[d.tipo])}<td style="padding:3px 6px;font-weight:600;${d.tipo === 'alergia' && d.situacao !== 'resolvida' ? 'color:#b91c1c' : ''}">${esc(d.nome)}</td>${cel(d.data ? dataBR(d.data) : '')}<td style="padding:3px 6px"><select data-sit-dado="${i}" aria-label="Situação de ${esc(d.nome)}">${Object.entries(SITUACOES).map(([k, r]) => `<option value="${k}" ${d.situacao === k ? 'selected' : ''}>${r}</option>`).join('')}</select></td>${cel(d.fim ? dataBR(d.fim) : '')}${cel(d.obs)}<td><button class="btn perigo" style="padding:1px 7px" data-del-dado="${i}" title="Apagar este registro">✕</button></td></tr>`).join('');
+    return `<details style="margin-top:6px"><summary style="cursor:pointer;font-size:12px;font-weight:700;color:#1d4ed8">Dados clínicos: alergias e comorbidades (${lista.length})</summary>
+        <p class="ajuda">Cada item tem data e situação. Alergia <b>ativa</b> ou <b>latente</b> entra no alerta vermelho e no aviso ao prescrever; <b>resolvida</b> sai do alerta, mas fica guardada. Se você tirar um nome do campo "Alergias" e salvar, ele passa para resolvida (nada se perde).</p>
+        ${lista.length ? `<div style="overflow-x:auto"><table style="border-collapse:collapse;font-size:12px;width:100%"><thead><tr style="text-align:left;color:#475569">${['Tipo', 'Nome', 'Início', 'Situação', 'Resolvida em', 'Obs.', ''].map((t) => `<th style="padding:3px 6px;white-space:nowrap">${t}</th>`).join('')}</tr></thead><tbody>${linhas}</tbody></table></div>${navPaginas('clinicos', pg)}` : '<p class="ajuda">Nenhum registro.</p>'}
+        <div class="grade" style="margin-top:8px">
+            <label class="campo">Tipo<select id="d-tipo">${Object.entries(TIPOS_DADO).map(([k, r]) => `<option value="${k}">${r}</option>`).join('')}</select></label>
+            ${campo('d-nome', 'Nome (ex.: dipirona, hipertensão)', '', 'maxlength="120"')}
+            <label class="campo">Início ou diagnóstico (opcional)<input type="date" id="d-data"></label>
+            <label class="campo">Situação<select id="d-sit">${Object.entries(SITUACOES).map(([k, r]) => `<option value="${k}">${r}</option>`).join('')}</select></label>
+            <div class="largo">${campo('d-obs', 'Observação (opcional)', '', 'maxlength="200"')}</div>
+        </div>
+        <div class="linhas"><button class="btn prim" type="button" id="btn-registrar-dado">Registrar</button></div>
+    </details>`;
+}
+
 /** Histórico de medidas (sinais vitais e antropometria): tabela paginada e formulário para registrar uma nova medida. Peso e altura atuais = a mais recente. */
 function htmlMedidas(sel) {
     const lista = (sel.medidas || []).map((m, i) => ({ m, i }));
@@ -678,7 +748,8 @@ function htmlPacientes() {
             <div class="largo">${[sel.pesoData && sel.weight ? `Peso de ${dataBR(sel.pesoData)}` : '', sel.alturaData && sel.height ? `altura de ${dataBR(sel.alturaData)}` : ''].filter(Boolean).length ? `<p class="ajuda">${[sel.pesoData && sel.weight ? `Peso de ${dataBR(sel.pesoData)}` : '', sel.alturaData && sel.height ? `altura de ${dataBR(sel.alturaData)}` : ''].filter(Boolean).join(' · ')}.</p>` : ''}
                 ${avisoPesoAntigo(sel) ? `<div class="aviso">⚠ ${esc(avisoPesoAntigo(sel))}</div>` : ''}</div>
             ${app.pacienteSel === 'novo' ? '' : `<div class="largo" id="quadro-medidas">${htmlMedidas(sel)}</div>`}
-            <div class="largo">${campo('pc-allergies', 'Alergias', sel.allergies, 'placeholder="Ex.: dipirona, penicilina" style="color:#b91c1c;font-weight:600"')}</div>
+            <div class="largo">${campo('pc-allergies', 'Alergias (ativas e latentes)', sel.allergies, 'placeholder="Ex.: dipirona, penicilina" style="color:#b91c1c;font-weight:600"')}</div>
+            ${app.pacienteSel === 'novo' ? '' : `<div class="largo" id="quadro-clinicos">${htmlClinicos(sel)}</div>`}
             ${htmlCamposContato('pc', sel)}
             <div class="largo" style="margin-top:4px"><b style="font-size:12px">Endereço</b></div>
             ${htmlCamposEndereco('pc', sel.enderecoDet, sel.address)}
@@ -770,6 +841,8 @@ function lerPaciente() {
         arquivado: app.pacientes.find(x => x.id === app.pacienteSel)?.arquivado === true,
         pesoData: app.pacientes.find(x => x.id === app.pacienteSel)?.pesoData, alturaData: app.pacientes.find(x => x.id === app.pacienteSel)?.alturaData,
         usoContinuo: app.pacientes.find(x => x.id === app.pacienteSel)?.usoContinuo,   // não vem do formulário: preserva
+        medidas: app.pacientes.find(x => x.id === app.pacienteSel)?.medidas,           // idem: o histórico não pode ser perdido ao salvar a ficha
+        dadosClinicos: app.pacientes.find(x => x.id === app.pacienteSel)?.dadosClinicos,
     });
 }
 
@@ -840,7 +913,7 @@ function ligar() {
     ligarCamposNumericos();
     ligarCalculadoras();
     document.querySelectorAll('[data-aba]').forEach(b => b.addEventListener('click', () => abrirAba(b.dataset.aba)));
-    [...document.querySelectorAll('[data-pag]')].filter(b => !b.closest('#quadro-medidas')).forEach(b => b.addEventListener('click', () => {
+    [...document.querySelectorAll('[data-pag]')].filter(b => !b.closest('#quadro-medidas, #quadro-clinicos')).forEach(b => b.addEventListener('click', () => {
         const [chave, n] = b.dataset.pag.split(':');
         app.pag[chave] = Number(n);
         desenhar();

@@ -5,6 +5,7 @@ import { normalizarEmail } from './envioDigital.js';
 import { tokenize, scoreFields, phoneticKey, editDistance, maxEdits } from './medFuzzy.js';
 import { normalizarEndereco, enderecoEmLinha, validarEndereco } from './enderecoMedico.js';
 import { sincronizarMedidas } from './medidasPaciente.js';
+import { sincronizarDadosClinicos } from './dadosClinicos.js';
 
 const txt = (v) => String(v ?? '').trim();
 const digitos = (v) => String(v ?? '').replace(/\D/g, '');
@@ -29,6 +30,7 @@ export function cpfValido(cpf) {
 export function normalizarPaciente(p = {}) {
     const enderecoDet = normalizarEndereco(p.enderecoDet);
     const atuais = sincronizarMedidas({ medidas: p.medidas, weight: txt(p.weight), height: txt(p.height), pesoData: txt(p.pesoData), alturaData: txt(p.alturaData) });   // peso/altura = medida mais recente do histórico
+    const clinicos = sincronizarDadosClinicos({ dadosClinicos: p.dadosClinicos, allergies: txt(p.allergies) });   // texto de alergias = ativas e latentes da lista
     return {
         name: txt(p.name),
         birthdate: txt(p.birthdate),
@@ -43,7 +45,8 @@ export function normalizarPaciente(p = {}) {
         height: atuais.height,
         alturaData: atuais.alturaData,
         medidas: atuais.medidas,
-        allergies: txt(p.allergies),
+        allergies: clinicos.allergies,
+        dadosClinicos: clinicos.dadosClinicos,
         // Endereço em campos (`enderecoDet`); a linha `address` é montada deles. Sem campos, vale o texto antigo.
         enderecoDet,
         address: enderecoEmLinha(enderecoDet) || txt(p.address),

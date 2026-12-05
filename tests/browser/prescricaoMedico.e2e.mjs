@@ -373,6 +373,34 @@ await pg.waitForFunction(() => document.querySelector('#pc-weight').value === '8
 await pg.locator('[data-del-medida="0"]').click(); await pg.waitForFunction(() => document.querySelector('#pc-weight').value === '8,5');   // volta ao peso original (10/01/2025)
 step('histórico de medidas: peso/altura atuais = a mais recente; registrar, retroativo, IMC e apagar sem perder o que está digitado');
 await pg.fill('#pc-name', 'Bebê Teste');
+// salvar a ficha não pode perder o histórico de medidas
+await pg.fill('#m-data', '2026-12-05'); await pg.fill('#m-peso', '9,2'); await pg.click('#btn-registrar-medida');
+await pg.waitForFunction(() => document.querySelector('#pc-weight').value === '9,2');
+await pg.click('#btn-salvar-pac'); await pg.locator('#btn-receita-pac').waitFor(); await pg.waitForTimeout(300);
+const medSalvas = await pg.evaluate(() => { const k = [...globalThis.__fs.keys()].find(x => globalThis.__fs.get(x).name === 'Bebê Teste'); return globalThis.__fs.get(k).medidas.map((m) => [m.data, m.peso]); });
+assert.deepEqual(medSalvas, [['2026-12-05', '9,2'], ['2025-01-10', '8,5']], 'Salvar a ficha mantém o histórico');
+await pg.locator('#quadro-medidas summary').click(); await pg.locator('[data-del-medida="0"]').click(); await pg.waitForFunction(() => document.querySelector('#pc-weight').value === '8,5');
+step('salvar a ficha preserva o histórico de medidas');
+
+// dados clínicos: alergias e comorbidades com data e situação; o texto de alergias vem das ativas e latentes
+await pg.locator('#quadro-clinicos summary').click();
+await pg.fill('#d-nome', 'Dipirona'); await pg.fill('#d-data', '2020-03-01'); await pg.click('#btn-registrar-dado');
+await pg.waitForFunction(() => document.querySelector('#pc-allergies').value === 'Dipirona');
+await pg.selectOption('#d-tipo', 'comorbidade'); await pg.fill('#d-nome', 'Asma'); await pg.click('#btn-registrar-dado');
+await pg.waitForFunction(() => /Asma/.test(document.querySelector('#quadro-clinicos').textContent));
+assert.equal(await pg.inputValue('#pc-allergies'), 'Dipirona', 'comorbidade não vai para o texto de alergias');
+await pg.locator('[data-sit-dado="0"]').selectOption('resolvida');                       // resolvida sai do alerta
+await pg.waitForFunction(() => document.querySelector('#pc-allergies').value === '');
+let clin = await pg.evaluate(() => { const k = [...globalThis.__fs.keys()].find(x => globalThis.__fs.get(x).name === 'Bebê Teste'); const d = globalThis.__fs.get(k); return { a: d.allergies, l: d.dadosClinicos.map((x) => [x.nome, x.situacao, !!x.fim, x.data]) }; });
+assert.equal(clin.a, ''); assert.deepEqual(clin.l, [['Dipirona', 'resolvida', true, '2020-03-01'], ['Asma', 'ativa', false, '']]);
+await pg.fill('#pc-allergies', 'Penicilina'); await pg.click('#btn-salvar-pac'); await pg.locator('#btn-receita-pac').waitFor(); await pg.waitForTimeout(300);
+clin = await pg.evaluate(() => { const k = [...globalThis.__fs.keys()].find(x => globalThis.__fs.get(x).name === 'Bebê Teste'); const d = globalThis.__fs.get(k); return { a: d.allergies, l: d.dadosClinicos.map((x) => [x.nome, x.situacao]) }; });
+assert.equal(clin.a, 'Penicilina'); assert.deepEqual(clin.l, [['Penicilina', 'ativa'], ['Dipirona', 'resolvida'], ['Asma', 'ativa']]);   // digitar no campo cria a alergia ativa
+await pg.fill('#pc-allergies', ''); await pg.click('#btn-salvar-pac'); await pg.locator('#btn-receita-pac').waitFor(); await pg.waitForTimeout(300);
+assert.equal(await pg.evaluate(() => { const k = [...globalThis.__fs.keys()].find(x => globalThis.__fs.get(x).name === 'Bebê Teste'); return globalThis.__fs.get(k).dadosClinicos.find((x) => x.nome === 'Penicilina').situacao; }), 'resolvida', 'tirar do campo não apaga: vira resolvida');
+await pg.locator('#quadro-clinicos summary').click();
+for (let i = 0; i < 3; i++) { await pg.locator('[data-del-dado="0"]').click(); await pg.waitForTimeout(250); }   // limpa (o teste aceita a pergunta)
+step('dados clínicos: registrar com data e situação, alergia resolvida sai do texto, digitar/tirar no campo sincroniza, nada se perde sem pedir');
 const [baixadoPac] = await Promise.all([pg.waitForEvent('download'), pg.click('#btn-exportar-pac')]);   // LGPD: exportar os dados do paciente
 assert.equal(baixadoPac.suggestedFilename(), 'paciente-bebe-teste.json');
 await pg.click('#btn-receita-pac');
