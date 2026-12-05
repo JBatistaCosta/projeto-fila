@@ -17,6 +17,7 @@ const html = `<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"></he
  window.items = [med('Dipirona 500 mg comprimido', 'Tarja Vermelha', '', '20 comprimidos'), { name: '', usage: 'Tomar com água', isObs: true },
    med('Diazepam 10 mg comprimido', 'B1', '', '30 comprimidos'), med('Oxandrolona 2,5 mg comprimido', 'C5', '', '60 comprimidos'),
    med('Amoxicilina 500 mg cápsula', 'Tarja Vermelha', 'J01C1 - Penicilinas', '21 cápsulas')];
+ window.openLocais = (localId) => { window.result = undefined; window.p = openPrintDocumentsDialog(window.items.slice(0, 1), { locais: [{ id: 'a', nome: 'Consultório Centro' }, { id: 'b', nome: 'Hospital X' }], localId }).then(r => { window.result = r; return r; }); };
  window.open = () => { window.result = undefined; window.p = openPrintDocumentsDialog(window.items).then(r => { window.result = r; return r; }); };
  window.ready = true;
 </script></body></html>`;
@@ -196,6 +197,21 @@ assert.equal(m.rola, true); assert.equal(m.cabe, true); assert.equal(m.docInteir
 await pg.locator('[data-pd="print"]').waitFor({ state: 'visible' });
 await pg.keyboard.press('Escape');
 step('com 40 medicações a janela rola, o documento não é cortado e o botão Imprimir fica visível');
+
+// seletor de local do cabeçalho (só com 2 ou mais locais)
+await pg.evaluate(() => window.openLocais('a'));
+await pg.locator('.pd-card').waitFor();
+assert.equal(await pg.locator('select[data-pd="local"]').inputValue(), 'a');
+assert.deepEqual(await pg.locator('select[data-pd="local"] option').allTextContents(), ['Consultório Centro', 'Hospital X']);
+await pg.selectOption('select[data-pd="local"]', 'b');
+await pg.click('[data-pd="print"]');
+assert.equal((await pg.evaluate(() => window.p)).localId, 'b');
+step('com 2 locais aparece o seletor e a escolha volta no resultado');
+await pg.evaluate(() => window.open());
+await pg.locator('.pd-card').waitFor();
+assert.equal(await pg.locator('select[data-pd="local"]').count(), 0);
+await pg.keyboard.press('Escape');
+step('sem lista de locais (unidade) o seletor não aparece');
 
 assert.deepEqual(errors, [], 'erros no navegador: ' + errors.join('; '));
 await browser.close(); srv.close();

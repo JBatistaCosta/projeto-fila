@@ -2656,8 +2656,12 @@ export class PrescriptionModal {
         let documents = null;
         let withQr = false;
         if (!tipoReceitaPreDefinido) {
-            const choice = await openPrintDocumentsDialog(this.items);
+            const choice = await openPrintDocumentsDialog(this.items, { locais: this.locaisOpcoes || [], localId: this.localAtualId || '' });
             if (!choice || !choice.documents.length) return;
+            if (this.onTrocarLocal && choice.localId && choice.localId !== this.localAtualId) {   // médico escolheu outro local para o cabeçalho
+                const novo = this.onTrocarLocal(choice.localId);
+                if (novo) { this.institutionData = novo; this.localAtualId = choice.localId; }
+            }
             documents = choice.documents;
             withQr = choice.withQr;
         }
