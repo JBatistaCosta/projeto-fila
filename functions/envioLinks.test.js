@@ -78,3 +78,8 @@ test('validarResumo: só texto simples, com limites; vazio vira null', () => {
     assert.deepEqual(r.notas, [{ r: 'CID', v: 'J18.9' }]);
     assert.equal(L.validarResumo({ itens: Array.from({ length: 300 }, () => ({ t: 'x' })) }).itens.length, 120);
 });
+
+test('esquema é um tipo de documento válido', () => {
+    const pdf = Buffer.from('%PDF-1.4 teste').toString('base64');
+    assert.deepEqual(L.validarCriacao({ tipo: 'esquema', pdfBase64: pdf }), []);
+});

@@ -478,6 +478,30 @@ assert.equal(await pg.inputValue('#presc-name'), 'José da Conceição');
 await pg.evaluate(() => { const m = window.__prescricao.modal; m.items = []; m.refreshList(); });
 step('atestado a partir da receita: página inteira com o paciente atendido e a barra fina; Voltar devolve a receita intacta');
 
+// Esquema do tratamento para o paciente: quadro do dia + linha do tempo, a partir da posologia em blocos da receita
+await pg.evaluate(() => {
+  window.open = (...a) => ({ document: { open() {}, write(h) { window.__ultimoHtml = h; }, close() {} }, focus() {}, print() {}, close() {} });
+  const m = window.__prescricao.modal;
+  m.items = [
+    { name: 'Amoxicilina 500 mg', usage: '1 cápsula de 8/8 horas por 7 dias.', posology: { dose: { qty: '1', unit: 'cápsula' }, frequency: { kind: 'interval', value: '8' }, duration: { value: '7', unit: 'dias' }, timing: 'apos_refeicoes' } },
+    { name: 'Losartana 50 mg', usage: '1 comprimido pela manhã.', catalog: { therapeutic_class: 'C09C - Antagonistas da Angiotensina II' }, posology: { dose: { qty: '1', unit: 'comprimido' }, frequency: { kind: 'daily', value: '1' }, duration: { value: '', unit: 'continuo' } } },
+    { name: 'Pomada X', usage: 'Passar na lesão à noite.' },
+  ];
+  m.refreshList(); window.__ultimoHtml = '';
+});
+assert.ok(await pg.locator('#btn-open-plano').isVisible());
+await pg.click('#btn-open-plano');
+await pg.locator('#plano-overlay').waitFor();
+assert.equal(await pg.inputValue('[data-fin="1"]'), 'Controlar a pressão e proteger o coração', 'finalidade sugerida pela classe');
+assert.equal(await pg.inputValue('[data-fin="0"]'), '', 'sem classe: em branco');
+await pg.fill('[data-fin="0"]', 'Tratar a infecção da garganta');
+await pg.fill('#plano-retorno-txt', '21/12/2030'); await pg.fill('#plano-exames', 'hemograma e glicemia');
+await pg.click('#plano-imprimir');
+await pg.waitForFunction(() => /Seu tratamento/.test(window.__ultimoHtml || ''));
+const htmlPlano = await pg.evaluate(() => window.__ultimoHtml);
+assert.match(htmlPlano, /Quando tomar, no dia a dia/); assert.match(htmlPlano, /Amoxicilina 500 mg/); assert.match(htmlPlano, /06h · 14h|06h/);
+assert.match(htmlPlano, /Para: Tratar a infecção da garganta/); assert.match(htmlPlano, /Para: Controlar a pressão/); assert.match(htmlPlano, /uso contínuo, sem data para parar/); assert.match(htmlPlano, /Passar na lesão à noite/); assert.match(htmlPlano, /Retorno:/); assert.match(htmlPlano, /21\/12\/2030/); assert.match(htmlPlano, /Exames para levar:<\/b> hemograma e glicemia/);
+
 // LME (medicamento de alto custo do SUS): botão na receita; só os itens com selo LME entram; imprime o formulário oficial de fundo
 await pg.evaluate(() => {
   window.open = (...a) => ({ document: { open() {}, write(h) { window.__ultimoHtml = h; }, close() {} }, focus() {}, print() {}, close() {} });
@@ -921,7 +945,13 @@ assert.equal(regLab.pedido.exams[0].tuss, '40304361'); assert.equal(regLab.pedid
 await pg.evaluate(() => { window.__ultimoHtml = ''; });
 await pg.click('#btn-save-print-lab');
 await pg.waitForFunction(() => /SUS 0202010694/.test(window.__ultimoHtml || ''));
-assert.match(await pg.evaluate(() => window.__ultimoHtml), /TUSS \/ SUS/);
+assert.match(await pg.evaluate(() => window.__ultimoHtml), /class="ex-cod"[^>]*>.*SUS 0202010694/s);   // TUSS e SUS na mesma linha do exame
+{   // impressão compacta: 14 exames cabem em 1 folha A4 (antes passavam para a 2ª)
+  const html = await pg.evaluate(() => window.__ultimoHtml);
+  const pp = await browser.newPage(); await pp.setContent(html); await pp.emulateMedia({ media: 'print' });
+  const pdf = await pp.pdf({ preferCSSPageSize: true }); await pp.close();
+  assert.equal((pdf.toString('latin1').match(/\/Type\s*\/Page[^s]/g) || []).length, 1);
+}
 assert.match(await pg.evaluate(() => window.__ultimoHtml), /JOSÉ DA CONCEIÇÃO/);   // pedido de exames impresso: nome em MAIÚSCULAS
 await pg.click('#btn-cancel-lab');
 step('exames de laboratório: salva com o paciente, sem modelos da unidade; salvar duas vezes não duplica');

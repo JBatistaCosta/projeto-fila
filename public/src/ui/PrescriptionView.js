@@ -383,12 +383,16 @@ export const PrescriptionView = {
                                     <div class="p-2"><div id="cases-host"></div></div>
                                 </details>
 
+                                <div id="cmd-host" class="mt-1"></div>
+                                <div id="partes-host" class="mt-1"></div>
+
                                 <details id="posology-structured" class="mt-1 border border-gray-200 rounded bg-gray-50">
                                     <summary class="cursor-pointer text-[11px] font-bold text-gray-600 px-2 py-1 select-none">Posologia em blocos (opcional): monte a frase e o texto é gerado sozinho</summary>
                                     <div class="p-2 space-y-2">
                                         <div id="pb-host"></div>
                                         <div class="flex items-center justify-between gap-2">
                                             <span class="text-[10px] text-gray-500">O texto acima é atualizado enquanto você monta os blocos, até você editá-lo à mão. É o texto que vai impresso.</span>
+                                            <button type="button" id="btn-pos-estruturar" class="shrink-0 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 font-bold px-3 py-1.5 rounded border border-indigo-200 transition text-xs" title="Lê o texto da posologia escrito por extenso e leva para a barra de digitação rápida, para você conferir antes de aplicar">Estruturar texto</button>
                                             <button type="button" id="btn-pos-generate" class="shrink-0 bg-blue-50 hover:bg-blue-100 text-blue-700 font-bold px-3 py-1.5 rounded border border-blue-200 transition text-xs" title="Gera o texto de novo a partir dos blocos, substituindo o que está escrito">Refazer texto</button>
                                         </div>
                                     </div>
@@ -427,6 +431,7 @@ export const PrescriptionView = {
                         <button id="btn-recalc-doses" type="button" title="Recalcular doses: refaz as doses e quantidades que dependem do peso, da altura ou da idade, depois de mudar o peso" class="px-2.5 py-1.5 text-xs bg-white border font-bold rounded hover:bg-gray-50 flex items-center justify-center gap-1 text-emerald-700 border-emerald-300 hover:bg-emerald-50"><span>↻</span> Recalcular</button>
                         <button id="btn-open-cert" type="button" style="display:none" title="Emitir atestado para este paciente (a receita fica guardada; ao voltar você a encontra como estava)" class="px-2.5 py-1.5 text-xs bg-white border font-bold rounded hover:bg-gray-50 flex items-center justify-center gap-1 text-indigo-700 border-indigo-300 hover:bg-indigo-50"><span>📄</span> Atestado</button>
                         <button id="btn-open-lme" type="button" style="display:none" title="LME: laudo para medicamento de alto custo (Componente Especializado, SUS), pré-preenchido com esta receita" class="px-2.5 py-1.5 text-xs bg-white border font-bold rounded hover:bg-gray-50 flex items-center justify-center gap-1 text-teal-700 border-teal-300 hover:bg-teal-50"><span>📄</span> LME</button>
+                        <button id="btn-open-plano" type="button" style="display:none" title="Esquema do tratamento para o paciente: quadro do dia e linha do tempo, feitos a partir desta receita" class="px-2.5 py-1.5 text-xs bg-white border font-bold rounded hover:bg-gray-50 flex items-center justify-center gap-1 text-indigo-700 border-indigo-300 hover:bg-indigo-50"><span>🗓️</span> Esquema</button>
                         <div class="h-5 w-px bg-gray-300 mx-1 hidden md:block"></div>
                         <button id="btn-cancel" class="px-3 py-1.5 text-sm text-gray-600 hover:bg-gray-200 rounded font-medium">Cancelar</button>
                         <button id="btn-save-presc" class="px-3 py-1.5 text-sm bg-green-600 text-white font-bold rounded shadow hover:bg-green-700 flex items-center justify-center gap-1.5"><span>💾</span> SALVAR NO ATEND.</button>

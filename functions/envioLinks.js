@@ -9,8 +9,8 @@ const MAX_PDF_BYTES = 3 * 1024 * 1024;
 const VALIDADE_PADRAO_DIAS = 7;
 const VALIDADE_MAX_DIAS = 30;
 const MAX_TENTATIVAS = 5;
-const TIPOS = ['receita', 'atestado', 'exame'];
-const ROTULO = { receita: 'receita', atestado: 'documento (atestado/declaração)', exame: 'pedido de exames' };
+const TIPOS = ['receita', 'atestado', 'exame', 'esquema'];
+const ROTULO = { receita: 'receita', atestado: 'documento (atestado/declaração)', exame: 'pedido de exames', esquema: 'esquema do tratamento' };
 const RATE_LIMIT_PER_MINUTE = 20;
 
 const clean = (s) => String(s ?? '').replace(/\s+/g, ' ').trim();

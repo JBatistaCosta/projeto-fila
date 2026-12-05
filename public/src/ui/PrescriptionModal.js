@@ -36,12 +36,16 @@ import { inferPrescUnit, composeTotalString, parseTotalString } from '../utils/p
 import { computeTotal } from '../utils/totalCalc.js';
 import { getTarjaInfo, getTipoReceita, getReceitaBadge, exigeReceitaEspecial } from '../utils/controlType.js';
 import { rankByQuery, medFields } from '../utils/medFuzzy.js';
-import { buildMedDisplay, medDisplayLines, findSharedIngredients, formatConcentration } from '../utils/medDisplay.js';
+import { buildMedDisplay, medDisplayLines, findSharedIngredients, formatConcentration, NOME_RECEITA } from '../utils/medDisplay.js';
 import { idadeParaTexto } from '../utils/idade.js';
 import { suggestAdministration } from '../utils/medSuggest.js';
 import { pickedMedFromDataset, restorePickedMed, pickedCardModel } from '../utils/pickedMed.js';
 import { validatePosology, composePosology } from '../utils/posology.js';
 import { bindPosologyBlocks } from './PosologyBlocks.js';
+import { bindBarraComando } from './BarraComando.js';
+import { interpretarPosologia } from '../utils/interpretaPosologia.js';
+import { bindPartesPosologia } from './PartesPosologia.js';
+import { estadoDePartes, parteParaBlocos, substituirParte } from '../utils/partesPosologia.js';
 import { bindCasesPanel } from './CasesPanel.js';
 import { bindMatrixPicker } from './MatrixPicker.js';
 import { bindTotalSigma } from './TotalSigma.js';
@@ -469,6 +473,13 @@ export class PrescriptionModal {
                 cpf: document.getElementById('presc-cpf')?.value || '',
                 items: this.items,
             });
+        }
+
+        // Esquema do tratamento (módulo do médico): folha gráfica para o paciente, feita da própria receita
+        const planoBtn = this.container.querySelector('#btn-open-plano');
+        if (planoBtn && this.soloMode) {
+            planoBtn.style.display = '';
+            planoBtn.onclick = () => this.imprimirPlanoTratamento();
         }
 
         const val = (id) => (document.getElementById(id)?.value || '').trim();
@@ -943,11 +954,53 @@ export class PrescriptionModal {
             getContext: () => {
                 const dob = document.getElementById('presc-dob')?.value || '';
                 const c = this.prepareContext(document.getElementById('presc-weight')?.value || '', dob);
-                return { peso: c.peso, anos: c.anos, meses: c.meses, hasAge: !!dob };
+                return { peso: c.peso, sc: c.sc, anos: c.anos, meses: c.meses, hasAge: !!dob };
             },
             previewFormula: (formula, extra) => this.resolveFormulas(formula, document.getElementById('presc-weight')?.value || '', document.getElementById('presc-dob')?.value || '', extra),
             onHelp: () => showFormulaHelp(),
         });
+        // Barra extra de digitação rápida ("1cp vo 8/8h 7d"): preenche a caixa de blocos e gera o texto
+        this._cmd = bindBarraComando(this.container, {
+            getContexto: () => ({ hoje: new Date(), itens: this.items }),
+            aplicar: async ({ fases, frase, total, inicio, ciclo, diasMes, horarios }) => {
+                this._ciclo = ciclo || null; this._diasMes = diasMes || null; this._horarios = horarios || null;
+                const usageEl = document.getElementById('input-med-usage');
+                this._inicio = inicio ? { ...inicio.parsed, data: inicio.iso } : null;
+                this._inicioData = inicio?.iso || '';
+                if (fases.length === 1 && !ciclo && !diasMes && !horarios) {
+                    this._fases = null;
+                    this._posology.fill(fases[0]);
+                    await this.handleGeneratePosology();
+                    // frase do início no fim do texto (o texto já estava gerado; só acrescenta se ainda não está)
+                    if (inicio && usageEl && !usageEl.value.includes(inicio.texto)) { usageEl.value = `${usageEl.value.trim()} ${inicio.texto}`.trim(); usageEl.dispatchEvent(new Event('input', { bubbles: true })); }
+                    this._inicioTexto = inicio?.texto || '';
+                    this._partes?.refresh();
+                    return;
+                }
+                // Várias fases: os blocos mostram a 1ª fase; o texto (editável) e o total vêm de todas as fases
+                const atual = (usageEl?.value || '').trim();
+                if (atual && atual !== frase) {
+                    const ok = await perguntar('Substituir posologia', 'O campo de posologia já tem texto. Substituir pelas fases digitadas?', { confirmar: 'Substituir' });
+                    if (!ok) return;
+                }
+                this._posology.fill(fases[0]);
+                this._posology.resetAuto();
+                if (usageEl) { usageEl.value = frase; usageEl.dispatchEvent(new Event('input', { bubbles: true })); }
+                const qtyEl2 = document.getElementById('input-med-qty'), unitEl2 = document.getElementById('input-med-unit');
+                if (total && qtyEl2 && unitEl2 && !qtyEl2.value.trim()) { qtyEl2.value = total.qty; unitEl2.value = total.unit; qtyEl2.dispatchEvent(new Event('input', { bubbles: true })); }
+                this._fases = fases; this._fasesTexto = frase; this._inicioTexto = inicio?.texto || '';
+                this._partes?.refresh();
+                Toast.info(horarios ? 'Doses por horário aplicadas. Os blocos mostram a 1ª dose; o texto acima tem todas.' : ciclo || diasMes ? 'Ciclo/dias do mês aplicado. O texto e o total acima conferem todo o tratamento.' : `${fases.length} fases aplicadas. Os blocos mostram a 1ª fase; o texto acima tem todas.`, 6000);
+            },
+        });
+        // Lista de partes (fases, ciclo, dias do mês, doses por horário): cada parte pode ser editada nos blocos
+        this._partes = bindPartesPosologia(this.container, {
+            getEstado: () => this._estadoPartes(),
+            onEditar: (i) => { const e = this._estadoPartes(); if (!e) return; this._posology.fill(parteParaBlocos(e, i)); this._posology.resetAuto(); },
+            onSalvar: (i) => this._salvarParte(i),
+            onCancelar: () => { const e = this._estadoPartes(); if (e) { this._posology.fill(parteParaBlocos(e, 0)); this._posology.resetAuto(); } },
+        });
+        document.getElementById('input-med-usage')?.addEventListener('input', () => this._partes?.refresh());
         // Casos: prescrição por idade, peso, altura, SC ou alergia (cada caso usa os mesmos campos de posologia e total)
         this._cases = bindCasesPanel(this.container, {
             captureRx: () => ({
@@ -969,7 +1022,18 @@ export class PrescriptionModal {
                 { ...this.prepareContext(document.getElementById('presc-weight')?.value || '', document.getElementById('presc-dob')?.value || ''), ...vars }
             ),
         });
-        if (this._isViewOnly) { this._posology.setReadOnly(true); this._totalSigma.setReadOnly(true); this._cases.setReadOnly(true); }
+        if (this._isViewOnly) { this._cmd?.setReadOnly(true); this._partes?.setReadOnly(true); this._posology.setReadOnly(true); this._totalSigma.setReadOnly(true); this._cases.setReadOnly(true); }
+        // "Estruturar texto": lê a posologia escrita por extenso e leva para a barra de digitação rápida (o médico confere e aplica)
+        const btnEstruturar = this.container.querySelector('#btn-pos-estruturar');
+        if (btnEstruturar) btnEstruturar.onclick = () => {
+            const texto = (document.getElementById('input-med-usage')?.value || '').trim();
+            if (!texto) { Toast.info('Escreva a posologia no campo de texto primeiro.'); return; }
+            const r = interpretarPosologia(texto);
+            if (!r.resultado.posologias.length) { Toast.info('Não consegui estruturar este texto. Use a barra de digitação rápida ou os blocos.', 6000); return; }
+            this._cmd?.setTexto(r.comando);
+            if (r.avisos?.length) Toast.info(`Atenção na escrita: ${r.avisos.join(' ')}`, 12000);
+            Toast.info(r.completo ? 'Entendi. Confira a barra de digitação rápida e clique em Aplicar.' : 'Entendi só em parte. Veja o aviso em vermelho na barra de digitação rápida e corrija antes de aplicar.', 7000);
+        };
         const btnPosGen = this.container.querySelector('#btn-pos-generate');
         if (btnPosGen) btnPosGen.onclick = () => this.handleGeneratePosology();
 
@@ -2061,6 +2125,33 @@ export class PrescriptionModal {
         }
     }
 
+    /** Estado das partes (fases, ciclo, dias do mês, doses por horário) enquanto o texto ainda é o gerado pela barra; senão null. */
+    _estadoPartes() {
+        const usage = (document.getElementById('input-med-usage')?.value || '').trim();
+        if (!this._fases || !this._fasesTexto || usage !== this._fasesTexto) return null;
+        return estadoDePartes({ fases: this._fases, ciclo: this._ciclo, diasMes: this._diasMes, horarios: this._horarios });
+    }
+
+    /** "Salvar parte": troca a parte `i` pelo que está nos blocos e refaz texto e total do item inteiro. */
+    _salvarParte(i) {
+        const e = this._estadoPartes();
+        if (!e) return;
+        const r = substituirParte(e, i, this._posology.read());
+        if (r.erro) { Toast.info(r.erro); return; }
+        const frase = [r.frase, this._inicioTexto].filter(Boolean).join(' ');
+        const usageEl = document.getElementById('input-med-usage');
+        if (usageEl) { usageEl.value = frase; }
+        this._fases = r.estado.fases; this._horarios = r.estado.horarios || this._horarios; this._fasesTexto = frase;
+        const qtyEl = document.getElementById('input-med-qty'), unitEl = document.getElementById('input-med-unit');
+        if (r.total && qtyEl && unitEl) {
+            if (!qtyEl.value.trim()) { qtyEl.value = r.total.qty; unitEl.value = r.total.unit; qtyEl.dispatchEvent(new Event('input', { bubbles: true })); }
+            else if (qtyEl.value.trim() !== r.total.qty) Toast.info(`O total sugerido agora é ${r.total.qty} ${r.total.unit}; o campo Total já tinha outro valor e não foi mudado.`, 6000);
+        }
+        this._posology.resetAuto();
+        this._partes?.fim();
+        Toast.success('Parte salva. O texto foi refeito com todas as partes.');
+    }
+
     /** Lê a posologia estruturada do formulário (null se nada foi preenchido) */
     readStructuredPosology() {
         return this._posology ? this._posology.read() : null;
@@ -2078,11 +2169,16 @@ export class PrescriptionModal {
     /** Botão "Refazer texto": gera o texto de novo a partir dos botões */
     async handleGeneratePosology() {
         if (!this._posology) return;
+        const composta = !!this._estadoPartes();
+        const msg = composta
+            ? 'O texto tem várias partes (fases, ciclo ou doses por horário). Substituir por um texto de uma dose só, a dos blocos? As outras partes serão perdidas. Para mudar uma parte, use "Editar nos blocos" na lista de partes.'
+            : 'O campo de posologia já tem texto. Substituir pelo texto gerado?';
         const confirmFn = async () => window.RegexUI?.confirm
-            ? window.RegexUI.confirm('Substituir posologia', 'O campo de posologia já tem texto. Substituir pelo texto gerado?', { confirmText: 'Substituir' })
-            : perguntar('Substituir posologia', 'O campo de posologia já tem texto. Substituir pelo texto gerado?', { confirmar: 'Substituir' });
+            ? window.RegexUI.confirm('Substituir posologia', msg, { confirmText: 'Substituir' })
+            : perguntar('Substituir posologia', msg, { confirmar: 'Substituir' });
         const r = await this._posology.regenerate(confirmFn);
         if (!r.ok && r.message) Toast.info(r.message);
+        if (r.ok && composta) { this._fases = null; this._ciclo = null; this._diasMes = null; this._horarios = null; this._fasesTexto = ''; this._partes?.fim(); }
     }
 
     handleAddObservation() {
@@ -2199,7 +2295,9 @@ export class PrescriptionModal {
             }
 
             // Total vazio: calcula a partir da posologia estruturada e da embalagem (sugestão com a conta à mostra)
-            if (!String(processedTotal || '').trim() && posology) {
+            const inicioValido = this._inicio && this._inicioTexto && usage.includes(this._inicioTexto) ? this._inicio : null;
+            const fasesValidas = this._fases && usage.trim() === this._fasesTexto ? this._fases : null;
+            if (!String(processedTotal || '').trim() && posology && !fasesValidas) {
                 const doseValue = parseFloat(String(posology.dose?.qty ?? '').replace(',', '.'));
                 const t = computeTotal({ posology, doseValue, display: pickedDisplayForTotal });
                 if (t.ok) {
@@ -2241,6 +2339,15 @@ export class PrescriptionModal {
                 is_special_request: isSpecial,
                 // Posologia estruturada (null se não usada). `in_sync`: o texto `usage` ainda corresponde a ela
                 posology,
+                // Fases em sequência (desmame etc.): uma posologia por fase; null se não usa
+                fases: fasesValidas,
+                ciclo: fasesValidas ? this._ciclo || null : null,
+                dias_mes: fasesValidas ? this._diasMes || null : null,
+                horarios: fasesValidas ? this._horarios || null : null,
+                // Início em data/após outro item (calculado na barra de comando); null se não usa
+                inicio: inicioValido,
+                inicio_data: inicioValido?.data || null,
+                inicio_texto: inicioValido ? this._inicioTexto : null,
                 // Casos (árvore condição → prescrição) e o caso que valeu para este paciente; null se não usa casos
                 cases: casesTree,
                 case_result: caseResult,
@@ -2260,6 +2367,7 @@ export class PrescriptionModal {
                 }
             }
 
+            this._fases = null; this._ciclo = null; this._diasMes = null; this._horarios = null; this._fasesTexto = ''; this._inicio = null; this._inicioTexto = ''; this._inicioData = ''; this._partes?.fim();
             this.refreshList();
             Toast.success("Adicionado!");
 
@@ -2522,6 +2630,24 @@ export class PrescriptionModal {
         });
     }
 
+    /** Folha "Seu tratamento" (quadro do dia + linha do tempo): antes, o médico confere "para que serve" de cada medicamento. */
+    async imprimirPlanoTratamento() {
+        const meds = this.items.filter((i) => !i.isObs && String(i.name || '').trim());
+        if (!meds.length) { Toast.error('Adicione ao menos um medicamento à receita.'); return; }
+        const [{ montarPlano }, { PlanoTratamentoView }, { PrintUtils }, { abrirPlanoDialog }] = await Promise.all([
+            import('../utils/planoTratamento.js'), import('./PlanoTratamentoView.js'), import('./PrintUtils.js'), import('./PlanoTratamentoDialog.js'),
+        ]);
+        const limpa = (t) => String(t ?? '').replace(/\s+/g, ' ').trim();
+        const nomeDe = (i) => limpa(medDisplayLines(i.display, i.name, NOME_RECEITA).title) || limpa(i.name);
+        abrirPlanoDialog(meds.map((i) => ({ nome: nomeDe(i), finalidade: i.finalidade || '', classe: i.catalog?.therapeutic_class || '' })), (finalidades, rodape) => {
+            meds.forEach((i, k) => { i.finalidade = finalidades[k]; });   // lembra durante a receita; não vai para a impressão da receita
+            const plano = montarPlano(this.items, { nomeDe });
+            const info = PrintUtils.resolveDoctorInfo({});
+            PrintUtils.openPrintWindow(PlanoTratamentoView.getPrintHTML(plano, { paciente: { name: document.getElementById('presc-name')?.value || '' }, medico: { nome: info.doctorName }, rodape }),
+                this.soloMode && !this.isTestMode() ? { tipo: 'esquema', paciente: { id: this.patientData?.id, name: document.getElementById('presc-name')?.value || '' } } : null);
+        });
+    }
+
     async printPrescription(tipoReceitaPreDefinido = null, { enviar = false } = {}) {
         if (enviar && this.isTestMode()) return Toast.error('Modo teste: a receita de teste não é enviada ao paciente.');
         if (!this.ensureRequirements()) return;
@@ -2760,6 +2886,14 @@ export class PrescriptionModal {
             document.getElementById('btn-clear-med-name')?.classList.toggle('hidden', !item.name?.trim());
             this.fillStructuredPosology(item.posology || null, item.posology?.in_sync ? (item.originalUsage || item.usage || '').trim() : '');
             document.getElementById('input-med-usage').value = item.originalUsage || item.usage;
+            // Item composto (fases, ciclo, dias do mês, doses por horário): a lista de partes volta enquanto o texto não for mudado
+            this._fases = null; this._ciclo = null; this._diasMes = null; this._horarios = null; this._fasesTexto = ''; this._inicio = null; this._inicioTexto = ''; this._inicioData = '';
+            if (Array.isArray(item.fases) && item.fases.length) {
+                this._fases = item.fases; this._ciclo = item.ciclo || null; this._diasMes = item.dias_mes || null; this._horarios = item.horarios || null;
+                this._fasesTexto = String(item.originalUsage || item.usage || '').trim();
+                this._inicio = item.inicio || null; this._inicioData = item.inicio_data || ''; this._inicioTexto = item.inicio_texto || '';
+            }
+            this._partes?.refresh();
             if (this._pickedMed) { // via/unidade sugeridas pela apresentação, como ao escolher na busca
                 const d = this._pickedMed.display;
                 this._posology?.setSuggestions(suggestAdministration({ form: d?.form || '', presentation: d?.presentation || '' }));

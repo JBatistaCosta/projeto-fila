@@ -74,7 +74,7 @@ function baixar(blob, nome) {
 /**
  * @param {object} o
  * @param {string} o.html  documento pronto para imprimir (o mesmo que vai para a impressora)
- * @param {'receita'|'atestado'|'exame'} o.tipo
+ * @param {'receita'|'atestado'|'exame'|'esquema'} o.tipo
  * @param {{id?:string,name?:string,telefone?:string,email?:string,birthdate?:string}} o.paciente  contato cadastrado (pode estar vazio)
  * @param {string} [o.medico]
  * @param {string} [o.reenvioDe]  id do link já existente: reenvia o PDF que está no servidor (cria link e senha novos), sem gerar o PDF de novo

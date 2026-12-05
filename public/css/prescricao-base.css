@@ -103,9 +103,9 @@
         body.lab-page-on #lab-exam-body { overflow: visible !important; flex: 1 0 auto; align-items: start; }
         body.lab-page-on #lab-exam-header { position: sticky; top: 0; z-index: 30; }
         body.lab-page-on #lab-exam-footer { position: sticky; bottom: 0; z-index: 30; }
-        body.lab-page-on #lab-coluna-direita { position: sticky; top: 76px; }
-        body.lab-page-on #lab-selected-list { max-height: calc(100vh - 470px) !important; min-height: 120px; }
-        body.lab-page-on #lab-selected-list > div { padding-top: 3px; padding-bottom: 3px; }
+        body.lab-page-on #lab-coluna-direita { position: sticky; top: 52px; }
+        body.lab-page-on #lab-selected-list { max-height: calc(100vh - 400px) !important; min-height: 120px; }
+        body.lab-page-on #lab-selected-list > div { padding-top: 1px; padding-bottom: 1px; }
         body.lab-page-on #lab-search-results { max-height: 50vh !important; }
         body.cert-page-on header.top, body.cert-page-on main#conteudo, body.cert-page-on #presc-modal-overlay { display: none !important; }
         body.cert-page-on #cert-modal-overlay { position: static !important; display: block !important; background: none !important; backdrop-filter: none !important; padding: 0 !important; }

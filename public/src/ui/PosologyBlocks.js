@@ -324,7 +324,7 @@ export function bindPosologyBlocks(root, options = {}) {
     // ── resumo de cada bloco ────────────────────────────────────────────────
     function patientCtx() {
         const c = options.getContext?.() || {};
-        return { peso: Number(c.peso) || 0, anos: c.anos, meses: c.meses, hasAge: !!c.hasAge, doses_dia: dosesPerDay(data.frequency) };
+        return { peso: Number(c.peso) || 0, sc: Number(c.sc) || 0, anos: c.anos, meses: c.meses, hasAge: !!c.hasAge, doses_dia: dosesPerDay(data.frequency) };
     }
 
     function doseSigmaText() {

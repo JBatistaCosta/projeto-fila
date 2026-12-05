@@ -303,3 +303,79 @@ Duas calculadoras de gravidade (total 66), "a conferir", só resultado e interpr
 - `pram`: asma na criança (Chalut 2000; Ducharme 2008). 5 itens, 0 a 12; leve 0-3, moderada 4-7, grave 8-12. As fontes publicam 9-12 para grave (sem o 8); aqui o 8 entra em grave. Conferir.
 - `downes`: desconforto respiratório do recém-nascido, 5 itens, 0 a 10; leve até 3, moderado 4-6, grave 7 ou mais. Itens e cortes conferidos só em fontes secundárias, que divergem; comparar com o protocolo do serviço.
 **PEWS (Brighton) ficou de fora**: a tabela completa (critérios cardiovasculares e a pontuação extra de nebulização/vômito) não foi achada em fonte confiável aberta; entra se o João mandar o artigo (Monaghan 2005, Paediatric Nursing) ou outra versão oficial.
+
+## 35. PEWS: duas versões, 02/12/2026
+Total 68 calculadoras, "a conferir". O João notou que a tabela do POP difere do original; por isso há duas:
+- `pews-brighton`: o **original** (Monaghan 2005), conforme a Tabela 1 de Özel 2024 (PDF enviado pelo João). Três domínios de 0 a 3 (comportamento; cardiovascular = maior entre cor/perfusão e FC; respiratório = maior entre FR, esforço e oxigênio) mais 2 pontos extras (vômito persistente no pós-operatório ou nebulização a cada 20 min, inclusive contínua). O artigo não traz faixas de risco: o resultado mostra a soma, os parciais e um aviso se algum domínio tem 3 pontos.
+- `pews-rio`: **versão do POP PRO-PED-0001** (SMS-Rio/SUBHUE, 01/2025), com FC e FR numéricas por faixa etária, comportamento 0 a 3, vômito e nebulizador (+2 cada). Faixas 0; 1-2; 3-4; 5 ou mais; o fluxograma do POP está como **recomendação** (desligada por padrão no Gerenciador clínico).
+Diferenças principais: o original é qualitativo (cor, enchimento capilar, retração, oxigênio) e o do Rio usa só FC/FR numéricas; nebulização a cada 20 min (artigo) contra 15 min (POP); o original soma +2 uma vez.
+A conferir pelo João: no `pews-rio`, **lacunas** da tabela (ex.: FC 160-179 em menores de 3 meses) contam 1 ponto com aviso; linha do nebulizador ambígua; corte do 5; no `pews-brighton`, "acima do normal" depende da idade (o médico compara com a tabela do serviço); artigo de 2005 não lido.
+
+## 36. Doses e diluição de emergência, 02/12/2026
+Pedido do João; escopo escolhido: **adulto e criança, lista enxuta**. Três calculadoras (total 71), todas `a_conferir`, tema "dose", lógica em `public/src/utils/dosesEmergencia.js` (testes `dosesEmergencia.test.mjs`):
+- `emerg-parada`: adrenalina, amiodarona, lidocaína e energia de desfibrilação na criança (AHA 2020).
+- `emerg-intubacao`: etomidato, cetamina, propofol, succinilcolina, rocurônio e fentanil (referências públicas de sequência rápida).
+- `emerg-outras`: adenosina, atropina (bradicardia) e glicose (hipoglicemia grave).
+Entrada: tipo de paciente (adulto/criança) e peso. Saída por medicação: dose, volume a aspirar na concentração **assumida** (sempre escrita na linha) e preparo da diluição. Criança tem tetos (adrenalina 1 mg, amiodarona 300 mg, adenosina 6/12 mg, atropina 0,5 mg).
+A conferir pelo João: todas as doses e tetos contra a diretriz; concentrações dos frascos (adrenalina 0,1 mg/mL após diluir, succinilcolina 10 mg/mL, etc., variam por fabricante); succinilcolina da criança (2 mg/kg), propofol e fentanil (faixas de referências, não de diretriz AHA); glicose do adulto (25 g). Os valores principais foram confirmados em buscas secundárias, o texto oficial da AHA não foi lido linha a linha. Recomenda-se **ocultar da página pública** (Gerenciador clínico) até a revisão.
+
+## 37. Infusão contínua (mL/h), 03/12/2026
+
+Etapa 1 de "doses mais completas e práticas". Duas calculadoras de **conversão pura** (`infusao-ml-h`: dose → mL/h; `infusao-dose`: mL/h → dose), motor em `utils/infusoes.js`.
+- Usa a concentração da solução **que o médico preparou** (quantidade do fármaco ÷ volume final). Não há doses de referência, faixas nem concentrações assumidas: por isso não depende de bula nem de conduta.
+- Unidades: mcg/kg/min, mcg/kg/h, mg/kg/h, mg/kg/min, mcg/min, mg/h, U/min, U/h, U/kg/h; quantidade em mg, mcg ou U. Unidade por kg exige peso; mistura de unidades incompatíveis (massa x U) é recusada.
+- Extras: concentração, "para cada 1 mL/h" e volume em 24 h.
+- Tudo "a conferir". Próximas etapas: apresentação do frasco selecionável e mais fármacos (etapa 2); peso/tubo/lâmina por idade e cartão imprimível (etapa 3).
+
+
+## 38. Doses de emergência clínicas, 04/12/2026
+
+Etapa 2 de "doses mais completas". Nova calculadora `emerg-clinicas` (74 no total), mesmo formato das três de emergência (adulto/criança + peso; concentração assumida mostrada em cada linha): adrenalina IM (anafilaxia), midazolam, diazepam, fenitoína, naloxona, flumazenil, sulfato de magnésio, gluconato de cálcio, bicarbonato, hidrocortisona e salbutamol (`utils/dosesEmergencia.js`, grupo `clinicas`).
+- **Frasco selecionável: não feito.** O João recusou concentração selecionável para a succinilcolina; manteve-se o padrão de concentração assumida e visível. Se ele quiser, pode ser feito depois.
+- Doses de diretrizes citadas e referências conhecidas; o texto oficial não foi lido linha a linha. Tudo "a conferir": doses, tetos e concentrações.
+- Recomendado ocultar da página pública até a revisão (Gerenciador clínico).
+
+## 39. Cartão de emergência, 04/12/2026
+
+Etapa 3 de "doses mais completas". Calculadora `emerg-cartao` (75 no total; `utils/cartaoEmergencia.js`): paciente adulto ou criança, idade (criança) e peso medido opcional.
+- Sem peso medido, a criança recebe peso estimado pela idade (APLS: lactente meses/2 + 4; 1 a 5 anos 2 × idade + 8; 6 a 12 anos 3 × idade + 7) com aviso.
+- Via aérea: tubo com cuff = idade/4 + 3,5; sem cuff = idade/4 + 4; fixação = 3 × tubo sem cuff; lâmina por faixa etária. Adulto e lactente: faixas usuais.
+- Reúne as doses dos quatro grupos de emergência (parada, intubação, clínicas, outras) numa tela; o botão "Copiar texto para o prontuário" serve como cartão. **Impressão em A5 própria: não feita** (só copiar).
+- Infusões: o cartão só aponta para a calculadora de infusão (não sugere diluição nem dose).
+- Tudo "a conferir". Alertas de segurança (succinilcolina e hipercalemia, etomidato, obesidade): não incluídos ainda.
+
+## 40. Déficit de ferro (Ganzoni), 04/12/2026
+
+Calculadora `deficit-ferro-ganzoni` (76 no total). Déficit (mg) = peso × (Hb alvo − Hb atual) × 2,4 + reserva (500 mg com 35 kg ou mais; 15 mg/kg abaixo). Extras: conta passo a passo, número de ampolas de 100 mg, faixa de ferro oral de 3 a 6 mg/kg/dia (referência pediátrica, fonte secundária) e unidades do produto oral que o médico informar (mg de ferro elementar por unidade).
+- Fontes: descrição da fórmula na norma da DGS (Portugal) e o PCDT do Ministério da Saúde de 2014 (texto de tratamento **não lido**). Dose oral de adulto e duração não incluídas (sem fonte confirmada).
+- A Hb alvo é digitada pelo médico (a bula do produto pode usar outra); alguns ferros EV (carboximaltose) usam tabela, não Ganzoni: aviso na tela.
+- Tudo "a conferir". Próximas (pedido do João): reposição de sódio, potássio e magnésio.
+
+## 41. Reposição de sódio, água livre, potássio e magnésio, 04/12/2026
+
+Quatro calculadoras (80 no total), motor comum em `utils/reposicaoEletrolitos.js`. Só aritmética e limites citados; **nenhuma sugere dose total**.
+- `repos-sodio` (Adrogué-Madias): ΔNa por 1 litro = (Na da solução + K adicionado − Na atual) ÷ (água corporal + 1); água corporal por grupo (0,6 / 0,5 / 0,45 × peso); déficit de sódio, volume até o alvo; aviso acima de 8 mEq/L em 24 h (faixa 6 a 8, 4 a 6 em alto risco: buscas secundárias). A fórmula tende a subestimar a elevação real.
+- `repos-agua-livre`: déficit = água corporal × (Na/140 − 1); sem velocidade de correção.
+- `repos-potassio`: mEq → mL do KCl 10/15/19,1% (mEq/mL pela massa molar), tempo mínimo no limite da via (periférica 10 mEq/h; central 20 mEq/h com monitor; outras fontes citam 40) e concentração/velocidade se informar o volume. **Sem fórmula de déficit** (não confirmada).
+- `repos-magnesio`: g → mL (10%: 1 g/10 mL; 50%: 1 g/2 mL), mmol e mEq, tempo a 1 g/h e esquema grave de referência (2 a 4 g em 5 a 10 min). Esquemas de 1 a 2 g em 15 min a 1 h não confirmados.
+- Fontes lidas só por busca (NEJM Adrogué-Madias, protocolo do MoH da Arábia Saudita, Manual MSD): tudo "a conferir". Ferro carboximaltose (tabela da bula) aguarda o PDF da bula.
+
+## 42. Impressão A5/A4 do cartão e das doses de emergência, 04/12/2026
+
+Botões "🖨 Imprimir A5" e "🖨 Imprimir A4" nas cinco calculadoras de emergência (`emerg-parada`, `emerg-intubacao`, `emerg-outras`, `emerg-clinicas`, `emerg-cartao`; campo `impressao: true` na calculadora). Página montada por `utils/impressaoCalculadora.js` (`htmlImpressao`, função pura) e aberta por `imprimirCalculadora` em `ui/calculadorasLiga.js` (vale na aba do médico e na página pública; nada é gravado).
+- **A5**: uma coluna, fonte menor; o cartão completo ocupa 2 páginas (frente e verso). **A4**: duas colunas; o cartão completo cabe em 1 folha.
+- Cada folha leva a data, a fonte, a versão e o aviso "a conferir". O tamanho do papel vem do `@page` (se a impressora estiver em outro tamanho, escolher o papel certo na janela de impressão).
+- Visualização de teste (PDF) em /mnt/project-files/calculadoras-cartao/. Testes: `impressaoCalculadora.test.mjs`. Ainda sem os alertas de segurança (succinilcolina e hipercalemia, etomidato, obesidade).
+
+## 43. Lote de reumatologia: IgG4, CPPD e miopatias inflamatórias, 04/12/2026
+
+Três critérios de classificação (83 calculadoras no total), **com os pesos lidos nas tabelas dos artigos oficiais** (PDFs do ACR em assets.contentstack.io, baixados por link público, sem contornar bloqueio):
+- `igg4-2019` (Wallace 2020, Tabela 4): entrada, exclusão (um interruptor com a lista resumida), inclusão em 8 domínios (histopatologia, imunocoloração, IgG4 sérica, glândulas, tórax, pâncreas/vias biliares, rim, retroperitônio), corte ≥ 20. Máximo 101.
+- `cppd-2023` (Abhishek 2023, Tabela 2): entrada, exclusão, critérios suficientes (dente coroado ou cristais de CPP), exigência de imagem, domínios A a H, corte > 56. Máximo 83, mínimo −17.
+- `miopatias-2017` (Lundberg 2017, Tabela 2): fórmula com dois conjuntos de pesos (sem e com biópsia), cortes 5,3/5,5/7,5 sem biópsia e 6,5/6,7/8,7 com biópsia; idade < 18 soma 0. A árvore de subclassificação (Figura 2) entrou na versão 2 (seção 43b).
+- A exclusão do IgG4 é um único interruptor (a lista completa de 32 itens está no artigo). Tudo "a conferir"; só o João marca "revisado". Testes: `data/calculadoras/reumatoLote.test.mjs`.
+
+### 43b. Miopatias inflamatórias: árvore de subclassificação, 04/12/2026
+
+`miopatias-2017` versão 2: para quem atinge o corte de provável (55%), a linha "Subtipo pela árvore de subclassificação" usa a Figura 2 do artigo (lida na imagem da página 7): idade < 18 com pele = dermatomiosite juvenil, sem pele = miosite juvenil que não é DM juvenil (opinião de especialistas); idade ≥ 18 com pele (heliotropo, pápulas ou sinal de Gottron) e fraqueza objetiva (membros superiores, inferiores, flexores do pescoço ou proximal/distal nas pernas) = dermatomiosite, sem fraqueza = dermatomiosite amiopática; sem pele, miosite com corpos de inclusão se (fraqueza dos flexores dos dedos e sem resposta ao tratamento) ou vacúolos com borda na biópsia, senão polimiosite (inclui a miopatia necrosante imunomediada). Dois campos novos, sem pontos: fraqueza dos flexores dos dedos e não melhorou com o tratamento. **A conferir:** a legenda diz "finger flexor weakness and response to treatment: not improved"; foi lida como os dois juntos.
+
