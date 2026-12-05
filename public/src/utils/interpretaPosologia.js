@@ -55,8 +55,45 @@ export function avisosDeEscrita(texto) {
     return a;
 }
 
+const ORD = { primeira: 1, segunda: 2, terceira: 3, quarta: 4, quinta: 5, sexta: 6, setima: 7, oitava: 8 };
+const RE_SEMANA = new RegExp(`(?:(a partir d[aoe]s?\\s+)?(?:na |nas |da |das |a |as )?)(?:(\\d{1,2})\\s*[ªa°o]?\\s*(?:(?:a|ate|-|–)\\s*(?:a\\s+)?(\\d{1,2})\\s*[ªa°o]?\\s*|e\\s+(\\d{1,2})\\s*[ªa°o]?\\s*)?semanas?|semanas?\\s+(\\d{1,2})(?:\\s*(?:a|ate|-|–)\\s*(\\d{1,2}))?|(${Object.keys(ORD).join('|')})\\s+semana)\\s*(?:de tratamento)?\\s*[:,;-]?`, 'g');
+
+/**
+ * Esquema por semana ("1ª semana: 1 comprimido 1x/dia; 2ª semana: 2 comprimidos 1x/dia; a partir da 3ª semana: ...")
+ * vira fases: "1 comprimido 1x/dia 1semanas > 2 comprimidos 1x/dia 1semanas > ...". Só com 2 ou mais marcas de semana.
+ * A fase "a partir da Nª semana" fica sem duração (até o fim). Texto antes da primeira marca vale para todas as fases.
+ */
+const marcasDe = (t) => [...t.matchAll(RE_SEMANA)].map((m) => {
+    const ini = Number(m[2] || m[5] || ORD[m[7]] || 0);
+    const fim = Number(m[3] || m[6] || m[4] || 0);
+    return { i: m.index, len: m[0].length, ini, fim: fim || ini, aberta: !!m[1] };
+}).filter((m) => m.ini > 0);
+
+function semanasEmFases(t) {
+    const marcas = marcasDe(t);
+    if (marcas.length < 2) return t;
+    // a via vale para todas as fases, onde quer que tenha sido escrita
+    const reVia = new RegExp(`\\b(?:por |pela |na |via )+(?:via )?(?:${Object.keys(VIAS).filter((v) => v !== 'via oral').join('|')})\\b`);
+    const via = (t.match(reVia) || [''])[0].trim();
+    if (via) { t = t.replace(reVia, ' '); marcas.length = 0; marcas.push(...marcasDe(t)); if (marcas.length < 2) return t; }
+    const limpa = (x) => x.replace(/^[\s,;:.-]+|[\s,;:.-]+$/g, '').replace(/\s+e$/, '').trim();
+    const prefixo = t.slice(0, marcas[0].i).trim();
+    // "1ª semana: dose; 2ª semana: dose" (marca antes da dose) ou "dose na 1ª semana, dose na 2ª semana" (marca depois)
+    const marcaDepois = /\d/.test(prefixo) && !/^(?:tomar|usar|aplicar)?$/.test(prefixo);
+    const fases = [];
+    marcas.forEach((m, k) => {
+        const corpo = marcaDepois ? limpa(t.slice(k ? marcas[k - 1].i + marcas[k - 1].len : 0, m.i)) : limpa(t.slice(m.i + m.len, k + 1 < marcas.length ? marcas[k + 1].i : t.length));
+        if (!corpo) return;
+        const prox = marcas[k + 1];
+        const dur = m.aberta ? 0 : m.fim > m.ini ? m.fim - m.ini + 1 : prox && prox.ini > m.ini ? prox.ini - m.ini : 1;
+        fases.push(`${marcaDepois ? '' : prefixo} ${corpo} ${via ? `${via} ` : ''}${dur ? `${dur}semanas` : ''}`.replace(/\s+/g, ' ').trim());
+    });
+    return fases.length >= 2 ? ` ${fases.join(' > ')} ` : t;
+}
+
 function interpretarUma(texto) {
     let t = ` ${unificaHorarios(SEM(texto))} `;
+    t = semanasEmFases(t);
     const brace = (x) => ` ${protegerChaves(`{${x}}`)} `;
     // Siglas e atalhos que o médico digita (a receita sempre sai por extenso, como pedem ISMP e Anvisa)
     t = t.replace(/\b(\d+(?:,\d+)?)\s*[-–+]\s*(\d+(?:,\d+)?)\s*[-–+]\s*(\d+(?:,\d+)?)(?:\s*(cp|comp|comprimidos?|caps?|capsulas?|gts?|gotas?|ml|mg|ui|amp|ampolas?))?\b/g, (m, a, b, c, u) => {

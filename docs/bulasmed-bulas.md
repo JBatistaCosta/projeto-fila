@@ -81,3 +81,6 @@ O primeiro relatório real mostrou frases que não são prescrição virando pos
 - O interpretador entende "diários/diária" (= 1 vez ao dia) e "durante os próximos N dias".
 - Lista de palavras não entendidas resumida (6 primeiras + "e mais N").
 - Ainda não faz: virar a titulação ("1ª semana … 2ª semana …") em fases automaticamente.
+
+## Esquema por semana (dezembro/2026)
+O interpretador (`interpretaPosologia.js`, `semanasEmFases`) reconhece "1ª semana: …; 2ª semana: …", "semana 2 a 4: …", "na primeira semana … na segunda semana …" e "a partir da 3ª semana: …" (fase final sem duração). Cada marca vira uma fase (`>`), com duração em semanas (faixa "2 a 4" = 3 semanas; marca isolada = 1 semana, ou até a marca seguinte). A via escrita em qualquer lugar vale para todas as fases; o texto antes da primeira marca também. Exige 2 ou mais marcas. No leitor de bulas, `frasesDe` mantém o esquema numa frase só e uma "titulação" por semana que vira fases passa a ser posologia, com a nota "convertido em fases": confira as durações. Titulação sem semanas (aumentos "gradualmente") continua separada. Tudo "a conferir".

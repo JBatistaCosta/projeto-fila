@@ -65,3 +65,14 @@ test('titulação com continuação e orientação no meio da frase', () => {
     assert.equal(r.resultado.fases.length, 3);
     assert.match(f('Tomar 1 comprimido por via oral de 8 em 8 horas por 7 dias, completar o tratamento mesmo sem sintomas'), /Completar o tratamento mesmo sem sintomas\.$/);
 });
+
+test('esquema por semana vira fases', () => {
+    const a = ip('1ª semana: 1 comprimido 1x/dia; 2ª semana: 2 comprimidos 1x/dia; a partir da 3ª semana: 3 comprimidos 1x/dia por via oral');
+    assert.equal(a.comando, '1 comprimido 1x/dia vo 1semanas > 2 comprimidos 1x/dia vo 1semanas > 3 comprimidos 1x/dia vo');
+    assert.ok(a.completo);
+    const b = ip('Semana 1: 5 mg 1x/dia; semana 2 a 4: 10 mg 1x/dia por via oral');
+    assert.equal(b.comando, '5 mg 1x/dia vo 1semanas > 10 mg 1x/dia vo 3semanas');
+    const c = ip('na primeira semana 1 comprimido 1x/dia por via oral, na segunda semana 2 comprimidos 1x/dia');
+    assert.ok(c.completo);
+    assert.match(c.resultado.frase, /por 1 semana\. Em seguida/);
+});
