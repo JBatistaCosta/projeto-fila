@@ -69,13 +69,13 @@ const marcasDe = (t) => [...t.matchAll(RE_SEMANA)].map((m) => {
     return { i: m.index, len: m[0].length, ini, fim: fim || ini, aberta: !!m[1] };
 }).filter((m) => m.ini > 0);
 
-function semanasEmFases(t) {
-    const marcas = marcasDe(t);
-    if (marcas.length < 2) return t;
+function dividirSemanas(t) {
+    let marcas = marcasDe(t);
+    if (marcas.length < 2) return null;
     // a via vale para todas as fases, onde quer que tenha sido escrita
     const reVia = new RegExp(`\\b(?:por |pela |na |via )+(?:via )?(?:${Object.keys(VIAS).filter((v) => v !== 'via oral').join('|')})\\b`);
     const via = (t.match(reVia) || [''])[0].trim();
-    if (via) { t = t.replace(reVia, ' '); marcas.length = 0; marcas.push(...marcasDe(t)); if (marcas.length < 2) return t; }
+    if (via) { t = t.replace(reVia, ' '); marcas = marcasDe(t); if (marcas.length < 2) return null; }
     const limpa = (x) => x.replace(/^[\s,;:.-]+|[\s,;:.-]+$/g, '').replace(/\s+e$/, '').trim();
     const prefixo = t.slice(0, marcas[0].i).trim();
     // "1ª semana: dose; 2ª semana: dose" (marca antes da dose) ou "dose na 1ª semana, dose na 2ª semana" (marca depois)
@@ -86,9 +86,22 @@ function semanasEmFases(t) {
         if (!corpo) return;
         const prox = marcas[k + 1];
         const dur = m.aberta ? 0 : m.fim > m.ini ? m.fim - m.ini + 1 : prox && prox.ini > m.ini ? prox.ini - m.ini : 1;
-        fases.push(`${marcaDepois ? '' : prefixo} ${corpo} ${via ? `${via} ` : ''}${dur ? `${dur}semanas` : ''}`.replace(/\s+/g, ' ').trim());
+        const rotulo = m.aberta ? `A partir da ${m.ini}ª semana` : m.fim > m.ini ? `Semanas ${m.ini} a ${m.fim}` : `${m.ini}ª semana`;
+        fases.push({ rotulo, dur, texto: `${marcaDepois ? '' : prefixo} ${corpo} ${via ? `${via} ` : ''}`.replace(/\s+/g, ' ').trim() });
     });
-    return fases.length >= 2 ? ` ${fases.join(' > ')} ` : t;
+    return fases.length >= 2 ? fases : null;
+}
+
+function semanasEmFases(t) {
+    const f = dividirSemanas(t);
+    return f ? ` ${f.map((x) => `${x.texto} ${x.dur ? `${x.dur}semanas` : ''}`.trim()).join(' > ')} ` : t;
+}
+
+/** Esquema por semana separado: uma posologia por semana, cada uma com o título da semana como rótulo. [{rotulo, comando, resultado, completo, desconhecidos}] ou null. */
+export function semanasSeparadas(texto) {
+    const f = dividirSemanas(` ${unificaHorarios(SEM(texto))} `);
+    if (!f) return null;
+    return f.map((x) => ({ rotulo: x.rotulo, ...interpretarPosologia(x.texto) }));
 }
 
 function interpretarUma(texto) {

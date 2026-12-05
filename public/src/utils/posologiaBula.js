@@ -2,7 +2,7 @@
 // Só LISTA candidatos com o trecho original: nada é aplicado nem gravado; quem decide é a revisão humana ("a conferir").
 // Sem IA: reaproveita o interpretador por extenso (interpretaPosologia.js). Frase que não for entendida fica marcada.
 import { dividirSecoes } from './anvisaPdf.js';
-import { interpretarPosologia } from './interpretaPosologia.js';
+import { semanasSeparadas, interpretarPosologia } from './interpretaPosologia.js';
 import { describeCondition } from './caseLogic.js';
 
 // Bula do profissional: "8. POSOLOGIA E MODO DE USAR"; bula do paciente: "6. COMO DEVO USAR ESTE MEDICAMENTO?"
@@ -165,6 +165,24 @@ function daSecoes(base, { nome = '', via = '' } = {}) {
                 avisos: [...resumoDesconhecidos(desconhecidos), ...(r.avisos || []), ...(r.resultado?.erros || [])], viaInferida,
                 nota: porSemana ? 'Esquema por semana convertido em fases (uma por semana): confira as durações.' + (viaInferida ? ' Via oral inferida da apresentação.' : '') : viaInferida ? 'Via oral inferida da apresentação da bula (comprimido/cápsula/solução oral): confira.' : '',
             });
+            if (porSemana) {
+                // cada título de semana também vira uma posologia própria, com o título como rótulo
+                const ultimo = achados[achados.length - 1];
+                ultimo.label = [ultimo.label === 'Geral' ? '' : ultimo.label, 'Esquema completo'].filter(Boolean).join(' · ');
+                for (const w of semanasSeparadas(alvo) || []) {
+                    let rw = w;
+                    let viaW = false;
+                    if (via && /Falta a via/.test((rw.resultado?.erros || []).join(' '))) { const r2 = interpretarPosologia(`por via oral ${w.comando}`); if (r2.resultado?.frase) { rw = { ...w, ...r2 }; viaW = true; } }
+                    const desc = rw.desconhecidos || [];
+                    achados.push({
+                        ...base0, trecho: `${base0.trecho.slice(0, 460)} [${w.rotulo}]`, faixa: null,
+                        label: [ultimo.label.replace(/ · Esquema completo$/, '').replace(/^Esquema completo$/, ''), w.rotulo].filter(Boolean).join(' · '),
+                        comando: rw.comando || '', frase: rw.resultado?.frase || '', completo: !!rw.completo, desconhecidos: desc,
+                        avisos: [...resumoDesconhecidos(desc), ...(rw.resultado?.erros || [])], viaInferida: viaW,
+                        nota: `Uma semana do esquema (${w.rotulo}), como posologia própria.${viaW ? ' Via oral inferida da apresentação.' : ''}`,
+                    });
+                }
+            }
         }
     }
     return achados;
