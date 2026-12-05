@@ -2,7 +2,7 @@
 // Só LISTA candidatos com o trecho original: nada é aplicado nem gravado; quem decide é a revisão humana ("a conferir").
 // Sem IA: reaproveita o interpretador por extenso (interpretaPosologia.js). Frase que não for entendida fica marcada.
 import { dividirSecoes } from './anvisaPdf.js';
-import { interpretarPosologia } from './interpretaPosologia.js';
+import { semanasSeparadas, interpretarPosologia } from './interpretaPosologia.js';
 import { describeCondition } from './caseLogic.js';
 
 // Bula do profissional: "8. POSOLOGIA E MODO DE USAR"; bula do paciente: "6. COMO DEVO USAR ESTE MEDICAMENTO?"
@@ -55,8 +55,15 @@ export function rotuloFaixa(cond) {
 /** Divide em frases, juntando linhas quebradas pelo PDF. */
 export function frasesDe(texto) {
     return String(texto || '').replace(/-\n(?=[a-zà-ú])/g, '').replace(/\s*\n\s*/g, ' ').replace(/\s+/g, ' ').trim()
-        .split(/(?<=[.;])\s+(?=[A-ZÀ-Ú•\d-])/).map((f) => f.trim()).filter(Boolean);
+        .split(/(?<=[.;])\s+(?=[A-ZÀ-Ú•\d-])/).map((f) => f.trim()).filter(Boolean)
+        // esquema por semana ("1ª semana: …; 2ª semana: …") é uma frase só: as semanas seguintes voltam para a anterior
+        .reduce((acc, f) => {
+            if (acc.length && RE_INICIO_SEMANA.test(f) && RE_TEM_SEMANA.test(acc[acc.length - 1])) acc[acc.length - 1] += ` ${f}`; else acc.push(f);
+            return acc;
+        }, []);
 }
+const RE_INICIO_SEMANA = /^(?:(?:a partir d[aoe]s?\s+|na |nas |da |das )?(?:\d{1,2}\s*[ªa°o]?\s*(?:(?:a|à|e|-|–)\s*\d{1,2}\s*[ªa°o]?\s*)?semanas?|semanas?\s+\d{1,2}|(?:primeira|segunda|terceira|quarta|quinta|sexta|s[eé]tima|oitava)\s+semana))/i;
+const RE_TEM_SEMANA = /(?:\d\s*[ªa°o]?\s*semanas?|semanas?\s+\d|(?:primeira|segunda|terceira|quarta|quinta|sexta)\s+semana)/i;
 
 /**
  * @param {string} texto texto da bula (pdftotext ou texto colado)
@@ -134,7 +141,10 @@ function daSecoes(base, { nome = '', via = '' } = {}) {
             // rótulo de público no começo ('Adultos: ...') não faz parte da posologia; fica no relatório
             const rot = f.match(/^([A-Za-zÀ-ú][A-Za-zÀ-ú ]{2,40}):\s+(?=\S)/);
             const semRot = rot ? f.slice(rot[0].length) : f;
-            const tipo = tipoDaFrase(semRot);
+            let tipo = tipoDaFrase(semRot);
+            // titulação escrita por semana ("1ª semana … 2ª semana …") vira fases; se não virar, continua como titulação
+            const porSemana = tipo === 'titulacao' && /semana/i.test(semRot) && / > /.test(interpretarPosologia(limpaFrase(semRot, nome)).comando);
+            if (porSemana) tipo = 'posologia';
             const base0 = { secao: s.title.trim(), tipo, publico: rot ? rot[1].trim() : '', trecho: f.slice(0, 500) };
             if (tipo !== 'posologia') {
                 achados.push({ ...base0, faixa: null, label: [base0.publico, TIPOS[tipo]].filter(Boolean).join(' · '), comando: '', frase: '', completo: false, desconhecidos: [], avisos: [], nota: NOTAS[tipo], viaInferida: false });
@@ -153,8 +163,26 @@ function daSecoes(base, { nome = '', via = '' } = {}) {
                 label: [base0.publico, ind?.rotulo || '', fx ? rotuloFaixa(fx.cond) : '', /\bdose\s+inicial\b/i.test(semRot) ? 'Dose inicial' : '', /\bmanuten[cç][aã]o\b/i.test(semRot) ? 'Manutenção' : ''].filter(Boolean).join(' · ') || 'Geral',
                 comando: r.comando || '', frase: r.resultado?.frase || '', completo: !!r.completo, desconhecidos,
                 avisos: [...resumoDesconhecidos(desconhecidos), ...(r.avisos || []), ...(r.resultado?.erros || [])], viaInferida,
-                nota: viaInferida ? 'Via oral inferida da apresentação da bula (comprimido/cápsula/solução oral): confira.' : '',
+                nota: porSemana ? 'Esquema por semana convertido em fases (uma por semana): confira as durações.' + (viaInferida ? ' Via oral inferida da apresentação.' : '') : viaInferida ? 'Via oral inferida da apresentação da bula (comprimido/cápsula/solução oral): confira.' : '',
             });
+            if (porSemana) {
+                // cada título de semana também vira uma posologia própria, com o título como rótulo
+                const ultimo = achados[achados.length - 1];
+                ultimo.label = [ultimo.label === 'Geral' ? '' : ultimo.label, 'Esquema completo'].filter(Boolean).join(' · ');
+                for (const w of semanasSeparadas(alvo) || []) {
+                    let rw = w;
+                    let viaW = false;
+                    if (via && /Falta a via/.test((rw.resultado?.erros || []).join(' '))) { const r2 = interpretarPosologia(`por via oral ${w.comando}`); if (r2.resultado?.frase) { rw = { ...w, ...r2 }; viaW = true; } }
+                    const desc = rw.desconhecidos || [];
+                    achados.push({
+                        ...base0, trecho: `${base0.trecho.slice(0, 460)} [${w.rotulo}]`, faixa: null,
+                        label: [ultimo.label.replace(/ · Esquema completo$/, '').replace(/^Esquema completo$/, ''), w.rotulo].filter(Boolean).join(' · '),
+                        comando: rw.comando || '', frase: rw.resultado?.frase || '', completo: !!rw.completo, desconhecidos: desc,
+                        avisos: [...resumoDesconhecidos(desc), ...(rw.resultado?.erros || [])], viaInferida: viaW,
+                        nota: `Uma semana do esquema (${w.rotulo}), como posologia própria.${viaW ? ' Via oral inferida da apresentação.' : ''}`,
+                    });
+                }
+            }
         }
     }
     return achados;

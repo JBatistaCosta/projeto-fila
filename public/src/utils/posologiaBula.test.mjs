@@ -144,3 +144,20 @@ test('palavras não entendidas aparecem resumidas', () => {
     assert.ok(x.avisos.some((a) => /e mais \d+ palavra/.test(a)));
     assert.ok(x.avisos.length <= 8);
 });
+
+test('titulação por semana vira posologia em fases', async () => {
+    const { extrairPosologiasDeSecoes } = await import('./posologiaBula.js');
+    const r = extrairPosologiasDeSecoes([{ title: 'Posologia e modo de usar', text: '1ª semana: 1 comprimido 1x/dia; 2ª semana: 2 comprimidos 1x/dia por via oral.' }], {});
+    assert.equal(r[0].tipo, 'posologia');
+    assert.match(r[0].comando, / > /);
+});
+
+test('cada semana também vira posologia própria com rótulo', async () => {
+    const { extrairPosologiasDeSecoes } = await import('./posologiaBula.js');
+    const r = extrairPosologiasDeSecoes([{ title: 'Posologia e modo de usar', text: '1ª semana: 1 comprimido 1x/dia; 2ª semana: 2 comprimidos 1x/dia por via oral.' }], {});
+    assert.equal(r.length, 3);
+    assert.match(r[0].label, /Esquema completo/);
+    assert.deepEqual(r.slice(1).map((x) => x.label), ['1ª semana', '2ª semana']);
+    assert.ok(r[1].comando && !/>/.test(r[1].comando));
+    assert.equal(new Set(r.map((x) => x.trecho)).size, 3);
+});
