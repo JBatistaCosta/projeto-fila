@@ -1,0 +1,47 @@
+/**
+ * scripts/posologia-bulas-banco.mjs
+ * Lê as bulas JÁ COLETADAS (coleção bula_texts, preenchida pela rotina diária do BulasMed e pelas bulas da Anvisa importadas)
+ * e gera um relatório Markdown de posologias candidatas para a barra de comando. SOMENTE LEITURA: não grava nada no banco.
+ *
+ * Uso:  node scripts/posologia-bulas-banco.mjs [--limit 50] [--nome dipirona] [--saida posologias-bulas.md]
+ * Credenciais: Application Default Credentials (conta de serviço do deploy), como o lote do BulasMed.
+ */
+import { createRequire } from 'module';
+import { parseArgs } from 'util';
+import { writeFileSync } from 'node:fs';
+
+const require = createRequire(import.meta.url);
+const { values: a } = parseArgs({ options: { limit: { type: 'string', default: '50' }, nome: { type: 'string', default: '' }, saida: { type: 'string', default: 'posologias-bulas.md' } }, strict: false });
+const limite = Math.max(1, Math.min(500, Number(a.limit) || 50));
+const filtro = String(a.nome || '').trim().toLowerCase();
+
+const admin = require('../functions/node_modules/firebase-admin');
+if (!admin.apps.length) admin.initializeApp({ projectId: 'fila-atendimento-472912', credential: admin.credential.applicationDefault() });
+const db = admin.firestore();
+const { extrairPosologiasDeSecoes, relatorioMarkdown } = await import('../public/src/utils/posologiaBula.js');
+
+const saida = ['# Posologias lidas das bulas do banco (candidatos a conferir)', '', `Fonte: coleção bula_texts. Só leitura. Tudo "a conferir" contra a bula oficial da Anvisa.`, ''];
+let lidas = 0, comAchado = 0, frases = 0, ok = 0;
+let ultimo = null;
+while (lidas < limite) {
+    let q = db.collection('bula_texts').orderBy('__name__').limit(100);
+    if (ultimo) q = q.startAfter(ultimo);
+    const snap = await q.get();
+    if (snap.empty) break;
+    for (const d of snap.docs) {
+        ultimo = d;
+        const b = d.data();
+        const nome = b.name || d.id;
+        if (filtro && !String(nome).toLowerCase().includes(filtro)) continue;
+        if (lidas >= limite) break;
+        lidas++;
+        const ach = extrairPosologiasDeSecoes(b.sections);
+        if (!ach.length) continue;
+        comAchado++; frases += ach.length; ok += ach.filter((x) => x.completo).length;
+        saida.push(relatorioMarkdown(`${nome} (${b.source || '?'} · ${b.audience || '?'} · ${b.bula_date || 's/ data'})`, ach));
+    }
+    if (snap.size < 100) break;
+}
+saida.splice(3, 0, `Bulas lidas: ${lidas} · com posologia reconhecida: ${comAchado} · frases: ${frases} (OK: ${ok}, revisar: ${frases - ok}).`, '');
+writeFileSync(a.saida, saida.join('\n'));
+console.log(`Bulas lidas: ${lidas}; com posologia: ${comAchado}; frases: ${frases}; OK: ${ok}. Relatório: ${a.saida}`);
