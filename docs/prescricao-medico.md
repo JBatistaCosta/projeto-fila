@@ -338,3 +338,8 @@ Aba **Calculadoras** (entre Exames e Envios): escores e fórmulas como apoio à 
 - **LME** (`ui/LmeDialog.js`): documento do paciente (campo 21) começa em **CPF** e, sem CPF no cadastro, em **CNS**; mãe (4), telefone 1 (20) e telefone 2 (o do contato de recado). O modelo nacional de LME não tem campo de endereço. `faltandoObrigatorios` agora também avisa se faltar CPF/CNS.
 - Pedido de exames: o paciente passado ao `ExamModal` agora leva mãe, telefone, `enderecoDet` e contato (antes só levava `address`, então mãe e telefone saíam vazios na APAC).
 - Testes: `dadosSus.test.mjs`, `lme.test.mjs`; navegador `prescricaoMedico.e2e.mjs` (APAC vem preenchida do cadastro).
+
+### Botão "Completar código IBGE" (2026-12-05)
+- Aba Pacientes, ao lado de "Buscar duplicados" (`completarIbgeDosPacientes` em `prescricaoApp.js`, lógica em `utils/completarIbge.js`). Lê todos os pacientes **só sob este pedido**, separa os que têm CEP de 8 números e não têm `enderecoDet.ibge`, consulta **cada CEP uma vez** (cache → BrasilAPI → ViaCEP) e mostra o resumo: quantos serão completados, quantos têm cidade diferente da do CEP (não são alterados) e quantos têm CEP não encontrado.
+- Só grava depois do "Gravar códigos" (SweetAlert2); grava o código do município e a cidade apenas se estava em branco. Cadastros sem CEP não entram: o aviso lembra de preencher o CEP na ficha.
+- Testes: `completarIbge.test.mjs`; navegador `prescricaoMedico.e2e.mjs`. No teste de navegador, as contagens fixas das calculadoras na página pública (`59 de 60 visíveis`) passaram a ser calculadas, para não quebrar a cada calculadora nova.
