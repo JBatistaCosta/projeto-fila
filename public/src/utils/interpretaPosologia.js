@@ -13,7 +13,7 @@ const VIAS = {
     oral: 'vo', 'via oral': 'vo', subcutanea: 'sc', intramuscular: 'im', intravenosa: 'iv', endovenosa: 'iv', sublingual: 'sl', topica: 'top', oftalmica: 'oft',
     otologica: 'oto', nasal: 'nasal', inalatoria: 'inal', retal: 'vr', vaginal: 'vag', transdermica: 'transd',
 };
-const UNID = 'comprimidos?|capsulas?|gotas?|ml|mg|g|mcg|ui|ampolas?|saches?|supositorios?|adesivos?|jatos?|puffs?|aplicacoes?|aplicacao';
+const UNID = 'comprimidos?|capsulas?|gotas?|ml|mg|g|mcg|ui|ampolas?|saches?|supositorios?|adesivos?|jatos?|puffs?|aplicacoes?|aplicacao|cm';
 const HORARIO = 'manha|cafe da manha|cafe|almoco|tarde|jantar|noite|deitar|hs|hora:\\d\\d:\\d\\d|(?:antes|apos)\\d*:(?:cafe|almoco|jantar)';
 const VERBOS = /\b(tomar|tome|aplicar|aplique|usar|use|administrar|ingerir|fazer|faca|instilar|pingar|passar|inalar|nebulizar|inserir|introduzir|colocar|mastigar)\b/g;
 const SOBRA = new Set(['via', 'as', 'os', 'o', 'a', 'ao', 'aos', 'no', 'na', 'nos', 'nas', 'pelo', 'pelos', 'das', 'do', 'dos', 'da', 'de', 'dose', 'doses', 'horas', 'hora', 'vezes', 'vez', 'dia', 'dias_', 'por', 'cada', 'e', 'durante', 'total', 'um', 'uma']);
@@ -80,8 +80,14 @@ function interpretarUma(texto) {
     t = t.replace(/\bate\s+acabar\b/g, brace('até acabar')).replace(/\bate\s+(?:a\s+)?(?:consulta de\s+)?retorno\b/g, brace('até a consulta de retorno'));
     t = t.replace(/\bse\s+([a-z]+(?:\s+[a-z]+)?\s+(?:acima|abaixo)\s+de\s+\d+(?:\s+por\s+\d+)?)/g, (m, c) => ` ${protegerChaves(`?{${c}}`)} `);
     t = t.replace(/\b(?:junto|com)\s+(?:as|a|os|o)?\s*(refeicoes(?: principais)?|refeicao|alimentos)\b|\bdurante\s+(?:as|a|o)\s+(refeicoes|almoco|jantar|cafe da manha)\b/g, (m, a, b) => ` ${protegerChaves(`momento{junto ${a ? `às ${a.replace('refeicoes', 'refeições').replace('refeicao', 'refeição')}` : `ao ${b}`.replace('ao refeições', 'às refeições').replace('ao almoco', 'ao almoço')}}`)} `);
-    t = t.replace(/\bcamada fina\b/g, ' ').replace(/\bsob a lingua\b/g, ' sl ');
-    t = t.replace(/\b(olho|ouvido)\s+(direito|esquerdo)\b/g, (m, o, l) => `${o === 'olho' ? ' oft ' : ' oto '}${brace(`${o} ${l}`)}`);
+    t = t.replace(/\bsob a lingua\b/g, ' sl ');
+    // fina camada, centímetros de pomada e local de aplicação (olho, ouvido/orelha, saco conjuntival, região afetada)
+    t = t.replace(/\b(?:uma\s+)?(?:fina camada|camada fina)(?:\s+d[eao]s?\s+(?:pomada|creme|gel|locao|unguento))?\b/g, ' camada ').replace(/\b(\d+(?:,\d+)?)\s*cm\s+d[eao]s?\s+(?:pomada|creme|gel|unguento)\b/g, ' $1cm ');
+    t = t.replace(/\b(?:no\s+)?saco conjuntival(?:\s+do\s+olho\s+(direito|esquerdo|afetado))?/g, (m, l) => ` oft ${brace(`No saco conjuntival${l ? ` do olho ${l}` : ''}`)}`);
+    t = t.replace(/\b(?:em\s+)?cada\s+(olho|ouvido|orelha)\b/g, (m, o) => `${o === 'olho' ? ' oft ' : ' oto '}${brace(`Em cada ${o}`)}`);
+    t = t.replace(/\b(?:em\s+|nos\s+)?(?:ambos\s+os|dois|ambas\s+as|as\s+duas)\s+(olhos|ouvidos|orelhas)\b/g, (m, o) => `${o === 'olhos' ? ' oft ' : ' oto '}${brace(`Em ambos os ${o === 'orelhas' ? 'ouvidos' : o}`)}`);
+    t = t.replace(/\b(olho|ouvido|orelha)\s+(direit[oa]|esquerd[oa]|afetad[oa])\b/g, (m, o, l) => `${o === 'olho' ? ' oft ' : ' oto '}${brace(`${o === 'orelha' ? 'Na' : 'No'} ${o} ${l}`)}`);
+    t = t.replace(/\b(?:na|no|em)\s+(?:regiao|area|local|lesao|pele)\s+afetad[oa]\b|\b(?:regiao|area)\s+afetad[oa]\b|\blocal afetado\b/g, () => ` top ${brace('Na região afetada')}`);
     if (/\b(?:inalar|nebulizar)\b/.test(` ${SEM(texto)} `) && !/\b(?:vo|sc|im|iv|inal)\b/.test(t)) t += ' inal ';
     t = t.replace(/[;]/g, ' ').replace(/\s+/g, ' ');
     t = t.replace(VERBOS, ' ');

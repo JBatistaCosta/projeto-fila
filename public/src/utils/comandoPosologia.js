@@ -14,7 +14,7 @@ const UNIDADES = {
     ml: 'mL', gt: 'gota', gts: 'gota', gota: 'gota', gotas: 'gota',
     mg: 'mg', g: 'g', mcg: 'mcg', ug: 'mcg', ui: 'UI',
     amp: 'ampola', ampola: 'ampola', ampolas: 'ampola', sache: 'sachê', saches: 'sachê',
-    csopa: 'colher de sopa', ccha: 'colher de chá', csobr: 'colher de sobremesa', xcha: 'xícara de chá', xcafe: 'xícara de café', copo: 'copo', copos: 'copo', 'ml/h': 'mL/h', 'mg/h': 'mg/h', 'mcg/kg/min': 'mcg/kg/min',
+    cm: 'cm de pomada', csopa: 'colher de sopa', ccha: 'colher de chá', csobr: 'colher de sobremesa', xcha: 'xícara de chá', xcafe: 'xícara de café', copo: 'copo', copos: 'copo', 'ml/h': 'mL/h', 'mg/h': 'mg/h', 'mcg/kg/min': 'mcg/kg/min',
     sup: 'supositório', supositorio: 'supositório', adesivo: 'adesivo', jato: 'jato', jatos: 'jato', puff: 'jato', aplic: 'aplicação', aplicacao: 'aplicação',
 };
 
@@ -31,6 +31,12 @@ const MOMENTOS = {
 };
 
 const CONDICOES = { dor: 'dor', febre: 'febre', nausea: 'nausea', colica: 'colica', coceira: 'prurido', prurido: 'prurido' };
+/** Local de aplicação: vira observação ("Em cada olho."). Nomes por extenso de propósito: OD/OE/AD/AE confundem (ISMP). */
+const LOCAIS = {
+    cadaolho: 'Em cada olho', ambosolhos: 'Em ambos os olhos', olhodir: 'No olho direito', olhoesq: 'No olho esquerdo', olhoafetado: 'No olho afetado',
+    cadaouvido: 'Em cada ouvido', ambosouvidos: 'Em ambos os ouvidos', ouvidodir: 'No ouvido direito', ouvidoesq: 'No ouvido esquerdo', ouvidoafetado: 'No ouvido afetado',
+    orelhaafetada: 'Na orelha afetada', regiaoafetada: 'Na região afetada', saco: 'No saco conjuntival',
+};
 const IGNORAR = new Set(['por', 'de', 'em', 'a', 'cada', 'e', 'com', 'x']);
 
 /**
@@ -70,6 +76,7 @@ export function rotuloDose(dose) {
 
 /** Reconhece "1", "0,5", "½", "1/2" (+ unidade junto ou separada). Devolve { qty, unit? } ou null. */
 function lerDose(tok, proximo) {
+    if (['camada', 'finacamada', 'camadafina'].includes(tok)) return { qty: '1', unit: 'fina camada', usou: 1 };
     const m = tok.match(/^(\d+(?:[.,]\d+)?|½|1\/2)\s*([a-z]*(?:\/[a-z0-9]+)*)$/);
     if (!m) return null;
     const qty = m[1] === '½' || m[1] === '1/2' ? '0,5' : num(m[1]);
@@ -132,6 +139,7 @@ export function parseComando(texto, base = null) {
         if (t.startsWith('#')) { const nota = String(texto).split(/\s+/).find((x) => SEM(x) === t) || t; p.notes.push(nota.slice(1).replace(/_/g, ' ')); marca(t, 'obs'); continue; }
         if (t.startsWith('?') && t.length > 1) { const c = t.slice(1); p.condition = CONDICOES[c] || c.replace(/_/g, ' '); marca(t, 'condicao'); continue; }
         if (t === 'se' && toks[i + 1]) { const c = toks[i + 1]; p.condition = CONDICOES[c] || c; marca(`se ${c}`, 'condicao'); i++; continue; }
+        if (LOCAIS[t]) { p.notes.push(LOCAIS[t]); marca(LOCAIS[t], 'obs'); continue; }
         if (VIAS[t] && !p.route) { p.route = VIAS[t]; marca(t, 'via'); continue; }
         if (!p.frequency && /^(?:seg|segundas?|ter|tercas?|qua|quartas?|qui|quintas?|sex|sextas?|sab|sabados?|dom|domingos?)$/.test(t)) {
             const dias = [t];
