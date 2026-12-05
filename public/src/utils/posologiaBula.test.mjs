@@ -1,0 +1,82 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { extrairPosologias, frasesDe, relatorioMarkdown } from './posologiaBula.js';
+
+// Texto inventado só para o teste (não é bula real), no modelo de títulos da Anvisa.
+const BULA = `1. INDICAÇÕES
+Para dor e febre.
+
+2. RESULTADOS DE EFICÁCIA
+Estudos mostraram melhora em 7 dias.
+
+8. POSOLOGIA E MODO DE USAR
+Adultos: tomar 1 comprimido por via oral de 8 em 8 horas por 7 dias.
+Crianças: 15 mg/kg por via oral de 6 em 6 horas.
+Pingar 1 gota em cada olho 4 vezes ao dia.
+Em caso de insuficiência renal consulte o médico.
+
+9. REAÇÕES ADVERSAS
+Pode causar tontura 2 vezes por semana.
+`;
+
+test('pega só a seção de posologia e uma frase por posologia', () => {
+    const r = extrairPosologias(BULA);
+    assert.equal(r.length, 3);
+    assert.ok(r.every((x) => /POSOLOGIA/.test(x.secao)));
+    assert.equal(r[0].comando, '1 comprimido vo 8/8h 7dias');
+    assert.equal(r[0].publico, 'Adultos');
+    assert.match(r[1].comando, /15mg\/kg/);
+    assert.match(r[2].frase, /Em cada olho\./);
+});
+test('frase não entendida fica marcada, nunca em silêncio', () => {
+    const r = extrairPosologias('8. POSOLOGIA E MODO DE USAR\nTomar 2 comprimidos conforme o ritmo do paciente 3 vezes ao dia por 5 dias.\n\n9. OUTRA\nx\n\n10. OUTRA\ny');
+    assert.equal(r.length, 1);
+    assert.equal(r[0].completo, false);
+});
+test('frasesDe junta linhas quebradas e relatório sai em tabela', () => {
+    assert.deepEqual(frasesDe('Tomar 1 comprimido\npor dia. Beber água.'), ['Tomar 1 comprimido por dia.', 'Beber água.']);
+    assert.match(relatorioMarkdown('teste.pdf', extrairPosologias(BULA)), /\| revisar|\| OK/);
+});
+
+import { extrairFaixa } from './posologiaBula.js';
+test('faixas de peso e idade viram prescrições distintas, com a condição no formato de casos', () => {
+    assert.deepEqual(extrairFaixa('Crianças de 10 a 15 kg: 5 mL por via oral de 8 em 8 horas').cond, { type: 'between', aspect: 'peso', lo: 10, hi: 15 });
+    assert.equal(extrairFaixa('Acima de 30 kg: 1 comprimido por via oral 2 vezes ao dia').cond.op, '>');
+    assert.equal(extrairFaixa('Até 10 kg 2,5 mL 3 vezes ao dia').cond.op, '<=');
+    assert.deepEqual(extrairFaixa('De 6 a 12 meses: 2 gotas 3 vezes ao dia').cond, { type: 'between', aspect: 'idade', lo: 0.5, hi: 1 });
+    assert.equal(extrairFaixa('Tomar 1 comprimido 3 vezes ao dia'), null);
+});
+test('tabela por faixa de peso gera uma linha por faixa', () => {
+    const t = `8. POSOLOGIA E MODO DE USAR
+Crianças de 5 a 10 kg: 2,5 mL por via oral de 8 em 8 horas por 5 dias.
+Crianças de 10 a 20 kg: 5 mL por via oral de 8 em 8 horas por 5 dias.
+Acima de 20 kg: 10 mL por via oral de 8 em 8 horas por 5 dias.
+
+9. REAÇÕES ADVERSAS
+x
+
+10. SUPERDOSE
+y`;
+    const r = extrairPosologias(t);
+    assert.equal(r.length, 3);
+    assert.deepEqual(r.map((x) => x.faixa.cond.aspect), ['peso', 'peso', 'peso']);
+    assert.equal(r[1].comando, '5 ml vo 8/8h 5dias');
+    assert.equal(r[2].faixa.cond.value, 20);
+    assert.ok(r.every((x) => x.completo));
+    assert.match(relatorioMarkdown('x.pdf', r), /10 a 20 kg/);
+});
+
+test('cada prescrição distinta ganha um rótulo (label)', () => {
+    const t = `8. POSOLOGIA E MODO DE USAR
+Adultos: tomar 1 comprimido por via oral de 8 em 8 horas.
+Crianças de 10 a 20 kg: 5 mL por via oral de 8 em 8 horas.
+Acima de 20 kg: 10 mL por via oral de 8 em 8 horas.
+De 6 a 12 meses: 2 gotas por via oral 3 vezes ao dia.
+
+9. REAÇÕES ADVERSAS
+x
+
+10. SUPERDOSE
+y`;
+    assert.deepEqual(extrairPosologias(t).map((x) => x.label), ['Adultos', '10 a 20 kg', 'acima de 20 kg', '6 a 12 meses']);
+});
