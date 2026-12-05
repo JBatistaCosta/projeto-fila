@@ -40,6 +40,18 @@ export function extrairFaixa(frase) {
         || tenta(new RegExp(`${PREF}at[eé]\\s+${N}\\s*${UNI}\\b\\s*[:,-]?`, 'i'), (m) => ({ type: 'cmp', aspect: asp(m[2]), op: '<=', value: emAnos(nume(m[1]), m[2]) }));
 }
 
+const f1 = (n) => new Intl.NumberFormat('pt-BR', { maximumFractionDigits: 2, useGrouping: false }).format(n);
+/** Rótulo curto da faixa, para nomear a prescrição: "10 a 20 kg", "acima de 20 kg", "até 10 kg", "6 a 12 meses". */
+export function rotuloFaixa(cond) {
+    if (!cond) return '';
+    const idade = cond.aspect === 'idade';
+    const meses = idade && [cond.lo, cond.hi, cond.value].filter((x) => x !== undefined).every((x) => x < 2);
+    const v = (x) => (idade ? (meses ? f1(Math.round(x * 12 * 100) / 100) : f1(x)) : f1(x));
+    const un = idade ? (meses ? 'meses' : 'anos') : 'kg';
+    if (cond.type === 'between') return `${v(cond.lo)} a ${v(cond.hi)} ${un}`;
+    return `${{ '>': 'acima de', '>=': 'a partir de', '<': 'abaixo de', '<=': 'até' }[cond.op] || cond.op} ${v(cond.value)} ${un}`;
+}
+
 /** Divide em frases, juntando linhas quebradas pelo PDF. */
 export function frasesDe(texto) {
     return String(texto || '').replace(/-\n(?=[a-zà-ú])/g, '').replace(/\s*\n\s*/g, ' ').replace(/\s+/g, ' ').trim()
@@ -48,7 +60,7 @@ export function frasesDe(texto) {
 
 /**
  * @param {string} texto texto da bula (pdftotext ou texto colado)
- * @returns {{secao:string, publico:string, faixa:{cond:object,texto:string}|null, trecho:string, comando:string, frase:string, completo:boolean, desconhecidos:string[], avisos:string[]}[]}
+ * @returns {{secao:string, label:string, publico:string, faixa:{cond:object,texto:string}|null, trecho:string, comando:string, frase:string, completo:boolean, desconhecidos:string[], avisos:string[]}[]}
  */
 export function extrairPosologias(texto) {
     const secoes = dividirSecoes(texto).filter((s) => SECAO_POSOLOGIA.test(s.title));
@@ -63,7 +75,8 @@ export function extrairPosologias(texto) {
             const fx = extrairFaixa(semRot);
             const r = interpretarPosologia(fx ? fx.resto : semRot);
             achados.push({
-                secao: s.title.trim(), publico: rot ? rot[1].trim() : '', faixa: fx ? { cond: fx.cond, texto: describeCondition(fx.cond) } : null, trecho: f.slice(0, 500), comando: r.comando || '', frase: r.resultado?.frase || '',
+                secao: s.title.trim(), publico: rot ? rot[1].trim() : '', faixa: fx ? { cond: fx.cond, texto: describeCondition(fx.cond) } : null,
+                label: [rot ? rot[1].trim() : '', fx ? rotuloFaixa(fx.cond) : ''].filter(Boolean).join(' · '), trecho: f.slice(0, 500), comando: r.comando || '', frase: r.resultado?.frase || '',
                 completo: !!r.completo, desconhecidos: r.desconhecidos || [], avisos: [...(r.avisos || []), ...(r.resultado?.erros || [])],
             });
         }
@@ -73,12 +86,12 @@ export function extrairPosologias(texto) {
 
 /** Tabela em Markdown para o João conferir. */
 export function relatorioMarkdown(nome, achados) {
-    const linhas = [`## ${nome}`, '', `${achados.length} frase(s) com dose e frequência. Tudo **a conferir** contra a bula. Cada faixa de peso ou de idade é uma prescrição distinta (uma linha cada).`, ''];
+    const linhas = [`## ${nome}`, '', `${achados.length} frase(s) com dose e frequência. Tudo **a conferir** contra a bula. Cada faixa de peso ou de idade é uma prescrição distinta (uma linha cada), com um rótulo (label) para nomear a prescrição.`, ''];
     if (!achados.length) return linhas.concat(['(nada reconhecido)', '']).join('\n');
-    linhas.push('| Situação | Faixa / público | Trecho da bula | Linha da barra | Frase gerada | Pendências |', '|---|---|---|---|---|---|');
+    linhas.push('| Situação | Rótulo (label) | Trecho da bula | Linha da barra | Frase gerada | Pendências |', '|---|---|---|---|---|---|');
     const cel = (t) => String(t || '').replace(/\|/g, '/').replace(/\n/g, ' ');
     for (const a of achados) {
-        linhas.push(`| ${a.completo ? 'OK' : 'revisar'} | ${cel([a.faixa?.texto, a.publico].filter(Boolean).join(' · '))} | ${cel(a.trecho)} | \`${cel(a.comando)}\` | ${cel(a.frase)} | ${cel([...a.desconhecidos.map((d) => `não entendi: ${d}`), ...a.avisos].join('; '))} |`);
+        linhas.push(`| ${a.completo ? 'OK' : 'revisar'} | ${cel(a.label)} | ${cel(a.trecho)} | \`${cel(a.comando)}\` | ${cel(a.frase)} | ${cel([...a.desconhecidos.map((d) => `não entendi: ${d}`), ...a.avisos].join('; '))} |`);
     }
     return linhas.concat(['']).join('\n');
 }

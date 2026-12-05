@@ -63,5 +63,20 @@ y`;
     assert.equal(r[1].comando, '5 ml vo 8/8h 5dias');
     assert.equal(r[2].faixa.cond.value, 20);
     assert.ok(r.every((x) => x.completo));
-    assert.match(relatorioMarkdown('x.pdf', r), /peso entre 10 e 20 kg/);
+    assert.match(relatorioMarkdown('x.pdf', r), /10 a 20 kg/);
+});
+
+test('cada prescrição distinta ganha um rótulo (label)', () => {
+    const t = `8. POSOLOGIA E MODO DE USAR
+Adultos: tomar 1 comprimido por via oral de 8 em 8 horas.
+Crianças de 10 a 20 kg: 5 mL por via oral de 8 em 8 horas.
+Acima de 20 kg: 10 mL por via oral de 8 em 8 horas.
+De 6 a 12 meses: 2 gotas por via oral 3 vezes ao dia.
+
+9. REAÇÕES ADVERSAS
+x
+
+10. SUPERDOSE
+y`;
+    assert.deepEqual(extrairPosologias(t).map((x) => x.label), ['Adultos', '10 a 20 kg', 'acima de 20 kg', '6 a 12 meses']);
 });
