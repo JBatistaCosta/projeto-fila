@@ -44,9 +44,12 @@ const r = await pg.evaluate(async () => {
     document.querySelector('#pos-estado').value = 'aprovada'; document.querySelector('#pos-estado').dispatchEvent(new Event('change'));
     out.aprovadasVisiveis = document.querySelectorAll('[data-pos-linha]').length;
     out.revisor = /por Dra\. Teste/.test(document.body.innerText);
+    document.querySelector('#pos-estado').value = 'todos'; document.querySelector('#pos-estado').dispatchEvent(new Event('change'));
+    document.querySelector('#pos-exportar').click();
+    out.exportou = /Exportar resultado \(2\)/.test(document.body.innerText) && pag.ultimaExportacao.includes('abaixo de 20 kg — aprovada') && pag.ultimaExportacao.includes('Adultos — a conferir');
     return out;
 });
 console.log(r, erros);
-const ok = r.vazio && r.linhas === 2 && r.salvouBula && r.fraseNova && r.aprovadas === 1 && r.aprovadasVisiveis === 1 && r.revisor && !erros.length;
+const ok = r.vazio && r.linhas === 2 && r.salvouBula && r.fraseNova && r.aprovadas === 1 && r.aprovadasVisiveis === 1 && r.revisor && r.exportou && !erros.length;
 await nav.close(); srv.close();
 if (!ok) { console.error('FALHOU'); process.exit(1); } console.log('OK');

@@ -4,7 +4,7 @@
 // Nada disso chega ao médico ainda. Ver docs/bulasmed-bulas.md.
 import { extrairPosologiasDeSecoes } from '../utils/posologiaBula.js';
 import { parseFases } from '../utils/fasesPosologia.js';
-import { mesclarBula, editarComando, decidirItem, validarMeta, itensPlanos, contagem } from '../utils/posologiasBula.js';
+import { mesclarBula, editarComando, decidirItem, validarMeta, itensPlanos, contagem, exportarMarkdown } from '../utils/posologiasBula.js';
 import { paginar } from '../utils/paginacao.js';
 import { aprimorarCampoData } from './CampoData.js';
 
@@ -85,7 +85,8 @@ export class PosologiasBulaPage {
             <div class="flex flex-wrap items-center gap-2">
                 <input id="pos-busca" class="px-3 py-2 rounded-lg bg-slate-800 border border-slate-700 text-sm text-white" placeholder="Buscar medicação, rótulo ou trecho" value="${esc(this.busca)}">
                 ${sel('pos-estado', this.estado, ESTADOS.map(([k, t]) => [k, k === 'todos' ? `${t} (${todos.length})` : `${t} (${c[k] || 0})`]))}
-                <label class="flex items-center gap-2 text-xs text-slate-300"><input type="checkbox" id="pos-ok" class="sw" ${this.somenteOk ? 'checked' : ''}> só as que o leitor entendeu por inteiro</label></div>
+                <label class="flex items-center gap-2 text-xs text-slate-300"><input type="checkbox" id="pos-ok" class="sw" ${this.somenteOk ? 'checked' : ''}> só as que o leitor entendeu por inteiro</label>
+                <button id="pos-exportar" class="px-3 py-2 rounded-lg bg-slate-700 hover:bg-slate-600 text-white text-xs font-semibold disabled:opacity-40" ${lista.length ? '' : 'disabled'} title="Baixa o resultado da pesquisa (todas as páginas) em um arquivo">⬇ Exportar resultado (${lista.length})</button></div>
             <div class="space-y-2">${linhas}</div>
             <div class="flex items-center gap-3 text-xs text-slate-400">
                 <button class="px-2 py-1 rounded bg-slate-700 text-white disabled:opacity-40" id="pos-ant" ${p.pagina <= 1 ? 'disabled' : ''}>← Anterior</button>
@@ -111,6 +112,7 @@ export class PosologiasBulaPage {
         q('#pos-prox')?.addEventListener('click', () => { this.guardar(); this.pagina++; this.desenhar(); });
         const d = q('#pos-data'); if (d) { aprimorarCampoData(d); d.addEventListener('change', () => this.guardar()); }
         q('#pos-ler')?.addEventListener('click', () => this.lerProximas());
+        q('#pos-exportar')?.addEventListener('click', () => this.exportar());
         this.el.querySelectorAll('[data-pos-cmd]').forEach((i) => i.addEventListener('change', () => this.mudar(i.dataset.posCmd, (it) => editarComando(it, i.value))));
         for (const [attr, st] of [['data-pos-ap', 'aprovada'], ['data-pos-ds', 'descartada'], ['data-pos-vc', 'a_conferir']]) {
             this.el.querySelectorAll(`[${attr}]`).forEach((bt) => bt.addEventListener('click', () => {
@@ -119,6 +121,20 @@ export class PosologiasBulaPage {
                 this.mudar(bt.getAttribute(attr), (it) => decidirItem(it, st, { revisor: this.revisor, data: this.data }));
             }));
         }
+    }
+
+    /** Baixa a lista filtrada (todas as páginas) em Markdown, para o revisor compartilhar. */
+    exportar() {
+        const lista = this.itens();
+        const filtro = [this.estado !== 'todos' ? `situação ${ROTULO[this.estado]}` : '', this.somenteOk ? 'só as entendidas por inteiro' : '', this.busca ? `busca "${this.busca}"` : ''].filter(Boolean).join(', ');
+        const texto = exportarMarkdown(lista, { filtro, geradoEm: new Date().toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo' }) }, (cmd) => parseFases(cmd || '').frase);
+        this.ultimaExportacao = texto;
+        const url = URL.createObjectURL(new Blob([texto], { type: 'text/markdown;charset=utf-8' }));
+        const a = document.createElement('a');
+        a.href = url; a.download = `posologias-bulas-${hojeISO()}.md`;
+        document.body.appendChild(a); a.click(); a.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 1000);
+        this.toast?.success?.(`${lista.length} posologia(s) exportadas.`);
     }
 
     /** Aplica `fn` ao item e grava o documento da bula dele. */
