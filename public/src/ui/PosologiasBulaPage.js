@@ -2,7 +2,7 @@
 // Super Admin > Segurança > Posologias das bulas. Lê as bulas já coletadas (bula_texts), propõe posologias GERAIS (uma por
 // faixa de peso/idade/público, cada uma com seu rótulo) e deixa o revisor editar o comando da barra, aprovar ou descartar.
 // Nada disso chega ao médico ainda. Ver docs/bulasmed-bulas.md.
-import { extrairPosologiasDeSecoes } from '../utils/posologiaBula.js';
+import { extrairPosologiasDeSecoes, TIPOS } from '../utils/posologiaBula.js';
 import { parseFases } from '../utils/fasesPosologia.js';
 import { mesclarBula, editarComando, decidirItem, validarMeta, itensPlanos, contagem, exportarMarkdown } from '../utils/posologiasBula.js';
 import { paginar } from '../utils/paginacao.js';
@@ -20,7 +20,7 @@ export class PosologiasBulaPage {
     /** @param {{carregar?:Function, salvar?:Function, lerBulas?:Function, toast?:object, usuario?:string, uid?:string}} opcoes injetáveis para teste */
     constructor(container, { carregar = null, salvar = null, lerBulas = null, toast = null, usuario = '' } = {}) {
         this.el = container; this.carregarFn = carregar; this.salvarFn = salvar; this.lerFn = lerBulas; this.toast = toast;
-        this.usuario = usuario; this.docs = {}; this.busca = ''; this.estado = 'a_conferir'; this.pagina = 1; this.somenteOk = false;
+        this.usuario = usuario; this.docs = {}; this.busca = ''; this.estado = 'a_conferir'; this.tipo = 'posologia'; this.pagina = 1; this.somenteOk = false;
         this.revisor = usuario; this.data = hojeISO(); this.erro = ''; this.erro2 = ''; this.ultimo = null; this.acabou = false; this.lote = 30; this.lendo = false; this.relato = '';
     }
 
@@ -41,6 +41,7 @@ export class PosologiasBulaPage {
         const b = SEM(this.busca);
         return itensPlanos(this.docs).filter((i) =>
             (this.estado === 'todos' || i.status === this.estado)
+            && (this.tipo === 'todos' || i.tipo === this.tipo)
             && (!this.somenteOk || i.completo)
             && (!b || SEM(`${i.nome} ${i.label} ${i.trecho}`).includes(b)));
     }
@@ -51,16 +52,19 @@ export class PosologiasBulaPage {
         const lista = this.itens();
         const p = paginar(lista, this.pagina); this.pagina = p.pagina;
         const linhas = p.itens.map((i) => {
-            const r = parseFases(i.comando || '');
-            const pend = [...(r.desconhecidos || []).map((d) => `não entendi: ${d}`), ...(r.erros || [])];
+            const posologia = i.tipo === 'posologia';
+            const r = posologia ? parseFases(i.comando || '') : { frase: '' };
+            const desc = (r.desconhecidos || []);
+            const pend = posologia ? [...desc.slice(0, 6).map((d) => `não entendi: ${d}`), ...(desc.length > 6 ? [`… e mais ${desc.length - 6} palavra(s)`] : []), ...(r.erros || [])] : [];
             return `<div class="p-3 rounded-lg border border-slate-700 bg-slate-800/60 space-y-1.5" data-pos-linha="${esc(i.id)}">
                 <div class="flex items-start gap-2"><div class="flex-1 min-w-0">
                     <div class="text-sm font-semibold text-white">${esc(i.nome)}${i.label ? ` <span class="ml-1 px-2 py-0.5 rounded-full bg-indigo-500/20 text-indigo-200 text-xs">${esc(i.label)}</span>` : ''}</div>
                     <div class="text-xs text-slate-500">${esc(i.fonte || '?')} · ${esc(i.publico_bula || '?')}${i.data_bula ? ' · ' + esc(i.data_bula) : ''} · ${esc(i.secao || '')}${i.sumiu ? ' · <b class="text-amber-300">não aparece mais na bula</b>' : ''}</div></div>
                     <span class="text-xs px-2 py-1 rounded-full ${COR[i.status]} whitespace-nowrap">${ROTULO[i.status]}</span></div>
                 <div class="text-xs text-slate-300"><span class="text-slate-500">Trecho da bula:</span> ${esc(i.trecho)}</div>
-                <label class="block text-xs text-slate-400">Comando da barra<input data-pos-cmd="${esc(i.id)}" class="mt-1 w-full px-2 py-1.5 rounded bg-slate-900 border border-slate-700 text-sm text-white font-mono" value="${esc(i.comando)}"></label>
-                <div class="text-sm text-emerald-200">${esc(r.frase || '—')}</div>
+                ${posologia ? `<label class="block text-xs text-slate-400">Comando da barra<input data-pos-cmd="${esc(i.id)}" class="mt-1 w-full px-2 py-1.5 rounded bg-slate-900 border border-slate-700 text-sm text-white font-mono" value="${esc(i.comando)}"></label>
+                <div class="text-sm text-emerald-200">${esc(r.frase || '—')}</div>` : `<div class="text-xs text-sky-300">${esc(TIPOS[i.tipo] || i.tipo)}: ${esc(i.nota || '')}</div>`}
+                ${i.via_inferida ? '<div class="text-xs text-sky-300">Via oral inferida da apresentação da bula: confira.</div>' : ''}
                 ${pend.length ? `<div class="text-xs text-amber-300">⚠ ${esc(pend.join('; '))}</div>` : ''}
                 ${i.status !== 'a_conferir' ? `<div class="text-xs text-slate-500">${ROTULO[i.status][0].toUpperCase() + ROTULO[i.status].slice(1)} por ${esc(i.revisor)}, ${esc(br(i.data))}${i.obs ? ' · ' + esc(i.obs) : ''}</div>` : ''}
                 <div class="flex flex-wrap gap-2 pt-1">
@@ -84,6 +88,7 @@ export class PosologiasBulaPage {
                 ${this.erro2 ? `<div class="text-sm text-red-300">${esc(this.erro2)}</div>` : ''}</div>
             <div class="flex flex-wrap items-center gap-2">
                 <input id="pos-busca" class="px-3 py-2 rounded-lg bg-slate-800 border border-slate-700 text-sm text-white" placeholder="Buscar medicação, rótulo ou trecho" value="${esc(this.busca)}">
+                ${sel('pos-tipo', this.tipo, [['posologia', 'Posologias'], ['titulacao', 'Titulações'], ['excecao', 'Com exceção'], ['limite', 'Limites de dose'], ['ajuste', 'Ajustes renal/hepático'], ['todos', 'Todos os tipos']])}
                 ${sel('pos-estado', this.estado, ESTADOS.map(([k, t]) => [k, k === 'todos' ? `${t} (${todos.length})` : `${t} (${c[k] || 0})`]))}
                 <label class="flex items-center gap-2 text-xs text-slate-300"><input type="checkbox" id="pos-ok" class="sw" ${this.somenteOk ? 'checked' : ''}> só as que o leitor entendeu por inteiro</label>
                 <button id="pos-exportar" class="px-3 py-2 rounded-lg bg-slate-700 hover:bg-slate-600 text-white text-xs font-semibold disabled:opacity-40" ${lista.length ? '' : 'disabled'} title="Baixa o resultado da pesquisa (todas as páginas) em um arquivo">⬇ Exportar resultado (${lista.length})</button></div>
@@ -106,6 +111,7 @@ export class PosologiasBulaPage {
         const b = q('#pos-busca');
         b?.addEventListener('input', () => { this.guardar(); this.busca = b.value; this.pagina = 1; this.desenhar(); const n = q('#pos-busca'); n.focus(); n.setSelectionRange(n.value.length, n.value.length); });
         q('#pos-estado')?.addEventListener('change', (e) => { this.guardar(); this.estado = e.target.value; this.pagina = 1; this.desenhar(); });
+        q('#pos-tipo')?.addEventListener('change', (e) => { this.guardar(); this.tipo = e.target.value; this.pagina = 1; this.desenhar(); });
         q('#pos-lote')?.addEventListener('change', (e) => { this.lote = Number(e.target.value) || 30; });
         q('#pos-ok')?.addEventListener('change', (e) => { this.guardar(); this.somenteOk = e.target.checked; this.pagina = 1; this.desenhar(); });
         q('#pos-ant')?.addEventListener('click', () => { this.guardar(); this.pagina--; this.desenhar(); });
@@ -126,7 +132,7 @@ export class PosologiasBulaPage {
     /** Baixa a lista filtrada (todas as páginas) em Markdown, para o revisor compartilhar. */
     exportar() {
         const lista = this.itens();
-        const filtro = [this.estado !== 'todos' ? `situação ${ROTULO[this.estado]}` : '', this.somenteOk ? 'só as entendidas por inteiro' : '', this.busca ? `busca "${this.busca}"` : ''].filter(Boolean).join(', ');
+        const filtro = [this.tipo !== 'todos' ? (TIPOS[this.tipo] || this.tipo) : '', this.estado !== 'todos' ? `situação ${ROTULO[this.estado]}` : '', this.somenteOk ? 'só as entendidas por inteiro' : '', this.busca ? `busca "${this.busca}"` : ''].filter(Boolean).join(', ');
         const texto = exportarMarkdown(lista, { filtro, geradoEm: new Date().toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo' }) }, (cmd) => parseFases(cmd || '').frase);
         this.ultimaExportacao = texto;
         const url = URL.createObjectURL(new Blob([texto], { type: 'text/markdown;charset=utf-8' }));
@@ -154,7 +160,7 @@ export class PosologiasBulaPage {
             const { bulas, ultimo, acabou } = await this.lerFn({ n: this.lote, depois: this.ultimo });
             const grava = []; let achadas = 0;
             for (const bl of bulas) {
-                const ach = extrairPosologiasDeSecoes(bl.sections);
+                const ach = extrairPosologiasDeSecoes(bl.sections, { nome: bl.name });
                 if (!ach.length && !this.docs[bl.id]) continue;
                 const doc = mesclarBula(this.docs[bl.id] || null, bl, ach);
                 achadas += ach.length; grava.push({ id: bl.id, doc });

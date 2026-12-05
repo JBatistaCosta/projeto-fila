@@ -92,3 +92,55 @@ test('bula do banco (seções já separadas): só a seção de posologia entra',
     assert.deepEqual(extrairPosologiasDeSecoes([{ title: 'Indicações', text: 'x' }]), []);
     assert.deepEqual(extrairPosologiasDeSecoes(undefined), []);
 });
+
+import { tipoDaFrase, viaDaApresentacao } from './posologiaBula.js';
+const secPos = (txt, apres = '') => [
+    ...(apres ? [{ title: '3. APRESENTAÇÕES', text: apres }] : []),
+    { title: '8. POSOLOGIA E MODO DE USAR', text: txt },
+];
+test('limite, ajuste e titulação não viram prescrição (sem comando nem frase)', () => {
+    assert.equal(tipoDaFrase('A dose máxima recomendada é 20 mg uma vez ao dia.'), 'limite');
+    assert.equal(tipoDaFrase('Caso seja necessário, a dose pode ser aumentada para 10 mg uma vez ao dia.'), 'titulacao');
+    assert.equal(tipoDaFrase('Em pacientes com insuficiência renal grave, recomenda-se não exceder 10 mg por dia.'), 'ajuste');
+    assert.equal(tipoDaFrase('Adultos: 1 comprimido 2 vezes ao dia.'), 'posologia');
+    const r = extrairPosologiasDeSecoes(secPos([
+        'A dose máxima recomendada é 20 mg uma vez ao dia.',
+        'Caso seja necessário, a dose pode ser aumentada para 10 mg uma vez ao dia.',
+        'Em pacientes com insuficiência renal grave, recomenda-se não exceder 10 mg por dia.',
+    ].join('\n')));
+    assert.deepEqual(r.map((x) => x.tipo), ['limite', 'titulacao', 'ajuste']);
+    assert.ok(r.every((x) => x.comando === '' && x.frase === '' && !x.completo && x.nota));
+});
+test('enfeites da bula e nome do medicamento não viram "não entendi"; indicação vira rótulo', () => {
+    const r = extrairPosologiasDeSecoes(secPos([
+        'Adultos: Para ambas as indicações a dosagem é 5 mg uma vez ao dia, por via oral.',
+        'Para dor pós-operatória, a dose recomendada é de 40mg por via oral, uma vez ao dia, durante 5 dias.',
+        'O Exemplol deve ser tomado 1 comprimido por via oral 2 vezes ao dia.',
+    ].join('\n')), { nome: 'Exemplol' });
+    assert.deepEqual(r.map((x) => x.label), ['Adultos', 'dor pós-operatória', 'Geral']);
+    assert.ok(r.every((x) => x.desconhecidos.length === 0), JSON.stringify(r.map((x) => x.desconhecidos)));
+});
+test('"diários" e "próximos N dias" são entendidos nas fases', () => {
+    const [x] = extrairPosologiasDeSecoes(secPos('Em crises agudas de gota a dose recomendada é de 40mg por via oral, uma vez ao dia, durante 2 dias e, em seguida, 20mg diários durante os próximos 5 dias.'));
+    assert.equal(x.label, 'crises agudas de gota');
+    assert.deepEqual(x.desconhecidos, []);
+    assert.match(x.frase, /40 mg.*2 dias.*20 mg.*1 vez ao dia.*5 dias/s);
+});
+test('via oral só é inferida da apresentação quando é claramente oral', () => {
+    assert.equal(viaDaApresentacao([{ title: 'APRESENTAÇÕES', text: 'Comprimidos de 5 mg' }]), 'vo');
+    assert.equal(viaDaApresentacao([{ title: 'APRESENTAÇÕES', text: 'Solução injetável e comprimidos' }]), '');
+    assert.equal(viaDaApresentacao([{ title: 'APRESENTAÇÕES', text: 'Pomada' }]), '');
+    assert.equal(viaDaApresentacao([]), '');
+    const [com] = extrairPosologiasDeSecoes(secPos('Adultos: 1 comprimido 2 vezes ao dia.', 'Comprimidos de 5 mg'));
+    assert.equal(com.viaInferida, true);
+    assert.match(com.frase, /por via oral/);
+    assert.match(com.nota, /inferida/);
+    const [sem] = extrairPosologiasDeSecoes(secPos('Adultos: 1 comprimido 2 vezes ao dia.'));
+    assert.equal(sem.viaInferida, false);
+    assert.ok(sem.avisos.some((a) => /Falta a via/.test(a)));
+});
+test('palavras não entendidas aparecem resumidas', () => {
+    const [x] = extrairPosologiasDeSecoes(secPos('Adultos: tomar 1 comprimido por via oral 2 vezes ao dia conforme alfa beta gama delta epsilon zeta eta theta.'));
+    assert.ok(x.avisos.some((a) => /e mais \d+ palavra/.test(a)));
+    assert.ok(x.avisos.length <= 8);
+});

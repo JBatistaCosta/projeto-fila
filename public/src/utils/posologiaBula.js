@@ -62,20 +62,71 @@ export function frasesDe(texto) {
  * @param {string} texto texto da bula (pdftotext ou texto colado)
  * @returns {{secao:string, label:string, publico:string, faixa:{cond:object,texto:string}|null, trecho:string, comando:string, frase:string, completo:boolean, desconhecidos:string[], avisos:string[]}[]}
  */
-export function extrairPosologias(texto) {
+export function extrairPosologias(texto, opcoes = {}) {
     const secoes = dividirSecoes(texto).filter((s) => SECAO_POSOLOGIA.test(s.title));
-    return daSecoes(secoes.length ? secoes : dividirSecoes(texto)); // sem título reconhecível: tenta o texto todo
+    return daSecoes(secoes.length ? secoes : dividirSecoes(texto), opcoes); // sem título reconhecível: tenta o texto todo
 }
 
 /**
  * Mesmo leitor, para bulas já separadas em seções (documento `bula_texts` do banco: `sections: [{title, text}]`).
  * Só as seções de posologia entram; sem seção reconhecida, devolve lista vazia (não chuta).
  */
-export function extrairPosologiasDeSecoes(sections = []) {
-    return daSecoes((sections || []).filter((s) => SECAO_POSOLOGIA.test(String(s?.title || ''))).map((s) => ({ title: String(s.title), text: String(s.text || '') })));
+export function extrairPosologiasDeSecoes(sections = [], { nome = '' } = {}) {
+    return daSecoes((sections || []).filter((s) => SECAO_POSOLOGIA.test(String(s?.title || ''))).map((s) => ({ title: String(s.title), text: String(s.text || '') })), { nome, via: viaDaApresentacao(sections) });
 }
 
-function daSecoes(base) {
+// Tipos de frase da seção de posologia. Só "posologia" vira comando da barra; os outros são mostrados com o trecho e uma nota,
+// porque virar frase de prescrição seria enganoso (ex.: "caso necessário, a dose pode ser aumentada para 10 mg").
+const RE_AJUSTE = /insufici[eê]ncia\s+(?:renal|hep[aá]tica)|clearance|depura[cç][aã]o\s+da\s+creatinina|fun[cç][aã]o\s+(?:renal|hep[aá]tica)|hemodi[aá]lise|disfun[cç][aã]o\s+(?:renal|hep[aá]tica)/i;
+const RE_LIMITE = /\bdose\s+(?:di[aá]ria\s+)?m[aá]xima\b|\bm[aá]ximo\s+de\b|\bn[aã]o\s+(?:se\s+)?(?:deve\s+|devem\s+)?exceder\b|\bat[eé]\s+(?:um\s+|a\s+dose\s+)?m[aá]xim[oa]\b|\bexceder\b/i;
+const RE_TITULACAO = /\baument(?:ad|ar|o)|\bincremento|\bgradualmente|\bap[oó]s\s+(?:uma|1|\d+)\s+semanas?\b|\bescalon|\b\d+[ªa]\s+(?:a\s+\d+[ªa]\s+)?semana\b|\bcaso\s+(?:seja\s+)?necess[aá]rio\b/i;
+const RE_EXCECAO = /\bexceto\b|\bsalvo\b|\bcom\s+exce[cç][aã]o\b/i;
+const NOTAS = {
+    excecao: 'Frase com exceção ("exceto…"): estruture à mão, uma posologia por situação.',
+    limite: 'Limite de dose (dose máxima): não é uma prescrição; serve para o aviso de dose máxima.',
+    ajuste: 'Ajuste por função renal ou hepática: não é uma prescrição geral; estruture à mão.',
+    titulacao: 'Aumento ou titulação de dose: estruture em fases à mão (ex.: 1,25mg 1x/dia 1s > 2,5mg 1x/dia 1s).',
+};
+export const TIPOS = { posologia: 'Posologia', excecao: 'Com exceção', titulacao: 'Titulação', limite: 'Limite de dose', ajuste: 'Ajuste renal/hepático' };
+
+/** ajuste | limite | excecao | titulacao | posologia (nesta ordem de prioridade). */
+export function tipoDaFrase(f) {
+    if (RE_AJUSTE.test(f)) return 'ajuste';
+    if (RE_LIMITE.test(f)) return 'limite';
+    if (RE_EXCECAO.test(f)) return 'excecao';
+    if (RE_TITULACAO.test(f)) return 'titulacao';
+    return 'posologia';
+}
+
+/** Tira o enfeite que não é posologia ("a dose recomendada é de", "recomenda-se", nome do medicamento). */
+function limpaFrase(f, nome = '') {
+    let t = f;
+    for (const w of String(nome || '').split(/\s+/).filter((x) => x.length >= 4)) t = t.replace(new RegExp(`\\b${w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\b`, 'gi'), ' ');
+    return t
+        .replace(/\b(?:a\s+)?(?:dose|dosagem)(?:\s+(?:inicial|recomendada|usual|habitual|di[aá]ria|de\s+manuten[cç][aã]o))*\s+(?:[eé]|ser[aá]|deve\s+ser)(?:\s+de)?\s*/gi, ' ')
+        .replace(/\b(?:deve|devem|pode|podem)\s+ser\s+(?:tomad|administrad|utilizad|ingerid)[oa]s?\b/gi, ' ')
+        .replace(/\bfase\s+de\s+titula[cç][aã]o\b/gi, ' ')
+        .replace(/\brecomenda-se\b|\bpara\s+(?:ambas|todas)\s+as\s+indica[cç][oõ]es,?/gi, ' ')
+        .replace(/\s+/g, ' ').replace(/\s+([,.;:])/g, '$1').trim();
+}
+
+/** Indicação no começo ("Para dor pós-operatória, ..."; "Em crises agudas de gota a dose..."): vira rótulo. */
+function indicacaoDe(f) {
+    const m = f.match(/^(?:Para|Em|No|Na|Nos|Nas)\s+([^,\d(]{3,80}?)(?:,\s*|\s+(?=a\s+(?:dose|dosagem)\b))/i);
+    return m && !/^(?:todas|ambas)\b/i.test(m[1]) ? { rotulo: m[1].trim(), resto: f.slice(m[0].length) } : null;
+}
+
+/** 'vo' só quando a apresentação é claramente oral (comprimido, cápsula, solução oral…) e nada indica outra via. */
+export function viaDaApresentacao(sections = []) {
+    const t = (sections || []).filter((s) => /apresenta|forma farmac|composi/i.test(String(s?.title || ''))).map((s) => String(s.text || '')).join(' ');
+    if (!t) return '';
+    if (/injet|ampola|frasco-ampola|pomada|creme|gel\b|col[ií]rio|oft[aá]lmic|otol[oó]gic|supositor|inalat|spray|adesivo|transd[eé]rmic|nasal/i.test(t)) return '';
+    return /comprimid|c[aá]psula|dr[aá]gea|solu[cç][aã]o\s+oral|suspens[aã]o\s+oral|xarope|gotas\s+orais/i.test(t) ? 'vo' : '';
+}
+
+const resumoDesconhecidos = (d) => (d.length > 6 ? [...d.slice(0, 6).map((x) => `não entendi: ${x}`), `… e mais ${d.length - 6} palavra(s) não entendida(s)`] : d.map((x) => `não entendi: ${x}`));
+
+function daSecoes(base, { nome = '', via = '' } = {}) {
     const achados = [];
     for (const s of base) {
         for (const f of frasesDe(s.text)) {
@@ -83,13 +134,26 @@ function daSecoes(base) {
             // rótulo de público no começo ('Adultos: ...') não faz parte da posologia; fica no relatório
             const rot = f.match(/^([A-Za-zÀ-ú][A-Za-zÀ-ú ]{2,40}):\s+(?=\S)/);
             const semRot = rot ? f.slice(rot[0].length) : f;
-            const fx = extrairFaixa(semRot);
-            const r = interpretarPosologia(fx ? fx.resto : semRot);
+            const tipo = tipoDaFrase(semRot);
+            const base0 = { secao: s.title.trim(), tipo, publico: rot ? rot[1].trim() : '', trecho: f.slice(0, 500) };
+            if (tipo !== 'posologia') {
+                achados.push({ ...base0, faixa: null, label: [base0.publico, TIPOS[tipo]].filter(Boolean).join(' · '), comando: '', frase: '', completo: false, desconhecidos: [], avisos: [], nota: NOTAS[tipo], viaInferida: false });
+                continue;
+            }
+            const ind = indicacaoDe(semRot);
+            const limpa = limpaFrase(ind ? ind.resto : semRot, nome);
+            const fx = extrairFaixa(limpa);
+            const alvo = fx ? fx.resto : limpa;
+            let r = interpretarPosologia(alvo);
+            let viaInferida = false;
+            if (via && /Falta a via/.test((r.resultado?.erros || []).join(' '))) { const r2 = interpretarPosologia(`por via oral ${alvo.replace(/[.;]\s*$/, '')}`); if (r2.resultado?.frase) { r = r2; viaInferida = true; } }
+            const desconhecidos = r.desconhecidos || [];
             achados.push({
-                secao: s.title.trim(), publico: rot ? rot[1].trim() : '', faixa: fx ? { cond: fx.cond, texto: describeCondition(fx.cond) } : null,
-                label: [rot ? rot[1].trim() : '', fx ? rotuloFaixa(fx.cond) : ''].filter(Boolean).join(' · '),
-                trecho: f.slice(0, 500), comando: r.comando || '', frase: r.resultado?.frase || '',
-                completo: !!r.completo, desconhecidos: r.desconhecidos || [], avisos: [...(r.avisos || []), ...(r.resultado?.erros || [])],
+                ...base0, faixa: fx ? { cond: fx.cond, texto: describeCondition(fx.cond) } : null,
+                label: [base0.publico, ind?.rotulo || '', fx ? rotuloFaixa(fx.cond) : '', /\bdose\s+inicial\b/i.test(semRot) ? 'Dose inicial' : '', /\bmanuten[cç][aã]o\b/i.test(semRot) ? 'Manutenção' : ''].filter(Boolean).join(' · ') || 'Geral',
+                comando: r.comando || '', frase: r.resultado?.frase || '', completo: !!r.completo, desconhecidos,
+                avisos: [...resumoDesconhecidos(desconhecidos), ...(r.avisos || []), ...(r.resultado?.erros || [])], viaInferida,
+                nota: viaInferida ? 'Via oral inferida da apresentação da bula (comprimido/cápsula/solução oral): confira.' : '',
             });
         }
     }
@@ -103,7 +167,7 @@ export function relatorioMarkdown(nome, achados) {
     linhas.push('| Situação | Rótulo (label) | Trecho da bula | Linha da barra | Frase gerada | Pendências |', '|---|---|---|---|---|---|');
     const cel = (t) => String(t || '').replace(/\|/g, '/').replace(/\n/g, ' ');
     for (const a of achados) {
-        linhas.push(`| ${a.completo ? 'OK' : 'revisar'} | ${cel(a.label)} | ${cel(a.trecho)} | \`${cel(a.comando)}\` | ${cel(a.frase)} | ${cel([...a.desconhecidos.map((d) => `não entendi: ${d}`), ...a.avisos].join('; '))} |`);
+        linhas.push(`| ${a.tipo && a.tipo !== 'posologia' ? TIPOS[a.tipo] : a.completo ? 'OK' : 'revisar'} | ${cel(a.label)} | ${cel(a.trecho)} | ${a.comando ? `\`${cel(a.comando)}\`` : '—'} | ${cel(a.frase)} | ${cel([...a.avisos, a.nota].filter(Boolean).join('; '))} |`);
     }
     return linhas.concat(['']).join('\n');
 }
