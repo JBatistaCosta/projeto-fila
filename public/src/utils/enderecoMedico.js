@@ -5,7 +5,7 @@
 const txt = (v) => String(v ?? '').replace(/\s+/g, ' ').trim();
 const digitos = (v) => String(v ?? '').replace(/\D/g, '');
 
-export const CAMPOS_ENDERECO = ['cep', 'logradouro', 'numero', 'complemento', 'bairro', 'cidade', 'uf', 'referencia'];
+export const CAMPOS_ENDERECO = ['cep', 'logradouro', 'numero', 'complemento', 'bairro', 'cidade', 'uf', 'referencia', 'ibge'];   // ibge: código do município (7 números), vem da busca de CEP
 
 /** 62170000 → 62170-000 (aceita texto já formatado). */
 export function mascaraCep(v) {
@@ -19,6 +19,7 @@ export function normalizarEndereco(raw = {}) {
     const out = {};
     for (const k of CAMPOS_ENDERECO) out[k] = txt(raw?.[k]);
     out.cep = digitos(out.cep).slice(0, 8);
+    out.ibge = digitos(out.ibge).slice(0, 7);
     out.uf = out.uf.toUpperCase();
     return out;
 }

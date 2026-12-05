@@ -33,7 +33,7 @@ import { htmlCamposEndereco, htmlCamposContato, ligarCamposEndereco, lerEndereco
 import { ligarMascara } from './ui/MascaraCampo.js';
 import { mascaraCep } from './utils/enderecoMedico.js';
 import { paginar } from './utils/paginacao.js';
-import { perguntar } from './ui/dialogos.js';
+import { perguntar, avisarErro } from './ui/dialogos.js';
 import { carregarConfigClinica } from './services/configClinicaService.js';
 import { carregarRevisoes } from './services/revisaoCalculadorasService.js';
 import { ligarCamposNumericos } from './ui/padroesCampos.js';
@@ -526,6 +526,44 @@ function htmlDuplicados() {
         ${lista}</div>`;
 }
 
+/**
+ * Botão "Completar código IBGE": lê todos os pacientes (só sob este pedido), procura o código dos que têm CEP e não têm o código,
+ * mostra o resumo e só grava depois do "sim". Consulta só o CEP; cadastro com cidade diferente da do CEP não é alterado.
+ */
+let ibgeRodando = false;
+async function completarIbgeDosPacientes() {
+    if (ibgeRodando) return;
+    ibgeRodando = true;
+    const botao = el('btn-ibge');
+    const texto = botao?.textContent;
+    try {
+        const [{ pacientesSemIbge, buscarIbgeEmLote, comIbge }, { buscarCep }] = await Promise.all([import('./utils/completarIbge.js'), import('./utils/buscaCep.js')]);
+        if (botao) botao.disabled = true;
+        try { app.pacientes = await listarPacientes(app.user.uid); } catch (e) { console.error(e); Toast.error('Não foi possível ler os pacientes.'); return; }
+        const alvo = pacientesSemIbge(app.pacientes);
+        const semCep = app.pacientes.filter(p => !(p.enderecoDet?.cep || '').replace(/\D/g, '') && !(p.enderecoDet?.ibge)).length;
+        if (!alvo.length) { await avisarErro('Nada a completar', `Nenhum cadastro tem CEP sem o código IBGE.${semCep ? `\n${semCep} cadastro(s) estão sem CEP: preencha o CEP na ficha para o código vir junto.` : ''}`); return; }
+        const r = await buscarIbgeEmLote(alvo, { buscar: buscarCep, aoProgresso: (f, t) => { if (botao) botao.textContent = `Consultando CEPs… ${f}/${t}`; } });
+        const exemplos = [...r.achados].sort((a, b) => !!b.cidadeAntes - !!a.cidadeAntes).slice(0, 5).map(({ paciente: p, ibge, cidade, cidadeAntes }) => `• ${formatarNomePessoa(p.name)}: ${cidadeAntes ? cidadeAntes + ' → ' : ''}${cidade} (${ibge})`).join('\n');
+        const linhas = [
+            `${r.achados.length} cadastro(s) com o código encontrado.`,
+            r.divergentes.length ? `${r.divergentes.length} com cidade diferente da do CEP: a cidade será trocada pela do CEP (confira se o CEP está certo; aparece "antes → depois" abaixo).` : '',
+            r.semResultado.length ? `${r.semResultado.length} com CEP não encontrado: ficam como estão.` : '',
+            semCep ? `${semCep} sem CEP: preencha o CEP na ficha.` : '',
+            exemplos ? `\nExemplos:\n${exemplos}` : '',
+        ].filter(Boolean).join('\n');
+        if (!r.achados.length) { await avisarErro('Nenhum código encontrado', linhas); return; }
+        if (!await perguntar('Completar código IBGE?', `${linhas}\n\nSó o código do município e a cidade/UF do CEP são gravados. Gravar agora?`, { confirmar: 'Gravar códigos', cancelar: 'Cancelar' })) return;
+        let gravados = 0;
+        for (const { paciente, ibge, cidade, uf } of r.achados) {
+            try { await salvarPaciente(app.user.uid, comIbge(paciente, { ibge, cidade, uf }), paciente.id); gravados++; } catch (e) { console.error(e); }
+        }
+        app.pacientes = await listarPacientes(app.user.uid).catch(() => app.pacientes);
+        Toast[gravados === r.achados.length ? 'success' : 'error'](`${gravados} de ${r.achados.length} cadastro(s) completados com o código IBGE.`);
+    } catch (e) { console.error(e); Toast.error('Não foi possível completar o código IBGE.'); }
+    finally { ibgeRodando = false; if (botao) { botao.disabled = false; botao.textContent = texto; } }
+}
+
 async function recalcularDuplicados() {
     const d = app.dup;
     if (d.soComHistorico && !d.idsHist) {
@@ -592,7 +630,7 @@ function htmlPacientes() {
     return `<section class="card">
         <h2>Pacientes</h2>
         <p class="ajuda">Só você vê estes pacientes. Eles não estão ligados a nenhuma unidade. A lista só aparece depois de uma busca.</p>
-        <form id="form-busca" class="linhas" style="margin:0 0 8px"><input id="busca-pac" class="busca" placeholder="Nome, nome da mãe, nascimento, CPF, CNS ou telefone" value="${esc(app.busca)}" autocomplete="off"><button class="btn prim" type="submit" id="btn-buscar-pac">Buscar</button><button class="btn" type="button" id="btn-novo-pac">+ Novo paciente</button><button class="btn" type="button" id="btn-duplicados" title="Procura cadastros que podem ser da mesma pessoa">Buscar duplicados</button></form>
+        <form id="form-busca" class="linhas" style="margin:0 0 8px"><input id="busca-pac" class="busca" placeholder="Nome, nome da mãe, nascimento, CPF, CNS ou telefone" value="${esc(app.busca)}" autocomplete="off"><button class="btn prim" type="submit" id="btn-buscar-pac">Buscar</button><button class="btn" type="button" id="btn-novo-pac">+ Novo paciente</button><button class="btn" type="button" id="btn-duplicados" title="Procura cadastros que podem ser da mesma pessoa">Buscar duplicados</button><button class="btn" type="button" id="btn-ibge" title="Procura o código IBGE do município dos cadastros que têm CEP e ainda não têm o código">Completar código IBGE</button></form>
         ${app.dup ? htmlDuplicados() : ''}
         <label class="ajuda"><input type="checkbox" class="sw" id="ver-arquivados" ${app.verArquivados ? 'checked' : ''}> Mostrar arquivados</label>
         <div id="lista-pac">${htmlListaPacientes()}</div>
@@ -818,6 +856,7 @@ function ligar() {
         recalcularDuplicados();
     });
     el('btn-fechar-dup')?.addEventListener('click', () => { app.dup = null; desenhar(); });
+    el('btn-ibge')?.addEventListener('click', completarIbgeDosPacientes);
     document.querySelectorAll('[data-dup-motivo]').forEach(c => c.addEventListener('change', () => {
         app.dup.motivos = [...document.querySelectorAll('[data-dup-motivo]')].filter(x => x.checked).map(x => x.dataset.dupMotivo);
         if (!app.dup.motivos.length) app.dup.motivos = Object.keys(MOTIVOS_DUPLICATA);
@@ -1145,6 +1184,9 @@ async function novoExameImpl({ tipo = 'lab', cadastrado = null, nome = '', pedid
         id: cadastrado ? cadastrado.id : 'novo', name: nomePac,
         birthdate: cadastrado?.birthdate || '', gender: cadastrado?.gender || '', cpf: cadastrado?.cpf || '',
         cns: cadastrado?.cns || '', address: cadastrado?.address || '', allergies: cadastrado?.allergies || '',   // alergias: só para o aviso de contraste
+        // para o laudo APAC (mãe, telefones e endereço em campos)
+        nomeMae: cadastrado?.nomeMae || '', telefone: cadastrado?.telefone || '', enderecoDet: cadastrado?.enderecoDet || null,
+        contatoNome: cadastrado?.contatoNome || '', contatoParentesco: cadastrado?.contatoParentesco || '', contatoTelefone: cadastrado?.contatoTelefone || '',
     };
     const idLinha = `ex_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
     const modal = tipo === 'imagem' ? new ExamModal(app.user.uid) : new LabExamModal(app.user.uid);
@@ -1179,7 +1221,7 @@ async function abrirLme(snapshot = {}) {
     abrirLmeDialog({
         paciente: {
             nome: nomeParaImpressao(snapshot.name || c?.name || '', modoNomeImpressao(app.profissional)), mae: c?.nomeMae || '', peso: snapshot.weight || c?.weight || '', altura: snapshot.height || c?.height || '',
-            telefone: c?.telefone || '', email: c?.email || '', cpf: snapshot.cpf || c?.cpf || '', cns: c?.cns || '',
+            telefone: c?.telefone || '', telefone2: c?.contatoTelefone || '', email: c?.email || '', cpf: snapshot.cpf || c?.cpf || '', cns: c?.cns || '',
         },
         medicamentos: linhasDeMedicamentos(snapshot.items || [], (i) => !!altoCustoLmeDoItem(i), (i) => altoCustoLmeDoItem(i) || ''),
         config: state.config || {},

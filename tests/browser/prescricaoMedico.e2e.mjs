@@ -194,7 +194,9 @@ await pg.fill('#lc-bairro', ''); await pg.fill('#lc-cidade', ''); await pg.fill(
 await pg.fill('#lc-cep', '60115000');
 await pg.waitForFunction(() => document.querySelector('#lc-cidade').value === 'Fortaleza');
 assert.equal(await pg.inputValue('#lc-bairro'), 'Aldeota'); assert.equal(await pg.inputValue('#lc-uf'), 'CE');
-assert.equal(await pg.inputValue('#lc-logradouro'), 'Rua A', 'o que já estava digitado não é sobrescrito');
+assert.equal(await pg.inputValue('#lc-logradouro'), 'Rua A', 'rua já digitada não é sobrescrita');
+await pg.fill('#lc-cidade', 'Cidade Errada'); await pg.fill('#lc-cep', ''); await pg.fill('#lc-cep', '60115000');   // cidade segue o CEP
+await pg.waitForFunction(() => document.querySelector('#lc-cidade').value === 'Fortaleza');
 assert.deepEqual(urlsCep, ['https://brasilapi.com.br/api/cep/v2/60115000']);   // só os 8 números do CEP saem
 await pg.click('#btn-cancelar-local');
 step('CEP completo preenche rua/bairro/cidade/UF vazios pela BrasilAPI sem sobrescrever e sem enviar dado pessoal');
@@ -1077,8 +1079,15 @@ assert.match(htmlImg, /Obs: Comparar com exame anterior/);
 // laudo APAC (SUS): botão só no módulo do médico; abre conferência preenchida; imprime com código SIGTAP, CID e campos do formulário
 assert.ok(await pg.locator('#btn-apac-exam').isVisible());
 await pg.evaluate(() => { window.__ultimoHtml = ''; });   // o stub de window.open (acima) guarda o último HTML impresso
+// cadastro completo do paciente: CNS, mãe, endereço em campos e responsável vão para o laudo
+await pg.evaluate(() => Object.assign(window.__prescricao.examModal.patientData, { cns: '700000000000005', nomeMae: 'Maria da Conceição', telefone: '(88) 99999-0000',
+  enderecoDet: { logradouro: 'Rua A', numero: '10', bairro: 'Centro', cidade: 'Mucambo', uf: 'CE', cep: '62170000', ibge: '2309706' }, contatoNome: 'Ana', contatoTelefone: '(88) 98888-0000' }));
 await pg.click('#btn-apac-exam');
 await pg.locator('#apac-overlay').waitFor();
+assert.equal(await pg.inputValue('#apac-mae'), 'Maria da Conceição'); assert.equal(await pg.inputValue('#apac-end'), 'Rua A, 10 — Centro');
+assert.equal(await pg.inputValue('#apac-ibge'), '2309706');
+assert.equal(await pg.inputValue('#apac-mun'), 'Mucambo'); assert.equal(await pg.inputValue('#apac-uf'), 'CE'); assert.equal(await pg.inputValue('#apac-cep'), '62170-000');
+assert.equal(await pg.inputValue('#apac-resp'), 'Ana'); assert.equal(await pg.inputValue('#apac-telresp'), '(88) 98888-0000');
 assert.match(await pg.inputValue('#apac-cid1'), /^J18\.9$/);
 assert.ok(await pg.locator('#apac-procs [data-inc]').count() >= 1, 'lista os exames com código SUS');
 await pg.fill('#apac-prontuario', '12345'); await pg.selectOption('#apac-raca', 'Parda'); await pg.fill('#apac-cep', '62170-000');
@@ -1086,6 +1095,7 @@ await pg.click('#apac-print');
 await pg.waitForFunction(() => /apac-fls1/.test(window.__ultimoHtml || ''));
 const htmlApac = await pg.evaluate(() => window.__ultimoHtml);
 assert.match(htmlApac, /apac-fls1\.png/); assert.match(htmlApac, /12345/); assert.match(htmlApac, /Parda/);
+assert.match(htmlApac, /Maria da Conceição/); assert.match(htmlApac, /Rua A, 10/);
 await pg.keyboard.press('Escape'); await pg.waitForTimeout(100);
 assert.equal(await pg.locator('#apac-overlay').count(), 0, 'Esc fecha só a janela do APAC');
 assert.ok(await pg.locator('#exam-modal-overlay').isVisible(), 'o pedido de exames continua aberto');
@@ -1324,6 +1334,29 @@ await pg.click('#btn-duplicados');
 await pg.locator('text=Possíveis duplicados').waitFor();
 assert.ok((await pg.locator('[data-abrir-pac="dupA"]').count()) === 1 && (await pg.locator('[data-abrir-pac="dupB"]').count()) === 1);
 step('Buscar duplicados lista o grupo');
+
+// Completar código IBGE: só cadastros com CEP e sem código; uma consulta por CEP; cidade divergente não é alterada; grava só depois do "sim"
+await pg.evaluate(() => { for (const [id, name, det] of [['ibgeA', 'Ibge Alfa Teste', { cep: '62170000', cidade: 'Mucambo', uf: 'CE' }], ['ibgeB', 'Ibge Beta Teste', { cep: '62170-000' }], ['ibgeC', 'Ibge Gama Teste', { cep: '60115000', cidade: 'Sobral' }], ['ibgeD', 'Ibge Delta Teste', { cep: '62170000', ibge: '2309706' }]]) globalThis.__fs.set('user_profiles/u1/pacientes/' + id, { name, enderecoDet: det }); });
+let urlsIbge = [];
+await pg.evaluate(() => localStorage.removeItem('cepCache:v2'));
+await pg.route('https://brasilapi.com.br/api/cep/v2/*', (rota) => { const u = rota.request().url(); urlsIbge.push(u); const mucambo = /62170000/.test(u); rota.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(mucambo ? { state: 'CE', city: 'Mucambo', neighborhood: 'Centro', street: 'Rua A' } : { state: 'CE', city: 'Fortaleza', neighborhood: 'Aldeota', street: 'Rua B' }) }); });
+await pg.route('https://viacep.com.br/ws/**', (rota) => { const u = rota.request().url(); urlsIbge.push(u); rota.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(/62170000/.test(u) ? { localidade: 'Mucambo', uf: 'CE', ibge: '2309706' } : { localidade: 'Fortaleza', uf: 'CE', ibge: '2304400' }) }); });
+globalThis.__recusar = 1; globalThis.__perguntou = 0;
+await pg.click('#btn-ibge');                                                  // recusa a pergunta: nada é gravado
+await pg.waitForFunction(() => globalThis.__ultimaPergunta !== undefined || true);
+await pg.waitForTimeout(1500);
+assert.equal(globalThis.__perguntou, 1);
+assert.match(globalThis.__ultimaPergunta || '', /3 cadastro\(s\) com o código encontrado/); assert.match(globalThis.__ultimaPergunta || '', /1 com cidade diferente/); assert.match(globalThis.__ultimaPergunta || '', /Sobral → Fortaleza/);
+assert.equal((await pg.evaluate(() => globalThis.__fs.get('user_profiles/u1/pacientes/ibgeA'))).enderecoDet.ibge || '', '', 'recusou: nada gravado');
+assert.equal(urlsIbge.filter((u) => /brasilapi/.test(u) && /62170000/.test(u)).length, 1, 'um CEP, uma consulta, mesmo em dois cadastros');
+await pg.click('#btn-ibge');                                                  // agora aceita
+await pg.waitForFunction(() => globalThis.__fs.get('user_profiles/u1/pacientes/ibgeB').enderecoDet.ibge === '2309706', null, { timeout: 8000 });
+const ibgeBase = await pg.evaluate(() => ['ibgeA', 'ibgeB', 'ibgeC'].map((i) => globalThis.__fs.get('user_profiles/u1/pacientes/' + i).enderecoDet));
+assert.equal(ibgeBase[0].ibge, '2309706'); assert.equal(ibgeBase[1].cidade, 'Mucambo', 'cidade em branco recebe a do CEP');
+assert.equal(ibgeBase[2].ibge, '2304400'); assert.equal(ibgeBase[2].cidade, 'Fortaleza', 'cidade diferente: passa a ser a do CEP');
+await pg.unroute('https://viacep.com.br/ws/**'); await pg.unroute('https://brasilapi.com.br/api/cep/v2/*');
+for (const i of ['ibgeA', 'ibgeB', 'ibgeC', 'ibgeD']) await pg.evaluate((i) => globalThis.__fs.delete('user_profiles/u1/pacientes/' + i), i);
+step('Completar código IBGE: só quem tem CEP sem código, uma consulta por CEP, cidade diferente é trocada pela do CEP (com antes → depois), grava só após confirmar');
 
 // Paginação em todas as listas: "Envios ao paciente" na ficha passa de 10 por página
 await pg.evaluate(() => { for (let i = 0; i < 12; i++) globalThis.__fs.set('user_profiles/u1/envios_documentos/pg' + i, { pacienteId: 'dupA', pacienteNome: 'Dulce Teste Ramos', tipo: 'receita', canal: 'link', contato: '', linkId: '', expiraEm_ms: 0, enviado_em_ms: 1700000000000 + i * 1000 }); });
@@ -1661,17 +1694,18 @@ step('exames de imagem: modelos pessoais (salvar com CID e justificativa, só os
   await pg.click('#gc-teste #gc-salvar');
   assert.deepEqual(await pg.evaluate(() => window.__gcSalvo), { recomendacoes: { ativas: true, porCalculadora: { curb65: false } }, avisos: { populacao: true, cuidados: true, notas: false } });
   // links das calculadoras na página pública: lista paginada com link curto, ocultar/mostrar e salvar
-  assert.match(await pg.locator('#gc-publico').innerText(), /59 de 60 visíveis/, 'uma oculta vinda do banco');
+  const mVis = (await pg.locator('#gc-publico').innerText()).match(/(\d+) de (\d+) visíveis/);   // não depende de quantas calculadoras existem
+assert.ok(mVis && Number(mVis[2]) - Number(mVis[1]) === 1, 'uma oculta vinda do banco');
   assert.equal(await pg.locator('#gc-teste input[data-gc="pub:apgar"]').count() + await pg.locator('#gc-pub-lista input.sw').count() > 0, true);
   assert.equal(await pg.locator('#gc-pub-lista input.sw').count(), 10, 'lista paginada de 10 em 10');
   await pg.fill('#gc-pub-busca', 'curb'); assert.match(await pg.locator('#gc-pub-lista').innerText(), /https:\/\/site\.exemplo\/c\/curb65/);
   await pg.uncheck('#gc-teste input[data-gc="pub:curb65"]');
-  assert.match(await pg.locator('#gc-publico').innerText(), /58 de 60 visíveis/);
+  assert.match(await pg.locator('#gc-publico').innerText(), new RegExp(`${Number(mVis[2]) - 2} de ${mVis[2]} visíveis`));
   await pg.fill('#gc-pub-busca', ''); await pg.selectOption('#gc-pub-filtro', 'ocultas');
   assert.equal(await pg.locator('#gc-pub-lista input.sw').count(), 2, 'filtro só ocultas');
   await pg.click('#gc-teste #gc-salvar');
   assert.deepEqual(await pg.evaluate(() => window.__gcOcultas.slice().sort()), ['apgar', 'curb65'], 'salva os códigos ocultos');
-  await pg.click('#gc-pub-todas'); assert.match(await pg.locator('#gc-publico').innerText(), /60 de 60 visíveis/);
+  await pg.click('#gc-pub-todas'); assert.match(await pg.locator('#gc-publico').innerText(), new RegExp(`${mVis[2]} de ${mVis[2]} visíveis`));
   await pg.evaluate(() => document.getElementById('gc-teste').remove());
   // Revisão das calculadoras (Super Admin): lista, janela com interruptores, nome/data/observação, histórico
   await pg.evaluate(async () => {

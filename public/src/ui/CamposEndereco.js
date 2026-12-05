@@ -1,6 +1,6 @@
 // Campos de endereço e de contato do paciente, iguais na ficha (aba Pacientes) e no painel lateral de cadastro rápido.
 // O endereço antigo (uma linha só) vai para o campo "Rua / logradouro" enquanto não houver campos preenchidos, para nada se perder.
-// CEP completo: preenche rua, bairro, cidade e UF pela BrasilAPI (`utils/buscaCep.js`); só os 8 números saem do sistema, e só campos vazios são preenchidos.
+// CEP completo: preenche rua, bairro, cidade e UF pela BrasilAPI (`utils/buscaCep.js`); só os 8 números saem do sistema, e cidade e UF seguem o CEP; rua e bairro só se estiverem vazios.
 import { escapeHtml as esc } from '../utils/escapeHtml.js';
 import { mascaraCep, normalizarEndereco } from '../utils/enderecoMedico.js';
 import { ligarMascara } from './MascaraCampo.js';
@@ -21,6 +21,7 @@ export function htmlCamposEndereco(p, enderecoDet = {}, legado = '') {
         ${campo(p + '-bairro', 'Bairro', e.bairro)}
         ${campo(p + '-cidade', 'Cidade', e.cidade)}
         ${campo(p + '-uf', 'UF', e.uf, 'maxlength="2" placeholder="CE"')}
+        <input type="hidden" id="${p}-ibge" value="${esc(e.ibge)}">
         <div class="largo">${campo(p + '-referencia', 'Ponto de referência (opcional)', e.referencia, 'placeholder="Ex.: perto da praça, zona rural"')}</div>`;
 }
 
@@ -44,18 +45,20 @@ export function ligarCamposEndereco(raiz, p) {
     let ultimo = '';
     cepInput?.addEventListener('input', async () => {
         const d = cepInput.value.replace(/\D/g, '');
-        if (d.length !== 8) { ultimo = ''; if (msg) msg.textContent = ''; return; }
+        if (d.length !== 8) { ultimo = ''; if (msg) msg.textContent = ''; const h = q('ibge'); if (h) h.value = ''; return; }
         if (d === ultimo) return;
         ultimo = d;
         if (msg) msg.textContent = 'Buscando endereço…';
         const r = await buscarCep(d);
         if (cepInput.value.replace(/\D/g, '') !== d) return;   // o CEP mudou enquanto buscava
+        const hib = q('ibge'); if (hib) hib.value = r?.ibge || '';   // o código do município acompanha o CEP
         if (!r) { if (msg) msg.textContent = 'Não achei esse CEP: preencha à mão.'; return; }
-        for (const [id, valor] of [['logradouro', r.logradouro], ['bairro', r.bairro], ['cidade', r.cidade], ['uf', r.uf]]) {
+        // Cidade e UF seguem o CEP (é ele que define o município); rua e bairro só entram se estiverem vazios (o que foi digitado vale)
+        for (const [id, valor, sempre] of [['logradouro', r.logradouro, false], ['bairro', r.bairro, false], ['cidade', r.cidade, true], ['uf', r.uf, true]]) {
             const c = q(id);
-            if (c && valor && !c.value.trim()) c.value = valor;   // nunca sobrescreve o que já foi digitado
+            if (c && valor && (sempre || !c.value.trim())) c.value = valor;
         }
-        if (msg) msg.textContent = 'Endereço preenchido pelo CEP (confira; falta o número).';
+        if (msg) msg.textContent = 'Endereço preenchido pelo CEP (cidade e UF seguem o CEP; confira rua e número).';
     });
     ligarMascara(q('tel'), 'telefone');
     ligarMascara(q('contato-tel'), 'telefone');
@@ -66,7 +69,7 @@ export function ligarCamposEndereco(raiz, p) {
 /** Lê o endereço (objeto `enderecoDet`) dos campos. */
 export function lerEnderecoDosCampos(raiz, p) {
     const v = (id) => raiz.querySelector('#' + p + '-' + id)?.value || '';
-    return normalizarEndereco({ cep: v('cep'), logradouro: v('logradouro'), numero: v('numero'), complemento: v('complemento'), bairro: v('bairro'), cidade: v('cidade'), uf: v('uf'), referencia: v('referencia') });
+    return normalizarEndereco({ cep: v('cep'), logradouro: v('logradouro'), numero: v('numero'), complemento: v('complemento'), bairro: v('bairro'), cidade: v('cidade'), uf: v('uf'), referencia: v('referencia'), ibge: v('ibge') });
 }
 
 /** Lê telefone, WhatsApp e contato de recado dos campos. */

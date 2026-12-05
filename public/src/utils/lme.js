@@ -76,5 +76,6 @@ export function faltandoObrigatorios(l) {
     if (!l.medico.cns) f.push('15 - CNS do médico');
     if (!l.medico.data) f.push('16 - Data da solicitação');
     if (!l.paciente.raca) f.push('19 - Raça/cor/etnia');
+    if (!l.paciente.documentoNumero) f.push('21 - CPF ou CNS do paciente');
     return f;
 }
