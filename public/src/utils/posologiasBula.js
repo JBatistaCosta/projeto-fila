@@ -1,0 +1,73 @@
+// Posologias GERAIS sugeridas a partir das bulas (Super Admin › Segurança › Posologias das bulas).
+// "Gerais": servem de sugestão para o medicamento, não são a prescrição de um paciente. Tudo nasce "a conferir";
+// só o revisor aprova ou descarta (com nome e data). Um documento por bula em posologias_bula/{idBula}.
+import { impressao } from './revisaoCalculadoras.js';
+
+export const ESTADOS_ITEM = ['a_conferir', 'aprovada', 'descartada'];
+
+/** Identificador estável do item: a bula + o trecho original (se o trecho não mudou, a decisão vale). */
+export const idItem = (bulaId, trecho) => `${bulaId}_${impressao(String(trecho || ''))}`;
+
+/**
+ * Junta os candidatos lidos agora com o que já foi decidido antes.
+ * Itens já conhecidos mantêm status, comando editado e revisão; novos entram "a conferir";
+ * itens decididos que não aparecem mais ficam (marcados `sumiu`), os "a conferir" que sumiram saem.
+ * @param {object|null} existente documento salvo (ou null)
+ * @param {{id:string,name?:string,source?:string,audience?:string,bula_date?:string}} bula
+ * @param {object[]} achados saída de extrairPosologiasDeSecoes
+ */
+export function mesclarBula(existente, bula, achados) {
+    const antes = new Map((existente?.itens || []).map((i) => [i.id, i]));
+    const vistos = new Set();
+    const itens = achados.map((a) => {
+        const id = idItem(bula.id, a.trecho);
+        vistos.add(id);
+        const ant = antes.get(id);
+        const base = {
+            id, label: a.label || '', secao: a.secao, trecho: a.trecho, faixa: a.faixa?.cond || null,
+            comando_bula: a.comando, frase_bula: a.frase, completo: !!a.completo,
+            pendencias: [...(a.desconhecidos || []).map((d) => `não entendi: ${d}`), ...(a.avisos || [])],
+        };
+        return ant
+            ? { ...base, comando: ant.comando ?? a.comando, status: ant.status || 'a_conferir', revisor: ant.revisor || '', data: ant.data || '', obs: ant.obs || '' }
+            : { ...base, comando: a.comando, status: 'a_conferir', revisor: '', data: '', obs: '' };
+    });
+    for (const ant of antes.values()) if (!vistos.has(ant.id) && ant.status !== 'a_conferir') itens.push({ ...ant, sumiu: true });
+    return {
+        nome: bula.name || existente?.nome || bula.id, bula_id: bula.id, fonte: bula.source || '', publico_bula: bula.audience || '', data_bula: bula.bula_date || '',
+        itens, atualizado_ms: Date.now(),
+    };
+}
+
+/** Edita o comando de um item: volta a "a conferir" (a revisão anterior não vale mais para o texto novo). */
+export function editarComando(item, comando) {
+    const novo = String(comando || '').trim();
+    if (novo === item.comando) return item;
+    return { ...item, comando: novo, status: 'a_conferir', revisor: '', data: '', obs: '' };
+}
+
+export function validarMeta({ revisor, data }) {
+    if (!String(revisor || '').trim()) return 'Informe o nome do revisor.';
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(String(data || ''))) return 'Informe a data da revisão.';
+    return '';
+}
+
+/** Aprova ou descarta (ou volta a "a conferir") um item, com a marca do revisor. */
+export function decidirItem(item, status, meta, obs = '') {
+    if (!ESTADOS_ITEM.includes(status)) throw new Error('Situação inválida.');
+    if (status === 'a_conferir') return { ...item, status, revisor: '', data: '', obs: '' };
+    return { ...item, status, revisor: String(meta.revisor).trim(), data: meta.data, obs: String(obs || '').trim() };
+}
+
+/** Lista plana de itens (com a bula de origem) para a tela filtrar e paginar. */
+export function itensPlanos(docs) {
+    const out = [];
+    for (const [bulaId, d] of Object.entries(docs || {})) for (const i of d.itens || []) out.push({ ...i, bulaId, nome: d.nome, fonte: d.fonte, publico_bula: d.publico_bula, data_bula: d.data_bula });
+    return out.sort((a, b) => String(a.nome).localeCompare(String(b.nome), 'pt-BR') || String(a.label).localeCompare(String(b.label), 'pt-BR'));
+}
+
+export function contagem(itens) {
+    const c = { a_conferir: 0, aprovada: 0, descartada: 0 };
+    for (const i of itens) c[i.status] = (c[i.status] || 0) + 1;
+    return c;
+}
