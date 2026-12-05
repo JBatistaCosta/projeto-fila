@@ -350,9 +350,57 @@ await pg.click('#btn-novo-pac'); await pg.fill('#pc-name', 'Bebê Teste'); await
 await pg.locator('#btn-receita-pac').waitFor();
 assert.match(await pg.locator('#conteudo').textContent(), /Peso de \d{2}\/\d{2}\/\d{4}/);
 assert.equal(await pg.locator('#conteudo .aviso').count(), 0);   // peso de hoje: sem aviso
-await pg.evaluate(() => { const k = [...globalThis.__fs.keys()].find(x => globalThis.__fs.get(x).name === 'Bebê Teste'); globalThis.__fs.get(k).pesoData = '2025-01-10'; });
+await pg.evaluate(() => { const k = [...globalThis.__fs.keys()].find(x => globalThis.__fs.get(x).name === 'Bebê Teste'); const d = globalThis.__fs.get(k); d.pesoData = '2025-01-10'; d.medidas = [{ data: '2025-01-10', peso: '8,5' }]; });
 await pg.click('#btn-fechar-pac'); await abrirPac('Bebê');
 assert.match(await pg.locator('#conteudo .aviso').first().textContent(), /Peso medido em 10\/01\/2025/);
+// histórico de medidas: peso/altura atuais vêm da medida mais recente
+assert.match(await pg.locator('#quadro-medidas summary').textContent(), /1 registro/);
+await pg.locator('#quadro-medidas summary').click();
+await pg.fill('#pc-name', 'Bebê Teste Editado');   // o que está digitado na ficha não se perde ao registrar uma medida
+await pg.fill('#m-data', '2026-12-05'); await pg.fill('#m-peso', '9,2'); await pg.fill('#m-altura', '71'); await pg.fill('#m-fc', '130'); await pg.fill('#m-pa', '90/60');
+await pg.click('#btn-registrar-medida');
+await pg.waitForFunction(() => document.querySelector('#pc-weight').value === '9,2');
+assert.equal(await pg.inputValue('#pc-height'), '71'); assert.equal(await pg.inputValue('#pc-name'), 'Bebê Teste Editado');
+assert.match(await pg.locator('#quadro-medidas').textContent(), /05\/12\/2026[\s\S]*9,2[\s\S]*71[\s\S]*18,3/);   // IMC calculado
+const guardado = await pg.evaluate(() => { const k = [...globalThis.__fs.keys()].find(x => globalThis.__fs.get(x).name === 'Bebê Teste'); return globalThis.__fs.get(k); });
+assert.deepEqual(guardado.medidas.map((m) => [m.data, m.peso]), [['2026-12-05', '9,2'], ['2025-01-10', '8,5']]);
+assert.equal(guardado.weight, '9,2'); assert.equal(guardado.pesoData, '2026-12-05');
+await pg.fill('#m-data', '2025-06-01'); await pg.fill('#m-peso', '8,8'); await pg.click('#btn-registrar-medida');   // medida antiga (retroativa) não vira a atual
+await pg.waitForFunction(() => /01\/06\/2025/.test(document.querySelector('#quadro-medidas').textContent));
+assert.equal(await pg.inputValue('#pc-weight'), '9,2');
+await pg.locator('[data-del-medida="0"]').click();   // apagar a mais recente: o peso atual volta para a anterior
+await pg.waitForFunction(() => document.querySelector('#pc-weight').value === '8,8');
+await pg.locator('[data-del-medida="0"]').click(); await pg.waitForFunction(() => document.querySelector('#pc-weight').value === '8,5');   // volta ao peso original (10/01/2025)
+step('histórico de medidas: peso/altura atuais = a mais recente; registrar, retroativo, IMC e apagar sem perder o que está digitado');
+await pg.fill('#pc-name', 'Bebê Teste');
+// salvar a ficha não pode perder o histórico de medidas
+await pg.fill('#m-data', '2026-12-05'); await pg.fill('#m-peso', '9,2'); await pg.click('#btn-registrar-medida');
+await pg.waitForFunction(() => document.querySelector('#pc-weight').value === '9,2');
+await pg.click('#btn-salvar-pac'); await pg.locator('#btn-receita-pac').waitFor(); await pg.waitForTimeout(300);
+const medSalvas = await pg.evaluate(() => { const k = [...globalThis.__fs.keys()].find(x => globalThis.__fs.get(x).name === 'Bebê Teste'); return globalThis.__fs.get(k).medidas.map((m) => [m.data, m.peso]); });
+assert.deepEqual(medSalvas, [['2026-12-05', '9,2'], ['2025-01-10', '8,5']], 'Salvar a ficha mantém o histórico');
+await pg.locator('#quadro-medidas summary').click(); await pg.locator('[data-del-medida="0"]').click(); await pg.waitForFunction(() => document.querySelector('#pc-weight').value === '8,5');
+step('salvar a ficha preserva o histórico de medidas');
+
+// dados clínicos: alergias e comorbidades com data e situação; o texto de alergias vem das ativas e latentes
+await pg.locator('#quadro-clinicos summary').click();
+await pg.fill('#d-nome', 'Dipirona'); await pg.fill('#d-data', '2020-03-01'); await pg.click('#btn-registrar-dado');
+await pg.waitForFunction(() => document.querySelector('#pc-allergies').value === 'Dipirona');
+await pg.selectOption('#d-tipo', 'comorbidade'); await pg.fill('#d-nome', 'Asma'); await pg.click('#btn-registrar-dado');
+await pg.waitForFunction(() => /Asma/.test(document.querySelector('#quadro-clinicos').textContent));
+assert.equal(await pg.inputValue('#pc-allergies'), 'Dipirona', 'comorbidade não vai para o texto de alergias');
+await pg.locator('[data-sit-dado="0"]').selectOption('resolvida');                       // resolvida sai do alerta
+await pg.waitForFunction(() => document.querySelector('#pc-allergies').value === '');
+let clin = await pg.evaluate(() => { const k = [...globalThis.__fs.keys()].find(x => globalThis.__fs.get(x).name === 'Bebê Teste'); const d = globalThis.__fs.get(k); return { a: d.allergies, l: d.dadosClinicos.map((x) => [x.nome, x.situacao, !!x.fim, x.data]) }; });
+assert.equal(clin.a, ''); assert.deepEqual(clin.l, [['Dipirona', 'resolvida', true, '2020-03-01'], ['Asma', 'ativa', false, '']]);
+await pg.fill('#pc-allergies', 'Penicilina'); await pg.click('#btn-salvar-pac'); await pg.locator('#btn-receita-pac').waitFor(); await pg.waitForTimeout(300);
+clin = await pg.evaluate(() => { const k = [...globalThis.__fs.keys()].find(x => globalThis.__fs.get(x).name === 'Bebê Teste'); const d = globalThis.__fs.get(k); return { a: d.allergies, l: d.dadosClinicos.map((x) => [x.nome, x.situacao]) }; });
+assert.equal(clin.a, 'Penicilina'); assert.deepEqual(clin.l, [['Penicilina', 'ativa'], ['Dipirona', 'resolvida'], ['Asma', 'ativa']]);   // digitar no campo cria a alergia ativa
+await pg.fill('#pc-allergies', ''); await pg.click('#btn-salvar-pac'); await pg.locator('#btn-receita-pac').waitFor(); await pg.waitForTimeout(300);
+assert.equal(await pg.evaluate(() => { const k = [...globalThis.__fs.keys()].find(x => globalThis.__fs.get(x).name === 'Bebê Teste'); return globalThis.__fs.get(k).dadosClinicos.find((x) => x.nome === 'Penicilina').situacao; }), 'resolvida', 'tirar do campo não apaga: vira resolvida');
+await pg.locator('#quadro-clinicos summary').click();
+for (let i = 0; i < 3; i++) { await pg.locator('[data-del-dado="0"]').click(); await pg.waitForTimeout(250); }   // limpa (o teste aceita a pergunta)
+step('dados clínicos: registrar com data e situação, alergia resolvida sai do texto, digitar/tirar no campo sincroniza, nada se perde sem pedir');
 const [baixadoPac] = await Promise.all([pg.waitForEvent('download'), pg.click('#btn-exportar-pac')]);   // LGPD: exportar os dados do paciente
 assert.equal(baixadoPac.suggestedFilename(), 'paciente-bebe-teste.json');
 await pg.click('#btn-receita-pac');

@@ -365,3 +365,17 @@ Queixa: o pedido ocupava muito espaço e "explodia" para outra folha. Medido com
 - Teste: `tests/browser/prescricaoMedico.e2e.mjs` confere TUSS/SUS na mesma linha e que 14 exames cabem em 1 folha. Só hosting. Pedido de imagem não foi alterado.
 
 **Trocar o local do cabeçalho ao imprimir (2026-12-05).** Na janela "Documentos desta prescrição" (`ui/PrintDocumentsDialog.js`), quando o médico tem 2 ou mais locais, aparece no topo o seletor "Local do cabeçalho" (começa no local "Em uso"). Ao imprimir, se escolheu outro, `PrescriptionModal.onTrocarLocal` (definido em `prescricaoApp.js`) torna esse o local "Em uso" (gravado na conta, como no cadastro), refaz o cabeçalho (`prepararEmitente`) e a receita sai com endereço, telefones e logotipos dele; o histórico registra o mesmo local. Com 1 local ou em unidade/hospital o seletor não aparece. Só para a receita (atestado e exames seguem usando o local em uso). Teste: `tests/browser/printDocuments.e2e.mjs`.
+
+## Histórico de medidas: sinais vitais e antropometria (2026-12-05)
+- Cada paciente guarda uma lista `medidas` no próprio cadastro (JSON; sem coleção nova, sem mudança nas regras): `{ data, peso, altura, pc (perímetro cefálico), pa, fc, fr, temp, sat, glicemia, obs }`, mais recente primeiro, até 300 registros (`utils/medidasPaciente.js`). No mesmo dia, uma nova medida completa o registro daquele dia.
+- **Peso e altura atuais (`weight`/`height`, usados em receita, atestado, calculadoras e LME) são sempre a medida mais recente do histórico** (`sincronizarMedidas`, chamada por `normalizarPaciente`). Cadastro antigo (só peso/altura e as datas) vira o primeiro registro, sem inventar data (o aviso "peso sem data" continua). Mudar o peso ou a altura na ficha, na receita ou no cadastro rápido grava o valor também no histórico; medida retroativa (data mais antiga) não vira a atual; apagar o registro mais recente faz o atual voltar para o anterior. Apagar o campo de peso na ficha não apaga o histórico (apague o registro).
+- Ficha do paciente › "Medidas e sinais vitais": tabela paginada (10 por página) com IMC calculado, formulário "Registrar medida" (data pelo campo de data padrão) e ✕ para apagar (SweetAlert2). Registrar/apagar atualiza só o quadro, sem perder o que está digitado na ficha.
+- Os valores dos sinais vitais são só registro: nada é interpretado nem gera alerta (conteúdo clínico é decisão do João). Entram na exportação dos dados do paciente (LGPD).
+- Testes: `medidasPaciente.test.mjs`; navegador `prescricaoMedico.e2e.mjs`.
+
+## Dados clínicos: alergias e comorbidades com data e situação (2026-12-05)
+- Cada alergia ou comorbidade é uma linha em `dadosClinicos` no cadastro do paciente: `tipo` (alergia/comorbidade), `nome`, `data`, `situacao` (ativa, latente ou resolvida), `fim` (só se resolvida) e `obs`. Código: `utils/dadosClinicos.js` (testes `dadosClinicos.test.mjs`); quadro "Dados clínicos" na ficha (`#quadro-clinicos`, tabela paginada + formulário).
+- O campo de texto `allergies` continua existindo (alerta vermelho, aviso ao prescrever, receita) e é **derivado**: alergias ativas e latentes. Alergia resolvida sai do alerta, mas fica guardada.
+- Cadastros antigos: o texto de `allergies` vira linhas ativas sem data. Tirar um nome do campo "Alergias" e salvar o marca como `resolvida` (nada é apagado); digitar de novo reativa.
+- Comorbidades ficam só no registro (não entram em alertas).
+- `lerPaciente()` preserva `medidas` e `dadosClinicos` ao salvar a ficha (antes o histórico de medidas poderia ser perdido).
