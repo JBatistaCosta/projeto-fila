@@ -71,3 +71,31 @@ export function contagem(itens) {
     for (const i of itens) c[i.status] = (c[i.status] || 0) + 1;
     return c;
 }
+
+/**
+ * Texto para exportar o resultado da pesquisa (a lista já filtrada da tela), para o revisor mandar a quem for ajudar.
+ * Inclui o trecho da bula, o comando e a frase como estão agora, a situação e a revisão. Não leva nada de paciente.
+ * @param {object[]} itens saída de itensPlanos (já filtrada)
+ * @param {{filtro?:string, geradoEm?:string}} info
+ */
+export function exportarMarkdown(itens, { filtro = '', geradoEm = '' } = {}, fraseDe = () => '') {
+    const c = contagem(itens);
+    const linhas = ['# Posologias das bulas (resultado da pesquisa)', '',
+        `${itens.length} posologia(s)${filtro ? ` · filtro: ${filtro}` : ''}${geradoEm ? ` · gerado em ${geradoEm}` : ''}`,
+        `A conferir: ${c.a_conferir} · aprovadas: ${c.aprovada} · descartadas: ${c.descartada}`,
+        'Posologias gerais sugeridas pelas bulas; tudo "a conferir" até o revisor aprovar.', ''];
+    let atual = null;
+    for (const i of itens) {
+        if (i.nome !== atual) { atual = i.nome; linhas.push(`## ${atual}`, `Fonte: ${i.fonte || '?'} · ${i.publico_bula || '?'}${i.data_bula ? ` · ${i.data_bula}` : ''}`, ''); }
+        linhas.push(`### ${i.label || '(sem rótulo)'} — ${i.status.replace('_', ' ')}`);
+        linhas.push(`- Trecho da bula: ${String(i.trecho || '').replace(/\n/g, ' ')}`);
+        linhas.push(`- Comando da barra: \`${i.comando || ''}\`${i.comando !== i.comando_bula ? ` (leitor propôs: \`${i.comando_bula || ''}\`)` : ''}`);
+        const frase = fraseDe(i.comando);
+        if (frase) linhas.push(`- Frase gerada: ${frase}`);
+        if (i.pendencias?.length) linhas.push(`- Pendências: ${i.pendencias.join('; ')}`);
+        if (i.status !== 'a_conferir') linhas.push(`- ${i.status === 'aprovada' ? 'Aprovada' : 'Descartada'} por ${i.revisor || '?'}, ${i.data || '?'}${i.obs ? ` · ${i.obs}` : ''}`);
+        if (i.sumiu) linhas.push('- Não aparece mais na bula.');
+        linhas.push('');
+    }
+    return linhas.join('\n');
+}

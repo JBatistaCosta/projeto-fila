@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { idItem, mesclarBula, editarComando, decidirItem, validarMeta, itensPlanos, contagem } from './posologiasBula.js';
+import { idItem, mesclarBula, editarComando, decidirItem, validarMeta, itensPlanos, contagem, exportarMarkdown } from './posologiasBula.js';
 import { extrairPosologiasDeSecoes } from './posologiaBula.js';
 
 const bula = { id: 'b1', name: 'Exemplol', source: 'bulasmed', audience: 'profissional', bula_date: '2025-01-01' };
@@ -44,4 +44,18 @@ test('lista plana ordenada e contagem', () => {
     const l = itensPlanos(docs);
     assert.equal(l[0].nome, 'Alfa');
     assert.deepEqual(contagem(l), { a_conferir: 4, aprovada: 0, descartada: 0 });
+});
+
+test('exportação: Markdown com trecho, comando, frase, situação e revisão', () => {
+    const d = mesclarBula(null, bula, extrairPosologiasDeSecoes(secoes));
+    d.itens[0] = decidirItem(editarComando(d.itens[0], '2cp vo 12/12h 5dias'), 'aprovada', { revisor: 'João', data: '2026-12-05' }, 'ok');
+    const md = exportarMarkdown(itensPlanos({ b1: d }), { filtro: 'busca "exem"', geradoEm: '05/12/2026' }, (c) => `FRASE(${c})`);
+    assert.match(md, /^# Posologias das bulas/);
+    assert.match(md, /2 posologia\(s\) · filtro: busca "exem"/);
+    assert.match(md, /## Exemplol/);
+    assert.match(md, /### Adultos — aprovada/);
+    assert.match(md, /Comando da barra: `2cp vo 12\/12h 5dias` \(leitor propôs: `1 comprimido vo 8\/8h 5dias`\)/);
+    assert.match(md, /Frase gerada: FRASE\(2cp vo 12\/12h 5dias\)/);
+    assert.match(md, /Aprovada por João, 2026-12-05 · ok/);
+    assert.match(md, /### abaixo de 20 kg — a conferir/);
 });
