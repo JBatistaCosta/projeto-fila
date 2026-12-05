@@ -37,3 +37,31 @@ test('frasesDe junta linhas quebradas e relatório sai em tabela', () => {
     assert.deepEqual(frasesDe('Tomar 1 comprimido\npor dia. Beber água.'), ['Tomar 1 comprimido por dia.', 'Beber água.']);
     assert.match(relatorioMarkdown('teste.pdf', extrairPosologias(BULA)), /\| revisar|\| OK/);
 });
+
+import { extrairFaixa } from './posologiaBula.js';
+test('faixas de peso e idade viram prescrições distintas, com a condição no formato de casos', () => {
+    assert.deepEqual(extrairFaixa('Crianças de 10 a 15 kg: 5 mL por via oral de 8 em 8 horas').cond, { type: 'between', aspect: 'peso', lo: 10, hi: 15 });
+    assert.equal(extrairFaixa('Acima de 30 kg: 1 comprimido por via oral 2 vezes ao dia').cond.op, '>');
+    assert.equal(extrairFaixa('Até 10 kg 2,5 mL 3 vezes ao dia').cond.op, '<=');
+    assert.deepEqual(extrairFaixa('De 6 a 12 meses: 2 gotas 3 vezes ao dia').cond, { type: 'between', aspect: 'idade', lo: 0.5, hi: 1 });
+    assert.equal(extrairFaixa('Tomar 1 comprimido 3 vezes ao dia'), null);
+});
+test('tabela por faixa de peso gera uma linha por faixa', () => {
+    const t = `8. POSOLOGIA E MODO DE USAR
+Crianças de 5 a 10 kg: 2,5 mL por via oral de 8 em 8 horas por 5 dias.
+Crianças de 10 a 20 kg: 5 mL por via oral de 8 em 8 horas por 5 dias.
+Acima de 20 kg: 10 mL por via oral de 8 em 8 horas por 5 dias.
+
+9. REAÇÕES ADVERSAS
+x
+
+10. SUPERDOSE
+y`;
+    const r = extrairPosologias(t);
+    assert.equal(r.length, 3);
+    assert.deepEqual(r.map((x) => x.faixa.cond.aspect), ['peso', 'peso', 'peso']);
+    assert.equal(r[1].comando, '5 ml vo 8/8h 5dias');
+    assert.equal(r[2].faixa.cond.value, 20);
+    assert.ok(r.every((x) => x.completo));
+    assert.match(relatorioMarkdown('x.pdf', r), /peso entre 10 e 20 kg/);
+});
