@@ -67,7 +67,7 @@ export function decidirItem(item, status, meta, obs = '') {
 /** Lista plana de itens (com a bula de origem) para a tela filtrar e paginar. */
 export function itensPlanos(docs) {
     const out = [];
-    for (const [bulaId, d] of Object.entries(docs || {})) for (const i of d.itens || []) out.push({ tipo: 'posologia', ...i, bulaId, nome: d.nome, fonte: d.fonte, publico_bula: d.publico_bula, data_bula: d.data_bula });
+    for (const [bulaId, d] of Object.entries(docs || {})) for (const i of d.itens || []) out.push({ tipo: 'posologia', ...i, bulaId, nome: d.nome, fonte: d.fonte, publico_bula: d.publico_bula, data_bula: d.data_bula, link: d.link || '' });
     return out.sort((a, b) => String(a.nome).localeCompare(String(b.nome), 'pt-BR') || String(a.label).localeCompare(String(b.label), 'pt-BR'));
 }
 
@@ -91,7 +91,7 @@ export function exportarMarkdown(itens, { filtro = '', geradoEm = '' } = {}, fra
         'Posologias gerais sugeridas pelas bulas; tudo "a conferir" até o revisor aprovar.', ''];
     let atual = null;
     for (const i of itens) {
-        if (i.nome !== atual) { atual = i.nome; linhas.push(`## ${atual}`, `Fonte: ${i.fonte || '?'} · ${i.publico_bula || '?'}${i.data_bula ? ` · ${i.data_bula}` : ''}`, ''); }
+        if (i.nome !== atual) { atual = i.nome; linhas.push(`## ${atual}`, `Fonte: ${i.fonte || '?'} · ${i.publico_bula || '?'}${i.data_bula ? ` · ${i.data_bula}` : ''}${i.link ? ` · ${i.link}` : ''}`, ''); }
         linhas.push(`### ${i.label || '(sem rótulo)'} — ${i.tipo && i.tipo !== 'posologia' ? `${i.tipo} · ` : ''}${i.status.replace('_', ' ')}`);
         linhas.push(`- Trecho da bula: ${String(i.trecho || '').replace(/\n/g, ' ')}`);
         linhas.push(`- Comando da barra: \`${i.comando || ''}\`${i.comando !== i.comando_bula ? ` (leitor propôs: \`${i.comando_bula || ''}\`)` : ''}`);

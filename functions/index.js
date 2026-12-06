@@ -2755,6 +2755,23 @@ exports.interpretarPosologiasIA = onCall({ secrets: [posologiaGeminiKey], region
         throw new HttpsError('internal', 'A IA não respondeu: ' + String(e?.message || e).slice(0, 160));
     }
 });
+// Protocolos do Ministério da Saúde (gov.br): lista e baixa PDFs para o leitor de protocolos. Só Super Admin; ver functions/protocolosGov.js.
+const protocolosGov = require('./protocolosGov');
+async function exigirSuperAdminProtocolos(request) {
+    if (!request.auth) throw new HttpsError('unauthenticated', 'Autenticação obrigatória.');
+    const perfil = await getFirestore().collection('user_profiles').doc(request.auth.uid).get();
+    if (!perfil.exists || perfil.data().isSuperAdmin !== true) throw new HttpsError('permission-denied', 'Apenas Super Admin.');
+}
+exports.listarProtocolosGov = onCall({ region: 'southamerica-east1', cors: ALLOWED_CORS_ORIGINS, memory: '256MiB', timeoutSeconds: 120 }, async (request) => {
+    await exigirSuperAdminProtocolos(request);
+    try { return await protocolosGov.listar({ letra: request.data?.letra }); }
+    catch (e) { throw new HttpsError(e instanceof protocolosGov.Bloqueio ? 'unavailable' : 'internal', String(e?.message || e).slice(0, 200)); }
+});
+exports.baixarProtocoloGov = onCall({ region: 'southamerica-east1', cors: ALLOWED_CORS_ORIGINS, memory: '512MiB', timeoutSeconds: 120 }, async (request) => {
+    await exigirSuperAdminProtocolos(request);
+    try { return await protocolosGov.baixar({ url: request.data?.url }); }
+    catch (e) { throw new HttpsError(e instanceof protocolosGov.Bloqueio ? 'unavailable' : 'invalid-argument', String(e?.message || e).slice(0, 200)); }
+});
 exports.syncMedicationProfiles  = syncMedicationProfiles;
 exports.enrichMedicationProfile = enrichMedicationProfile;
 exports.enrichBatch             = enrichBatch;

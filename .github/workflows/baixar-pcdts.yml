@@ -1,0 +1,30 @@
+name: Baixar PCDTs (Ministério da Saúde)
+# Manual. Baixa PDFs de gov.br/saude/pt-br/assuntos/pcdt em ritmo lento e os entrega como arquivo para você importar
+# na página Posologias das bulas › Protocolos e consensos. Para se o site bloquear (nunca contorna).
+on:
+  workflow_dispatch:
+    inputs:
+      letras:
+        description: 'Letras do índice (ex.: a ou a,b,c)'
+        default: 'a'
+      limite:
+        description: 'Máximo de PDFs nesta execução'
+        default: '20'
+      nome:
+        description: 'Só arquivos cujo nome contém este texto (opcional)'
+        default: ''
+permissions:
+  contents: read
+jobs:
+  baixar:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 20 }
+      - run: node scripts/baixarPcdts.mjs pcdts "${{ inputs.letras }}" "${{ inputs.limite }}" "${{ inputs.nome }}"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: pcdts
+          path: pcdts/
+          retention-days: 14
