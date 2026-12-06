@@ -71,7 +71,7 @@ export class PosologiasBulaPage {
                 ${i.via_inferida ? '<div class="text-xs text-sky-300">Via oral inferida da apresentação da bula: confira.</div>' : ''}
                 ${pend.length ? `<div class="text-xs text-amber-300">⚠ ${esc(pend.join('; '))}</div>` : ''}
                 ${(i.ia?.sugestoes || []).map((sg, k) => `<div class="p-2 rounded border border-violet-500/30 bg-violet-500/10 text-xs space-y-0.5" data-pos-iabloco="${esc(i.id)}">
-                    <div class="text-violet-200 font-semibold">🤖 IA (a conferir)${sg.rotulo ? ' · ' + esc(sg.rotulo) : ''}${sg.tipo && sg.tipo !== 'posologia' ? ' · ' + esc(TIPOS[sg.tipo] || sg.tipo) : ''}</div>
+                    <div class="text-violet-200 font-semibold">🤖 IA (a conferir)${sg.medicamento ? ' · ' + esc(sg.medicamento) : ''}${sg.rotulo ? ' · ' + esc(sg.rotulo) : ''}${sg.tipo && sg.tipo !== 'posologia' ? ' · ' + esc(TIPOS[sg.tipo] || sg.tipo) : ''}</div>
                     ${sg.comando ? `<div class="font-mono text-white">${esc(sg.comando)}</div><div class="text-emerald-200">${esc(sg.frase || '')}</div>` : '<div class="text-slate-400">A IA não gerou linha de dose para este trecho.</div>'}
                     ${sg.avisos?.length ? `<div class="text-amber-300">⚠ ${esc(sg.avisos.join('; '))}</div>` : ''}
                     ${sg.comando && posologia ? `<button data-pos-iausar="${esc(i.id)}:${k}" class="px-2 py-0.5 rounded bg-violet-600 hover:bg-violet-500 text-white">Usar esta linha</button>` : ''}</div>`).join('')}
@@ -258,7 +258,8 @@ export class PosologiasBulaPage {
             for (let k = 0; k < ids.length; k += 8) {
                 const grupo = ids.slice(k, k + 8).map((id) => this.achar(id)).filter(Boolean);
                 const nome = [...new Set(grupo.map((g) => g.nome))].join(', ');
-                const r = await this.iaFn({ trechos: grupo.map((g) => ({ id: g.item.id, texto: g.item.trecho })), nome });
+                const fonte = grupo.every((g) => this.docs[g.bulaId]?.tipo_fonte === 'protocolo') ? 'protocolo' : 'bula';
+                const r = await this.iaFn({ trechos: grupo.map((g) => ({ id: g.item.id, texto: g.item.trecho })), nome, fonte });
                 const porTrecho = {};
                 for (const it of r.itens || []) (porTrecho[it.trecho_id] = porTrecho[it.trecho_id] || []).push(itemEstruturadoParaSugestao(it));
                 for (const g of grupo) {

@@ -24,6 +24,7 @@ const ESQUEMA = {
                 type: 'OBJECT',
                 properties: {
                     trecho_id: { type: 'STRING' },
+                    medicamento: { type: 'STRING' },
                     tipo: enumStr(TIPOS),
                     rotulo: { type: 'STRING' },
                     publico: { type: 'STRING' },
@@ -57,21 +58,27 @@ const ESQUEMA = {
     required: ['itens'],
 };
 
-const INSTRUCAO = `Você extrai posologias de trechos de bulas de medicamentos brasileiras para um sistema de apoio à prescrição. Responda SOMENTE com o JSON do esquema.
+const INSTRUCAO = `Você extrai posologias de trechos de documentos de saúde brasileiros (bulas e protocolos clínicos como os PCDT do Ministério da Saúde) para um sistema de apoio à prescrição. Responda SOMENTE com o JSON do esquema, em português do Brasil. O resultado é só uma SUGESTÃO que um revisor humano vai conferir: na dúvida, deixe o campo como "não informado" em vez de adivinhar.
 Regras:
-- Use apenas o que está ESCRITO no trecho. Nunca complete doses, frequências, vias ou durações por conhecimento próprio. Se algo não está escrito, use "nao_informada"/"nao_informado" ou null.
-- Cada faixa de peso, idade ou público distinto é um item separado, com "rotulo" curto (ex.: "adultos", "6 a 12 anos", "10 a 20 kg", "dose inicial").
+- Use apenas o que está ESCRITO no trecho. Nunca complete doses, frequências, vias ou durações por conhecimento próprio, nem "corrija" o documento. Se algo não está escrito, use "nao_informada"/"nao_informado" ou null.
+- "medicamento": o nome do medicamento exatamente como aparece no trecho (ex.: "Ácido fólico"). Se o trecho não nomeia o medicamento, use o nome informado no cabeçalho "Medicamento:"; se não houver nenhum, deixe vazio.
+- Só devolva item para frase que prescreve DOSE de um medicamento. Ignore descrição de estudos, percentuais de resposta, valores de exame ou de diagnóstico, critérios de inclusão, orientações sem dose e nomes de grupos de pacientes de ensaios clínicos. Se nada no trecho prescreve dose, devolva itens vazios.
+- Cada faixa de peso, idade ou público distinto é um item separado, com "rotulo" curto (ex.: "adultos", "6 a 12 anos", "10 a 20 kg", "dose inicial", "doença leve").
 - Esquemas em etapas (ex.: 40 mg por 2 dias e depois 20 mg por 5 dias; 1ª semana, 2ª semana...) são UM item com várias "fases", na ordem.
 - "tipo": "posologia" para uma dose de uso; "limite" para dose máxima; "ajuste" para insuficiência renal/hepática; "excecao" para "exceto/salvo"; "titulacao" para aumentos sem prazo claro; "outro" se não for dose.
-- Faixa de dose ("150 a 200 gotas"): dose_qtd = menor valor e dose_qtd_max = maior.
-- Dose por peso: dose_qtd em mg (ou unidade) com por_kg=true; por superfície corporal: por_m2=true.
+- Faixa de dose ("150 a 200 gotas", "5 a 10 mg/dia"): dose_qtd = menor valor e dose_qtd_max = maior. Nunca escolha um valor só.
+- Dose por peso: dose_qtd na unidade do medicamento com por_kg=true; por superfície corporal: por_m2=true. Dose total "por dia" dividida em vezes ("100 mg/dia em 2 doses"): não divida a conta; escreva a dose total em "observacao" e use frequencia_tipo "vezes_dia" com o número de doses.
 - "se necessário"/"em caso de dor": se_necessario=true e/ou "condicao" com o texto curto da condição.
-- "observacao": só orientações curtas copiadas do trecho (ex.: "engolir inteiro"). Não invente.
-- Sem dose numérica no trecho, devolva itens vazios.`;
+- Um protocolo costuma listar várias alternativas ("ou") ou etapas por condição: gere um item por alternativa, com a condição no rótulo.
+- "observacao": só orientações curtas copiadas do trecho (ex.: "engolir inteiro", "com alimentos"). Não invente.
+Exemplos:
+Trecho: "Ácido Fólico: 5 a 10 mg/dia, por via oral, 1 vez ao dia." → medicamento "Ácido Fólico", tipo posologia, rotulo "dose usual", fases: dose_qtd 5, dose_qtd_max 10, mg, vo, vezes_dia 1.
+Trecho: "Em 15% dos pacientes do grupo 40 mg houve resposta bioquímica." → itens vazios (descreve estudo, não prescreve).
+Trecho: "Crianças de 6 a 12 anos: 5 mL a cada 8 horas por 7 dias." → rotulo "6 a 12 anos", faixa idade 6 a 12 anos, 5 mL, intervalo_horas 8, 7 dias.`;
 
 /** Prompt do usuário: os trechos numerados. */
-function montarPrompt(trechos, nome = '') {
-    const cab = nome ? `Medicamento: ${String(nome).slice(0, 120)}\n` : '';
+function montarPrompt(trechos, nome = '', fonte = 'bula') {
+    const cab = `${fonte === 'protocolo' ? 'Fonte: protocolo clínico/consenso (vários medicamentos no mesmo documento).\n' : 'Fonte: bula de medicamento.\n'}${nome && fonte !== 'protocolo' ? `Medicamento: ${String(nome).slice(0, 120)}\n` : nome ? `Documento: ${String(nome).slice(0, 120)}\n` : ''}`;
     return `${cab}Trechos (cada um com seu id):\n${trechos.map((t) => `[${t.id}]\n${t.texto}`).join('\n\n')}\n\nDevolva, para cada trecho, os itens estruturados. A resposta é um único JSON: junte os itens de todos os trechos em "itens" e preencha "trecho_id" de cada item com o id do trecho de onde ele veio, exatamente como está entre colchetes.`;
 }
 
@@ -87,6 +94,7 @@ function sanearItem(it) {
     return {
         trecho_id: txt(it.trecho_id, 80),
         tipo: em(it.tipo, TIPOS, 'outro'),
+        medicamento: txt(it.medicamento, 80),
         rotulo: txt(it.rotulo, 120),
         publico: txt(it.publico, 120),
         faixa: tipoFaixa === 'nenhuma' ? { tipo_faixa: 'nenhuma' } : {
@@ -119,12 +127,12 @@ function validarPedido(data) {
     if (!trechos.length || trechos.length > LIMITE_TRECHOS) return { erro: `Envie de 1 a ${LIMITE_TRECHOS} trechos por vez.` };
     const limpos = trechos.map((t, i) => ({ id: txt(t?.id, 80) || String(i), texto: String(t?.texto ?? '').replace(/\s+/g, ' ').trim().slice(0, LIMITE_CARACTERES) })).filter((t) => t.texto);
     if (!limpos.length) return { erro: 'Os trechos estão vazios.' };
-    return { trechos: limpos, nome: txt(data?.nome, 120) };
+    return { trechos: limpos, nome: txt(data?.nome, 120), fonte: data?.fonte === 'protocolo' ? 'protocolo' : 'bula' };
 }
 
 /** `chamar({sysPrompt, userPrompt, model, schema})` → { json, tokens_in, tokens_out }. Injetável para teste. */
-async function interpretarTrechos({ trechos, nome, model, chamar }) {
-    const r = await chamar({ sysPrompt: INSTRUCAO, userPrompt: montarPrompt(trechos, nome), model, schema: ESQUEMA });
+async function interpretarTrechos({ trechos, nome, fonte = 'bula', model, chamar }) {
+    const r = await chamar({ sysPrompt: INSTRUCAO, userPrompt: montarPrompt(trechos, nome, fonte), model, schema: ESQUEMA });
     return { itens: sanearResposta(r.json), tokens_in: r.tokens_in || 0, tokens_out: r.tokens_out || 0 };
 }
 

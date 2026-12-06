@@ -34,12 +34,12 @@ export async function lerBulasDoBanco({ n = 30, depois = null } = {}) {
 }
 
 /** Pede à IA (Gemini, saída estruturada) para interpretar trechos de bula. Só Super Admin; só texto público de bula. Devolve { itens, tokens_in, tokens_out, modelo }. */
-export async function interpretarTrechosComIA({ trechos, nome = '' }) {
+export async function interpretarTrechosComIA({ trechos, nome = '', fonte = 'bula' }) {
     const [{ functions }, { httpsCallable }] = await Promise.all([
         import('../config/firebase.js'),
         import('https://www.gstatic.com/firebasejs/11.6.1/firebase-functions.js'),
     ]);
-    return (await httpsCallable(functions, 'interpretarPosologiasIA', { timeout: 120000 })({ trechos, nome })).data;
+    return (await httpsCallable(functions, 'interpretarPosologiasIA', { timeout: 120000 })({ trechos, nome, fonte })).data;
 }
 
 async function chamar(nome, dados, timeout = 120000) {

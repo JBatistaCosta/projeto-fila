@@ -62,7 +62,7 @@ export function faixaParaCondicao(fx) {
  */
 export function itemEstruturadoParaSugestao(item) {
     const tipo = item?.tipo || 'posologia';
-    const base = { tipo, rotulo: texto(item?.rotulo), condicao: faixaParaCondicao(item?.faixa), publico: texto(item?.publico) };
+    const base = { tipo, medicamento: texto(item?.medicamento), rotulo: texto(item?.rotulo), condicao: faixaParaCondicao(item?.faixa), publico: texto(item?.publico) };
     if (tipo !== 'posologia') return { ...base, comando: '', frase: '', completo: false, avisos: [] };
     const avisos = [];
     const fases = Array.isArray(item?.fases) ? item.fases : [];
