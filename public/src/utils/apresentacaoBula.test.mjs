@@ -83,3 +83,38 @@ test('faixa de gotas por mL sem mg/gota: usa o valor médio', () => {
   assert.equal(r.comando, '15 gotas');
   assert.match(r.nota, /média da faixa 14 a 16/);
 });
+
+// ── Vários produtos/concentrações do mesmo medicamento (ex.: Mounjaro, 6 canetas de 2,5 a 15 mg) ──
+const MOUNJARO = [{ title: 'Bula', text: `IDENTIFICAÇÃO DO MEDICAMENTO
+Mounjaro
+tirzepatida
+Injetável 2,5 mg, 5 mg, 7,5 mg, 10 mg, 12,5 mg ou 15 mg
+FORMA FARMACÊUTICA E APRESENTAÇÃO:
+Solução injetável
+Embalagem com 4 canetas aplicadoras de 0,5 mL. Caneta de uso único.
+VIA SUBCUTÂNEA
+USO ADULTO
+COMPOSIÇÃO:
+Cada caneta de Mounjaro 2,5 mg contém:
+tirzepatida | 2,5 mg | excipiente q.s.p. | 0,5 mL
+Cada caneta de Mounjaro 15 mg contém:
+tirzepatida | 15 mg | excipiente q.s.p. | 0,5 mL
+INFORMAÇÕES TÉCNICAS AOS PROFISSIONAIS DE SAÚDE` }];
+
+test('várias concentrações em canetas: lista todas, sem converter e sem confundir com comprimido', async () => {
+    const { analisarApresentacao, resumoDaAnalise } = await import('./apresentacaoBula.js');
+    const a = analisarApresentacao('Mounjaro', MOUNJARO);
+    assert.deepEqual(a.varias.mgs, [2.5, 5, 7.5, 10, 12.5, 15]);
+    assert.equal(a.varias.volume_ml, 0.5);
+    assert.equal(a.varias.por_embalagem, 4);
+    assert.equal(a.conversaoLiquida, null);
+    assert.deepEqual(a.via_declarada, ['subcutânea']);
+    const r = resumoDaAnalise(a);
+    assert.match(r, /6 concentrações: 2,5 · 5 · 7,5 · 10 · 12,5 · 15 mg \(canetas de 0,5 mL, 4 por embalagem\)/);
+    assert.match(r, /via declarada no cabeçalho: subcutânea/);
+});
+
+test('uma só concentração não vira "várias"', async () => {
+    const { analisarApresentacao } = await import('./apresentacaoBula.js');
+    assert.equal(analisarApresentacao('Teste', [{ title: 'Apresentações', text: 'Comprimido 25 mg' }]).varias, null);
+});

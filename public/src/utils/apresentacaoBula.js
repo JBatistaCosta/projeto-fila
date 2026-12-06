@@ -89,6 +89,8 @@ export function lerEntrada(trecho) {
     return { texto: texto.slice(0, 400), forma, unidade_dose, recipiente: gotejador ? 'frasco gotejador' : (rec ? rec[1].toLowerCase() : ''), acessorios, mg_ml: mgMl, mg, volume_ml: mL ? n(mL) : null };
 }
 
+// recipientes que SÃO a apresentação (canetas, seringas preenchidas, ampolas, bolsas, sachês); caixa/frasco sozinhos não contam
+const DISPOSITIVO = /^(caneta|seringa preenchida|ampola|bolsa|sach[eê])/i;
 const SEC_APRES = /apresenta|forma farmac|composi/i;
 
 const RE_TITULO_APRES = /(?:^|\n)[ \t]*(?:FORMA\s+FARMAC[ÊE]UTICA\s+E\s+APRESENTA[ÇC][ÃA]O|FORMAS?\s+FARMAC[ÊE]UTICAS?(?:\s+(?:DE|E)\s+[^\n]{0,40})?|APRESENTA[ÇC][ÕO]ES?)[ \t]*:?/i;
@@ -122,10 +124,11 @@ export function viaDeclarada(sections = []) {
 export function composicaoDaBula(sections = []) {
     const t = recorteApresentacao(sections);
     const out = [];
-    for (const m of t.matchAll(/Cada\s+(comprimido|c[aá]psula|dr[aá]gea|mL|ml|gota)\b[^:]{0,120}?cont[eé]m\s*:?([\s\S]{0,420}?)(?=Excipiente|excipiente|q\.s\.p|INFORMA|$)/gi)) {
+    for (const m of t.matchAll(/Cada\s+(comprimido|c[aá]psula|dr[aá]gea|mL|ml|gota|caneta|seringa(?:\s+preenchida)?|ampola|frasco(?:-ampola)?|bolsa|sach[eê]|adesivo)\b[^:]{0,120}?cont[eé]m\s*:?([\s\S]{0,420}?)(?=Excipiente|excipiente|q\.s\.p|INFORMA|$)/gi)) {
         const un = m[1].toLowerCase();
         const mgs = [...new Set([...m[2].replace(/\d[\d.,]*\s*(?:mg|mcg)\s*\/\s*gota\b/gi, ' ').matchAll(/(\d[\d.,]*)\s*mg\b/gi)].map((k) => n(k[1])))];
-        if (mgs.length) out.push({ por: un.startsWith('ml') ? 'mL' : un.startsWith('c') && /psula/.test(un) ? 'capsula' : un.startsWith('gota') ? 'gota' : 'comprimido', mgs });
+        const por = un.startsWith('ml') ? 'mL' : /^c[aá]psula/.test(un) ? 'capsula' : un.startsWith('gota') ? 'gota' : /^(comprimido|dr[aá]gea)/.test(un) ? 'comprimido' : 'dispositivo';   // caneta, seringa, ampola…: dose em mg, nunca vira "unidades"
+        if (mgs.length) out.push({ por, unidade: un, mgs });
     }
     return out;
 }
@@ -142,7 +145,7 @@ export function entradasDeApresentacao(sections = []) {
  * `conversaoLiquida` = { unidade, mg_ml, gotas_por_ml } só quando há UMA apresentação líquida com concentração única.
  */
 export function analisarApresentacao(nome = '', sections = []) {
-    const entradas = entradasDeApresentacao(sections).map(lerEntrada).filter((e) => e.forma || e.mg_ml.length);
+    const entradas = entradasDeApresentacao(sections).map(lerEntrada).filter((e) => e.forma || e.mg_ml.length || (DISPOSITIVO.test(e.recipiente) && !/^\s*cada\b/i.test(e.texto)));
     const nomeEntrada = lerEntrada(nome);
     if (nomeEntrada.forma && !entradas.some((e) => e.forma === nomeEntrada.forma)) entradas.unshift({ ...nomeEntrada, texto: `(nome) ${nomeEntrada.texto}` });
     const todo = (sections || []).map((s) => String(s?.text || '')).join(' ') + ' ' + nome;
@@ -162,7 +165,13 @@ export function analisarApresentacao(nome = '', sections = []) {
         ? { unidade: unidades[0], mg_ml: concs[0], gotas_por_ml: equivalencia.ambigua ? null : (equivalencia.gotas_por_ml ?? (equivalencia.gotas_faixa && !equivalencia.mg_por_gota ? (equivalencia.gotas_faixa[0] + equivalencia.gotas_faixa[1]) / 2 : null)), gotas_faixa: !equivalencia.gotas_por_ml && !equivalencia.mg_por_gota ? equivalencia.gotas_faixa : null, mg_por_gota: equivalencia.ambigua ? null : equivalencia.mg_por_gota }
         : null;
     const textoAp = (sections || []).filter((s) => SEC_APRES.test(String(s?.title || ''))).map((s) => s.text).join(' | ') || recorteApresentacao(sections);
-    return { entradas, equivalencia, conversaoLiquida, via_declarada: declarada, composicao: composicaoDaBula(sections), texto_completo: norm(textoAp).slice(0, 3000) };
+    // várias apresentações (um produto em N concentrações, ex.: 6 canetas): lista todas, sem converter nada
+    const comp = composicaoDaBula(sections);
+    const mgsTodos = [...new Set([...entradas.flatMap((e) => e.mg), ...comp.flatMap((c) => c.mgs)])].sort((x, y) => x - y);
+    const disp = entradas.find((e) => DISPOSITIVO.test(e.recipiente));
+    const embal = (entradas.map((e) => e.texto).join(' ').match(/embalagem\s+(?:com|contendo)\s+(\d+)\s+(?:caneta|seringa|ampola|bolsa|sach)/i) || [])[1];
+    const varias = mgsTodos.length > 1 ? { mgs: mgsTodos, dispositivo: disp ? disp.recipiente : '', volume_ml: disp ? disp.volume_ml : null, por_embalagem: embal ? Number(embal) : null } : null;
+    return { entradas, equivalencia, conversaoLiquida, varias, via_declarada: declarada, composicao: composicaoDaBula(sections), texto_completo: norm(textoAp).slice(0, 3000) };
 }
 
 /** Linha curta para a tela e a exportação. */
@@ -174,5 +183,7 @@ export function resumoDaAnalise(a) {
     });
     const vd = a.via_declarada?.length ? `via declarada no cabeçalho: ${a.via_declarada.join(' e ')}` : '';
     const eq = a.equivalencia?.ambigua ? 'equivalência ambígua na bula' : [a.equivalencia?.gotas_por_ml ? `1 mL = ${a.equivalencia.gotas_por_ml} gotas (da bula)` : '', a.equivalencia?.mg_por_gota ? `1 gota = ${String(a.equivalencia.mg_por_gota).replace('.', ',')} mg (da bula)` : ''].filter(Boolean).join(' · ');
-    return [[...new Set(itens)].join(' | '), vd, eq].filter(Boolean).join(' · ');
+    const v = a.varias ? `${a.varias.mgs.length} concentrações: ${a.varias.mgs.map((x) => String(x).replace('.', ',')).join(' · ')} mg${a.varias.dispositivo ? ` (${a.varias.dispositivo}${a.varias.volume_ml ? ` de ${String(a.varias.volume_ml).replace('.', ',')} mL` : ''}${a.varias.por_embalagem ? `, ${a.varias.por_embalagem} por embalagem` : ''})` : ''}` : '';
+    const forma = a.varias ? [...new Set(a.entradas.map((e) => e.forma).filter(Boolean))].join(' / ') : '';
+    return [a.varias ? [forma, v].filter(Boolean).join(' · ') : [...new Set(itens)].join(' | '), vd, eq].filter(Boolean).join(' · ');
 }
