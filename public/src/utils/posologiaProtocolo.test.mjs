@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { ehPosologiaReal, medicamentoDe, ehTitulo, dividirProtocolo, tituloCurto, extrairPosologiasDeProtocolo, montarDocProtocolo } from './posologiaProtocolo.js';
+import { medicamentosDoDocumento, expandirSiglas, ehPosologiaReal, medicamentoDe, ehTitulo, dividirProtocolo, tituloCurto, extrairPosologiasDeProtocolo, montarDocProtocolo } from './posologiaProtocolo.js';
 
 const TEXTO = `PROTOCOLO CLÍNICO E DIRETRIZES TERAPÊUTICAS DA GOTA
 Introdução geral do documento.
@@ -67,4 +67,28 @@ test('tópicos de diagnóstico são ignorados e o medicamento entra no rótulo',
     const ach = extrairPosologiasDeProtocolo(txt, { titulo: 'x' });
     assert.equal(ach.length, 1);
     assert.match(ach[0].label, /Alopurinol/);
+});
+
+test('identifica o medicamento (e a sigla) antes das doses; resultados de estudo ficam de fora', () => {
+    const txt = 'Anemia hemolítica autoimune (AHAI). O Rituximabe (RTX) é usado.\n4. TRATAMENTO\nRTX – 375 mg/m2/semana por 4 semanas, por via intravenosa.\nRESULTADOS\nRTX – 100 mg/semana por 4 semanas em 20 pacientes, via intravenosa.';
+    const { nomes, siglas } = medicamentosDoDocumento(txt);
+    assert.deepEqual(siglas, { RTX: 'Rituximabe' });
+    assert.ok(!nomes.some((n) => /Anemia/.test(n)));
+    assert.match(expandirSiglas('RTX – 375 mg', siglas), /^Rituximabe/);
+    const ach = extrairPosologiasDeProtocolo(txt, { titulo: 'x' });
+    assert.equal(ach.length, 1);
+    assert.equal(ach[0].medicamento, 'Rituximabe');
+});
+
+test('frase sem medicamento identificado não vira posologia', () => {
+    assert.equal(extrairPosologiasDeProtocolo('TRATAMENTO\nA dose sugerida é de 600 mg ao dia, por via oral.', { titulo: 'x' }).length, 0);
+});
+
+test('legenda com "+" (SMX+TMP) vira o nome da associação em todo o texto', () => {
+    const txt = 'Legenda: SMX+TMP: Sulfametoxazol +\nTrimetoprima; IV: intravenosa.\nTRATAMENTO\nSMX+TMP 800 mg + 160 mg por via oral, 12/12 horas, por 6 semanas.';
+    const { siglas } = medicamentosDoDocumento(txt);
+    assert.equal(siglas['SMX+TMP'], 'Sulfametoxazol + Trimetoprima');
+    const ach = extrairPosologiasDeProtocolo(txt, { titulo: 'x' });
+    assert.equal(ach.length, 1);
+    assert.equal(ach[0].medicamento, 'Sulfametoxazol + Trimetoprima');
 });
