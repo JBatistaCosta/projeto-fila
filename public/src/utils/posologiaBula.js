@@ -4,6 +4,7 @@
 import { forcasDaApresentacao, converterParaUnidades, converterLiquido } from './dosePorApresentacao.js';
 import { forcasDoCmed } from './apresentacaoCmed.js';
 import { analisarApresentacao, resumoDaAnalise, viaDeclarada } from './apresentacaoBula.js';
+import { limitesDaFrase, resumoLimites } from './limitesBula.js';
 import { dividirSecoes } from './anvisaPdf.js';
 import { semanasSeparadas, interpretarPosologia } from './interpretaPosologia.js';
 import { describeCondition } from './caseLogic.js';
@@ -269,11 +270,14 @@ function daSecoes(base, { nome = '', via = '', forcas = null, liquido = null, vi
             const conv = (forcas ? converterParaUnidades(r.comando, forcas) : null) || (liquido ? converterLiquido(r.comando, liquido) : null);
             if (conv) { const r3 = interpretarPosologia(conv.comando); if (r3.resultado?.frase && !(r3.desconhecidos || []).length) { r = r3; notaConversao = conv.nota; } }
             const desconhecidos = r.desconhecidos || [];
+            // limites escritos na bula (dose mín./máx., vezes ao dia, intervalo): só guardados para uso clínico futuro; a frase não muda
+            const limites = limitesDaFrase(semRot);
+            const avisoFaixa = limites?.faixa ? `A bula dá intervalo (${resumoLimites(limites)}): a frase usa o valor maior; o médico decide e edita o texto.` : '';
             achados.push({
-                ...base0, faixa: fx ? { cond: fx.cond, texto: describeCondition(fx.cond) } : null,
+                ...base0, limites, faixa: fx ? { cond: fx.cond, texto: describeCondition(fx.cond) } : null,
                 label: [s.contexto || '', base0.publico, ind?.rotulo || '', fx ? rotuloFaixa(fx.cond) : '', !porSemana && /\bdose\s+inicial\b/i.test(semRot) ? 'Dose inicial' : '', !porSemana && /\bmanuten[cç][aã]o\b/i.test(semRot) ? 'Manutenção' : ''].filter(Boolean).join(' · ') || 'Geral',
                 comando: r.comando || '', frase: r.resultado?.frase || '', completo: !!r.completo, desconhecidos,
-                avisos: [...resumoDesconhecidos(desconhecidos), ...(r.avisos || []), ...(r.resultado?.erros || [])], viaInferida,
+                avisos: [...resumoDesconhecidos(desconhecidos), ...(r.avisos || []), ...(r.resultado?.erros || []), ...(avisoFaixa ? [avisoFaixa] : [])], viaInferida,
                 nota: porSemana ? 'Esquema por semana convertido em fases (uma por semana): confira as durações.' + (viaInferida ? ' Via oral inferida da apresentação.' : '') : viaInferida ? 'Via inferida do nome/texto da bula (comprimido, cápsula, uso oral…): confira.' : '',
                 convertida: !!notaConversao,
             });

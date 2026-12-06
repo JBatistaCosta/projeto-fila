@@ -2,6 +2,7 @@
 // "Gerais": servem de sugestão para o medicamento, não são a prescrição de um paciente. Tudo nasce "a conferir";
 // só o revisor aprova ou descarta (com nome e data). Um documento por bula em posologias_bula/{idBula}.
 import { impressao } from './revisaoCalculadoras.js';
+import { resumoLimites } from './limitesBula.js';
 
 export const ESTADOS_ITEM = ['a_conferir', 'aprovada', 'descartada'];
 
@@ -28,6 +29,7 @@ export function mesclarBula(existente, bula, achados) {
             id, tipo, label: a.label || '', secao: a.secao, trecho: a.trecho, faixa: a.faixa?.cond || null,
             comando_bula: a.comando, frase_bula: a.frase, completo: !!a.completo,
             pendencias: [...(a.avisos || [])], nota: a.nota || '', via_inferida: !!a.viaInferida,
+            limites: a.limites || null, // dose mín./máx., vezes ao dia e intervalo escritos na bula (uso clínico futuro; não muda a frase)
         };
         // Só posologia tem comando; um comando antigo de frase que hoje é "limite/titulação/ajuste" não vale (a decisão já tomada, sim)
         // e o comando que o leitor propôs antes (sem edição do revisor) é trocado pelo de agora, para as melhorias do leitor valerem na releitura
@@ -98,6 +100,7 @@ export function exportarMarkdown(itens, { filtro = '', geradoEm = '' } = {}, fra
         linhas.push(`- Comando da barra: \`${i.comando || ''}\`${i.comando !== i.comando_bula ? ` (leitor propôs: \`${i.comando_bula || ''}\`)` : ''}`);
         const frase = fraseDe(i.comando);
         if (frase) linhas.push(`- Frase gerada: ${frase}`);
+        if (i.limites) linhas.push(`- Limites da bula: ${resumoLimites(i.limites)}`);
         if (i.pendencias?.length) linhas.push(`- Pendências: ${i.pendencias.join('; ')}`);
         for (const sg of i.ia?.sugestoes || []) linhas.push(`- Sugestão da IA${sg.rotulo ? ` (${sg.rotulo})` : ''}: ${sg.comando ? `\`${sg.comando}\` → ${sg.frase || ''}` : `${sg.tipo || 'sem comando'}`}${sg.avisos?.length ? ` · avisos: ${sg.avisos.join('; ')}` : ''}`);
         if (i.nota) linhas.push(`- Nota: ${i.nota}`);
