@@ -119,3 +119,44 @@ test('tabela: células da linha ficam separadas por " | " e cada linha na sua li
     const t = htmlToText('<table><tr><th>Idade</th><th>Dose</th></tr><tr><td>Adulto</td><td>400 mg</td></tr></table>');
     assert.equal(t, 'Idade | Dose\nAdulto | 400 mg');
 });
+
+// ── Site novo do BulasMed (dez/2026): /bula/<nome>, endereço antigo redireciona ──────────────────
+const ANTIGO = 'https://www.bulas.med.br/p/bulas-de-medicamentos/bula/315565/alivium-gotas-100-mg-ml.htm';
+const NOVO = 'https://www.bulas.med.br/bula/alivium-gotas-100-mg-ml';
+const NOVO_PRO = NOVO + '-profissional';
+const paginaNova = (pro, texto) => `<html><body><article class="paper"><header class="paper-top"><div><h1 id="bula-titulo">Alivium Gotas</h1><p class="lab"><a href="/l">LAB TESTE</a></p></div><div class="code"><svg></svg><span>L${pro ? '1331828' : '315565'}</span></div></header>
+<div class="band${pro ? ' pro' : ''}"><span>Bula</span><time dateTime="2025-11-07">Atualizado em <!-- -->07/11/2025</time></div>
+<div class="bula-body num"><h2 id="x">POSOLOGIA E MODO DE USAR</h2><p>${texto}<sup class="tip">2</sup> 10 gotas</p></div></article></body></html>`;
+const r200 = (html) => ({ ok: true, status: 200, headers: { get: () => 'text/html; charset=utf-8' }, arrayBuffer: async () => Buffer.from(html) });
+const r301 = (loc) => ({ ok: false, status: 301, headers: { get: (k) => (k.toLowerCase() === 'location' ? loc : null) }, arrayBuffer: async () => Buffer.from('') });
+
+test('site novo: aceita /bula/<nome> e lê código, data, laboratório e tipo', () => {
+    assert.equal(isBulasmedUrl(NOVO), true);
+    assert.equal(isBulasmedUrl('https://www.bulas.med.br/bula/../x'), false);
+    assert.equal(isBulasmedUrl('https://www.bulas.med.br/laboratorio/ems'), false);
+    const p = parseBulasmedHtml(paginaNova(true, 'tome'), NOVO_PRO);
+    assert.equal(p.audience, 'profissional'); assert.equal(p.code, '1331828'); assert.equal(p.bulaDate, '2025-11-07');
+    assert.equal(p.manufacturer, 'LAB TESTE'); assert.equal(p.name, 'Alivium Gotas');
+    assert.match(p.text, /tome 10 gotas/); assert.doesNotMatch(p.text, /\b2 10/);   // glossário sem número nem sup
+    const pac = parseBulasmedHtml(paginaNova(false, 'tome'), NOVO);
+    assert.equal(pac.audience, 'paciente'); assert.equal(pac.professionalUrl, NOVO_PRO);
+});
+
+test('endereço antigo: segue UM redirecionamento para o site novo e depois a bula do profissional', async () => {
+    const chamadas = [];
+    const fake = async (u, o) => {
+        chamadas.push(u); assert.equal(o.redirect, 'manual');
+        assert.doesNotMatch(JSON.stringify(o.headers), /@/);          // User-Agent sem e-mail
+        if (u === ANTIGO) return r301(NOVO);
+        return r200(paginaNova(u === NOVO_PRO, 'tome'));
+    };
+    const r = await fetchBulasmed(ANTIGO, fake);
+    assert.deepEqual(chamadas, [ANTIGO, NOVO, NOVO_PRO]);
+    assert.equal(r.audience, 'profissional'); assert.equal(r.url, NOVO_PRO);
+});
+
+test('redirecionamento para fora das bulas é recusado; sem bula do profissional fica a do paciente', async () => {
+    await assert.rejects(fetchBulasmed(ANTIGO, async () => r301('https://example.com/x')), /fora das bulas/);
+    const r = await fetchBulasmed(ANTIGO, async (u) => (u === ANTIGO ? r301(NOVO) : u === NOVO ? r200(paginaNova(false, 'tome')) : { ok: false, status: 404, headers: { get: () => '' }, arrayBuffer: async () => Buffer.from('') }));
+    assert.equal(r.audience, 'paciente'); assert.equal(r.url, NOVO);
+});
