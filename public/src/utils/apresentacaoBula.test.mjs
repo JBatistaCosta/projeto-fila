@@ -1,0 +1,45 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { equivalenciasDoTexto, lerEntrada, analisarApresentacao } from './apresentacaoBula.js';
+import { converterLiquido } from './dosePorApresentacao.js';
+import { extrairPosologiasDeSecoes } from './posologiaBula.js';
+
+test('equivalência gota↔mL escrita na bula', () => {
+    assert.equal(equivalenciasDoTexto('Cada mL (20 gotas) contém 500 mg').gotas_por_ml, 20);
+    assert.equal(equivalenciasDoTexto('1 mL = 20 gotas').gotas_por_ml, 20);
+    assert.equal(equivalenciasDoTexto('20 gotas = 1 mL').gotas_por_ml, 20);
+    assert.equal(equivalenciasDoTexto('1 gota equivale a 25 mg').mg_por_gota, 25);
+    assert.equal(equivalenciasDoTexto('sem nada').gotas_por_ml, null);
+    assert.ok(equivalenciasDoTexto('1 mL = 20 gotas. 1 mL = 15 gotas').ambigua);
+});
+
+test('solução oral gotas ≠ solução oral com seringa dosadora (acessório não é recipiente)', () => {
+    const g = lerEntrada('Solução oral (gotas) 500 mg/mL: frasco gotejador de 10 mL.');
+    assert.equal(g.unidade_dose, 'gotas'); assert.equal(g.recipiente, 'frasco gotejador');
+    const m = lerEntrada('Solução oral 50 mg/mL: frasco de 100 mL acompanhado de seringa dosadora.');
+    assert.equal(m.unidade_dose, 'mL'); assert.deepEqual(m.acessorios, ['seringa dosadora']); assert.equal(m.recipiente, 'frasco');
+    const eq = lerEntrada('Solução oral 500 mg/mL: cada mL (20 gotas) contém 500 mg, frasco com seringa dosadora.');
+    assert.equal(eq.unidade_dose, 'mL'); // "(20 gotas)" é equivalência, não forma
+});
+
+test('mg em mL ou gotas só com a equivalência da bula', () => {
+    assert.equal(converterLiquido('vo 500 mg 6/6h', { unidade: 'gotas', mg_ml: 500, gotas_por_ml: 20 }).comando, 'vo 20 gotas 6/6h');
+    assert.equal(converterLiquido('vo 500 mg 6/6h', { unidade: 'gotas', mg_ml: 500, gotas_por_ml: null }), null);
+    assert.equal(converterLiquido('vo 25 mg 6/6h', { unidade: 'mL', mg_ml: 50, gotas_por_ml: null }).comando, 'vo 0,5 ml 6/6h');
+    assert.equal(converterLiquido('vo 10 mg/kg 6/6h', { unidade: 'mL', mg_ml: 50 }), null);
+});
+
+test('leitor: gotas, mL e sem equivalência', () => {
+    const doseSec = (t) => ({ title: 'COMO DEVO USAR ESTE MEDICAMENTO?', text: t });
+    const a = extrairPosologiasDeSecoes([{ title: 'APRESENTAÇÕES', text: 'Solução oral (gotas) 500 mg/mL: frasco gotejador de 10 mL. Cada mL (20 gotas) contém 500 mg.' }, doseSec('Adultos: 500 mg a cada 6 horas.')], { nome: 'D gotas' });
+    assert.match(a[0].comando, /20 gotas/);
+    const b = extrairPosologiasDeSecoes([{ title: 'APRESENTAÇÕES', text: 'Solução oral 50 mg/mL: frasco de 100 mL com seringa dosadora.' }, doseSec('Crianças: 25 mg a cada 6 horas.')], { nome: 'D xarope' });
+    assert.match(b[0].comando, /0,5 ml/);
+    const c = extrairPosologiasDeSecoes([{ title: 'APRESENTAÇÕES', text: 'Solução oral (gotas) 500 mg/mL: frasco gotejador de 10 mL.' }, doseSec('Adultos: 500 mg a cada 6 horas.')], { nome: 'D gotas' });
+    assert.match(c[0].comando, /500 mg/);
+});
+
+test('várias concentrações líquidas: não converte', () => {
+    const a = analisarApresentacao('X', [{ title: 'APRESENTAÇÕES', text: 'Solução oral 50 mg/mL. Solução oral 500 mg/mL.' }]);
+    assert.equal(a.conversaoLiquida, null);
+});

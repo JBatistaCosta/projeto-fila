@@ -1,7 +1,8 @@
 // Lê a seção de posologia de uma bula (texto já extraído) e propõe uma linha da barra de comando por frase.
 // Só LISTA candidatos com o trecho original: nada é aplicado nem gravado; quem decide é a revisão humana ("a conferir").
 // Sem IA: reaproveita o interpretador por extenso (interpretaPosologia.js). Frase que não for entendida fica marcada.
-import { forcasDaApresentacao, converterParaUnidades } from './dosePorApresentacao.js';
+import { forcasDaApresentacao, converterParaUnidades, converterLiquido } from './dosePorApresentacao.js';
+import { analisarApresentacao, resumoDaAnalise } from './apresentacaoBula.js';
 import { dividirSecoes } from './anvisaPdf.js';
 import { semanasSeparadas, interpretarPosologia } from './interpretaPosologia.js';
 import { describeCondition } from './caseLogic.js';
@@ -87,7 +88,7 @@ export function extrairPosologiasDeSecoes(sections = [], { nome = '' } = {}) {
     let alvo = lista.filter((s) => SECAO_POSOLOGIA.test(s.title));
     // bula do paciente: o banco nem sempre separa "Como devo usar este medicamento?"; procura a linha do título dentro do texto todo
     if (!alvo.length) alvo = recortePosologia(lista);
-    return daSecoes(alvo, { nome, via: viaDaApresentacao(lista), forcas: forcasDaApresentacao(nome, lista) });
+    return daSecoes(alvo, { nome, via: viaDaApresentacao(lista), forcas: forcasDaApresentacao(nome, lista), liquido: analisarApresentacao(nome, lista).conversaoLiquida });
 }
 
 const MAPA_ENTIDADES = { reg: '', trade: '', copy: '', sup2: '²', sup3: '³', micro: 'µ', plusmn: '±', ge: '≥', le: '≤', times: '×', deg: '°', ordm: 'º', ordf: 'ª', ndash: '–', mdash: '—', amp: '&', lt: '<', gt: '>', quot: '"', nbsp: ' ', hellip: '…', bull: '•' };
@@ -215,14 +216,16 @@ export function rastrearApresentacao(nome = '', sections = []) {
     if (!via) { const v = viaEvidente((sections || []).map((x) => String(x?.text || '')).join(' ').slice(0, 20000)); if (v) { via = 'oral'; origem = 'texto da bula'; } }
     const mgs = forc?.mgs || [];
     const resumo = [formas.length ? formas.join(' / ') : 'forma não identificada', mgs.length ? mgs.map((n) => String(n).replace('.', ',') + ' mg').join(', ') : '', via ? `via deduzida: ${via} (${origem})` : 'via não deduzida'].filter(Boolean).join(' · ');
-    return { formas, mgs, via, origem, resumo };
+    const analise = analisarApresentacao(nome, sections);
+    const detalhe = resumoDaAnalise(analise);
+    return { formas, mgs, via, origem, resumo: detalhe ? `${resumo} — ${detalhe}` : resumo, entradas: analise.entradas.slice(0, 12), equivalencia: analise.equivalencia, texto_completo: analise.texto_completo };
 }
 
 const resumoDesconhecidos = (d) => (d.length > 6 ? [...d.slice(0, 6).map((x) => `não entendi: ${x}`), `… e mais ${d.length - 6} palavra(s) não entendida(s)`] : d.map((x) => `não entendi: ${x}`));
 
 export function lerSecoes(base, { nome = '', via = '' } = {}) { return daSecoes(base, { nome, via }); }
 
-function daSecoes(base, { nome = '', via = '', forcas = null } = {}) {
+function daSecoes(base, { nome = '', via = '', forcas = null, liquido = null } = {}) {
     const achados = [];
     for (const s of base) {
         for (const f of frasesDe(s.text)) {
@@ -249,7 +252,7 @@ function daSecoes(base, { nome = '', via = '', forcas = null } = {}) {
             if (viaUso && /Falta a via/.test((r.resultado?.erros || []).join(' '))) { const r2 = interpretarPosologia(`por via ${viaUso} ${alvo.replace(/[.;]\s*$/, '')}`); if (r2.resultado?.frase) { r = r2; viaInferida = true; } }
             // 50 mg ao dia numa bula de comprimido de 25 mg → 2 comprimidos (só com concentração única e conta exata)
             let notaConversao = '';
-            const conv = forcas ? converterParaUnidades(r.comando, forcas) : null;
+            const conv = (forcas ? converterParaUnidades(r.comando, forcas) : null) || (liquido ? converterLiquido(r.comando, liquido) : null);
             if (conv) { const r3 = interpretarPosologia(conv.comando); if (r3.resultado?.frase && !(r3.desconhecidos || []).length) { r = r3; notaConversao = conv.nota; } }
             const desconhecidos = r.desconhecidos || [];
             achados.push({

@@ -48,3 +48,33 @@ export function converterParaUnidades(comando, forcas) {
     if (!ok || !achou) return null;
     return { comando: novo, nota: `Dose da bula em mg (${[...new Set(feitas)].join(', ')}) convertida pela apresentação de ${fmt(S)} mg por ${forcas.unidade === 'capsula' ? 'cápsula' : 'comprimido'}: confira a conta e como dividir ao longo do dia.` };
 }
+
+/**
+ * Líquidos: troca "X mg" por mL ou gotas usando a concentração (mg/mL) e, para gotas, a EQUIVALÊNCIA escrita na bula.
+ * `conv` vem de `analisarApresentacao().conversaoLiquida`. Sem equivalência escrita não converte mL em gotas.
+ * @returns {{comando:string, nota:string}|null}
+ */
+export function converterLiquido(comando, conv) {
+    const cmd = String(comando || '');
+    if (!conv || !conv.mg_ml || !cmd) return null;
+    if (/\/\s*(?:kg|m2|m²)|mg\/(?:kg|m2)|\bmcg\b|\bUI\b|\bml\b|\bgotas?\b/i.test(cmd)) return null;
+    const porGota = conv.gotas_por_ml || (conv.mg_por_gota ? conv.mg_ml / conv.mg_por_gota : 0);
+    if (conv.unidade === 'gotas' && !porGota) return null;
+    let ok = true; let achou = 0; const feitas = [];
+    const novo = cmd.replace(/(\d[\d.,]*)\s*mg\b(?!\s*\/)/gi, (m, v) => {
+        const mL = num(v) / conv.mg_ml;
+        if (!Number.isFinite(mL) || mL <= 0) { ok = false; return m; }
+        achou++; feitas.push(`${v} mg`);
+        if (conv.unidade === 'mL') {
+            const r = Math.round(mL * 100) / 100;
+            if (r <= 0 || Math.abs(r - mL) > 0.005 || r > 100) { ok = false; return m; }
+            return `${fmt(r)} ml`;
+        }
+        const g = mL * porGota;
+        if (g > 200 || Math.abs(g - Math.round(g)) > 0.05) { ok = false; return m; }
+        return `${Math.round(g)} gotas`;
+    });
+    if (!ok || !achou) return null;
+    const conta = conv.unidade === 'mL' ? `${fmt(conv.mg_ml)} mg/mL` : `${fmt(conv.mg_ml)} mg/mL e ${conv.gotas_por_ml ? `1 mL = ${conv.gotas_por_ml} gotas` : `1 gota = ${fmt(conv.mg_ml / porGota)} mg`} (da bula)`;
+    return { comando: novo, nota: `Dose da bula em mg (${[...new Set(feitas)].join(', ')}) convertida em ${conv.unidade === 'mL' ? 'mL' : 'gotas'} pela apresentação (${conta}): confira a conta e como dividir ao longo do dia.` };
+}
