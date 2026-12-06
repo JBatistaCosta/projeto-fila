@@ -75,6 +75,6 @@ export function converterLiquido(comando, conv) {
         return `${Math.round(g)} gotas`;
     });
     if (!ok || !achou) return null;
-    const conta = conv.unidade === 'mL' ? `${fmt(conv.mg_ml)} mg/mL` : `${fmt(conv.mg_ml)} mg/mL e ${conv.gotas_por_ml ? `1 mL = ${conv.gotas_por_ml} gotas` : `1 gota = ${fmt(conv.mg_ml / porGota)} mg`} (da bula)`;
+    const conta = conv.unidade === 'mL' ? `${fmt(conv.mg_ml)} mg/mL` : `${fmt(conv.mg_ml)} mg/mL e ${conv.gotas_por_ml ? `1 mL = ${fmt(conv.gotas_por_ml)} gotas${conv.gotas_faixa ? `, média da faixa ${conv.gotas_faixa[0]} a ${conv.gotas_faixa[1]}` : ''}` : `1 gota = ${fmt(conv.mg_ml / porGota)} mg`} (da bula)`;
     return { comando: novo, nota: `Dose da bula em mg (${[...new Set(feitas)].join(', ')}) convertida em ${conv.unidade === 'mL' ? 'mL' : 'gotas'} pela apresentação (${conta}): confira a conta e como dividir ao longo do dia.` };
 }
