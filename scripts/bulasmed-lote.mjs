@@ -94,12 +94,16 @@ async function extract(medId, url) {
         const FV = admin.firestore.FieldValue;
         // recoletar: grava por cima mas soma os apelidos que o documento já tinha
         // (arrayUnion exige ao menos 1 item: sem apelido novo, o campo `aliases` nem entra no merge e o antigo fica)
-        const { aliases, ...resto } = data;
+        // recoletar com "profissional primeiro": a bula do profissional tem outro número; o documento continua no id de antes
+        // (as posologias lidas e os apelidos dependem dele) e o número novo vira apelido
+        const destino = RECOLETAR ? medId : id;
+        const { aliases: aliasesPagina, ...resto } = data;
+        const aliases = RECOLETAR ? [...new Set([...aliasesPagina, ...(id && id !== medId ? [id] : [])])].filter((x) => x !== medId) : aliasesPagina;
         const doc = RECOLETAR
             ? { ...resto, ...(aliases.length ? { aliases: FV.arrayUnion(...aliases) } : {}), recollected_at: FV.serverTimestamp() }
             : { ...data, collected_at: FV.serverTimestamp() };
-        await db.collection('bula_texts').doc(id).set({ ...doc, run: 'github-actions' }, { merge: RECOLETAR });
-        console.log(`   ${page.name || id} · ${page.audience} · ${data.sections.length} seções · ${data.chars} caracteres`);
+        await db.collection('bula_texts').doc(destino).set({ ...doc, run: 'github-actions' }, { merge: RECOLETAR });
+        console.log(`   ${page.name || destino} · ${page.audience} · ${data.sections.length} seções · ${data.chars} caracteres`);
         return { cost_brl: 0, bula_date: page.bulaDate };
     }
     if (SEM_IA) {

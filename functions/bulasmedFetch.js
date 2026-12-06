@@ -191,8 +191,8 @@ function splitSections(fullText) {
 }
 
 /** Documento do banco de bulas (coleção bula_texts), a partir do resultado de fetchBulasmed. */
-// Versão da limpeza do texto: 2 = sem o número do glossário (25/10/2026). O lote "recoletar" refaz as menores.
-const TEXT_VERSION = 2;
+// Versão do texto: 2 = sem o número do glossário (25/10/2026); 3 = site novo do BulasMed, bula do profissional preferida (6/12/2026). O lote "recoletar" refaz as menores.
+const TEXT_VERSION = 3;
 
 function buildBulaDocument(page, requestedUrl) {
     const id = bulaIdFromUrl(page.url);
