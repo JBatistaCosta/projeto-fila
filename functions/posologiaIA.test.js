@@ -38,3 +38,13 @@ test('interpretarTrechos usa a chamada injetada, passa o esquema e sanea a respo
     assert.equal(r.itens[0].fases[0].dose_qtd, 5);
     assert.equal(r.tokens_out, 5);
 });
+
+test('protocolo: prompt diz a fonte; instrução tem regras, exemplos e campo medicamento', () => {
+    assert.match(P.montarPrompt([{ id: 'a', texto: 'x' }], 'PCDT Teste', 'protocolo'), /protocolo clínico/);
+    assert.match(P.montarPrompt([{ id: 'a', texto: 'x' }], 'Dipirona', 'bula'), /Medicamento: Dipirona/);
+    assert.equal(P.validarPedido({ trechos: [{ id: 'a', texto: 'x' }], fonte: 'protocolo' }).fonte, 'protocolo');
+    assert.equal(P.validarPedido({ trechos: [{ id: 'a', texto: 'x' }], fonte: 'qualquer' }).fonte, 'bula');
+    assert.match(P.INSTRUCAO, /Exemplos:/);
+    assert.ok(P.ESQUEMA.properties.itens.items.properties.medicamento);
+    assert.equal(P.sanearItem({ trecho_id: 'a', tipo: 'posologia', medicamento: ' Ácido Fólico ', fases: [] }).medicamento, 'Ácido Fólico');
+});
