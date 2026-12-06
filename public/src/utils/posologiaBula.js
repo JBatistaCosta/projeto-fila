@@ -1,6 +1,7 @@
 // Lê a seção de posologia de uma bula (texto já extraído) e propõe uma linha da barra de comando por frase.
 // Só LISTA candidatos com o trecho original: nada é aplicado nem gravado; quem decide é a revisão humana ("a conferir").
 // Sem IA: reaproveita o interpretador por extenso (interpretaPosologia.js). Frase que não for entendida fica marcada.
+import { forcasDaApresentacao, converterParaUnidades } from './dosePorApresentacao.js';
 import { dividirSecoes } from './anvisaPdf.js';
 import { semanasSeparadas, interpretarPosologia } from './interpretaPosologia.js';
 import { describeCondition } from './caseLogic.js';
@@ -86,7 +87,7 @@ export function extrairPosologiasDeSecoes(sections = [], { nome = '' } = {}) {
     let alvo = lista.filter((s) => SECAO_POSOLOGIA.test(s.title));
     // bula do paciente: o banco nem sempre separa "Como devo usar este medicamento?"; procura a linha do título dentro do texto todo
     if (!alvo.length) alvo = recortePosologia(lista);
-    return daSecoes(alvo, { nome, via: viaDaApresentacao(lista) });
+    return daSecoes(alvo, { nome, via: viaDaApresentacao(lista), forcas: forcasDaApresentacao(nome, lista) });
 }
 
 const MAPA_ENTIDADES = { reg: '', trade: '', copy: '', sup2: '²', sup3: '³', micro: 'µ', plusmn: '±', ge: '≥', le: '≤', times: '×', deg: '°', ordm: 'º', ordf: 'ª', ndash: '–', mdash: '—', amp: '&', lt: '<', gt: '>', quot: '"', nbsp: ' ', hellip: '…', bull: '•' };
@@ -198,7 +199,7 @@ const resumoDesconhecidos = (d) => (d.length > 6 ? [...d.slice(0, 6).map((x) => 
 
 export function lerSecoes(base, { nome = '', via = '' } = {}) { return daSecoes(base, { nome, via }); }
 
-function daSecoes(base, { nome = '', via = '' } = {}) {
+function daSecoes(base, { nome = '', via = '', forcas = null } = {}) {
     const achados = [];
     for (const s of base) {
         for (const f of frasesDe(s.text)) {
@@ -223,6 +224,10 @@ function daSecoes(base, { nome = '', via = '' } = {}) {
             let viaInferida = false;
             const viaUso = viaDoNome(nome) || (via || viaEvidente(alvo) || viaEvidente(s.text) ? 'oral' : '');
             if (viaUso && /Falta a via/.test((r.resultado?.erros || []).join(' '))) { const r2 = interpretarPosologia(`por via ${viaUso} ${alvo.replace(/[.;]\s*$/, '')}`); if (r2.resultado?.frase) { r = r2; viaInferida = true; } }
+            // 50 mg ao dia numa bula de comprimido de 25 mg → 2 comprimidos (só com concentração única e conta exata)
+            let notaConversao = '';
+            const conv = forcas ? converterParaUnidades(r.comando, forcas) : null;
+            if (conv) { const r3 = interpretarPosologia(conv.comando); if (r3.resultado?.frase && !(r3.desconhecidos || []).length) { r = r3; notaConversao = conv.nota; } }
             const desconhecidos = r.desconhecidos || [];
             achados.push({
                 ...base0, faixa: fx ? { cond: fx.cond, texto: describeCondition(fx.cond) } : null,
@@ -230,7 +235,9 @@ function daSecoes(base, { nome = '', via = '' } = {}) {
                 comando: r.comando || '', frase: r.resultado?.frase || '', completo: !!r.completo, desconhecidos,
                 avisos: [...resumoDesconhecidos(desconhecidos), ...(r.avisos || []), ...(r.resultado?.erros || [])], viaInferida,
                 nota: porSemana ? 'Esquema por semana convertido em fases (uma por semana): confira as durações.' + (viaInferida ? ' Via oral inferida da apresentação.' : '') : viaInferida ? 'Via inferida do nome/texto da bula (comprimido, cápsula, uso oral…): confira.' : '',
+                convertida: !!notaConversao,
             });
+            if (notaConversao) { const u = achados[achados.length - 1]; u.nota = [u.nota, notaConversao].filter(Boolean).join(' '); }
             if (porSemana) {
                 // cada título de semana também vira uma posologia própria, com o título como rótulo
                 const ultimo = achados[achados.length - 1];
