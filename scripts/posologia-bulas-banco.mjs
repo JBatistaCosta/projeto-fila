@@ -18,10 +18,13 @@ const filtro = String(a.nome || '').trim().toLowerCase();
 const admin = require('../functions/node_modules/firebase-admin');
 if (!admin.apps.length) admin.initializeApp({ projectId: 'fila-atendimento-472912', credential: admin.credential.applicationDefault() });
 const db = admin.firestore();
-const { extrairPosologiasDeSecoes, relatorioMarkdown } = await import('../public/src/utils/posologiaBula.js');
+const { extrairPosologiasDeSecoes, relatorioMarkdown, frasesDe, SECAO_POSOLOGIA, TEM_DOSE, TEM_FREQ } = await import('../public/src/utils/posologiaBula.js');
 
 const saida = ['# Posologias lidas das bulas do banco (candidatos a conferir)', '', `Fonte: coleção bula_texts. Só leitura. Tudo "a conferir" contra a bula oficial da Anvisa.`, ''];
 let lidas = 0, comAchado = 0, frases = 0, ok = 0;
+// Diagnóstico das bulas sem posologia reconhecida: por que o leitor não achou nada?
+const motivos = { sem_secoes: 0, sem_secao_posologia: 0, secao_vazia: 0, sem_dose: 0, dose_sem_frequencia: 0, outro: 0 };
+const diag = ['# Diagnóstico: bulas sem posologia reconhecida', ''];
 let ultimo = null;
 while (lidas < limite) {
     let q = db.collection('bula_texts').orderBy('__name__').limit(100);
@@ -36,7 +39,17 @@ while (lidas < limite) {
         if (lidas >= limite) break;
         lidas++;
         const ach = extrairPosologiasDeSecoes(b.sections);
-        if (!ach.length) continue;
+        if (!ach.length) {
+            const secs = Array.isArray(b.sections) ? b.sections : [];
+            const pos = secs.filter((x) => SECAO_POSOLOGIA.test(String(x?.title || '')));
+            const frs = pos.flatMap((x) => frasesDe(x.text));
+            const m = !secs.length ? 'sem_secoes' : !pos.length ? 'sem_secao_posologia' : !frs.length ? 'secao_vazia' : !frs.some((f) => TEM_DOSE.test(f)) ? 'sem_dose' : !frs.some((f) => TEM_DOSE.test(f) && TEM_FREQ.test(f)) ? 'dose_sem_frequencia' : 'outro';
+            motivos[m]++;
+            diag.push(`## ${nome} (${b.source || '?'} · ${b.audience || '?'}) — ${m}`, `Títulos das seções: ${secs.map((x) => String(x?.title || '').slice(0, 60)).slice(0, 25).join(' | ') || '(nenhuma)'}`);
+            for (const x of pos.slice(0, 2)) diag.push(`Seção "${String(x.title).slice(0, 60)}" (${String(x.text || '').length} caracteres): ${String(x.text || '').replace(/\s+/g, ' ').slice(0, 700)}`);
+            diag.push('');
+            continue;
+        }
         comAchado++; frases += ach.length; ok += ach.filter((x) => x.completo).length;
         saida.push(relatorioMarkdown(`${nome} (${b.source || '?'} · ${b.audience || '?'} · ${b.bula_date || 's/ data'})`, ach));
     }
@@ -44,4 +57,7 @@ while (lidas < limite) {
 }
 saida.splice(3, 0, `Bulas lidas: ${lidas} · com posologia reconhecida: ${comAchado} · frases: ${frases} (OK: ${ok}, revisar: ${frases - ok}).`, '');
 writeFileSync(a.saida, saida.join('\n'));
+diag.splice(2, 0, `Motivos: ${JSON.stringify(motivos)}`, '');
+writeFileSync('diagnostico-posologias.md', diag.join('\n'));
+console.log(`Motivos: ${JSON.stringify(motivos)}`);
 console.log(`Bulas lidas: ${lidas}; com posologia: ${comAchado}; frases: ${frases}; OK: ${ok}. Relatório: ${a.saida}`);
