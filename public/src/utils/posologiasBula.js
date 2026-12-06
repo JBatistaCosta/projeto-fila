@@ -34,7 +34,7 @@ export function mesclarBula(existente, bula, achados) {
         const editado = ant && ant.comando !== undefined && ant.comando !== ant.comando_bula;
         const comandoAnt = ant?.status !== 'a_conferir' || (tipo === 'posologia' && editado) ? ant?.comando : undefined;
         return ant
-            ? { ...base, comando: comandoAnt ?? a.comando, status: ant.status || 'a_conferir', revisor: ant.revisor || '', data: ant.data || '', obs: ant.obs || '' }
+            ? { ...base, ...(ant.ia ? { ia: ant.ia } : {}), comando: comandoAnt ?? a.comando, status: ant.status || 'a_conferir', revisor: ant.revisor || '', data: ant.data || '', obs: ant.obs || '' }
             : { ...base, comando: a.comando, status: 'a_conferir', revisor: '', data: '', obs: '' };
     });
     for (const ant of antes.values()) if (!vistos.has(ant.id) && ant.status !== 'a_conferir') itens.push({ ...ant, sumiu: true });
@@ -98,10 +98,16 @@ export function exportarMarkdown(itens, { filtro = '', geradoEm = '' } = {}, fra
         const frase = fraseDe(i.comando);
         if (frase) linhas.push(`- Frase gerada: ${frase}`);
         if (i.pendencias?.length) linhas.push(`- Pendências: ${i.pendencias.join('; ')}`);
+        for (const sg of i.ia?.sugestoes || []) linhas.push(`- Sugestão da IA${sg.rotulo ? ` (${sg.rotulo})` : ''}: ${sg.comando ? `\`${sg.comando}\` → ${sg.frase || ''}` : `${sg.tipo || 'sem comando'}`}${sg.avisos?.length ? ` · avisos: ${sg.avisos.join('; ')}` : ''}`);
         if (i.nota) linhas.push(`- Nota: ${i.nota}`);
         if (i.status !== 'a_conferir') linhas.push(`- ${i.status === 'aprovada' ? 'Aprovada' : 'Descartada'} por ${i.revisor || '?'}, ${i.data || '?'}${i.obs ? ` · ${i.obs}` : ''}`);
         if (i.sumiu) linhas.push('- Não aparece mais na bula.');
         linhas.push('');
     }
     return linhas.join('\n');
+}
+
+/** Guarda no item a resposta da IA (sugestões já convertidas em linha da barra). */
+export function aplicarIA(item, sugestoes, { modelo = '', agora = Date.now() } = {}) {
+    return { ...item, ia: { sugestoes, modelo, quando_ms: agora } };
 }

@@ -10,7 +10,8 @@ const { archivePatientData } = require("./history.js");
 const { getAuth } = require("firebase-admin/auth");
 const { transformRows, loadToFirestore, applyGovPrices, reprocessRegexFields, normalizeSearch, enrichDocument, initHighAlertRules } = require("./cmedTransform.js");
 const { syncMedicationProfiles, runSync: runProfilesSync } = require("./medicationProfiles.js");
-const { enrichMedicationProfile, enrichBatch, saveAiSuggestions } = require("./aiEnrichment.js");
+const { enrichMedicationProfile, enrichBatch, saveAiSuggestions, geminiKey: posologiaGeminiKey, getAiSettings: posologiaGetAiSettings } = require("./aiEnrichment.js");
+const posologiaIA = require("./posologiaIA.js");
 const { onBulaUpload, extractBulaFromBulasMed } = require("./bulaPipeline.js");
 const { reparseCmedPresentations, markUnknownTokenResolved } = require("./cmedReparse.js");
 const { fetchBulaAnvisa } = require("./fetchBulaAnvisa.js");
@@ -2734,6 +2735,26 @@ exports.markDiscontinued = onCall(
 // ─────────────────────────────────────────────────────────────────────────────
 // MEDICATION PROFILES — camada de enriquecimento clínico (v2)
 // ─────────────────────────────────────────────────────────────────────────────
+// Posologias das bulas com IA (saída estruturada): só Super Admin, só texto público de bula. Ver functions/posologiaIA.js.
+exports.interpretarPosologiasIA = onCall({ secrets: [posologiaGeminiKey], region: 'southamerica-east1', cors: ALLOWED_CORS_ORIGINS, memory: '512MiB', timeoutSeconds: 120 }, async (request) => {
+    if (!request.auth) throw new HttpsError('unauthenticated', 'Autenticação obrigatória.');
+    const db = getFirestore();
+    const perfil = await db.collection('user_profiles').doc(request.auth.uid).get();
+    if (!perfil.exists || perfil.data().isSuperAdmin !== true) throw new HttpsError('permission-denied', 'Apenas Super Admin pode usar a IA nas posologias das bulas.');
+    const pedido = posologiaIA.validarPedido(request.data);
+    if (pedido.erro) throw new HttpsError('invalid-argument', pedido.erro);
+    const settings = await posologiaGetAiSettings(db);
+    const cfg = settings.providers?.gemini;
+    if (!cfg || cfg.enabled === false) throw new HttpsError('failed-precondition', 'O provedor Gemini não está habilitado.');
+    const chave = process.env.GEMINI_API_KEY || process.env.GOOGLE_AI_API_KEY || posologiaGeminiKey.value();
+    try {
+        const r = await posologiaIA.interpretarTrechos({ ...pedido, model: cfg.model, chamar: (a) => posologiaIA.chamarGemini({ ...a, chave }) });
+        return { itens: r.itens, tokens_in: r.tokens_in, tokens_out: r.tokens_out, modelo: cfg.model || '' };
+    } catch (e) {
+        logger.error('interpretarPosologiasIA falhou', e?.message);
+        throw new HttpsError('internal', 'A IA não respondeu: ' + String(e?.message || e).slice(0, 160));
+    }
+});
 exports.syncMedicationProfiles  = syncMedicationProfiles;
 exports.enrichMedicationProfile = enrichMedicationProfile;
 exports.enrichBatch             = enrichBatch;

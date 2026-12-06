@@ -32,3 +32,12 @@ export async function lerBulasDoBanco({ n = 30, depois = null } = {}) {
     const bulas = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
     return { bulas, ultimo: snap.docs.length ? snap.docs[snap.docs.length - 1].id : depois, acabou: snap.docs.length < n };
 }
+
+/** Pede à IA (Gemini, saída estruturada) para interpretar trechos de bula. Só Super Admin; só texto público de bula. Devolve { itens, tokens_in, tokens_out, modelo }. */
+export async function interpretarTrechosComIA({ trechos, nome = '' }) {
+    const [{ functions }, { httpsCallable }] = await Promise.all([
+        import('../config/firebase.js'),
+        import('https://www.gstatic.com/firebasejs/11.6.1/firebase-functions.js'),
+    ]);
+    return (await httpsCallable(functions, 'interpretarPosologiasIA', { timeout: 120000 })({ trechos, nome })).data;
+}

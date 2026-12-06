@@ -4,7 +4,8 @@
 // Nada disso chega ao médico ainda. Ver docs/bulasmed-bulas.md.
 import { extrairPosologiasDeSecoes, TIPOS } from '../utils/posologiaBula.js';
 import { parseFases } from '../utils/fasesPosologia.js';
-import { mesclarBula, editarComando, decidirItem, validarMeta, itensPlanos, contagem, exportarMarkdown } from '../utils/posologiasBula.js';
+import { mesclarBula, editarComando, decidirItem, validarMeta, itensPlanos, contagem, exportarMarkdown, aplicarIA } from '../utils/posologiasBula.js';
+import { itemEstruturadoParaSugestao } from '../utils/posologiaEstruturada.js';
 import { paginar } from '../utils/paginacao.js';
 import { aprimorarCampoData } from './CampoData.js';
 
@@ -18,14 +19,14 @@ const COR = { a_conferir: 'bg-slate-600/40 text-slate-300', aprovada: 'bg-emeral
 
 export class PosologiasBulaPage {
     /** @param {{carregar?:Function, salvar?:Function, lerBulas?:Function, toast?:object, usuario?:string, uid?:string}} opcoes injetáveis para teste */
-    constructor(container, { carregar = null, salvar = null, lerBulas = null, toast = null, usuario = '' } = {}) {
-        this.el = container; this.carregarFn = carregar; this.salvarFn = salvar; this.lerFn = lerBulas; this.toast = toast;
+    constructor(container, { carregar = null, salvar = null, lerBulas = null, interpretarIA = null, toast = null, usuario = '' } = {}) {
+        this.el = container; this.carregarFn = carregar; this.salvarFn = salvar; this.lerFn = lerBulas; this.iaFn = interpretarIA; this.ocupadoIA = false; this.toast = toast;
         this.usuario = usuario; this.docs = {}; this.busca = ''; this.estado = 'a_conferir'; this.tipo = 'posologia'; this.pagina = 1; this.somenteOk = false;
         this.revisor = usuario; this.data = hojeISO(); this.erro = ''; this.erro2 = ''; this.ultimo = null; this.acabou = false; this.lote = 30; this.lendo = false; this.relato = '';
     }
 
     async servicos() {
-        if (!this.carregarFn) { const s = await import('../services/posologiasBulaService.js'); this.carregarFn = s.carregarSugestoes; this.salvarFn = s.salvarSugestoes; this.lerFn = s.lerBulasDoBanco; }
+        if (!this.carregarFn) { const s = await import('../services/posologiasBulaService.js'); this.carregarFn = s.carregarSugestoes; this.salvarFn = s.salvarSugestoes; this.lerFn = s.lerBulasDoBanco; this.iaFn = this.iaFn || s.interpretarTrechosComIA; }
         if (!this.toast) this.toast = (await import('./toast.js')).Toast;
         if (!this.usuario) { try { const { auth } = await import('../config/firebase.js'); this.usuario = auth.currentUser?.displayName || auth.currentUser?.email || ''; this.revisor = this.usuario; } catch { /* sem login no teste */ } }
     }
@@ -66,10 +67,16 @@ export class PosologiasBulaPage {
                 <div class="text-sm text-emerald-200">${esc(r.frase || '—')}</div>` : `<div class="text-xs text-sky-300">${esc(TIPOS[i.tipo] || i.tipo)}: ${esc(i.nota || '')}</div>`}
                 ${i.via_inferida ? '<div class="text-xs text-sky-300">Via oral inferida da apresentação da bula: confira.</div>' : ''}
                 ${pend.length ? `<div class="text-xs text-amber-300">⚠ ${esc(pend.join('; '))}</div>` : ''}
+                ${(i.ia?.sugestoes || []).map((sg, k) => `<div class="p-2 rounded border border-violet-500/30 bg-violet-500/10 text-xs space-y-0.5" data-pos-iabloco="${esc(i.id)}">
+                    <div class="text-violet-200 font-semibold">🤖 IA (a conferir)${sg.rotulo ? ' · ' + esc(sg.rotulo) : ''}${sg.tipo && sg.tipo !== 'posologia' ? ' · ' + esc(TIPOS[sg.tipo] || sg.tipo) : ''}</div>
+                    ${sg.comando ? `<div class="font-mono text-white">${esc(sg.comando)}</div><div class="text-emerald-200">${esc(sg.frase || '')}</div>` : '<div class="text-slate-400">A IA não gerou linha de dose para este trecho.</div>'}
+                    ${sg.avisos?.length ? `<div class="text-amber-300">⚠ ${esc(sg.avisos.join('; '))}</div>` : ''}
+                    ${sg.comando && posologia ? `<button data-pos-iausar="${esc(i.id)}:${k}" class="px-2 py-0.5 rounded bg-violet-600 hover:bg-violet-500 text-white">Usar esta linha</button>` : ''}</div>`).join('')}
                 ${i.status !== 'a_conferir' ? `<div class="text-xs text-slate-500">${ROTULO[i.status][0].toUpperCase() + ROTULO[i.status].slice(1)} por ${esc(i.revisor)}, ${esc(br(i.data))}${i.obs ? ' · ' + esc(i.obs) : ''}</div>` : ''}
                 <div class="flex flex-wrap gap-2 pt-1">
                     <button data-pos-ap="${esc(i.id)}" class="px-3 py-1 rounded bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold">Aprovar</button>
                     <button data-pos-ds="${esc(i.id)}" class="px-3 py-1 rounded bg-red-700 hover:bg-red-600 text-white text-xs">Descartar</button>
+                    ${posologia ? `<button data-pos-ia="${esc(i.id)}" class="px-3 py-1 rounded bg-violet-700 hover:bg-violet-600 text-white text-xs disabled:opacity-40" ${this.ocupadoIA ? 'disabled' : ''} title="Pede à IA (Gemini) para interpretar este trecho; só o texto da bula é enviado">🤖 Interpretar com IA</button>` : ''}
                     ${i.status !== 'a_conferir' ? `<button data-pos-vc="${esc(i.id)}" class="px-3 py-1 rounded bg-slate-700 text-white text-xs">Voltar a "a conferir"</button>` : ''}</div></div>`;
         }).join('') || '<div class="text-sm text-slate-400 p-3">Nenhuma posologia nesse filtro. Use "Ler próximas bulas do banco" para buscar candidatas.</div>';
         const sel = (id, k, opcoes) => `<select id="${id}" class="px-3 py-2 rounded-lg bg-slate-800 border border-slate-700 text-sm text-white">${opcoes.map(([v, t]) => `<option value="${v}"${v === k ? ' selected' : ''}>${t}</option>`).join('')}</select>`;
@@ -91,6 +98,7 @@ export class PosologiasBulaPage {
                 ${sel('pos-tipo', this.tipo, [['posologia', 'Posologias'], ['titulacao', 'Titulações'], ['excecao', 'Com exceção'], ['limite', 'Limites de dose'], ['ajuste', 'Ajustes renal/hepático'], ['todos', 'Todos os tipos']])}
                 ${sel('pos-estado', this.estado, ESTADOS.map(([k, t]) => [k, k === 'todos' ? `${t} (${todos.length})` : `${t} (${c[k] || 0})`]))}
                 <label class="flex items-center gap-2 text-xs text-slate-300"><input type="checkbox" id="pos-ok" class="sw" ${this.somenteOk ? 'checked' : ''}> só as que o leitor entendeu por inteiro</label>
+                <button id="pos-ia-lote" class="px-3 py-2 rounded-lg bg-violet-700 hover:bg-violet-600 text-white text-xs font-semibold disabled:opacity-40" ${this.ocupadoIA || !p.itens.some((x) => x.tipo === 'posologia' && !x.completo) ? 'disabled' : ''} title="Envia à IA (Gemini) os itens a revisar desta página, em lotes de até 8 trechos">${this.ocupadoIA ? 'IA trabalhando…' : '🤖 IA nos itens a revisar desta página'}</button>
                 <button id="pos-exportar" class="px-3 py-2 rounded-lg bg-slate-700 hover:bg-slate-600 text-white text-xs font-semibold disabled:opacity-40" ${lista.length ? '' : 'disabled'} title="Baixa o resultado da pesquisa (todas as páginas) em um arquivo">⬇ Exportar resultado (${lista.length})</button></div>
             <div class="space-y-2">${linhas}</div>
             <div class="flex items-center gap-3 text-xs text-slate-400">
@@ -119,6 +127,13 @@ export class PosologiasBulaPage {
         const d = q('#pos-data'); if (d) { aprimorarCampoData(d); d.addEventListener('change', () => this.guardar()); }
         q('#pos-ler')?.addEventListener('click', () => this.lerProximas());
         q('#pos-exportar')?.addEventListener('click', () => this.exportar());
+        q('#pos-ia-lote')?.addEventListener('click', () => { const ids = paginar(this.itens(), this.pagina).itens.filter((x) => x.tipo === 'posologia' && !x.completo).map((x) => x.id); this.interpretarComIA(ids); });
+        this.el.querySelectorAll('[data-pos-ia]').forEach((bt) => bt.addEventListener('click', () => this.interpretarComIA([bt.dataset.posIa])));
+        this.el.querySelectorAll('[data-pos-iausar]').forEach((bt) => bt.addEventListener('click', () => {
+            const [id, k] = bt.dataset.posIausar.split(':');
+            const it = this.achar(id)?.item; const sg = it?.ia?.sugestoes?.[Number(k)];
+            if (sg?.comando) this.mudar(id, (x) => editarComando(x, sg.comando));
+        }));
         this.el.querySelectorAll('[data-pos-cmd]').forEach((i) => i.addEventListener('change', () => this.mudar(i.dataset.posCmd, (it) => editarComando(it, i.value))));
         for (const [attr, st] of [['data-pos-ap', 'aprovada'], ['data-pos-ds', 'descartada'], ['data-pos-vc', 'a_conferir']]) {
             this.el.querySelectorAll(`[${attr}]`).forEach((bt) => bt.addEventListener('click', () => {
@@ -143,15 +158,43 @@ export class PosologiasBulaPage {
         this.toast?.success?.(`${lista.length} posologia(s) exportadas.`);
     }
 
+    achar(idItemAlvo) {
+        const bulaId = Object.keys(this.docs).find((k) => (this.docs[k].itens || []).some((i) => i.id === idItemAlvo));
+        return bulaId ? { bulaId, item: this.docs[bulaId].itens.find((i) => i.id === idItemAlvo), nome: this.docs[bulaId].nome } : null;
+    }
+
+    /** Manda à IA (saída estruturada) os trechos dos itens `ids`, em lotes de até 8; guarda as sugestões no item. Nada é aprovado. */
+    async interpretarComIA(ids) {
+        if (this.ocupadoIA || !ids.length) return;
+        this.erro2 = ''; this.ocupadoIA = true; this.desenhar();
+        let feitos = 0;
+        try {
+            for (let k = 0; k < ids.length; k += 8) {
+                const grupo = ids.slice(k, k + 8).map((id) => this.achar(id)).filter(Boolean);
+                const nome = [...new Set(grupo.map((g) => g.nome))].join(', ');
+                const r = await this.iaFn({ trechos: grupo.map((g) => ({ id: g.item.id, texto: g.item.trecho })), nome });
+                const porTrecho = {};
+                for (const it of r.itens || []) (porTrecho[it.trecho_id] = porTrecho[it.trecho_id] || []).push(itemEstruturadoParaSugestao(it));
+                for (const g of grupo) {
+                    const sugestoes = porTrecho[g.item.id] || [];
+                    await this.mudar(g.item.id, (x) => aplicarIA(x, sugestoes, { modelo: r.modelo || '' }), true);
+                    feitos++;
+                }
+            }
+            this.toast?.success?.(`IA interpretou ${feitos} trecho(s). Confira cada sugestão.`);
+        } catch (e) { this.erro2 = 'A IA não conseguiu: ' + (e?.message || e); }
+        this.ocupadoIA = false; this.desenhar();
+    }
+
     /** Aplica `fn` ao item e grava o documento da bula dele. */
-    async mudar(idItemAlvo, fn) {
-        this.erro2 = '';
+    async mudar(idItemAlvo, fn, silencioso = false) {
+        if (!silencioso) this.erro2 = '';
         const bulaId = Object.keys(this.docs).find((k) => (this.docs[k].itens || []).some((i) => i.id === idItemAlvo));
         if (!bulaId) return;
         const doc = { ...this.docs[bulaId], itens: this.docs[bulaId].itens.map((i) => (i.id === idItemAlvo ? fn(i) : i)), atualizado_ms: Date.now() };
         try { await this.salvarFn([{ id: bulaId, doc }]); this.docs[bulaId] = doc; }
         catch (e) { this.erro2 = 'Não consegui salvar: ' + (e?.message || e); }
-        this.desenhar();
+        if (!silencioso) this.desenhar();
     }
 
     async lerProximas() {

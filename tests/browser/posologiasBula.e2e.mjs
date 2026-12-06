@@ -18,14 +18,15 @@ const erros = []; pg.on('pageerror', (e) => erros.push(String(e)));
 await pg.goto(`http://localhost:${porta}/t.html`);
 const r = await pg.evaluate(async () => {
     const { PosologiasBulaPage } = await import('/src/ui/PosologiasBulaPage.js');
-    const salvos = [];
+    const salvos = []; const chamadasIA = [];
     const bulas = [
         { id: 'b1', name: 'Exemplol', source: 'bulasmed', audience: 'profissional', sections: [{ title: '8. POSOLOGIA E MODO DE USAR', text: 'Adultos: 1 comprimido por via oral de 8 em 8 horas por 5 dias.\nAbaixo de 20 kg: 5 mL por via oral de 8 em 8 horas por 5 dias.' }] },
         { id: 'b2', name: 'Semposologia', sections: [{ title: '1. INDICAÇÕES', text: 'Nada.' }] },
     ];
     const pag = new PosologiasBulaPage(document.getElementById('app'), {
         carregar: async () => ({}), salvar: async (it) => { salvos.push(...it); },
-        lerBulas: async () => ({ bulas, ultimo: 'b2', acabou: true }), toast: { success() {} }, usuario: 'Dra. Teste',
+        lerBulas: async () => ({ bulas, ultimo: 'b2', acabou: true }),
+        interpretarIA: async ({ trechos }) => { chamadasIA.push(trechos.length); return { modelo: 'teste', itens: [{ trecho_id: trechos[0].id, tipo: 'posologia', rotulo: 'adultos', faixa: { tipo_faixa: 'nenhuma' }, fases: [{ dose_qtd: 2, dose_unidade: 'comprimido', via: 'vo', frequencia_tipo: 'intervalo_horas', frequencia_valor: 12, duracao_valor: 3, duracao_unidade: 'dias' }] }] }; }, toast: { success() {} }, usuario: 'Dra. Teste',
     });
     await pag.render();
     const out = {};
@@ -47,9 +48,16 @@ const r = await pg.evaluate(async () => {
     document.querySelector('#pos-estado').value = 'todos'; document.querySelector('#pos-estado').dispatchEvent(new Event('change'));
     document.querySelector('#pos-exportar').click();
     out.exportou = /Exportar resultado \(2\)/.test(document.body.innerText) && pag.ultimaExportacao.includes('abaixo de 20 kg — aprovada') && pag.ultimaExportacao.includes('Adultos — a conferir');
+    document.querySelector('#pos-estado').value = 'a_conferir'; document.querySelector('#pos-estado').dispatchEvent(new Event('change'));
+    document.querySelector('[data-pos-ia]').click();
+    await new Promise((r) => setTimeout(r, 120));
+    out.blocoIA = !!document.querySelector('[data-pos-iabloco]') && /IA \(a conferir\)/.test(document.body.innerText) && chamadasIA.length === 1;
+    document.querySelector('[data-pos-iausar]').click();
+    await new Promise((r) => setTimeout(r, 80));
+    out.usouIA = /de 12\/12 horas/.test(document.body.innerText);
     return out;
 });
 console.log(r, erros);
-const ok = r.vazio && r.linhas === 2 && r.salvouBula && r.fraseNova && r.aprovadas === 1 && r.aprovadasVisiveis === 1 && r.revisor && r.exportou && !erros.length;
+const ok = r.vazio && r.linhas === 2 && r.salvouBula && r.fraseNova && r.aprovadas === 1 && r.aprovadasVisiveis === 1 && r.revisor && r.exportou && r.blocoIA && r.usouIA && !erros.length;
 await nav.close(); srv.close();
 if (!ok) { console.error('FALHOU'); process.exit(1); } console.log('OK');
