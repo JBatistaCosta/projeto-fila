@@ -49,7 +49,7 @@ while (lidas < limite) {
             apStats[un] = (apStats[un] || 0) + 1;
             if (an.conversaoLiquida) apStats.conv_liquida = (apStats.conv_liquida || 0) + 1;
             if (tem && /gotas|gotejador|seringa|dosador|conta-gotas|\bmg\/mL/i.test(an.texto_completo + ' ' + nome)) apRel.push(`## ${nome}`, `Resumo: ${resumoDaAnalise(an) || '(vazio)'}`, `Conversão líquida: ${an.conversaoLiquida ? JSON.stringify(an.conversaoLiquida) : 'não'}`, `Texto: ${an.texto_completo.slice(0, 600)}`, '');
-            else if (!tem) apSem.push(`- ${nome}: seções ${secs0.map((x) => String(x?.title || '').slice(0, 30)).slice(0, 10).join(' | ')}`);
+            else if (!tem) { const todo0 = secs0.map((x) => String(x?.text || '')).join('\n'); const oc = [...todo0.matchAll(/apresenta[çc][õo]es?|forma\s+farmac[êe]utica|cada\s+(?:comprimido|mL|c[aá]psula|gota)|embalagens?\s+(?:contendo|com)/gi)].slice(0, 3).map((o) => `  - @${o.index}/${todo0.length}: …${todo0.slice(Math.max(0, o.index - 60), o.index + 260).replace(/\n/g, '⏎')}…`); apSem.push(`- ${nome}: seções ${secs0.map((x) => String(x?.title || '').slice(0, 30)).slice(0, 8).join(' | ')}`, ...oc); }
         }
         if (!ach.length) {
             const secs = Array.isArray(b.sections) ? b.sections : [];
