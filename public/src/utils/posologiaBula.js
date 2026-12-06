@@ -227,8 +227,9 @@ export function rastrearApresentacao(nome = '', sections = [], cmed = null) {
     if (!via) { const v = FORMAS.map(([f, re]) => (re.test(apres) ? VIA_DA_FORMA[f] : '')).filter(Boolean); const u = [...new Set(v)]; if (u.length === 1 && !/injet|ampola/i.test(apres)) { via = u[0]; origem = 'seção de apresentações'; } }
     if (!via) { const v = viaEvidente((sections || []).map((x) => String(x?.text || '')).join(' ').slice(0, 20000)); if (v) { via = 'oral'; origem = 'texto da bula'; } }
     const mgs = forc?.mgs || [];
-    const resumo = [formas.length ? formas.join(' / ') : 'forma não identificada', mgs.length ? mgs.map((n) => String(n).replace('.', ',') + ' mg').join(', ') : '', via ? `via deduzida: ${via} (${origem})` : 'via não deduzida'].filter(Boolean).join(' · ');
     const analise = analisarApresentacao(nome, sections);
+    const formasAn = [...new Set(analise.entradas.map((e) => e.forma).filter(Boolean))];
+    const resumo = [formas.length ? formas.join(' / ') : (formasAn.length ? formasAn.join(' / ') : 'forma não identificada'), mgs.length ? mgs.map((n) => String(n).replace('.', ',') + ' mg').join(', ') : '', via ? `via deduzida: ${via} (${origem})` : 'via não deduzida'].filter(Boolean).join(' · ');
     const detalhe = resumoDaAnalise(analise);
     const base = detalhe ? `${resumo} — ${detalhe}` : resumo;
     const comCmed = cmed?.resumo ? `${base} · ${cmed.resumo}` : base;
