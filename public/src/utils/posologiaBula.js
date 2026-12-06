@@ -143,14 +143,30 @@ function limpaFrase(f, nome = '') {
         .replace(/\b(?:a\s+)?(?:dose|dosagem)(?:\s+(?:inicial|recomendada|usual|habitual|di[aá]ria|de\s+manuten[cç][aã]o))*\s+(?:[eé]|ser[aá]|deve\s+ser)(?:\s+de)?\s*/gi, ' ')
         .replace(/\b(?:deve|devem|pode|podem)\s+ser\s+(?:tomad|administrad|utilizad|ingerid)[oa]s?\b/gi, ' ')
         .replace(/\bfase\s+de\s+titula[cç][aã]o\b/gi, ' ')
+        .replace(/\b(?:a\s+)?(?:dose|posologia)\s+(?:total\s+)?di[aá]ria(?:\s+recomendada)?\s+(?:[eé]|ser[aá])?(?:\s+de)?\s*/gi, ' ')
+        .replace(/\b(?:os\s+)?pacientes(?:\s+com\s+[^,.;:\d]{3,60}?)?\s+(?:devem|dever[aã]o)\s+(?:ser\s+tratados\s+com|tomar|prosseguir\s+com|receber|utilizar)\s*/gi, ' ')
+        .replace(/\b(?:voc[eê]|o\s+paciente)\s+deve\s+(?:tomar|usar|ingerir)\s*/gi, ' ')
+        .replace(/\b(?:recomenda-se|recomendam-se)\s+(?:utilizar|usar|tomar|administrar)?\s*/gi, ' ')
+        .replace(/\b(?:utilizar|administrar)\s+(?=\d)/gi, ' ')
+        .replace(/\(\s*\d+(?:[.,]\d+)?\s*(?:mg|mcg|g|ui)\s*\)/gi, ' ')
         .replace(/\brecomenda-se\b|\bpara\s+(?:ambas|todas)\s+as\s+indica[cç][oõ]es,?/gi, ' ')
         .replace(/\s+/g, ' ').replace(/\s+([,.;:])/g, '$1').trim();
 }
 
 /** Indicação no começo ("Para dor pós-operatória, ..."; "Em crises agudas de gota a dose..."): vira rótulo. */
 function indicacaoDe(f) {
+    const tr = f.match(/^Para\s+(?:o\s+)?tratamento\s+(?:d[aeo]s?|de)\s+([^,:\d(]{3,80}?)\s*[:,]\s*/i);
+    if (tr) return { rotulo: tr[1].trim(), resto: f.slice(tr[0].length) };
     const m = f.match(/^(?:Para|Em|No|Na|Nos|Nas)\s+([^,\d(]{3,80}?)(?:,\s*|\s+(?=a\s+(?:dose|dosagem)\b))/i);
     return m && !/^(?:todas|ambas)\b/i.test(m[1]) ? { rotulo: m[1].trim(), resto: f.slice(m[0].length) } : null;
+}
+
+const RE_NAO_ORAL = /injet|intraven|intramusc|subcut[aâ]ne|infus|aplicador|pomada|creme|gel\b|col[ií]rio|oft[aá]lmic|\bolhos?\b|\bouvidos?\b|otol[oó]gic|supositor|inala|spray|adesivo|transd[eé]rmic|nasal|narina|vaginal|retal|t[oó]pic|dermat|sublingual|\bpele\b|\bnebuliz/i;
+/** 'vo' quando o próprio texto mostra que é de engolir (comprimido, cápsula, "uso oral"…) e nada indica outra via. Sempre "a conferir". */
+export function viaEvidente(texto) {
+    const t = String(texto || '');
+    if (RE_NAO_ORAL.test(t)) return '';
+    return /\b(?:comprimidos?|c[aá]psulas?|dr[aá]geas?|uso\s+oral|via\s+oral|ingerir|engolir)\b/i.test(t) ? 'vo' : '';
 }
 
 /** 'vo' só quando a apresentação é claramente oral (comprimido, cápsula, solução oral…) e nada indica outra via. */
@@ -169,7 +185,7 @@ function daSecoes(base, { nome = '', via = '' } = {}) {
         for (const f of frasesDe(s.text)) {
             if (!TEM_DOSE.test(f) || !TEM_FREQ.test(f)) continue;
             // rótulo de público no começo ('Adultos: ...') não faz parte da posologia; fica no relatório
-            const rot = f.match(/^([A-Za-zÀ-ú][A-Za-zÀ-ú ]{2,40}):\s+(?=\S)/);
+            const rot = f.match(/^(?!(?:Para|Em|No|Na|Nos|Nas)\s)([A-Za-zÀ-ú][A-Za-zÀ-ú ]{2,40}):\s+(?=\S)/);
             const semRot = rot ? f.slice(rot[0].length) : f;
             let tipo = tipoDaFrase(semRot);
             // titulação escrita por semana ("1ª semana … 2ª semana …") vira fases; se não virar, continua como titulação
@@ -186,14 +202,15 @@ function daSecoes(base, { nome = '', via = '' } = {}) {
             const alvo = fx ? fx.resto : limpa;
             let r = interpretarPosologia(alvo);
             let viaInferida = false;
-            if (via && /Falta a via/.test((r.resultado?.erros || []).join(' '))) { const r2 = interpretarPosologia(`por via oral ${alvo.replace(/[.;]\s*$/, '')}`); if (r2.resultado?.frase) { r = r2; viaInferida = true; } }
+            const viaOral = via || viaEvidente(alvo) || viaEvidente(s.text);
+            if (viaOral && /Falta a via/.test((r.resultado?.erros || []).join(' '))) { const r2 = interpretarPosologia(`por via oral ${alvo.replace(/[.;]\s*$/, '')}`); if (r2.resultado?.frase) { r = r2; viaInferida = true; } }
             const desconhecidos = r.desconhecidos || [];
             achados.push({
                 ...base0, faixa: fx ? { cond: fx.cond, texto: describeCondition(fx.cond) } : null,
                 label: [base0.publico, ind?.rotulo || '', fx ? rotuloFaixa(fx.cond) : '', !porSemana && /\bdose\s+inicial\b/i.test(semRot) ? 'Dose inicial' : '', !porSemana && /\bmanuten[cç][aã]o\b/i.test(semRot) ? 'Manutenção' : ''].filter(Boolean).join(' · ') || 'Geral',
                 comando: r.comando || '', frase: r.resultado?.frase || '', completo: !!r.completo, desconhecidos,
                 avisos: [...resumoDesconhecidos(desconhecidos), ...(r.avisos || []), ...(r.resultado?.erros || [])], viaInferida,
-                nota: porSemana ? 'Esquema por semana convertido em fases (uma por semana): confira as durações.' + (viaInferida ? ' Via oral inferida da apresentação.' : '') : viaInferida ? 'Via oral inferida da apresentação da bula (comprimido/cápsula/solução oral): confira.' : '',
+                nota: porSemana ? 'Esquema por semana convertido em fases (uma por semana): confira as durações.' + (viaInferida ? ' Via oral inferida da apresentação.' : '') : viaInferida ? 'Via oral inferida do texto da bula (comprimido, cápsula, uso oral…): confira.' : '',
             });
             if (porSemana) {
                 // cada título de semana também vira uma posologia própria, com o título como rótulo
