@@ -64,7 +64,7 @@ const r = await pg.evaluate(async () => {
     // protocolo: texto colado -> itens com rótulo do tópico e link da fonte
     const set = (id, v) => { const e = document.querySelector(id); e.value = v; };
     set('#prot-titulo', 'PCDT Teste'); set('#prot-entidade', 'Ministério da Saúde'); set('#prot-ano', '2024x'); set('#prot-link', 'https://www.gov.br/conitec/teste');
-    set('#prot-texto', '5. TRATAMENTO\nAdultos: 2 comprimidos por via oral a cada 12 horas por 7 dias.\n6. MONITORAMENTO\nHemograma a cada 3 meses.');
+    set('#prot-texto', '5. TRATAMENTO\nNaproxeno: 500 mg por via oral a cada 12 horas por 7 dias.\n6. MONITORAMENTO\nHemograma a cada 3 meses.');
     document.querySelector('#prot-ler').click();
     await new Promise((r) => setTimeout(r, 150));
     out.protRelato = /posologia\(s\) reconhecida\(s\) em "PCDT Teste"/.test(document.body.innerText);
