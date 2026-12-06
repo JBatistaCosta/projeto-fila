@@ -123,3 +123,6 @@ Na página Modelos de prescrição, o botão "⬇ Exportar resultado (N)" baixa 
 
 ## "1 vez ao dia" e "dose única" (dezembro/2026)
 Na exportação de 249 modelos, 133 diziam "de 24/24 horas" para uma vez ao dia e os de "Dose única" diziam "de 24/24 horas, por 1 dia". Agora (`frequenciaNatural` em `data/modelosPrescricao.js`): intervalo de 24 h vira "1 vez ao dia" e modelo com título "Dose única" vira "em dose única", sem duração. Nenhum modelo estava revisado, então nenhuma revisão ficou desatualizada.
+
+## Pediatria em gotas (dez/2026)
+Só as soluções que são GOTAS (paracetamol 200 mg/mL, ibuprofeno 50 mg/mL, dipirona 500 mg/mL) passam a dar a dose em **gotas inteiras, arredondadas para baixo**, pelo novo modelo de fórmula `gotas_conc` (`utils/doseFormulas.js`: `min(X*peso, MAX)/mg_por_gota`). O mg por gota vem sempre da bula, nunca se presume gotas/mL (varia de 10 a 39 por produto): paracetamol 13,3 mg/gota (Tylenol Gotas); dipirona 25 mg/gota, 1 mL = 20 gotas (Novalgina Gotas); ibuprofeno 5 mg/gota **deduzido** dos limites do Alivium Gotas 50 mg/mL ("40 gotas = 200 mg"; a bula não escreve a equivalência) — conferir. O limite por dose do ibuprofeno passou de 400 para 200 mg (40 gotas), o da bula para menores de 12 anos. Suspensões (amoxicilina, azitromicina, cefalexina) continuam em mL. Cada modelo guarda `fonte` e `trecho` da bula; tudo "a conferir".

@@ -27,9 +27,12 @@ const adulto = (ativo, n, titulo, indicacao, apresentacao, posology, extra = {})
 
 const mlPorKg = (x, conc, max) => ({ qty: '${' + `piso(arredondar(min(${x}*peso, ${max})/${conc}*10, 6))/10` + '}', unit: 'mL', formula_meta: { template: 'ml_conc', params: { x: String(x), max: String(max), conc: String(conc) } } });
 
+// Solução em GOTAS: dose em gotas inteiras (para baixo) pelo mg/gota escrito na bula; nunca se presume gotas/mL.
+const gotasPorKg = (x, mgGota, max) => ({ qty: '${' + `piso(arredondar(min(${x}*peso, ${max})/${mgGota}, 6))` + '}', unit: 'gota', formula_meta: { template: 'gotas_conc', params: { x: String(x), max: String(max), mgGota: String(mgGota) } } });
+
 const pediatrico = (ativo, n, titulo, indicacao, apresentacao, posology, extra = {}) => ({
     id: `${ativo}.pediatrico.${n}`, ativo, titulo, publico: 'pediatrico', indicacao, apresentacao, posology,
-    ...extra, fonte: FONTE_PADRAO, trecho: null, status: 'a_conferir',
+    fonte: FONTE_PADRAO, trecho: null, ...extra, status: 'a_conferir',
 });
 
 const oral = 'oral';
@@ -102,14 +105,20 @@ const MODELOS_MANUAIS = [
 
     // ---- Pediatria (dose por peso; só funciona com o peso do paciente preenchido) ----
     pediatrico('paracetamol', 1, 'Gotas 200 mg/mL, 10 mg/kg, 6/6 h', 'Dor ou febre na criança', 'Solução oral 200 mg/mL (gotas)',
-        { dose: mlPorKg(10, 200, 750), route: oral, frequency: cada(6), duration: dias(3), condition: 'se dor ou febre' },
-        { alerta: 'Máximo de 75 mg/kg por dia. Conferir a concentração do frasco.' }),
+        { dose: gotasPorKg(10, 13.3, 750), route: oral, frequency: cada(6), duration: dias(3), condition: 'se dor ou febre' },
+        { alerta: 'Máximo de 75 mg/kg por dia. Gotas pelo mg/gota da bula (13,3 mg): conferir se o frasco é o mesmo produto.',
+          fonte: 'Bula do paciente do Tylenol Gotas (BulasMed, atualizada em 13/08/2019); mg por gota lido na composição',
+          trecho: 'Cada mL (14 a 16 gotas) de TYLENOL Gotas contém: paracetamol 200 mg (13,3 mg/gota)' }),
     pediatrico('ibuprofeno', 1, 'Gotas 50 mg/mL, 10 mg/kg, 8/8 h', 'Dor ou febre na criança maior de 6 meses', 'Suspensão oral 50 mg/mL (gotas)',
-        { dose: mlPorKg(10, 50, 400), route: oral, frequency: cada(8), timing: 'apos_refeicoes', duration: dias(3), condition: 'se dor ou febre' },
-        { alerta: 'Não usar abaixo de 6 meses nem com desidratação. Conferir a concentração do frasco.' }),
+        { dose: gotasPorKg(10, 5, 200), route: oral, frequency: cada(8), timing: 'apos_refeicoes', duration: dias(3), condition: 'se dor ou febre' },
+        { alerta: 'Não usar abaixo de 6 meses nem com desidratação. Limite de 200 mg por dose (40 gotas) em menores de 12 anos, como na bula. 5 mg por gota deduzido dos limites da bula (não escrito): conferir.',
+          fonte: 'Bula do paciente do Alivium Gotas 50 mg/mL (BulasMed); mg por gota deduzido: "dose máxima por dose em crianças menores de 12 anos é de 40 gotas (200 mg)"',
+          trecho: 'Crianças a partir de 6 meses: 1 a 2 gotas/Kg de peso, em intervalos de 6 a 8 horas. Dose máxima por dose em menores de 12 anos: 40 gotas (200 mg); máxima por dia: 160 gotas (800 mg).' }),
     pediatrico('dipirona', 1, 'Gotas 500 mg/mL, 10 mg/kg, 6/6 h', 'Dor ou febre na criança maior de 3 meses', 'Solução oral 500 mg/mL (gotas)',
-        { dose: mlPorKg(10, 500, 1000), route: oral, frequency: cada(6), duration: dias(3), condition: 'se dor ou febre' },
-        { alerta: 'Não usar abaixo de 3 meses. Conferir a concentração do frasco.' }),
+        { dose: gotasPorKg(10, 25, 1000), route: oral, frequency: cada(6), duration: dias(3), condition: 'se dor ou febre' },
+        { alerta: 'Não usar abaixo de 3 meses. Gotas pelo mg/gota da bula (25 mg; 1 mL = 20 gotas): conferir se o frasco é o mesmo produto.',
+          fonte: 'Bula do Novalgina Gotas (BulasMed); 1 mL = 20 gotas e 1 gota = 25 mg lidos na bula',
+          trecho: '1 mL (20 gotas) contém 500 mg; 1 gota = 25 mg' }),
 
     // ---- Lote 2: ativos mais frequentes do catálogo (adulto, uso comum) ----
     adulto('colecalciferol', 1, '1 vez ao dia, uso contínuo', 'Reposição de vitamina D (dose de manutenção)', 'Cápsula 2.000 UI',

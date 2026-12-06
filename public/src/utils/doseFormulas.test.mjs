@@ -73,6 +73,9 @@ test('a fórmula gerada dá o mesmo resultado que a memória de cálculo', () =>
         ['gotas_kg', { x: '1' }, { peso: 13.4 }],
         ['ml_conc', { x: '15', max: '750', conc: '50' }, { peso: 13 }],
         ['ml_conc', { x: '15', max: '750', conc: '50' }, { peso: 80 }],
+        ['gotas_conc', { x: '10', max: '750', mgGota: '13.3' }, { peso: 10 }],
+        ['gotas_conc', { x: '10', max: '750', mgGota: '13.3' }, { peso: 90 }],
+        ['gotas_conc', { x: '10', max: '1000', mgGota: '25' }, { peso: 10 }],
     ];
     for (const [t, p, ctx] of cases) {
         assert.equal(evalFormula(buildFormula(t, p), ctx), explainTemplate(t, p, ctx).value, `${t} ${JSON.stringify(p)}`);
@@ -120,4 +123,13 @@ test('arredonda sempre para baixo, sem errar por ponto flutuante', () => {
     assert.equal(evalFormula(buildFormula('gotas_kg', { x: '0,9' }), { peso: 11 }), 9);
     // mL por concentração: 7 mg ÷ 2 mg/mL = 3,5 mL; 5 mg ÷ 3 mg/mL = 1,666… → 1,6 mL
     assert.equal(explainTemplate('ml_conc', { x: '1', conc: '3' }, { peso: 5 }).value, 1.6);
+});
+
+test('gotas_conc: dose em gotas pelo mg/gota da bula, inteira e para baixo, com limite', () => {
+    const p = { x: '10', max: '750', mgGota: '13,3' };
+    assert.equal(buildFormula('gotas_conc', p), '${piso(arredondar(min(10*peso, 750)/13.3, 6))}');
+    assert.equal(explainTemplate('gotas_conc', p, { peso: 10 }).value, 7);   // 100 mg ÷ 13,3 = 7,5 → 7
+    assert.equal(explainTemplate('gotas_conc', p, { peso: 90 }).value, 56);  // limite 750 mg ÷ 13,3 = 56,4 → 56
+    assert.equal(buildFormula('gotas_conc', { x: '10' }), null);             // sem mg/gota não calcula
+    assert.deepEqual(explainTemplate('gotas_conc', p, {}).missing, ['peso']);
 });
