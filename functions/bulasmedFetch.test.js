@@ -119,3 +119,45 @@ test('tabela: células da linha ficam separadas por " | " e cada linha na sua li
     const t = htmlToText('<table><tr><th>Idade</th><th>Dose</th></tr><tr><td>Adulto</td><td>400 mg</td></tr></table>');
     assert.equal(t, 'Idade | Dose\nAdulto | 400 mg');
 });
+
+// ── Site novo do BulasMed (dez/2026): /bula/<nome>, UTF-8, endereços antigos redirecionam ──────────
+const HTML_NOVO = (slug, { pro = false, extra = '' } = {}) => `<html><head><link rel="canonical" href="https://www.bulas.med.br/bula/${slug}"/></head><body>
+<main><h1 id="bula-titulo">Tylenol Gotas</h1><a href="/laboratorio/janssen">JANSSEN-CILAG FARMACÊUTICA LTDA</a><span>L7623</span>
+<div class="band${pro ? ' pro' : ''}"><span>Bula do ${pro ? 'profissional de saúde' : 'paciente'}</span><time dateTime="2019-08-13">Atualizado em <!-- -->13/08/2019</time></div>
+<div class="bula-body num"><h2>IDENTIFICAÇÃO DO MEDICAMENTO</h2><p>TYLENOL® Gotas<br>paracetamol</p>
+<h3>COMPOSIÇÃO</h3><p>Cada mL (14 a 16 gotas) contém:</p><div class="tw"><table><tbody><tr><td>paracetamol</td><td>200 mg (13,3 mg/gota)</td></tr></tbody></table></div></div>
+${extra}</main></body></html>`;
+
+test('site novo: lê nome, laboratório, data, tipo e o corpo da bula (com tabela dentro)', () => {
+    const p = parseBulasmedHtml(HTML_NOVO('tylenol-gotas'));
+    assert.equal(p.name, 'Tylenol Gotas');
+    assert.equal(p.manufacturer, 'JANSSEN-CILAG FARMACÊUTICA LTDA');
+    assert.equal(p.bulaDate, '2019-08-13');
+    assert.equal(p.audience, 'paciente');
+    assert.equal(p.idNum, '7623');
+    assert.match(p.text, /Cada mL \(14 a 16 gotas\) contém/);
+    assert.match(p.text, /paracetamol \| 200 mg \(13,3 mg\/gota\)/);
+    assert.equal(parseBulasmedHtml(HTML_NOVO('tylenol-infantil-profissional', { pro: true })).audience, 'profissional');
+});
+
+test('site novo: só segue o link "-profissional" da PRÓPRIA bula (a página lista bulas parecidas)', () => {
+    const outras = '<a href="/bula/tylenol-infantil-profissional">outra</a>';
+    assert.equal(parseBulasmedHtml(HTML_NOVO('tylenol-gotas', { extra: outras })).professionalUrl, null);
+    const propria = '<a href="/bula/tylenol-infantil-profissional">Bula do profissional</a>';
+    assert.equal(parseBulasmedHtml(HTML_NOVO('tylenol-infantil', { extra: propria })).professionalUrl, 'https://www.bulas.med.br/bula/tylenol-infantil-profissional');
+});
+
+test('fetch segue o redirecionamento do endereço antigo só dentro do site e guarda o endereço antigo (id do banco não muda)', async () => {
+    const antigo = 'https://www.bulas.med.br/p/bulas-de-medicamentos/bula/7623/tylenol-gotas.htm';
+    const resp = (url, html) => ({ ok: true, status: 200, url, headers: { get: () => 'text/html; charset=utf-8' }, arrayBuffer: async () => Buffer.from(html) });
+    const r = await fetchBulasmed(antigo, async (u, opts) => { assert.equal(opts.redirect, 'follow'); return resp('https://www.bulas.med.br/bula/tylenol-gotas', HTML_NOVO('tylenol-gotas')); });
+    assert.equal(r.url, antigo);
+    assert.match(r.text, /13,3 mg\/gota/);
+    await assert.rejects(() => fetchBulasmed(antigo, async () => resp('https://evil.test/x', HTML_NOVO('x'))), /fora do site/);
+});
+
+test('o User-Agent não leva e-mail a menos que BULASMED_CONTATO seja definido', async () => {
+    let ua = '';
+    await fetchBulasmed('https://www.bulas.med.br/bula/tylenol-gotas', async (u, opts) => { ua = opts.headers['User-Agent']; return { ok: true, status: 200, url: u, headers: { get: () => 'text/html; charset=utf-8' }, arrayBuffer: async () => Buffer.from(HTML_NOVO('tylenol-gotas')) }; });
+    assert.doesNotMatch(ua, /@/);
+});
