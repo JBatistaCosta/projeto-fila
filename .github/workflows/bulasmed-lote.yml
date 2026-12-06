@@ -18,9 +18,13 @@ on:
         required: false
         default: '1'
       ia:
-        description: 'IA do lote: gemini, anthropic, auto (roteamento da configuração) sem-ia (só baixa e mede as bulas; não grava nada) coletar (baixa a bula inteira, sem IA, e guarda no banco de bulas; limite até 1000) ou recoletar (baixa de novo as bulas já guardadas com limpeza antiga, ex.: número do glossário; limite até 1000)'
+        description: 'IA do lote: gemini, anthropic, auto (roteamento da configuração) sem-ia (só baixa e mede as bulas; não grava nada) coletar (baixa a bula inteira, sem IA, e guarda no banco de bulas; limite até 1000) coletar-indice (como coletar, mas pelos nomes do índice do BulasMed em "termos", sem depender dos perfis) ou recoletar (baixa de novo as bulas já guardadas com limpeza antiga, ex.: número do glossário; limite até 1000)'
         required: false
         default: 'gemini'
+      termos:
+        description: 'Só no modo coletar-indice: termos do nome no índice do BulasMed, separados por vírgula (ex.: gotas,tylenol)'
+        required: false
+        default: ''
       simular:
         description: 'Só listar a fila, sem ler nem gravar nada (true/false)'
         required: false
@@ -62,6 +66,7 @@ jobs:
       - name: Rodar o lote
         env:
           BULA_PROVIDER: ${{ inputs.ia || 'coletar' }}
+          BULA_TERMOS: ${{ inputs.termos }}
         run: |
           set -o pipefail
           # Agendado: `inputs` vem vazio ⇒ coletar, 200, sem simular (os padrões acima valem só no disparo manual).

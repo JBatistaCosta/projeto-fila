@@ -21,6 +21,9 @@ const EQ_GOTAS_ML = [
     /\b(\d{1,3})\s*gotas\s*\(\s*1\s*mL\s*\)/gi,
 ];
 const EQ_MG_GOTA = /\b1\s*gota\s*(?:=|equivale\s*(?:a|à)?|corresponde\s*(?:a|à)?|cont[eé]m)\s*(?:a\s*)?(\d[\d.,]*)\s*(mg|mcg)\b/gi;
+// "(13,3 mg/gota)" escrito na composição (Tylenol Gotas) e faixa "cada mL (14 a 16 gotas)" (a faixa não dá conta exata: só avisa)
+const EQ_MG_POR_GOTA = /(\d[\d.,]*)\s*(mg|mcg)\s*\/\s*gota\b/gi;
+const EQ_FAIXA_GOTAS = /\b(?:cada\s*|1\s*)mL\s*\(\s*(\d{1,3})\s*(?:a|à|-|–)\s*(\d{1,3})\s*gotas\s*\)/gi;
 
 /** Equivalências da bula: { gotas_por_ml, mg_por_gota, ambigua }. Valores diferentes no mesmo texto → ambígua (não converte). */
 export function equivalenciasDoTexto(texto) {
@@ -30,7 +33,12 @@ export function equivalenciasDoTexto(texto) {
     const mg = new Set();
     EQ_MG_GOTA.lastIndex = 0;
     for (const m of t.matchAll(EQ_MG_GOTA)) mg.add(m[2].toLowerCase() === 'mcg' ? n(m[1]) / 1000 : n(m[1]));
+    EQ_MG_POR_GOTA.lastIndex = 0;
+    for (const m of t.matchAll(EQ_MG_POR_GOTA)) mg.add(m[2].toLowerCase() === 'mcg' ? n(m[1]) / 1000 : n(m[1]));
+    EQ_FAIXA_GOTAS.lastIndex = 0;
+    const faixa = [...t.matchAll(EQ_FAIXA_GOTAS)].map((m) => [Number(m[1]), Number(m[2])]);
     return {
+        gotas_faixa: faixa.length === 1 ? faixa[0] : null,
         gotas_por_ml: gotas.size === 1 ? [...gotas][0] : null,
         mg_por_gota: mg.size === 1 ? [...mg][0] : null,
         ambigua: gotas.size > 1 || mg.size > 1,
@@ -61,15 +69,16 @@ const LIQUIDAS = new Set(['solução oral (gotas)', 'gotas', 'solução oral', '
 export function lerEntrada(trecho) {
     const texto = norm(trecho);
     // a equivalência ("cada mL (20 gotas)") não é a forma: tira antes de decidir se a forma é "gotas"
-    const semEq = texto.replace(/\(\s*(?:equivalente\s*a\s*|=\s*)?\d{1,3}\s*gotas\s*\)/gi, ' ').replace(/\b\d{1,3}\s*gotas\s*(?:=|equivalem?\s*a)\s*1\s*mL/gi, ' ').replace(/\b1\s*mL\s*(?:=|equivale\s*a)\s*\d{1,3}\s*gotas/gi, ' ');
+    const semEq = texto.replace(/\(\s*\d{1,3}\s*(?:a|à|-|–)\s*\d{1,3}\s*gotas\s*\)/gi, ' ').replace(/\d[\d.,]*\s*(?:mg|mcg)\s*\/\s*gota\b/gi, ' ').replace(/\(\s*(?:equivalente\s*a\s*|=\s*)?\d{1,3}\s*gotas\s*\)/gi, ' ').replace(/\b\d{1,3}\s*gotas\s*(?:=|equivalem?\s*a)\s*1\s*mL/gi, ' ').replace(/\b1\s*mL\s*(?:=|equivale\s*a)\s*\d{1,3}\s*gotas/gi, ' ');
     const acessorios = [...new Set([...semEq.matchAll(RE_ACESSORIO)].map((m) => m[1].toLowerCase()))];
     const semAcess = semEq.replace(RE_ACESSORIO, ' ');
     let forma = '';
     for (const [f, re] of FORMAS) if (re.test(semAcess)) { forma = f; break; }
     const gotejador = RE_GOTEJADOR.test(semAcess);
     const rec = semAcess.match(RE_RECIPIENTE);
-    const mgMl = [...new Set([...texto.matchAll(/(\d[\d.,]*)\s*mg\s*(?:\/|por)\s*mL\b/gi)].map((m) => n(m[1])))];
-    const mg = [...new Set([...texto.matchAll(/(\d[\d.,]*)\s*mg\b(?!\s*(?:\/|por)\s*mL)/gi)].map((m) => n(m[1])))];
+    const textoMg = semEq; // sem "(13,3 mg/gota)" e sem faixa de gotas
+    const mgMl = [...new Set([...textoMg.matchAll(/(\d[\d.,]*)\s*mg\s*(?:\/|por)\s*mL\b/gi)].map((m) => n(m[1])))];
+    const mg = [...new Set([...textoMg.matchAll(/(\d[\d.,]*)\s*mg\b(?!\s*(?:\/|por)\s*mL)/gi)].map((m) => n(m[1])))];
     const mL = (semAcess.match(/\b(\d[\d.,]*)\s*mL\b(?!\s*\))/i) || [])[1];
     let unidade_dose = '';
     if (forma === 'solução oral (gotas)' || forma === 'gotas' || gotejador) unidade_dose = 'gotas';
@@ -115,7 +124,7 @@ export function composicaoDaBula(sections = []) {
     const out = [];
     for (const m of t.matchAll(/Cada\s+(comprimido|c[aá]psula|dr[aá]gea|mL|ml|gota)\b[^:]{0,120}?cont[eé]m\s*:?([\s\S]{0,420}?)(?=Excipiente|excipiente|q\.s\.p|INFORMA|$)/gi)) {
         const un = m[1].toLowerCase();
-        const mgs = [...new Set([...m[2].matchAll(/(\d[\d.,]*)\s*mg\b/gi)].map((k) => n(k[1])))];
+        const mgs = [...new Set([...m[2].replace(/\d[\d.,]*\s*(?:mg|mcg)\s*\/\s*gota\b/gi, ' ').matchAll(/(\d[\d.,]*)\s*mg\b/gi)].map((k) => n(k[1])))];
         if (mgs.length) out.push({ por: un.startsWith('ml') ? 'mL' : un.startsWith('c') && /psula/.test(un) ? 'capsula' : un.startsWith('gota') ? 'gota' : 'comprimido', mgs });
     }
     return out;
@@ -146,9 +155,11 @@ export function analisarApresentacao(nome = '', sections = []) {
     }
     const liquidas = entradas.filter((e) => LIQUIDAS.has(e.forma) || e.unidade_dose === 'gotas');
     const concs = [...new Set(liquidas.flatMap((e) => e.mg_ml))];
-    const unidades = [...new Set(liquidas.map((e) => e.unidade_dose).filter(Boolean))];
+    // "Solução oral" genérica ao lado de uma entrada explícita de gotas (mesma bula, ex.: "Tylenol Gotas / Solução oral 200 mg/mL") é o mesmo produto: vale gotas
+    const temGotas = liquidas.some((e) => e.unidade_dose === 'gotas');
+    const unidades = [...new Set(liquidas.filter((e) => !(temGotas && e.forma === 'solução oral')).map((e) => e.unidade_dose).filter(Boolean))];
     const conversaoLiquida = liquidas.length && concs.length === 1 && unidades.length === 1 && (unidades[0] === 'gotas' || unidades[0] === 'mL') && !entradas.some((e) => !liquidas.includes(e) && e.forma && e.forma !== 'solução injetável' && e.mg_ml.length)
-        ? { unidade: unidades[0], mg_ml: concs[0], gotas_por_ml: equivalencia.ambigua ? null : equivalencia.gotas_por_ml, mg_por_gota: equivalencia.ambigua ? null : equivalencia.mg_por_gota }
+        ? { unidade: unidades[0], mg_ml: concs[0], gotas_por_ml: equivalencia.ambigua ? null : (equivalencia.gotas_por_ml ?? (equivalencia.gotas_faixa && !equivalencia.mg_por_gota ? (equivalencia.gotas_faixa[0] + equivalencia.gotas_faixa[1]) / 2 : null)), gotas_faixa: !equivalencia.gotas_por_ml && !equivalencia.mg_por_gota ? equivalencia.gotas_faixa : null, mg_por_gota: equivalencia.ambigua ? null : equivalencia.mg_por_gota }
         : null;
     const textoAp = (sections || []).filter((s) => SEC_APRES.test(String(s?.title || ''))).map((s) => s.text).join(' | ') || recorteApresentacao(sections);
     return { entradas, equivalencia, conversaoLiquida, via_declarada: declarada, composicao: composicaoDaBula(sections), texto_completo: norm(textoAp).slice(0, 3000) };
