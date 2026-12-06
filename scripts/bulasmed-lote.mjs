@@ -17,7 +17,7 @@ process.env.FIREBASE_CONFIG ??= JSON.stringify({ projectId: 'fila-atendimento-47
 process.env.GCLOUD_PROJECT ??= 'fila-atendimento-472912';
 
 const { values: a } = parseArgs({ options: { limit: { type: 'string', default: '10' }, cap: { type: 'string', default: '1' }, dry: { type: 'boolean', default: false } }, strict: false });
-const limit = Math.max(1, Math.min(['coletar', 'recoletar'].includes(process.env.BULA_PROVIDER) ? 1000 : 200, Number(a.limit) || 10));
+const limit = Math.max(1, Math.min(['coletar', 'recoletar', 'coletar-indice'].includes(process.env.BULA_PROVIDER) ? 1000 : 200, Number(a.limit) || 10));
 const cap = Math.max(0.1, Number(a.cap) || 1);
 // BULA_PROVIDER=gemini|anthropic força a IA do lote; vazio = roteamento da configuração
 // BULA_PROVIDER=sem-ia: só baixa e recorta as bulas e mostra o relatório (nada de IA, nada gravado)
@@ -26,7 +26,11 @@ const SEM_IA = process.env.BULA_PROVIDER === 'sem-ia';
 // BULA_PROVIDER=recoletar: baixa de novo as bulas já guardadas em bula_texts com limpeza antiga (text_version menor)
 // e regrava por cima (mantém os apelidos). Mesmo ritmo lento; não lê os medicamentos.
 const RECOLETAR = process.env.BULA_PROVIDER === 'recoletar';
-const COLETAR = process.env.BULA_PROVIDER === 'coletar' || RECOLETAR;
+// BULA_PROVIDER=coletar-indice: como "coletar", mas a fila vem direto do ÍNDICE do BulasMed (nomes que contêm algum termo de
+// BULA_TERMOS, separados por vírgula; ex.: "gotas,tylenol"), sem depender dos perfis. Pula o que já está em bula_texts.
+const POR_INDICE = process.env.BULA_PROVIDER === 'coletar-indice';
+const TERMOS = String(process.env.BULA_TERMOS || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').split(',').map((x) => x.trim()).filter(Boolean);
+const COLETAR = process.env.BULA_PROVIDER === 'coletar' || RECOLETAR || POR_INDICE;
 const FORCE_PROVIDER = ['gemini', 'anthropic'].includes(process.env.BULA_PROVIDER) ? process.env.BULA_PROVIDER : undefined;
 
 const admin = require('../functions/node_modules/firebase-admin');
@@ -43,7 +47,7 @@ const { runExtraction } = require('../functions/bulaPipeline.js');
 const perfis = [];
 let last = null;
 const LIMITE_PERFIS = COLETAR ? 20000 : 1500;
-while (!RECOLETAR && perfis.length < LIMITE_PERFIS) {
+while (!RECOLETAR && !POR_INDICE && perfis.length < LIMITE_PERFIS) {
     let q = db.collection('medication_profiles').orderBy('__name__').limit(300)
         .select('substance_group_id', 'cmed.name', 'cmed.trade_name', 'cmed.product_type', 'bula_extraction.status', 'bula_extraction.source.type');
     if (last) q = q.startAfter(last);
@@ -63,7 +67,9 @@ if (RECOLETAR) {
     const snap = await db.collection('bula_texts').select('aliases').get();
     snap.docs.forEach((d) => { jaColetadas.add(d.id); (d.get('aliases') || []).forEach((x) => jaColetadas.add(x)); });
 }
-const fila = RECOLETAR ? antigas : pickCandidates(COLETAR ? perfis.map(({ bula_extraction, ...p }) => p) : perfis, BULASMED_INDEX, BULASMED_PREFIXO, BULASMED_VARIANTES)
+if (POR_INDICE && !TERMOS.length) { console.error('coletar-indice exige BULA_TERMOS (ex.: gotas,tylenol).'); process.exit(2); }
+const doIndice = POR_INDICE ? Object.entries(BULASMED_INDEX).filter(([nome]) => TERMOS.some((t) => nome.includes(t))).map(([nome, resto]) => ({ medId: nome, url: BULASMED_PREFIXO + resto, nome })).filter((c) => !jaColetadas.has(bulaIdFromUrl(c.url))) : [];
+const fila = POR_INDICE ? doIndice : RECOLETAR ? antigas : pickCandidates(COLETAR ? perfis.map(({ bula_extraction, ...p }) => p) : perfis, BULASMED_INDEX, BULASMED_PREFIXO, BULASMED_VARIANTES)
     .filter((c) => !COLETAR || !jaColetadas.has(bulaIdFromUrl(c.url)));
 console.log(`Perfis lidos: ${perfis.length} · na fila: ${fila.length} · lote: ${Math.min(limit, fila.length)} · teto R$ ${cap}`);
 if (a.dry) {
