@@ -1,6 +1,8 @@
 // Lê a seção de posologia de uma bula (texto já extraído) e propõe uma linha da barra de comando por frase.
 // Só LISTA candidatos com o trecho original: nada é aplicado nem gravado; quem decide é a revisão humana ("a conferir").
 // Sem IA: reaproveita o interpretador por extenso (interpretaPosologia.js). Frase que não for entendida fica marcada.
+import { forcasDaApresentacao, converterParaUnidades, converterLiquido } from './dosePorApresentacao.js';
+import { analisarApresentacao, resumoDaAnalise, viaDeclarada } from './apresentacaoBula.js';
 import { dividirSecoes } from './anvisaPdf.js';
 import { semanasSeparadas, interpretarPosologia } from './interpretaPosologia.js';
 import { describeCondition } from './caseLogic.js';
@@ -86,7 +88,7 @@ export function extrairPosologiasDeSecoes(sections = [], { nome = '' } = {}) {
     let alvo = lista.filter((s) => SECAO_POSOLOGIA.test(s.title));
     // bula do paciente: o banco nem sempre separa "Como devo usar este medicamento?"; procura a linha do título dentro do texto todo
     if (!alvo.length) alvo = recortePosologia(lista);
-    return daSecoes(alvo, { nome, via: viaDaApresentacao(lista) });
+    return daSecoes(alvo, { nome, via: viaDaApresentacao(lista), forcas: forcasDaApresentacao(nome, lista), liquido: analisarApresentacao(nome, lista).conversaoLiquida, viaDecl: viaDeclarada(lista) });
 }
 
 const MAPA_ENTIDADES = { reg: '', trade: '', copy: '', sup2: '²', sup3: '³', micro: 'µ', plusmn: '±', ge: '≥', le: '≤', times: '×', deg: '°', ordm: 'º', ordf: 'ª', ndash: '–', mdash: '—', amp: '&', lt: '<', gt: '>', quot: '"', nbsp: ' ', hellip: '…', bull: '•' };
@@ -177,11 +179,56 @@ export function viaDaApresentacao(sections = []) {
     return /comprimid|c[aá]psula|dr[aá]gea|solu[cç][aã]o\s+oral|suspens[aã]o\s+oral|xarope|gotas\s+orais/i.test(t) ? 'vo' : '';
 }
 
+/** Via que o NOME da bula já diz pela forma farmacêutica ("Rivotril (Comprimido sublingual)", "Colírio…"). Devolve a palavra da frase ("oral", "sublingual"…) ou ''. */
+export function viaDoNome(nome) {
+    const n = String(nome || '');
+    if (/sublingual/i.test(n)) return 'sublingual';
+    if (/col[ií]rio|oft[aá]lmic/i.test(n)) return 'oftálmica';
+    if (/otol[oó]gic|gotas auriculares/i.test(n)) return 'otológica';
+    if (/spray nasal|solu[cç][aã]o nasal|nasal/i.test(n)) return 'nasal';
+    if (/supositor|retal/i.test(n)) return 'retal';
+    if (/[oó]vulo|vaginal|creme vaginal/i.test(n)) return 'vaginal';
+    if (/inalat|aerossol|p[oó] para inala|c[aá]psula inalat/i.test(n)) return 'inalatória';
+    if (/adesivo|transd[eé]rmic/i.test(n)) return 'transdérmica';
+    if (/pomada|creme|gel\b|loç[aã]o|t[oó]pic/i.test(n)) return 'tópica';
+    if (/injet|ampola|frasco-ampola/i.test(n)) return '';
+    if (/comprimid|c[aá]psula|dr[aá]gea|xarope|suspens[aã]o oral|solu[cç][aã]o oral|gotas orais|sach[eê]|p[oó] para suspens/i.test(n)) return 'oral';
+    return '';
+}
+
+const FORMAS = [['comprimido revestido', /comprimidos? revestidos?/i], ['comprimido sublingual', /comprimidos? sublingua(?:l|is)/i], ['comprimido', /comprimidos?/i], ['cápsula', /c[aá]psulas?/i], ['drágea', /dr[aá]geas?/i], ['xarope', /xarope/i], ['solução oral', /solu[cç][aã]o oral/i], ['suspensão oral', /suspens[aã]o oral|p[oó] para suspens/i], ['gotas', /\bgotas\b/i], ['colírio', /col[ií]rio/i], ['pomada', /pomada/i], ['creme', /\bcreme\b/i], ['gel', /\bgel\b/i], ['spray', /spray|aerossol/i], ['injetável', /injet|ampola|frasco-ampola/i], ['supositório', /supositor/i], ['óvulo', /[oó]vulo/i], ['adesivo', /adesivo|transd[eé]rmic/i], ['pó/sachê', /sach[eê]/i]];
+const VIA_DA_FORMA = { 'comprimido sublingual': 'sublingual', colírio: 'oftálmica', pomada: 'tópica', creme: 'tópica', gel: 'tópica', supositório: 'retal', óvulo: 'vaginal', adesivo: 'transdérmica', 'comprimido': 'oral', 'comprimido revestido': 'oral', cápsula: 'oral', drágea: 'oral', xarope: 'oral', 'solução oral': 'oral', 'suspensão oral': 'oral', 'pó/sachê': 'oral' };
+
+/**
+ * Rastreio da apresentação da bula: formas farmacêuticas, concentrações (mg) e a via que se deduz delas, dizendo DE ONDE veio
+ * (nome da bula, seção de apresentações ou texto). Só informa; a via só entra no comando quando a frase não a declara.
+ * @returns {{formas:string[], mgs:number[], via:string, origem:string, resumo:string}}
+ */
+export function rastrearApresentacao(nome = '', sections = []) {
+    const apres = (sections || []).filter((x) => /apresenta|forma farmac|composi/i.test(String(x?.title || ''))).map((x) => String(x.text || '')).join(' ');
+    const nomeStr = String(nome || '');
+    const formas = [];
+    for (const [f, re] of FORMAS) if ((re.test(nomeStr) || re.test(apres)) && !formas.some((g) => g.startsWith(f) || f.startsWith(g))) formas.push(f);
+    const forc = forcasDaApresentacao(nome, sections);
+    const decl = viaDeclarada(sections);
+    let via = decl.length === 1 ? decl[0] : '', origem = via ? 'cabeçalho da bula (via declarada)' : '';
+    if (!via && decl.length === 0) { via = viaDoNome(nomeStr); origem = via ? 'nome da bula' : ''; }
+    if (!via) { const v = viaDaApresentacao(sections); if (v) { via = 'oral'; origem = 'seção de apresentações'; } }
+    if (!via) { const v = FORMAS.map(([f, re]) => (re.test(apres) ? VIA_DA_FORMA[f] : '')).filter(Boolean); const u = [...new Set(v)]; if (u.length === 1 && !/injet|ampola/i.test(apres)) { via = u[0]; origem = 'seção de apresentações'; } }
+    if (!via) { const v = viaEvidente((sections || []).map((x) => String(x?.text || '')).join(' ').slice(0, 20000)); if (v) { via = 'oral'; origem = 'texto da bula'; } }
+    const mgs = forc?.mgs || [];
+    const resumo = [formas.length ? formas.join(' / ') : 'forma não identificada', mgs.length ? mgs.map((n) => String(n).replace('.', ',') + ' mg').join(', ') : '', via ? `via deduzida: ${via} (${origem})` : 'via não deduzida'].filter(Boolean).join(' · ');
+    const analise = analisarApresentacao(nome, sections);
+    const detalhe = resumoDaAnalise(analise);
+    return { formas, mgs, via, origem, resumo: detalhe ? `${resumo} — ${detalhe}` : resumo, entradas: analise.entradas.slice(0, 12), equivalencia: analise.equivalencia, texto_completo: analise.texto_completo };
+}
+
 const resumoDesconhecidos = (d) => (d.length > 6 ? [...d.slice(0, 6).map((x) => `não entendi: ${x}`), `… e mais ${d.length - 6} palavra(s) não entendida(s)`] : d.map((x) => `não entendi: ${x}`));
 
 export function lerSecoes(base, { nome = '', via = '' } = {}) { return daSecoes(base, { nome, via }); }
 
-function daSecoes(base, { nome = '', via = '' } = {}) {
+function daSecoes(base, { nome = '', via = '', forcas = null, liquido = null, viaDecl = [] } = {}) {
+    const viaNome = viaDecl.length === 1 ? viaDecl[0] : (viaDecl.length === 0 ? viaDoNome(nome) : ''); // via escrita no cabeçalho vale mais que a do nome; várias declaradas = não deduz
     const achados = [];
     for (const s of base) {
         for (const f of frasesDe(s.text)) {
@@ -204,16 +251,22 @@ function daSecoes(base, { nome = '', via = '' } = {}) {
             const alvo = fx ? fx.resto : limpa;
             let r = interpretarPosologia(alvo);
             let viaInferida = false;
-            const viaOral = via || viaEvidente(alvo) || viaEvidente(s.text);
-            if (viaOral && /Falta a via/.test((r.resultado?.erros || []).join(' '))) { const r2 = interpretarPosologia(`por via oral ${alvo.replace(/[.;]\s*$/, '')}`); if (r2.resultado?.frase) { r = r2; viaInferida = true; } }
+            const viaUso = viaNome || (via || viaEvidente(alvo) || viaEvidente(s.text) ? 'oral' : '');
+            if (viaUso && /Falta a via/.test((r.resultado?.erros || []).join(' '))) { const r2 = interpretarPosologia(`por via ${viaUso} ${alvo.replace(/[.;]\s*$/, '')}`); if (r2.resultado?.frase) { r = r2; viaInferida = true; } }
+            // 50 mg ao dia numa bula de comprimido de 25 mg → 2 comprimidos (só com concentração única e conta exata)
+            let notaConversao = '';
+            const conv = (forcas ? converterParaUnidades(r.comando, forcas) : null) || (liquido ? converterLiquido(r.comando, liquido) : null);
+            if (conv) { const r3 = interpretarPosologia(conv.comando); if (r3.resultado?.frase && !(r3.desconhecidos || []).length) { r = r3; notaConversao = conv.nota; } }
             const desconhecidos = r.desconhecidos || [];
             achados.push({
                 ...base0, faixa: fx ? { cond: fx.cond, texto: describeCondition(fx.cond) } : null,
                 label: [s.contexto || '', base0.publico, ind?.rotulo || '', fx ? rotuloFaixa(fx.cond) : '', !porSemana && /\bdose\s+inicial\b/i.test(semRot) ? 'Dose inicial' : '', !porSemana && /\bmanuten[cç][aã]o\b/i.test(semRot) ? 'Manutenção' : ''].filter(Boolean).join(' · ') || 'Geral',
                 comando: r.comando || '', frase: r.resultado?.frase || '', completo: !!r.completo, desconhecidos,
                 avisos: [...resumoDesconhecidos(desconhecidos), ...(r.avisos || []), ...(r.resultado?.erros || [])], viaInferida,
-                nota: porSemana ? 'Esquema por semana convertido em fases (uma por semana): confira as durações.' + (viaInferida ? ' Via oral inferida da apresentação.' : '') : viaInferida ? 'Via oral inferida do texto da bula (comprimido, cápsula, uso oral…): confira.' : '',
+                nota: porSemana ? 'Esquema por semana convertido em fases (uma por semana): confira as durações.' + (viaInferida ? ' Via oral inferida da apresentação.' : '') : viaInferida ? 'Via inferida do nome/texto da bula (comprimido, cápsula, uso oral…): confira.' : '',
+                convertida: !!notaConversao,
             });
+            if (notaConversao) { const u = achados[achados.length - 1]; u.nota = [u.nota, notaConversao].filter(Boolean).join(' '); }
             if (porSemana) {
                 // cada título de semana também vira uma posologia própria, com o título como rótulo
                 const ultimo = achados[achados.length - 1];
@@ -221,7 +274,7 @@ function daSecoes(base, { nome = '', via = '' } = {}) {
                 for (const w of semanasSeparadas(alvo) || []) {
                     let rw = w;
                     let viaW = false;
-                    if (via && /Falta a via/.test((rw.resultado?.erros || []).join(' '))) { const r2 = interpretarPosologia(`por via oral ${w.comando}`); if (r2.resultado?.frase) { rw = { ...w, ...r2 }; viaW = true; } }
+                    if ((viaNome || via) && /Falta a via/.test((rw.resultado?.erros || []).join(' '))) { const r2 = interpretarPosologia(`por via ${viaNome || 'oral'} ${w.comando}`); if (r2.resultado?.frase) { rw = { ...w, ...r2 }; viaW = true; } }
                     const desc = rw.desconhecidos || [];
                     achados.push({
                         ...base0, trecho: `${base0.trecho.slice(0, 460)} [${w.rotulo}]`, faixa: null,

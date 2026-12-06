@@ -198,3 +198,22 @@ test('via oral evidente no texto, "para o tratamento de X:" vira rótulo, "dose 
     const q = extrairPosologiasDeSecoes([{ title: 'Posologia e modo de usar', text: 'A dose diária recomendada de captopril é de 75 a 100 mg em 3 doses.' }], { nome: 'captopril' });
     assert.ok(!/recomendada/.test(q[0]?.comando || ''));
 });
+
+test('via subentendida pelo nome da bula (forma farmacêutica)', async () => {
+    const { viaDoNome, extrairPosologiasDeSecoes } = await import('./posologiaBula.js');
+    assert.equal(viaDoNome('Rivotril (Comprimido sublingual)'), 'sublingual');
+    assert.equal(viaDoNome('Bactrim (Comprimido)'), 'oral');
+    assert.equal(viaDoNome('Algum Colírio'), 'oftálmica');
+    assert.equal(viaDoNome('Soro injetável'), '');
+    assert.equal(viaDoNome('Dipirona'), '');
+    const secs = [{ title: 'COMO DEVO USAR ESTE MEDICAMENTO?', text: 'Adultos: 1 gota a cada 8 horas.' }];
+    assert.match(extrairPosologiasDeSecoes(secs, { nome: 'Algum Colírio' })[0].comando, /^oft /);
+});
+
+test('rastreio da apresentação: forma, concentração e via com a origem', async () => {
+    const { rastrearApresentacao } = await import('./posologiaBula.js');
+    assert.match(rastrearApresentacao('Rivotril (Comprimido sublingual)', []).resumo, /sublingual \(nome da bula\)/);
+    assert.match(rastrearApresentacao('Algum (Comprimido 25 mg)', []).resumo, /25 mg · via deduzida: oral \(nome da bula\)/);
+    assert.match(rastrearApresentacao('Cymbalta', [{ title: 'APRESENTAÇÕES', text: 'Cápsulas de 30 mg e 60 mg' }]).resumo, /30 mg, 60 mg · via deduzida: oral \(seção de apresentações\)/);
+    assert.match(rastrearApresentacao('Dipirona', []).resumo, /via não deduzida/);
+});
