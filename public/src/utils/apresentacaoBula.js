@@ -174,5 +174,5 @@ export function resumoDaAnalise(a) {
     });
     const vd = a.via_declarada?.length ? `via declarada no cabeçalho: ${a.via_declarada.join(' e ')}` : '';
     const eq = a.equivalencia?.ambigua ? 'equivalência ambígua na bula' : [a.equivalencia?.gotas_por_ml ? `1 mL = ${a.equivalencia.gotas_por_ml} gotas (da bula)` : '', a.equivalencia?.mg_por_gota ? `1 gota = ${String(a.equivalencia.mg_por_gota).replace('.', ',')} mg (da bula)` : ''].filter(Boolean).join(' · ');
-    return [itens.join(' | '), vd, eq].filter(Boolean).join(' · ');
+    return [[...new Set(itens)].join(' | '), vd, eq].filter(Boolean).join(' · ');
 }

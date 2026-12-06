@@ -55,6 +55,14 @@ test('via declarada no cabeçalho e composição', async () => {
   assert.ok(analisarApresentacao('Dipirona', comp));
 });
 
+test('número por extenso entre parênteses não vira pendência', () => {
+  const secs = [{ title: '6. COMO DEVO USAR ESTE MEDICAMENTO?', text: 'A dose usual é de 1 (um) comprimido de 100 mg por via oral a cada 12 (doze) horas.' }];
+  const r = extrairPosologiasDeSecoes(secs, { nome: 'Teste (Comprimido 100 mg)' });
+  assert.ok(r.length >= 1);
+  assert.ok(!r.some((x) => /não entendi: \((um|doze)\)|não entendi: (um|doze)\b/.test((x.avisos || []).concat(x.desconhecidos || []).join(' '))));
+  assert.match(r[0].comando, /12|8\/8|12\/12/);
+});
+
 test('Tylenol Gotas: faixa de gotas por mL e mg/gota escritos na composição', () => {
   const secs = [{ title: 'IDENTIFICAÇÃO DO MEDICAMENTO', text: 'TYLENOL® Gotas\nparacetamol\nSolução oral\nAPRESENTAÇÕES\nSolução oral em frasco com 15 mL, contendo 200 mg/mL de paracetamol.\nUSO ADULTO E PEDIÁTRICO\nUSO ORAL\nCOMPOSIÇÃO\nCada mL (14 a 16 gotas) de TYLENOL® Gotas contém:\nparacetamol 200 mg (13,3 mg/gota)\nexcipiente q.s.p. 1 ml' }];
   const a = analisarApresentacao('Tylenol Gotas', secs);
