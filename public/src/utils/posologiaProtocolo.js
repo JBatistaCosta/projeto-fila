@@ -73,6 +73,14 @@ export function medicamentosDoDocumento(texto) {
         if (PALAVRAS_NAO_MED.test(nome.split(' ')[0]) || !comDose(nome) && !comDose(m[2])) continue;
         nomes.set(nome.toLowerCase(), nome); siglas[m[2]] = nome;
     }
+    // Legendas: "SMX+TMP: Sulfametoxazol + Trimetoprima", "RTX = rituximabe", "SMX+TMP - sulfametoxazol + trimetoprima".
+    const SIG = '[A-Z][A-Z0-9]{1,6}(?:\\s?[+/-]\\s?[A-Z][A-Z0-9]{1,6})*';
+    const NM = `[A-Za-zÀ-ÿ]{4,}(?: (?:de |do |da )?[a-zà-ÿ-]{3,}){0,2}`;
+    for (const m of t.matchAll(new RegExp(`(?<![A-Za-z0-9])(${SIG})\\s*[:=–-]\\s*(${NM}(?:\\s?\\+\\s?${NM})?)(?=[;.,)]|\\s[A-Z(]|$)`, 'g'))) {
+        const sigla = m[1].replace(/\s+/g, ''); const nome = m[2].trim().replace(/\s*\+\s*/g, ' + ');
+        if (siglas[sigla] || PALAVRAS_NAO_MED.test(nome.split(' ')[0]) || !comDose(sigla)) continue;
+        nomes.set(nome.toLowerCase(), nome.replace(/^(.)/, (c) => c.toUpperCase())); siglas[sigla] = nome.replace(/^(.)/, (c) => c.toUpperCase());
+    }
     for (const f of String(texto || '').split(/(?<=[.;])\s+|\n/)) {
         if (!ehPosologiaReal(f)) continue;
         const n = medicamentoDe(f);
@@ -86,7 +94,7 @@ export function expandirSiglas(texto, siglas) {
     let t = String(texto || '');
     for (const [sigla, nome] of Object.entries(siglas || {})) {
         t = t.split(`${nome} (${sigla})`).join(nome);
-        t = t.replace(new RegExp(`(?<![A-Za-z0-9])${sigla}(?![A-Za-z0-9])`, 'g'), nome);
+        t = t.replace(new RegExp(`(?<![A-Za-z0-9])${sigla.replace(/[+/\\-]/g, (c) => `\\s?\\${c}\\s?`)}(?![A-Za-z0-9])`, 'g'), nome);
     }
     return t;
 }

@@ -83,3 +83,12 @@ test('identifica o medicamento (e a sigla) antes das doses; resultados de estudo
 test('frase sem medicamento identificado não vira posologia', () => {
     assert.equal(extrairPosologiasDeProtocolo('TRATAMENTO\nA dose sugerida é de 600 mg ao dia, por via oral.', { titulo: 'x' }).length, 0);
 });
+
+test('legenda com "+" (SMX+TMP) vira o nome da associação em todo o texto', () => {
+    const txt = 'Legenda: SMX+TMP: Sulfametoxazol +\nTrimetoprima; IV: intravenosa.\nTRATAMENTO\nSMX+TMP 800 mg + 160 mg por via oral, 12/12 horas, por 6 semanas.';
+    const { siglas } = medicamentosDoDocumento(txt);
+    assert.equal(siglas['SMX+TMP'], 'Sulfametoxazol + Trimetoprima');
+    const ach = extrairPosologiasDeProtocolo(txt, { titulo: 'x' });
+    assert.equal(ach.length, 1);
+    assert.equal(ach[0].medicamento, 'Sulfametoxazol + Trimetoprima');
+});
