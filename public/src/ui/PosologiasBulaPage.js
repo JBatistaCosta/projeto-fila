@@ -7,6 +7,7 @@ import { parseFases } from '../utils/fasesPosologia.js';
 import { mesclarBula, editarComando, decidirItem, validarMeta, itensPlanos, contagem, exportarMarkdown, aplicarIA } from '../utils/posologiasBula.js';
 import { itemEstruturadoParaSugestao } from '../utils/posologiaEstruturada.js';
 import { paginar } from '../utils/paginacao.js';
+import { extrairPosologiasDeProtocolo, montarDocProtocolo, MAX_ITENS_PROTOCOLO } from '../utils/posologiaProtocolo.js';
 import { aprimorarCampoData } from './CampoData.js';
 
 const esc = (s) => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
@@ -23,6 +24,7 @@ export class PosologiasBulaPage {
         this.el = container; this.carregarFn = carregar; this.salvarFn = salvar; this.lerFn = lerBulas; this.iaFn = interpretarIA; this.ocupadoIA = false; this.toast = toast;
         this.usuario = usuario; this.docs = {}; this.busca = ''; this.estado = 'a_conferir'; this.tipo = 'posologia'; this.pagina = 1; this.somenteOk = false;
         this.revisor = usuario; this.data = hojeISO(); this.erro = ''; this.erro2 = ''; this.ultimo = null; this.acabou = false; this.lote = 30; this.lendo = false; this.relato = '';
+        this.prot = { titulo: '', entidade: '', ano: '', link: '', texto: '' }; this.protRelato = ''; this.protAberto = false;
     }
 
     async servicos() {
@@ -59,7 +61,7 @@ export class PosologiasBulaPage {
             const pend = posologia ? [...desc.slice(0, 6).map((d) => `não entendi: ${d}`), ...(desc.length > 6 ? [`… e mais ${desc.length - 6} palavra(s)`] : []), ...(r.erros || [])] : [];
             return `<div class="p-3 rounded-lg border border-slate-700 bg-slate-800/60 space-y-1.5" data-pos-linha="${esc(i.id)}">
                 <div class="flex items-start gap-2"><div class="flex-1 min-w-0">
-                    <div class="text-sm font-semibold text-white">${esc(i.nome)}${i.label ? ` <span class="ml-1 px-2 py-0.5 rounded-full bg-indigo-500/20 text-indigo-200 text-xs">${esc(i.label)}</span>` : ''}</div>
+                    <div class="text-sm font-semibold text-white">${esc(i.nome)}${i.label ? ` <span class="ml-1 px-2 py-0.5 rounded-full bg-indigo-500/20 text-indigo-200 text-xs">${esc(i.label)}</span>` : ''}${/^https?:\/\//i.test(i.link || '') ? ` <a href="${esc(i.link)}" target="_blank" rel="noopener noreferrer" class="ml-1 text-xs text-sky-300 underline">fonte ↗</a>` : ''}</div>
                     <div class="text-xs text-slate-500">${esc(i.fonte || '?')} · ${esc(i.publico_bula || '?')}${i.data_bula ? ' · ' + esc(i.data_bula) : ''} · ${esc(i.secao || '')}${i.sumiu ? ' · <b class="text-amber-300">não aparece mais na bula</b>' : ''}</div></div>
                     <span class="text-xs px-2 py-1 rounded-full ${COR[i.status]} whitespace-nowrap">${ROTULO[i.status]}</span></div>
                 <div class="text-xs text-slate-300"><span class="text-slate-500">Trecho da bula:</span> ${esc(i.trecho)}</div>
@@ -93,6 +95,19 @@ export class PosologiasBulaPage {
                 <div class="grid grid-cols-2 gap-3"><label class="text-xs text-slate-300">Nome do revisor<input id="pos-nome" class="mt-1 w-full px-2 py-1.5 rounded bg-slate-800 border border-slate-700 text-sm text-white" value="${esc(this.revisor)}"></label>
                     <label class="text-xs text-slate-300">Data da revisão<input id="pos-data" type="date" class="mt-1 w-full px-2 py-1.5 rounded bg-slate-800 border border-slate-700 text-sm text-white" value="${esc(this.data)}"></label></div>
                 ${this.erro2 ? `<div class="text-sm text-red-300">${esc(this.erro2)}</div>` : ''}</div>
+            <details class="p-3 rounded-lg border border-slate-700 bg-slate-800/40" id="pos-prot" ${this.protAberto ? 'open' : ''}>
+                <summary class="text-sm font-semibold text-slate-200 cursor-pointer">📚 Protocolos e consensos (PCDT, sociedades)</summary>
+                <div class="mt-2 space-y-2 text-xs text-slate-300">
+                    <p>Cole o texto ou escolha o PDF (lido no seu navegador, sem IA e sem envio). O leitor divide por tópico e usa o título do tópico como rótulo. Tudo fica "a conferir". Informe sempre a fonte e o link.</p>
+                    <div class="grid grid-cols-2 gap-2">
+                        <label>Título do documento<input id="prot-titulo" class="mt-1 w-full px-2 py-1.5 rounded bg-slate-800 border border-slate-700 text-sm text-white" value="${esc(this.prot.titulo)}" placeholder="Ex.: PCDT Artrite Reumatoide"></label>
+                        <label>Entidade<input id="prot-entidade" class="mt-1 w-full px-2 py-1.5 rounded bg-slate-800 border border-slate-700 text-sm text-white" value="${esc(this.prot.entidade)}" placeholder="Ex.: Ministério da Saúde / Conitec"></label>
+                        <label>Ano<input id="prot-ano" inputmode="numeric" maxlength="4" class="mt-1 w-full px-2 py-1.5 rounded bg-slate-800 border border-slate-700 text-sm text-white" value="${esc(this.prot.ano)}"></label>
+                        <label>Link da fonte<input id="prot-link" class="mt-1 w-full px-2 py-1.5 rounded bg-slate-800 border border-slate-700 text-sm text-white" value="${esc(this.prot.link)}" placeholder="https://…"></label></div>
+                    <label class="block">PDF<input id="prot-pdf" type="file" accept="application/pdf" class="mt-1 block text-xs"></label>
+                    <label class="block">…ou texto colado<textarea id="prot-texto" rows="5" class="mt-1 w-full px-2 py-1.5 rounded bg-slate-800 border border-slate-700 text-xs text-white font-mono">${esc(this.prot.texto)}</textarea></label>
+                    <button id="prot-ler" class="px-4 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-sm font-semibold disabled:opacity-40" ${this.lendo ? 'disabled' : ''}>Ler documento</button>
+                    ${this.protRelato ? `<div class="text-slate-200">${esc(this.protRelato)}</div>` : ''}</div></details>
             <div class="flex flex-wrap items-center gap-2">
                 <input id="pos-busca" class="px-3 py-2 rounded-lg bg-slate-800 border border-slate-700 text-sm text-white" placeholder="Buscar medicação, rótulo ou trecho" value="${esc(this.busca)}">
                 ${sel('pos-tipo', this.tipo, [['posologia', 'Posologias'], ['titulacao', 'Titulações'], ['excecao', 'Com exceção'], ['limite', 'Limites de dose'], ['ajuste', 'Ajustes renal/hepático'], ['todos', 'Todos os tipos']])}
@@ -126,6 +141,9 @@ export class PosologiasBulaPage {
         q('#pos-prox')?.addEventListener('click', () => { this.guardar(); this.pagina++; this.desenhar(); });
         const d = q('#pos-data'); if (d) { aprimorarCampoData(d); d.addEventListener('change', () => this.guardar()); }
         q('#pos-ler')?.addEventListener('click', () => this.lerProximas());
+        q('#prot-ler')?.addEventListener('click', () => this.lerProtocolo());
+        q('#pos-prot')?.addEventListener('toggle', (e) => { this.protAberto = e.target.open; });
+        q('#prot-pdf')?.addEventListener('change', (e) => this.lerPdfProtocolo(e.target.files?.[0]));
         q('#pos-exportar')?.addEventListener('click', () => this.exportar());
         q('#pos-ia-lote')?.addEventListener('click', () => { const ids = paginar(this.itens(), this.pagina).itens.filter((x) => x.tipo === 'posologia' && !x.completo).map((x) => x.id); this.interpretarComIA(ids); });
         this.el.querySelectorAll('[data-pos-ia]').forEach((bt) => bt.addEventListener('click', () => this.interpretarComIA([bt.dataset.posIa])));
@@ -142,6 +160,41 @@ export class PosologiasBulaPage {
                 this.mudar(bt.getAttribute(attr), (it) => decidirItem(it, st, { revisor: this.revisor, data: this.data }));
             }));
         }
+    }
+
+    guardarProt() {
+        const v = (id) => this.el.querySelector(id)?.value ?? '';
+        this.prot = { titulo: v('#prot-titulo'), entidade: v('#prot-entidade'), ano: v('#prot-ano').replace(/\D/g, '').slice(0, 4), link: v('#prot-link'), texto: v('#prot-texto') };
+    }
+
+    async lerPdfProtocolo(arquivo) {
+        if (!arquivo) return;
+        this.guardarProt(); this.protAberto = true; this.protRelato = 'Lendo o PDF…'; this.desenhar();
+        try {
+            const { carregarPdfjs, pdfParaTexto } = await import('../utils/pdfTexto.js');
+            this.prot.texto = await pdfParaTexto(await arquivo.arrayBuffer(), await carregarPdfjs());
+            if (!this.prot.titulo) this.prot.titulo = arquivo.name.replace(/\.pdf$/i, '').replace(/[_-]+/g, ' ');
+            this.protRelato = `PDF lido (${this.prot.texto.length} caracteres). Confira os dados e clique em "Ler documento".`;
+        } catch (e) { this.protRelato = 'Não consegui ler o PDF: ' + (e?.message || e); }
+        this.desenhar();
+    }
+
+    async lerProtocolo() {
+        this.guardarProt(); this.protAberto = true; this.erro2 = '';
+        const { titulo, entidade, ano, link, texto } = this.prot;
+        if (!titulo.trim()) { this.protRelato = 'Informe o título do documento.'; return this.desenhar(); }
+        if (!entidade.trim() || !/^https?:\/\//i.test(link.trim())) { this.protRelato = 'Informe a entidade e o link da fonte (começa com https://).'; return this.desenhar(); }
+        if (!texto.trim()) { this.protRelato = 'Cole o texto ou escolha um PDF.'; return this.desenhar(); }
+        this.lendo = true; this.desenhar();
+        try {
+            const achados = extrairPosologiasDeProtocolo(texto, { titulo });
+            const probe = montarDocProtocolo(this.prot, achados, null);
+            const { id, doc, cortados } = montarDocProtocolo(this.prot, achados, this.docs[probe.id] || null);
+            await this.salvarFn([{ id, doc }]); this.docs[id] = doc;
+            this.protRelato = `${doc.itens.length} posologia(s) reconhecida(s) em "${titulo}".${cortados ? ` Passou de ${MAX_ITENS_PROTOCOLO}: ${cortados} ficaram de fora; divida o documento.` : ''} Veja na lista abaixo (busque pelo título).`;
+            this.busca = titulo; this.estado = 'todos'; this.pagina = 1;
+        } catch (e) { this.protRelato = 'Não consegui ler: ' + (e?.message || e); }
+        this.lendo = false; this.desenhar();
     }
 
     /** Baixa a lista filtrada (todas as páginas) em Markdown, para o revisor compartilhar. */

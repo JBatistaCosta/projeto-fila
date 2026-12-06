@@ -55,9 +55,17 @@ const r = await pg.evaluate(async () => {
     document.querySelector('[data-pos-iausar]').click();
     await new Promise((r) => setTimeout(r, 80));
     out.usouIA = /de 12\/12 horas/.test(document.body.innerText);
+    // protocolo: texto colado -> itens com rótulo do tópico e link da fonte
+    const set = (id, v) => { const e = document.querySelector(id); e.value = v; };
+    set('#prot-titulo', 'PCDT Teste'); set('#prot-entidade', 'Ministério da Saúde'); set('#prot-ano', '2024x'); set('#prot-link', 'https://www.gov.br/conitec/teste');
+    set('#prot-texto', '5. TRATAMENTO\nAdultos: 2 comprimidos por via oral a cada 12 horas por 7 dias.\n6. MONITORAMENTO\nHemograma a cada 3 meses.');
+    document.querySelector('#prot-ler').click();
+    await new Promise((r) => setTimeout(r, 150));
+    out.protRelato = /posologia\(s\) reconhecida\(s\) em "PCDT Teste"/.test(document.body.innerText);
+    out.protLink = !!document.querySelector('a[href="https://www.gov.br/conitec/teste"]');
     return out;
 });
 console.log(r, erros);
-const ok = r.vazio && r.linhas === 2 && r.salvouBula && r.fraseNova && r.aprovadas === 1 && r.aprovadasVisiveis === 1 && r.revisor && r.exportou && r.blocoIA && r.usouIA && !erros.length;
+const ok = r.vazio && r.linhas === 2 && r.salvouBula && r.fraseNova && r.aprovadas === 1 && r.aprovadasVisiveis === 1 && r.revisor && r.exportou && r.blocoIA && r.usouIA && r.protRelato && r.protLink && !erros.length;
 await nav.close(); srv.close();
 if (!ok) { console.error('FALHOU'); process.exit(1); } console.log('OK');
