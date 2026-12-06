@@ -135,7 +135,7 @@ test('via oral só é inferida da apresentação quando é claramente oral', () 
     assert.equal(com.viaInferida, true);
     assert.match(com.frase, /por via oral/);
     assert.match(com.nota, /inferida/);
-    const [sem] = extrairPosologiasDeSecoes(secPos('Adultos: 1 comprimido 2 vezes ao dia.'));
+    const [sem] = extrairPosologiasDeSecoes(secPos('Adultos: 5 mL 2 vezes ao dia.'));
     assert.equal(sem.viaInferida, false);
     assert.ok(sem.avisos.some((a) => /Falta a via/.test(a)));
 });
@@ -185,4 +185,16 @@ test('bula do paciente sem seção separada: acha "Como devo usar este medicamen
     assert.ok(r.length >= 2);
     assert.ok(r.every((x) => !/3 comprimidos/.test(x.trecho)));
     assert.ok(r.some((x) => /m2|m²/.test(x.comando) || /m²/.test(x.trecho)));
+});
+
+test('via oral evidente no texto, "para o tratamento de X:" vira rótulo, "dose diária recomendada" sai', async () => {
+    const { extrairPosologiasDeSecoes, viaEvidente } = await import('./posologiaBula.js');
+    assert.equal(viaEvidente('Tomar 1 comprimido ao dia.'), 'vo');
+    assert.equal(viaEvidente('Aplicar o creme 2 vezes ao dia.'), '');
+    const r = extrairPosologiasDeSecoes([{ title: 'Posologia e modo de usar', text: 'Para o tratamento da artrite reumatoide: a dose recomendada é de 90 mg uma vez ao dia. Os comprimidos devem ser engolidos.' }], {});
+    assert.equal(r[0].label, 'artrite reumatoide');
+    assert.match(r[0].comando, /vo/);
+    assert.ok(r[0].viaInferida);
+    const q = extrairPosologiasDeSecoes([{ title: 'Posologia e modo de usar', text: 'A dose diária recomendada de captopril é de 75 a 100 mg em 3 doses.' }], { nome: 'captopril' });
+    assert.ok(!/recomendada/.test(q[0]?.comando || ''));
 });
