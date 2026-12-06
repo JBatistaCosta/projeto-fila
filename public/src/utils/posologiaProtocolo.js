@@ -36,8 +36,47 @@ export function dividirProtocolo(texto) {
  * @returns mesma forma de `extrairPosologias` (bulas): lista de achados.
  */
 export function extrairPosologiasDeProtocolo(texto, { titulo = '' } = {}) {
-    const secoes = dividirProtocolo(texto).map((s) => ({ ...s, contexto: s.title === 'Início' ? '' : tituloCurto(s.title) }));
-    return lerSecoes(secoes, { nome: '', via: '' });
+    const secoes = dividirProtocolo(texto)
+        .filter((s) => !TOPICO_IGNORADO.test(tituloCurto(s.title)))
+        .map((s) => ({ ...s, contexto: s.title === 'Início' ? '' : tituloCurto(s.title) }));
+    const out = [];
+    for (const a of lerSecoes(secoes, { nome: '', via: '' })) {
+        const frase = String(a.trecho || '');
+        if (!ehPosologiaReal(frase)) continue;
+        const med = medicamentoDe(frase);
+        const jaTem = med && String(a.label || '').toLowerCase().includes(med.toLowerCase());
+        out.push(med ? { ...a, medicamento: med, label: jaTem ? a.label : `${med} · ${a.label || ''}`.replace(/ · $/, '') } : a);
+    }
+    return out;
+}
+
+// Tópicos que descrevem a doença, não o tratamento: nunca viram posologia.
+const TOPICO_IGNORADO = /^(?:introdu[cç][aã]o|epidemiolog|metodolog|hist[oó]ria|fisiopatolog|diagn[oó]stic|rastreamento|crit[eé]rios? de (?:inclus|exclus|diagn)|classifica|apresenta[cç][aã]o cl[ií]nica|refer[eê]ncias|anexo|justificativa|evid[eê]ncia|busca|an[aá]lise)/i;
+const DOSE = /\d[\d.,]*\s*(?:a|à|-|–)?\s*[\d.,]*\s*(?:mg|mcg|µg|μg|g|ml|mL|UI|unidades?|gotas?|comprimidos?|c[aá]psulas?|ampolas?)(?:\/(?:kg|m2|m²|dia|h|hora|semana))*\b/i;
+const USO = /(?:via\s+(?:oral|intravenosa|subcut[aâ]nea|intramuscular|t[oó]pica|inalat[oó]ria)|\bvo\b|\biv\b|\bsc\b|\bim\b|ao dia|por dia|\d\s*(?:x|vez(?:es)?)\s*(?:\/|ao|por|na|no)?\s*(?:dia|semana|m[eê]s)|a cada\s+\d|\d+\s*\/\s*\d+\s*h|\/dia\b|dose [uú]nica|mensal|semanal|di[aá]ri[ao])/i;
+const RUIDO = /(?:\d\s*%|\bp\s*[<=>]|\bn\s*=|estudo|ensaio|grupo (?:placebo|controle|interven)|pacientes do grupo|coorte|valores? (?:maiores|menores|de refer)|considerad[oa]s? normais|n[ií]veis? s[eé]ricos? (?:de|acima|abaixo)|sensibilidade|especificidade|prevalência|incid[eê]ncia|odds|hazard|IC ?95|mediana)/i;
+
+/** Frase de posologia de verdade: dose com unidade + via/frequência, e sem cara de estudo/epidemiologia/exame. */
+export function ehPosologiaReal(frase) {
+    const f = String(frase || '');
+    return DOSE.test(f) && USO.test(f) && !RUIDO.test(f);
+}
+
+const NOME = "[A-ZÁÉÍÓÚÂÊÔÃÕÇ][A-Za-zÀ-ÿ-]{2,}(?: (?:de |do |da |e )?[A-Za-zÀ-ÿ-]{2,}){0,3}";
+const PALAVRAS_NAO_MED = /^(?:dose|esquema|esquemas|tratamento|adultos?|crian[cç]as?|pacientes?|doses?|manuten[cç][aã]o|inicial|usual|di[aá]ria|recomendada|total|m[aá]xima|primeira|segunda|terceira|quarta|ap[oó]s|caso|se|quando|ent[aã]o|nota|notas|obs|observa[cç][aã]o|iniciar|manter|administrar|usar|utilizar|via|vo|iv|sc|im)$/i;
+
+/** Nome do medicamento tirado da própria frase ("Ácido Fólico: 5 a 10 mg", "A dose de abiraterona é 1.000 mg"). Vazio se não achar com segurança. */
+export function medicamentoDe(frase) {
+    const f = String(frase || '').replace(/^[\s\-−–•*\d.)]+/, '').replace(/^(?:esquemas? de administra[cç][aã]o|esquema)\s*[-:–]?\s*/i, '').trim();
+    const limpar = (n) => {
+        const t = n.trim().replace(/\s+(?:na|no|em|para|por|via)$/i, '');
+        if (!t || PALAVRAS_NAO_MED.test(t.split(' ')[0])) return '';
+        return t.replace(/^(.)/, (c) => c.toUpperCase());
+    };
+    let m = f.match(new RegExp(`^(${NOME})\\s*[:(]`)); if (m && limpar(m[1])) return limpar(m[1]);
+    m = f.match(/\bdose\s+(?:usual|recomendada|inicial|di[aá]ria|m[aá]xima|sugerida)?\s*(?:de|do|da)\s+([A-Za-zÀ-ÿ-]{4,}(?: (?:de |do |da )?[A-Za-zÀ-ÿ-]{3,}){0,2})\s+(?:[eé]|:|\()/i); if (m && limpar(m[1])) return limpar(m[1]);
+    m = f.match(new RegExp(`^(${NOME})\\s+\\d`)); if (m && limpar(m[1])) return limpar(m[1]);
+    return '';
 }
 
 export const MAX_ITENS_PROTOCOLO = 300;
