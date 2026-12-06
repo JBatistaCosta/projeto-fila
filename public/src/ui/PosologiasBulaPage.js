@@ -3,6 +3,9 @@
 // faixa de peso/idade/público, cada uma com seu rótulo) e deixa o revisor editar o comando da barra, aprovar ou descartar.
 // Nada disso chega ao médico ainda. Ver docs/bulasmed-bulas.md.
 import { extrairPosologiasDeSecoes, rastrearApresentacao, TIPOS } from '../utils/posologiaBula.js';
+import { candidatoCmed } from '../utils/apresentacaoCmed.js';
+import { forcasDaApresentacao } from '../utils/dosePorApresentacao.js';
+import { analisarApresentacao } from '../utils/apresentacaoBula.js';
 import { parseFases } from '../utils/fasesPosologia.js';
 import { mesclarBula, editarComando, decidirItem, validarMeta, itensPlanos, contagem, exportarMarkdown, aplicarIA } from '../utils/posologiasBula.js';
 import { itemEstruturadoParaSugestao } from '../utils/posologiaEstruturada.js';
@@ -30,7 +33,7 @@ export class PosologiasBulaPage {
     }
 
     async servicos() {
-        if (!this.carregarFn) { const s = await import('../services/posologiasBulaService.js'); this.carregarFn = s.carregarSugestoes; this.salvarFn = s.salvarSugestoes; this.lerFn = s.lerBulasDoBanco; this.iaFn = this.iaFn || s.interpretarTrechosComIA; this.listarGovFn = this.listarGovFn || s.listarProtocolosGov; this.baixarGovFn = this.baixarGovFn || s.baixarProtocoloGov; }
+        if (!this.carregarFn) { const s = await import('../services/posologiasBulaService.js'); this.carregarFn = s.carregarSugestoes; this.salvarFn = s.salvarSugestoes; this.lerFn = s.lerBulasDoBanco; this.cmedFn = this.cmedFn || s.linhasCmedDaBula; this.iaFn = this.iaFn || s.interpretarTrechosComIA; this.listarGovFn = this.listarGovFn || s.listarProtocolosGov; this.baixarGovFn = this.baixarGovFn || s.baixarProtocoloGov; }
         if (!this.toast) this.toast = (await import('./toast.js')).Toast;
         if (!this.usuario) { try { const { auth } = await import('../config/firebase.js'); this.usuario = auth.currentUser?.displayName || auth.currentUser?.email || ''; this.revisor = this.usuario; } catch { /* sem login no teste */ } }
     }
@@ -302,9 +305,12 @@ export class PosologiasBulaPage {
             const { bulas, ultimo, acabou } = await this.lerFn({ n: this.lote, depois: this.ultimo });
             const grava = []; let achadas = 0;
             for (const bl of bulas) {
-                const ach = extrairPosologiasDeSecoes(bl.sections, { nome: bl.name });
+                // apresentação que o texto da bula não declara: tenta o catálogo CMED (candidato "a conferir"; falha nunca trava)
+                let cmed = null;
+                try { if (this.cmedFn && !analisarApresentacao(bl.name, bl.sections).entradas.length) cmed = candidatoCmed(await this.cmedFn(bl), { mgsBula: forcasDaApresentacao(bl.name, bl.sections)?.mgs || [] }); } catch { cmed = null; }
+                const ach = extrairPosologiasDeSecoes(bl.sections, { nome: bl.name, cmed });
                 if (!ach.length && !this.docs[bl.id]) continue;
-                const doc = mesclarBula(this.docs[bl.id] || null, { ...bl, apresentacao: rastrearApresentacao(bl.name, bl.sections) }, ach);
+                const doc = mesclarBula(this.docs[bl.id] || null, { ...bl, apresentacao: rastrearApresentacao(bl.name, bl.sections, cmed) }, ach);
                 achadas += ach.length; grava.push({ id: bl.id, doc });
             }
             if (grava.length) await this.salvarFn(grava);

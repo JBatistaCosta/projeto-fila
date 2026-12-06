@@ -2,6 +2,7 @@
 // Só LISTA candidatos com o trecho original: nada é aplicado nem gravado; quem decide é a revisão humana ("a conferir").
 // Sem IA: reaproveita o interpretador por extenso (interpretaPosologia.js). Frase que não for entendida fica marcada.
 import { forcasDaApresentacao, converterParaUnidades, converterLiquido } from './dosePorApresentacao.js';
+import { forcasDoCmed } from './apresentacaoCmed.js';
 import { analisarApresentacao, resumoDaAnalise, viaDeclarada } from './apresentacaoBula.js';
 import { dividirSecoes } from './anvisaPdf.js';
 import { semanasSeparadas, interpretarPosologia } from './interpretaPosologia.js';
@@ -83,12 +84,14 @@ export function extrairPosologias(texto, opcoes = {}) {
  * Mesmo leitor, para bulas já separadas em seções (documento `bula_texts` do banco: `sections: [{title, text}]`).
  * Só as seções de posologia entram; sem seção reconhecida, devolve lista vazia (não chuta).
  */
-export function extrairPosologiasDeSecoes(sections = [], { nome = '' } = {}) {
+export function extrairPosologiasDeSecoes(sections = [], { nome = '', cmed = null } = {}) {
     const lista = (sections || []).map((s) => ({ title: String(s?.title || ''), text: semEntidades(s?.text) }));
     let alvo = lista.filter((s) => SECAO_POSOLOGIA.test(s.title));
     // bula do paciente: o banco nem sempre separa "Como devo usar este medicamento?"; procura a linha do título dentro do texto todo
     if (!alvo.length) alvo = recortePosologia(lista);
-    return daSecoes(alvo, { nome, via: viaDaApresentacao(lista), forcas: forcasDaApresentacao(nome, lista), liquido: analisarApresentacao(nome, lista).conversaoLiquida, viaDecl: viaDeclarada(lista) });
+    // `cmed` = candidato do catálogo CMED (apresentacaoCmed.js): só preenche o que o TEXTO da bula não diz (concentração única e via)
+    const decl = viaDeclarada(lista);
+    return daSecoes(alvo, { nome, via: viaDaApresentacao(lista), forcas: forcasDaApresentacao(nome, lista) || forcasDoCmed(cmed), liquido: analisarApresentacao(nome, lista).conversaoLiquida, viaDecl: !decl.length && cmed?.via && !viaDoNome(nome) ? [cmed.via] : decl });
 }
 
 const MAPA_ENTIDADES = { reg: '', trade: '', copy: '', sup2: '²', sup3: '³', micro: 'µ', plusmn: '±', ge: '≥', le: '≤', times: '×', deg: '°', ordm: 'º', ordf: 'ª', ndash: '–', mdash: '—', amp: '&', lt: '<', gt: '>', quot: '"', nbsp: ' ', hellip: '…', bull: '•' };
@@ -207,7 +210,7 @@ const VIA_DA_FORMA = { 'comprimido sublingual': 'sublingual', colírio: 'oftálm
  * (nome da bula, seção de apresentações ou texto). Só informa; a via só entra no comando quando a frase não a declara.
  * @returns {{formas:string[], mgs:number[], via:string, origem:string, resumo:string}}
  */
-export function rastrearApresentacao(nome = '', sections = []) {
+export function rastrearApresentacao(nome = '', sections = [], cmed = null) {
     const apres = (sections || []).filter((x) => /apresenta|forma farmac|composi/i.test(String(x?.title || ''))).map((x) => String(x.text || '')).join(' ');
     const nomeStr = String(nome || '');
     const formas = [];
@@ -223,7 +226,9 @@ export function rastrearApresentacao(nome = '', sections = []) {
     const resumo = [formas.length ? formas.join(' / ') : 'forma não identificada', mgs.length ? mgs.map((n) => String(n).replace('.', ',') + ' mg').join(', ') : '', via ? `via deduzida: ${via} (${origem})` : 'via não deduzida'].filter(Boolean).join(' · ');
     const analise = analisarApresentacao(nome, sections);
     const detalhe = resumoDaAnalise(analise);
-    return { formas, mgs, via, origem, resumo: detalhe ? `${resumo} — ${detalhe}` : resumo, entradas: analise.entradas.slice(0, 12), equivalencia: analise.equivalencia, texto_completo: analise.texto_completo };
+    const base = detalhe ? `${resumo} — ${detalhe}` : resumo;
+    const comCmed = cmed?.resumo ? `${base} · ${cmed.resumo}` : base;
+    return { formas, mgs, via, origem, cmed: cmed ? { forma: cmed.forma, concentracoes: cmed.concentracoes, via: cmed.via, n: cmed.n, exemplo: cmed.exemplo } : null, resumo: comCmed, entradas: analise.entradas.slice(0, 12), equivalencia: analise.equivalencia, texto_completo: analise.texto_completo };
 }
 
 const resumoDesconhecidos = (d) => (d.length > 6 ? [...d.slice(0, 6).map((x) => `não entendi: ${x}`), `… e mais ${d.length - 6} palavra(s) não entendida(s)`] : d.map((x) => `não entendi: ${x}`));
