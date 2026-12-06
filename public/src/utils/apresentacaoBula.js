@@ -82,9 +82,49 @@ export function lerEntrada(trecho) {
 
 const SEC_APRES = /apresenta|forma farmac|composi/i;
 
+const RE_TITULO_APRES = /(?:^|\n)[ \t]*(?:FORMA\s+FARMAC[ÊE]UTICA\s+E\s+APRESENTA[ÇC][ÃA]O|FORMAS?\s+FARMAC[ÊE]UTICAS?(?:\s+(?:DE|E)\s+[^\n]{0,40})?|APRESENTA[ÇC][ÕO]ES?)[ \t]*:?/i;
+const RE_FIM_APRES = /\n[ \t]*(?:INFORMA[ÇC][ÕO]ES\s+(?:AO|À|T[ÉE]CNICAS)|PARA\s+QUE\s+ESTE|1\.\s*INDICA|INDICA[ÇC][ÕO]ES\b|DIZERES|COMO\s+ESTE\s+MEDICAMENTO)/i;
+const VIAS_DECL = [['oral', /ORAL/], ['intravenosa', /INTRAVENOS[AO]|ENDOVENOS[AO]/], ['intramuscular', /INTRAMUSCULAR/], ['subcutânea', /SUBCUT[ÂA]NE[AO]/], ['sublingual', /SUBLINGUAL/], ['tópica', /T[ÓO]PIC[AO]|DERMATOL[ÓO]GIC[AO]|CUT[ÂA]NE[AO]/], ['oftálmica', /OFT[ÁA]LMIC[AO]|OCULAR/], ['nasal', /NASAL/], ['retal', /RETAL/], ['vaginal', /VAGINAL/], ['inalatória', /INALAT[ÓO]RI[AO]|INALA[ÇC][ÃA]O/], ['otológica', /OTOL[ÓO]GIC[AO]|AURICULAR/]];
+
+/** Trecho de apresentação + composição do texto da bula (o banco nem sempre separa essa seção). Inclui ~300 caracteres antes do título (produto e forma). */
+export function recorteApresentacao(sections = []) {
+    const todo = (sections || []).map((x) => String(x?.text || '')).join('\n');
+    const m = RE_TITULO_APRES.exec(todo);
+    if (!m) return '';
+    const ini = Math.max(0, m.index - 300);
+    const resto = todo.slice(m.index);
+    const fim = resto.slice(20).search(RE_FIM_APRES);
+    return todo.slice(ini, m.index + (fim > 0 ? fim + 20 : 2500)).slice(0, 4000);
+}
+
+/** Via DECLARADA no cabeçalho ("USO ORAL", "VIA INTRAVENOSA", "VIA DE ADMINISTRAÇÃO: USO ORAL"). Mais de uma → lista (não decide). */
+export function viaDeclarada(sections = []) {
+    const t = recorteApresentacao(sections) || (sections || []).map((x) => String(x?.text || '')).join('\n').slice(0, 2500);
+    const achadas = new Set();
+    for (const m of t.matchAll(/(?:^|\n)[ \t]*(?:VIA(?:\s+DE\s+ADMINISTRA[ÇC][ÃA]O)?|USO)\s*:?\s*([A-ZÁÉÍÓÚÂÊÔÃÕÇ ]{4,40})(?=\n|$)/g)) {
+        const t2 = m[1].trim();
+        if (/^(?:ADULTO|PEDI[ÁA]TRICO|ADULTO E PEDI|PEDIATRICO|RESTRITO|HOSPITALAR|PROFISSIONAL)/.test(t2)) continue;
+        for (const [via, re] of VIAS_DECL) if (re.test(t2)) { achadas.add(via); break; }
+    }
+    return [...achadas];
+}
+
+/** Concentração pela composição: "Cada comprimido contém: … 500 mg" ou "Cada mL contém: … 20 mg" → { unidade, mgs } (vários valores = várias substâncias/ambíguo). */
+export function composicaoDaBula(sections = []) {
+    const t = recorteApresentacao(sections);
+    const out = [];
+    for (const m of t.matchAll(/Cada\s+(comprimido|c[aá]psula|dr[aá]gea|mL|ml|gota)\b[^:]{0,120}?cont[eé]m\s*:?([\s\S]{0,420}?)(?=Excipiente|excipiente|q\.s\.p|INFORMA|$)/gi)) {
+        const un = m[1].toLowerCase();
+        const mgs = [...new Set([...m[2].matchAll(/(\d[\d.,]*)\s*mg\b/gi)].map((k) => n(k[1])))];
+        if (mgs.length) out.push({ por: un.startsWith('ml') ? 'mL' : un.startsWith('c') && /psula/.test(un) ? 'capsula' : un.startsWith('gota') ? 'gota' : 'comprimido', mgs });
+    }
+    return out;
+}
+
 /** Texto das seções de apresentação, em entradas curtas. */
 export function entradasDeApresentacao(sections = []) {
-    const t = (sections || []).filter((s) => SEC_APRES.test(String(s?.title || ''))).map((s) => String(s.text || '')).join('\n');
+    let t = (sections || []).filter((s) => SEC_APRES.test(String(s?.title || ''))).map((s) => String(s.text || '')).join('\n');
+    if (!t.trim()) t = recorteApresentacao(sections);
     return t.split(/\n|;|(?<=\.)\s+(?=[A-ZÁÉÍÓÚ])/).map((x) => x.trim()).filter((x) => x.length >= 6);
 }
 
@@ -98,22 +138,30 @@ export function analisarApresentacao(nome = '', sections = []) {
     if (nomeEntrada.forma && !entradas.some((e) => e.forma === nomeEntrada.forma)) entradas.unshift({ ...nomeEntrada, texto: `(nome) ${nomeEntrada.texto}` });
     const todo = (sections || []).map((s) => String(s?.text || '')).join(' ') + ' ' + nome;
     const equivalencia = equivalenciasDoTexto(todo);
+    const declarada = viaDeclarada(sections);
+    // composição: "Cada mL contém … 50 mg" vira concentração líquida; "Cada comprimido contém … 25 mg" vira concentração sólida
+    for (const c of composicaoDaBula(sections)) {
+        if (c.por === 'mL') for (const e of entradas) if (LIQUIDAS.has(e.forma) && !e.mg_ml.length) e.mg_ml = c.mgs.slice(0, 1).length === 1 ? c.mgs : e.mg_ml;
+        if (c.por === 'comprimido' || c.por === 'capsula') for (const e of entradas) if ((e.unidade_dose === 'comprimido' || e.unidade_dose === 'capsula') && !e.mg.length) e.mg = c.mgs;
+    }
     const liquidas = entradas.filter((e) => LIQUIDAS.has(e.forma) || e.unidade_dose === 'gotas');
     const concs = [...new Set(liquidas.flatMap((e) => e.mg_ml))];
     const unidades = [...new Set(liquidas.map((e) => e.unidade_dose).filter(Boolean))];
     const conversaoLiquida = liquidas.length && concs.length === 1 && unidades.length === 1 && (unidades[0] === 'gotas' || unidades[0] === 'mL') && !entradas.some((e) => !liquidas.includes(e) && e.forma && e.forma !== 'solução injetável' && e.mg_ml.length)
         ? { unidade: unidades[0], mg_ml: concs[0], gotas_por_ml: equivalencia.ambigua ? null : equivalencia.gotas_por_ml, mg_por_gota: equivalencia.ambigua ? null : equivalencia.mg_por_gota }
         : null;
-    return { entradas, equivalencia, conversaoLiquida, texto_completo: norm((sections || []).filter((s) => SEC_APRES.test(String(s?.title || ''))).map((s) => s.text).join(' | ')).slice(0, 3000) };
+    const textoAp = (sections || []).filter((s) => SEC_APRES.test(String(s?.title || ''))).map((s) => s.text).join(' | ') || recorteApresentacao(sections);
+    return { entradas, equivalencia, conversaoLiquida, via_declarada: declarada, composicao: composicaoDaBula(sections), texto_completo: norm(textoAp).slice(0, 3000) };
 }
 
 /** Linha curta para a tela e a exportação. */
 export function resumoDaAnalise(a) {
-    if (!a?.entradas?.length) return '';
+    if (!a?.entradas?.length && !a?.via_declarada?.length) return '';
     const itens = a.entradas.slice(0, 6).map((e) => {
         const partes = [e.forma || 'forma ?', e.mg_ml.length ? e.mg_ml.map((x) => `${String(x).replace('.', ',')} mg/mL`).join(' e ') : (e.mg.length ? e.mg.map((x) => `${String(x).replace('.', ',')} mg`).join(' e ') : ''), e.recipiente ? `recipiente: ${e.recipiente}` : '', e.acessorios.length ? `acessório: ${e.acessorios.join(', ')}` : '', e.unidade_dose ? `dose em ${e.unidade_dose === 'capsula' ? 'cápsulas' : e.unidade_dose === 'comprimido' ? 'comprimidos' : e.unidade_dose}` : ''];
         return partes.filter(Boolean).join(' · ');
     });
+    const vd = a.via_declarada?.length ? `via declarada no cabeçalho: ${a.via_declarada.join(' e ')}` : '';
     const eq = a.equivalencia?.ambigua ? 'equivalência ambígua na bula' : [a.equivalencia?.gotas_por_ml ? `1 mL = ${a.equivalencia.gotas_por_ml} gotas (da bula)` : '', a.equivalencia?.mg_por_gota ? `1 gota = ${String(a.equivalencia.mg_por_gota).replace('.', ',')} mg (da bula)` : ''].filter(Boolean).join(' · ');
-    return [itens.join(' | '), eq].filter(Boolean).join(' · ');
+    return [itens.join(' | '), vd, eq].filter(Boolean).join(' · ');
 }

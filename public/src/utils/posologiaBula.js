@@ -2,7 +2,7 @@
 // Só LISTA candidatos com o trecho original: nada é aplicado nem gravado; quem decide é a revisão humana ("a conferir").
 // Sem IA: reaproveita o interpretador por extenso (interpretaPosologia.js). Frase que não for entendida fica marcada.
 import { forcasDaApresentacao, converterParaUnidades, converterLiquido } from './dosePorApresentacao.js';
-import { analisarApresentacao, resumoDaAnalise } from './apresentacaoBula.js';
+import { analisarApresentacao, resumoDaAnalise, viaDeclarada } from './apresentacaoBula.js';
 import { dividirSecoes } from './anvisaPdf.js';
 import { semanasSeparadas, interpretarPosologia } from './interpretaPosologia.js';
 import { describeCondition } from './caseLogic.js';
@@ -88,7 +88,7 @@ export function extrairPosologiasDeSecoes(sections = [], { nome = '' } = {}) {
     let alvo = lista.filter((s) => SECAO_POSOLOGIA.test(s.title));
     // bula do paciente: o banco nem sempre separa "Como devo usar este medicamento?"; procura a linha do título dentro do texto todo
     if (!alvo.length) alvo = recortePosologia(lista);
-    return daSecoes(alvo, { nome, via: viaDaApresentacao(lista), forcas: forcasDaApresentacao(nome, lista), liquido: analisarApresentacao(nome, lista).conversaoLiquida });
+    return daSecoes(alvo, { nome, via: viaDaApresentacao(lista), forcas: forcasDaApresentacao(nome, lista), liquido: analisarApresentacao(nome, lista).conversaoLiquida, viaDecl: viaDeclarada(lista) });
 }
 
 const MAPA_ENTIDADES = { reg: '', trade: '', copy: '', sup2: '²', sup3: '³', micro: 'µ', plusmn: '±', ge: '≥', le: '≤', times: '×', deg: '°', ordm: 'º', ordf: 'ª', ndash: '–', mdash: '—', amp: '&', lt: '<', gt: '>', quot: '"', nbsp: ' ', hellip: '…', bull: '•' };
@@ -210,7 +210,9 @@ export function rastrearApresentacao(nome = '', sections = []) {
     const formas = [];
     for (const [f, re] of FORMAS) if ((re.test(nomeStr) || re.test(apres)) && !formas.some((g) => g.startsWith(f) || f.startsWith(g))) formas.push(f);
     const forc = forcasDaApresentacao(nome, sections);
-    let via = viaDoNome(nomeStr), origem = via ? 'nome da bula' : '';
+    const decl = viaDeclarada(sections);
+    let via = decl.length === 1 ? decl[0] : '', origem = via ? 'cabeçalho da bula (via declarada)' : '';
+    if (!via && decl.length === 0) { via = viaDoNome(nomeStr); origem = via ? 'nome da bula' : ''; }
     if (!via) { const v = viaDaApresentacao(sections); if (v) { via = 'oral'; origem = 'seção de apresentações'; } }
     if (!via) { const v = FORMAS.map(([f, re]) => (re.test(apres) ? VIA_DA_FORMA[f] : '')).filter(Boolean); const u = [...new Set(v)]; if (u.length === 1 && !/injet|ampola/i.test(apres)) { via = u[0]; origem = 'seção de apresentações'; } }
     if (!via) { const v = viaEvidente((sections || []).map((x) => String(x?.text || '')).join(' ').slice(0, 20000)); if (v) { via = 'oral'; origem = 'texto da bula'; } }
@@ -225,7 +227,8 @@ const resumoDesconhecidos = (d) => (d.length > 6 ? [...d.slice(0, 6).map((x) => 
 
 export function lerSecoes(base, { nome = '', via = '' } = {}) { return daSecoes(base, { nome, via }); }
 
-function daSecoes(base, { nome = '', via = '', forcas = null, liquido = null } = {}) {
+function daSecoes(base, { nome = '', via = '', forcas = null, liquido = null, viaDecl = [] } = {}) {
+    const viaNome = viaDecl.length === 1 ? viaDecl[0] : (viaDecl.length === 0 ? viaDoNome(nome) : ''); // via escrita no cabeçalho vale mais que a do nome; várias declaradas = não deduz
     const achados = [];
     for (const s of base) {
         for (const f of frasesDe(s.text)) {
@@ -248,7 +251,7 @@ function daSecoes(base, { nome = '', via = '', forcas = null, liquido = null } =
             const alvo = fx ? fx.resto : limpa;
             let r = interpretarPosologia(alvo);
             let viaInferida = false;
-            const viaUso = viaDoNome(nome) || (via || viaEvidente(alvo) || viaEvidente(s.text) ? 'oral' : '');
+            const viaUso = viaNome || (via || viaEvidente(alvo) || viaEvidente(s.text) ? 'oral' : '');
             if (viaUso && /Falta a via/.test((r.resultado?.erros || []).join(' '))) { const r2 = interpretarPosologia(`por via ${viaUso} ${alvo.replace(/[.;]\s*$/, '')}`); if (r2.resultado?.frase) { r = r2; viaInferida = true; } }
             // 50 mg ao dia numa bula de comprimido de 25 mg → 2 comprimidos (só com concentração única e conta exata)
             let notaConversao = '';
@@ -271,7 +274,7 @@ function daSecoes(base, { nome = '', via = '', forcas = null, liquido = null } =
                 for (const w of semanasSeparadas(alvo) || []) {
                     let rw = w;
                     let viaW = false;
-                    if ((viaDoNome(nome) || via) && /Falta a via/.test((rw.resultado?.erros || []).join(' '))) { const r2 = interpretarPosologia(`por via ${viaDoNome(nome) || 'oral'} ${w.comando}`); if (r2.resultado?.frase) { rw = { ...w, ...r2 }; viaW = true; } }
+                    if ((viaNome || via) && /Falta a via/.test((rw.resultado?.erros || []).join(' '))) { const r2 = interpretarPosologia(`por via ${viaNome || 'oral'} ${w.comando}`); if (r2.resultado?.frase) { rw = { ...w, ...r2 }; viaW = true; } }
                     const desc = rw.desconhecidos || [];
                     achados.push({
                         ...base0, trecho: `${base0.trecho.slice(0, 460)} [${w.rotulo}]`, faixa: null,

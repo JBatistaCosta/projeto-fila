@@ -43,3 +43,14 @@ test('várias concentrações líquidas: não converte', () => {
     const a = analisarApresentacao('X', [{ title: 'APRESENTAÇÕES', text: 'Solução oral 50 mg/mL. Solução oral 500 mg/mL.' }]);
     assert.equal(a.conversaoLiquida, null);
 });
+
+test('via declarada no cabeçalho e composição', async () => {
+  const { viaDeclarada, composicaoDaBula, analisarApresentacao } = await import('./apresentacaoBula.js');
+  const secs = [{ title: 'IDENTIFICAÇÃO DO MEDICAMENTO', text: 'FORMA FARMACÊUTICA E APRESENTAÇÃO: Comprimido revestido de 500 mg. Embalagem com 3 comprimidos.\nUSO ORAL\nUSO ADULTO' }];
+  assert.deepEqual(viaDeclarada(secs), ['oral']);
+  const iv = [{ title: 'IDENTIFICAÇÃO', text: 'Solução injetável 10 mg/mL.\nVIA INTRAVENOSA\nUSO ADULTO' }];
+  assert.deepEqual(viaDeclarada(iv), ['intravenosa']);
+  const comp = [{ title: 'COMPOSIÇÃO', text: 'Cada comprimido contém: dipirona 500 mg. Excipientes: celulose.' }];
+  assert.ok(composicaoDaBula(comp));
+  assert.ok(analisarApresentacao('Dipirona', comp));
+});
