@@ -83,3 +83,22 @@ test('faixa de gotas por mL sem mg/gota: usa o valor médio', () => {
   assert.equal(r.comando, '15 gotas');
   assert.match(r.nota, /média da faixa 14 a 16/);
 });
+
+test('gotas como unidade de dose: "Gotas" no nome da bula não apaga "gotas" da frase', () => {
+  const secs = [{ title: '6. COMO DEVO USAR ESTE MEDICAMENTO?', text: 'Tome 20 gotas por via oral a cada 6 horas.' }];
+  const r = extrairPosologiasDeSecoes(secs, { nome: 'Tylenol Gotas' });
+  assert.equal(r[0].comando, '20 gotas vo 6/6h');
+  assert.equal(r[0].frase, 'Tomar 20 gotas por via oral, de 6/6 horas.');
+  // a marca continua sendo tirada da frase
+  const r2 = extrairPosologiasDeSecoes([{ title: '6. COMO DEVO USAR ESTE MEDICAMENTO?', text: 'Tome Tylenol 2 gotas por via oral a cada 6 horas.' }], { nome: 'Tylenol Gotas' });
+  assert.match(r2[0].comando, /^2 gotas vo 6\/6h$/);
+});
+
+test('"a partir de 6 meses" vira faixa de idade (não "por 6 meses")', () => {
+  const secs = [{ title: '6. COMO DEVO USAR ESTE MEDICAMENTO?', text: 'Crianças a partir de 6 meses: 1 gota/Kg de peso, em intervalos de 6 a 8 horas.' }];
+  const r = extrairPosologiasDeSecoes(secs, { nome: 'Tylenol Gotas' });
+  assert.equal(r[0].faixa.cond.op, '>=');
+  assert.equal(r[0].faixa.cond.value, 0.5);
+  assert.equal(r[0].label, 'a partir de 6 meses');
+  assert.doesNotMatch(r[0].frase, /por 6 meses/);
+});
