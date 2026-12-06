@@ -47,6 +47,13 @@ while (lidas < limite) {
             motivos[m]++;
             diag.push(`## ${nome} (${b.source || '?'} · ${b.audience || '?'}) — ${m}`, `Títulos das seções: ${secs.map((x) => String(x?.title || '').slice(0, 60)).slice(0, 25).join(' | ') || '(nenhuma)'}`);
             for (const x of pos.slice(0, 2)) diag.push(`Seção "${String(x.title).slice(0, 60)}" (${String(x.text || '').length} caracteres): ${String(x.text || '').replace(/\s+/g, ' ').slice(0, 700)}`);
+            if (m === 'sem_secao_posologia') {
+                const todo = secs.map((x) => String(x?.text || '')).join('\n');
+                const ach = [...todo.matchAll(/como\s+devo\s+usar|posologia|modo\s+de\s+usar|dose\s+recomendada|quanto\s+tempo/gi)].slice(0, 4);
+                diag.push(`Texto total: ${todo.length} caracteres. Ocorrências:`);
+                for (const o of ach) diag.push(`- @${o.index}: …${todo.slice(Math.max(0, o.index - 80), o.index + 220).replace(/\n/g, '⏎')}…`);
+                if (!ach.length) diag.push('- (nenhuma ocorrência de posologia / como devo usar)');
+            }
             diag.push('');
             continue;
         }
