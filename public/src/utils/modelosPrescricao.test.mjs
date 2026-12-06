@@ -47,3 +47,20 @@ test('modelos em linhas: vírgula decimal e frequência semanal', () => {
     assert.match(it.usage, /0,25 mg/);
     assert.match(it.usage, /1 vez por semana/);
 });
+
+test('pediatria em gotas: só as soluções em gotas, em gotas inteiras para baixo, com mg/gota da bula', () => {
+    const gotas = MODELOS_PRESCRICAO.filter((x) => x.publico === 'pediatrico' && /\(gotas\)/.test(x.apresentacao));
+    assert.deepEqual(gotas.map((m) => m.ativo).sort(), ['dipirona', 'ibuprofeno', 'paracetamol']);
+    const dose = (ativo, peso) => {
+        const m = gotas.find((x) => x.ativo === ativo);
+        const { x, max, mgGota } = m.posology.dose.formula_meta.params;
+        return Math.floor(Number((Math.min(Number(x) * peso, Number(max)) / Number(mgGota)).toFixed(6)));
+    };
+    assert.equal(dose('paracetamol', 10), 7);   // 100 mg ÷ 13,3 mg/gota = 7,5
+    assert.equal(dose('dipirona', 10), 4);      // 100 mg ÷ 25 mg/gota
+    assert.equal(dose('ibuprofeno', 10), 20);   // 100 mg ÷ 5 mg/gota (limite da bula: 200 mg = 40 gotas)
+    assert.equal(dose('ibuprofeno', 40), 40);
+    for (const m of gotas) { assert.equal(m.posology.dose.unit, 'gota'); assert.notEqual(m.fonte, undefined); assert.match(m.fonte, /BulasMed/); }
+    // suspensões e demais continuam em mL
+    for (const a of ['amoxicilina', 'azitromicina', 'cefalexina']) assert.equal(MODELOS_PRESCRICAO.find((x) => x.ativo === a && x.publico === 'pediatrico').posology.dose.unit, 'mL');
+});

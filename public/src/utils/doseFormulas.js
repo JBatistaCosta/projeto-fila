@@ -59,6 +59,14 @@ export const FORMULA_TEMPLATES = [
         ],
     },
     {
+        value: 'gotas_conc', label: 'Dose em gotas pelo mg/gota (da bula)', unit: 'gotas',
+        params: [
+            { key: 'x',     label: 'mg/kg por dose', required: true },
+            { key: 'max',   label: 'Dose máxima (mg)', required: false },
+            { key: 'mgGota', label: 'mg por gota (escrito na bula)', required: true },
+        ],
+    },
+    {
         value: 'livre', label: 'Fórmula livre', unit: '',
         params: [
             { key: 'formula', label: 'Fórmula', required: true, text: true },
@@ -109,6 +117,7 @@ export function validateTemplateParams(template, params = {}) {
  *   mgkg_dia  → ${min(X*peso/doses_dia, MAX)}
  *   gotas_kg  → ${piso(arredondar(X*peso, 6))}   (inteiro, sempre PARA BAIXO)
  *   ml_conc   → ${piso(arredondar(min(X*peso, MAX)/CONC*10, 6))/10}   (mL com 1 casa, PARA BAIXO)
+ *   gotas_conc → ${piso(arredondar(min(X*peso, MAX)/MG_GOTA, 6))}   (gotas inteiras, PARA BAIXO; mg por gota vem da bula, nunca presumido)
  *   livre     → ${fórmula}
  */
 export function buildFormula(template, params = {}) {
@@ -125,6 +134,7 @@ export function buildFormula(template, params = {}) {
     if (template === 'mgm2_dose') return '${' + capped(`${x}*sc`) + '}';
     if (template === 'gotas_kg')  return '${' + `piso(arredondar(${x}*peso, 6))` + '}';
     if (template === 'ml_conc')   return '${' + `piso(arredondar(${capped(`${x}*peso`)}/${lit(num(params.conc))}*10, 6))/10` + '}';
+    if (template === 'gotas_conc') return '${' + `piso(arredondar(${capped(`${x}*peso`)}/${lit(num(params.mgGota))}, 6))` + '}';
     return null;
 }
 
@@ -167,7 +177,7 @@ export function explainTemplate(template, params = {}, ctx = {}) {
         const sc = Number(ctx.sc);
         v = x * sc;
         steps.push(`${fmt(x)} mg/m² × ${fmt(sc)} m² = ${fmt(v)} mg`);
-    } else if (template === 'mgkg_dose' || template === 'ml_conc') {
+    } else if (template === 'mgkg_dose' || template === 'ml_conc' || template === 'gotas_conc') {
         v = x * peso;
         steps.push(`${fmt(x)} mg/kg × ${fmt(peso)} kg = ${fmt(v)} mg`);
     } else if (template === 'mgkg_dia') {
@@ -186,6 +196,12 @@ export function explainTemplate(template, params = {}, ctx = {}) {
         const ml = floorTo(v / conc, 1);
         steps.push(`${fmt(v)} mg ÷ ${fmt(conc)} mg/mL = ${fmt(ml)} mL (1 casa decimal, arredondado para baixo)`);
         v = ml;
+    }
+    if (template === 'gotas_conc') {
+        const mgGota = num(params.mgGota);
+        const g = floorTo(v / mgGota, 0);
+        steps.push(`${fmt(v)} mg ÷ ${fmt(mgGota)} mg/gota = ${fmt(v / mgGota)} → ${fmt(g)} gotas (inteiro, arredondado para baixo)`);
+        v = g;
     }
     out.value = v;
     out.memory = steps.join(' → ');
