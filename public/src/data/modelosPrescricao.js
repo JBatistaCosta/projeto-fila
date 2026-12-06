@@ -249,8 +249,20 @@ MODELOS_MANUAIS.forEach((m) => { const k = `${m.ativo}.${m.publico}`; contagem[k
 
 /** Modelos escritos à mão (lotes 1 e 2) + modelos em linhas compactas (lote 3 em diante). */
 // `lote`: 1 e 2 = escritos à mão (22 e o restante); 3 em diante = linhas compactas. A aba de revisão do Super Admin revisa por lote.
+// Uma vez ao dia sai "1 vez ao dia" (não "de 24/24 horas"); "Dose única" sai "em dose única" (sem "por 1 dia").
+const frequenciaNatural = (m) => {
+    const p = m.posology || {};
+    const f = p.frequency;
+    if (/dose [uú]nica/i.test(m.titulo) && f && f.kind !== 'once') {
+        const { duration, ...resto } = p;
+        return { ...m, posology: { ...resto, frequency: { kind: 'once', value: '' } } };
+    }
+    if (f?.kind === 'interval' && String(f.value) === '24') return { ...m, posology: { ...p, frequency: { kind: 'daily', value: '1' } } };
+    return m;
+};
+
 export const MODELOS_PRESCRICAO = [
     ...MODELOS_MANUAIS.map((m, i) => ({ ...m, lote: i < 22 ? 1 : 2 })),
     ...expandirLinhas(LINHAS_ADULTO, 'adulto', contagem, 3),
     ...expandirLinhas(LINHAS_ADULTO_4, 'adulto', contagem, 4),
-];
+].map(frequenciaNatural);

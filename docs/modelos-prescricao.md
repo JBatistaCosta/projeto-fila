@@ -120,3 +120,6 @@ Pedido do João: "1 gota em cada olho", "4 gotas na orelha esquerda", "5 gotas e
 
 ## Exportar resultado
 Na página Modelos de prescrição, o botão "⬇ Exportar resultado (N)" baixa um arquivo Markdown com todos os modelos do filtro atual (todas as páginas), agrupados por medicação: título, lote, público, apresentação, indicação, receita gerada, alerta, fonte, situação (a conferir, desatualizado ou revisado) e, se houver, revisor e data. Serve para o revisor compartilhar a lista (`exportarModelosMarkdown` em `utils/revisaoModelos.js`).
+
+## "1 vez ao dia" e "dose única" (dezembro/2026)
+Na exportação de 249 modelos, 133 diziam "de 24/24 horas" para uma vez ao dia e os de "Dose única" diziam "de 24/24 horas, por 1 dia". Agora (`frequenciaNatural` em `data/modelosPrescricao.js`): intervalo de 24 h vira "1 vez ao dia" e modelo com título "Dose única" vira "em dose única", sem duração. Nenhum modelo estava revisado, então nenhuma revisão ficou desatualizada.
