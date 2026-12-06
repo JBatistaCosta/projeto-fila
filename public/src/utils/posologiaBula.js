@@ -179,6 +179,8 @@ export function viaDaApresentacao(sections = []) {
 
 const resumoDesconhecidos = (d) => (d.length > 6 ? [...d.slice(0, 6).map((x) => `não entendi: ${x}`), `… e mais ${d.length - 6} palavra(s) não entendida(s)`] : d.map((x) => `não entendi: ${x}`));
 
+export function lerSecoes(base, { nome = '', via = '' } = {}) { return daSecoes(base, { nome, via }); }
+
 function daSecoes(base, { nome = '', via = '' } = {}) {
     const achados = [];
     for (const s of base) {
@@ -193,7 +195,7 @@ function daSecoes(base, { nome = '', via = '' } = {}) {
             if (porSemana) tipo = 'posologia';
             const base0 = { secao: s.title.trim(), tipo, publico: rot ? rot[1].trim() : '', trecho: f.slice(0, 500) };
             if (tipo !== 'posologia') {
-                achados.push({ ...base0, faixa: null, label: [base0.publico, TIPOS[tipo]].filter(Boolean).join(' · '), comando: '', frase: '', completo: false, desconhecidos: [], avisos: [], nota: NOTAS[tipo], viaInferida: false });
+                achados.push({ ...base0, faixa: null, label: [s.contexto || '', base0.publico, TIPOS[tipo]].filter(Boolean).join(' · '), comando: '', frase: '', completo: false, desconhecidos: [], avisos: [], nota: NOTAS[tipo], viaInferida: false });
                 continue;
             }
             const ind = indicacaoDe(semRot);
@@ -207,7 +209,7 @@ function daSecoes(base, { nome = '', via = '' } = {}) {
             const desconhecidos = r.desconhecidos || [];
             achados.push({
                 ...base0, faixa: fx ? { cond: fx.cond, texto: describeCondition(fx.cond) } : null,
-                label: [base0.publico, ind?.rotulo || '', fx ? rotuloFaixa(fx.cond) : '', !porSemana && /\bdose\s+inicial\b/i.test(semRot) ? 'Dose inicial' : '', !porSemana && /\bmanuten[cç][aã]o\b/i.test(semRot) ? 'Manutenção' : ''].filter(Boolean).join(' · ') || 'Geral',
+                label: [s.contexto || '', base0.publico, ind?.rotulo || '', fx ? rotuloFaixa(fx.cond) : '', !porSemana && /\bdose\s+inicial\b/i.test(semRot) ? 'Dose inicial' : '', !porSemana && /\bmanuten[cç][aã]o\b/i.test(semRot) ? 'Manutenção' : ''].filter(Boolean).join(' · ') || 'Geral',
                 comando: r.comando || '', frase: r.resultado?.frase || '', completo: !!r.completo, desconhecidos,
                 avisos: [...resumoDesconhecidos(desconhecidos), ...(r.avisos || []), ...(r.resultado?.erros || [])], viaInferida,
                 nota: porSemana ? 'Esquema por semana convertido em fases (uma por semana): confira as durações.' + (viaInferida ? ' Via oral inferida da apresentação.' : '') : viaInferida ? 'Via oral inferida do texto da bula (comprimido, cápsula, uso oral…): confira.' : '',
