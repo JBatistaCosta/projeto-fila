@@ -22,3 +22,14 @@ test('revisor e data são obrigatórios; impressão muda com a dose', () => {
     const m = MODELOS_PRESCRICAO[0];
     assert.notEqual(impressaoModelo(m), impressaoModelo({ ...m, posology: { ...m.posology, dose: { qty: '2', unit: 'comprimido' } } }));
 });
+
+test('exportarModelosMarkdown: agrupa por medicação e mostra estado e receita', async () => {
+    const { exportarModelosMarkdown, textoModelo } = await import('./revisaoModelos.js');
+    const { MODELOS_PRESCRICAO } = await import('../data/modelosPrescricao.js');
+    const m = MODELOS_PRESCRICAO.slice(0, 3);
+    const md = exportarModelosMarkdown(m, {}, { filtro: 'lote 1', geradoEm: 'agora' });
+    assert.match(md, /^# Modelos de prescrição/);
+    assert.match(md, /3 modelo\(s\) · filtro: lote 1/);
+    assert.match(md, /A conferir: 3 · desatualizados: 0 · revisados: 0/);
+    assert.ok(md.includes(`Receita gerada: ${textoModelo(m[0]).replace(/\s+/g, ' ').trim()}`));
+});

@@ -32,9 +32,11 @@ const r = await pg.evaluate(async () => {
     out.salvos = salvos.length; out.todosRevisados = salvos.every((s) => s.doc.revisado && s.doc.revisor === 'Dra. Teste');
     document.querySelector('#mod-estado').value = 'revisado'; document.querySelector('#mod-estado').dispatchEvent(new Event('change'));
     out.revisadosVisiveis = document.querySelectorAll('[data-mod-linha]').length;
+    document.querySelector('#mod-exportar').click();
+    out.exportou = /^# Modelos de prescrição/.test(pag.ultimaExportacao) && /revisados: [1-9]/.test(pag.ultimaExportacao) && /Receita gerada:/.test(pag.ultimaExportacao);
     return out;
 });
 console.log(r, erros);
-const ok = r.linhas === 10 && r.lote3 && r.salvos > 50 && r.todosRevisados && r.revisadosVisiveis === 10 && !erros.length;
+const ok = r.linhas === 10 && r.lote3 && r.salvos > 50 && r.todosRevisados && r.revisadosVisiveis === 10 && r.exportou && !erros.length;
 await nav.close(); srv.close();
 if (!ok) { console.error('FALHOU'); process.exit(1); } console.log('OK');

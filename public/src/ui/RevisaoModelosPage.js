@@ -2,7 +2,7 @@
 // Super Admin > Segurança > Modelos de prescrição. Lista os modelos por lote, mostra a receita gerada e permite marcar
 // como revisado (um a um, a página ou o filtro inteiro), com nome do revisor e data. Ver docs/modelos-prescricao.md.
 import { MODELOS_PRESCRICAO } from '../data/modelosPrescricao.js';
-import { textoModelo, estadoModelo, validarMeta, aplicarRevisaoLote, LOTES } from '../utils/revisaoModelos.js';
+import { textoModelo, estadoModelo, validarMeta, aplicarRevisaoLote, exportarModelosMarkdown, LOTES } from '../utils/revisaoModelos.js';
 import { paginar } from '../utils/paginacao.js';
 import { aprimorarCampoData } from './CampoData.js';
 
@@ -74,7 +74,8 @@ export class RevisaoModelosPage {
                 <input id="mod-busca" class="px-3 py-2 rounded-lg bg-slate-800 border border-slate-700 text-sm text-white" placeholder="Buscar medicação" value="${esc(this.busca)}">
                 ${sel('mod-lote', this.lote, [['todos', 'Todos os lotes'], ...LOTES(this.modelos).map((l) => [String(l), `Lote ${l} (${this.modelos.filter((m) => m.lote === l).length})`])])}
                 ${sel('mod-estado', this.estado, ESTADOS.map(([k, t]) => [k, k === 'todos' ? `${t} (${todos.length})` : `${t} (${cont(k)})`]))}
-                ${sel('mod-publico', this.publico, [['todos', 'Adulto e pediatria'], ['adulto', 'Adulto'], ['pediatrico', 'Pediatria']])}</div>
+                ${sel('mod-publico', this.publico, [['todos', 'Adulto e pediatria'], ['adulto', 'Adulto'], ['pediatrico', 'Pediatria']])}
+                <button id="mod-exportar" class="px-3 py-2 rounded-lg bg-slate-700 hover:bg-slate-600 text-white text-sm" ${lista.length ? '' : 'disabled'}>⬇ Exportar resultado (${lista.length})</button></div>
             <div class="p-3 rounded-lg border border-slate-700 bg-slate-800/40 space-y-2">
                 <div class="grid grid-cols-2 gap-3"><label class="text-xs text-slate-300">Nome do revisor<input id="mod-nome" class="mt-1 w-full px-2 py-1.5 rounded bg-slate-800 border border-slate-700 text-sm text-white" value="${esc(this.revisor)}"></label>
                     <label class="text-xs text-slate-300">Data da revisão<input id="mod-data" type="date" class="mt-1 w-full px-2 py-1.5 rounded bg-slate-800 border border-slate-700 text-sm text-white" value="${esc(this.data)}"></label></div>
@@ -115,8 +116,23 @@ export class RevisaoModelosPage {
         q('#mod-todos')?.addEventListener('click', () => { this.guardar(); lista.forEach((m) => this.sel.add(m.id)); this.desenhar(); });
         q('#mod-limpar')?.addEventListener('click', () => { this.guardar(); this.sel.clear(); this.desenhar(); });
         const d = q('#mod-data'); if (d) { aprimorarCampoData(d); d.addEventListener('change', () => this.guardar()); }
+        q('#mod-exportar')?.addEventListener('click', () => this.exportar());
         q('#mod-revisar')?.addEventListener('click', () => this.salvar(true));
         q('#mod-desfazer')?.addEventListener('click', () => this.salvar(false));
+    }
+
+    /** Baixa o resultado do filtro (todas as páginas) em Markdown, para o revisor compartilhar. */
+    exportar() {
+        const lista = this.filtrados();
+        const filtro = [this.lote !== 'todos' ? `lote ${this.lote}` : '', this.estado !== 'todos' ? `situação ${ROTULO[this.estado]}` : '', this.publico !== 'todos' ? (this.publico === 'pediatrico' ? 'pediatria' : 'adulto') : '', this.busca ? `busca "${this.busca}"` : ''].filter(Boolean).join(', ');
+        const texto = exportarModelosMarkdown(lista, this.revisoes, { filtro, geradoEm: new Date().toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo' }) });
+        this.ultimaExportacao = texto;
+        const url = URL.createObjectURL(new Blob([texto], { type: 'text/markdown;charset=utf-8' }));
+        const a = document.createElement('a');
+        a.href = url; a.download = `modelos-prescricao-${hojeISO()}.md`;
+        document.body.appendChild(a); a.click(); a.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 1000);
+        this.toast?.success?.(`${lista.length} modelo(s) exportados.`);
     }
 
     async salvar(revisado) {
