@@ -160,7 +160,7 @@ function daSecoes(base, { nome = '', via = '' } = {}) {
             const desconhecidos = r.desconhecidos || [];
             achados.push({
                 ...base0, faixa: fx ? { cond: fx.cond, texto: describeCondition(fx.cond) } : null,
-                label: [base0.publico, ind?.rotulo || '', fx ? rotuloFaixa(fx.cond) : '', /\bdose\s+inicial\b/i.test(semRot) ? 'Dose inicial' : '', /\bmanuten[cç][aã]o\b/i.test(semRot) ? 'Manutenção' : ''].filter(Boolean).join(' · ') || 'Geral',
+                label: [base0.publico, ind?.rotulo || '', fx ? rotuloFaixa(fx.cond) : '', !porSemana && /\bdose\s+inicial\b/i.test(semRot) ? 'Dose inicial' : '', !porSemana && /\bmanuten[cç][aã]o\b/i.test(semRot) ? 'Manutenção' : ''].filter(Boolean).join(' · ') || 'Geral',
                 comando: r.comando || '', frase: r.resultado?.frase || '', completo: !!r.completo, desconhecidos,
                 avisos: [...resumoDesconhecidos(desconhecidos), ...(r.avisos || []), ...(r.resultado?.erros || [])], viaInferida,
                 nota: porSemana ? 'Esquema por semana convertido em fases (uma por semana): confira as durações.' + (viaInferida ? ' Via oral inferida da apresentação.' : '') : viaInferida ? 'Via oral inferida da apresentação da bula (comprimido/cápsula/solução oral): confira.' : '',

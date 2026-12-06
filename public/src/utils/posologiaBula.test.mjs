@@ -161,3 +161,19 @@ test('cada semana também vira posologia própria com rótulo', async () => {
     assert.ok(r[1].comando && !/>/.test(r[1].comando));
     assert.equal(new Set(r.map((x) => x.trecho)).size, 3);
 });
+
+test('esquema por semana com "caso bem tolerado" e "em diante"; releitura troca comando não editado', async () => {
+    const { extrairPosologiasDeSecoes } = await import('./posologiaBula.js');
+    const { mesclarBula } = await import('./posologiasBula.js');
+    const txt = '1ª semana: 1,25 mg uma vez ao dia; caso seja bem tolerado aumentar para: 2ª semana: 2,5 mg uma vez ao dia; caso seja bem tolerado aumentar para: 12ª semana em diante: 10 mg uma vez ao dia, como manutenção do tratamento.';
+    const r = extrairPosologiasDeSecoes([{ title: 'Posologia e modo de usar', text: txt }], {});
+    assert.equal(r[0].desconhecidos.length, 0);
+    assert.deepEqual(r.slice(1).map((x) => x.label), ['1ª semana', '2ª semana', 'A partir da 12ª semana']);
+    // item antigo, comando nunca editado, vira o novo
+    const id = mesclarBula(null, { id: 'b' }, r).itens[1].id;
+    const velho = { itens: [{ id, tipo: 'posologia', status: 'a_conferir', comando: 'velho', comando_bula: 'velho' }] };
+    assert.equal(mesclarBula(velho, { id: 'b' }, r).itens.find((i) => i.id === id).comando, r[1].comando);
+    // editado pelo revisor: mantém
+    velho.itens[0].comando = 'meu';
+    assert.equal(mesclarBula(velho, { id: 'b' }, r).itens.find((i) => i.id === id).comando, 'meu');
+});

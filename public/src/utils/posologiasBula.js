@@ -30,7 +30,9 @@ export function mesclarBula(existente, bula, achados) {
             pendencias: [...(a.avisos || [])], nota: a.nota || '', via_inferida: !!a.viaInferida,
         };
         // Só posologia tem comando; um comando antigo de frase que hoje é "limite/titulação/ajuste" não vale (a decisão já tomada, sim)
-        const comandoAnt = tipo === 'posologia' || ant?.status !== 'a_conferir' ? ant?.comando : undefined;
+        // e o comando que o leitor propôs antes (sem edição do revisor) é trocado pelo de agora, para as melhorias do leitor valerem na releitura
+        const editado = ant && ant.comando !== undefined && ant.comando !== ant.comando_bula;
+        const comandoAnt = ant?.status !== 'a_conferir' || (tipo === 'posologia' && editado) ? ant?.comando : undefined;
         return ant
             ? { ...base, comando: comandoAnt ?? a.comando, status: ant.status || 'a_conferir', revisor: ant.revisor || '', data: ant.data || '', obs: ant.obs || '' }
             : { ...base, comando: a.comando, status: 'a_conferir', revisor: '', data: '', obs: '' };
