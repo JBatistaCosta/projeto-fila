@@ -2,7 +2,7 @@
 // Super Admin > Segurança > Posologias das bulas. Lê as bulas já coletadas (bula_texts), propõe posologias GERAIS (uma por
 // faixa de peso/idade/público, cada uma com seu rótulo) e deixa o revisor editar o comando da barra, aprovar ou descartar.
 // Nada disso chega ao médico ainda. Ver docs/bulasmed-bulas.md.
-import { extrairPosologiasDeSecoes, TIPOS } from '../utils/posologiaBula.js';
+import { extrairPosologiasDeSecoes, rastrearApresentacao, TIPOS } from '../utils/posologiaBula.js';
 import { parseFases } from '../utils/fasesPosologia.js';
 import { mesclarBula, editarComando, decidirItem, validarMeta, itensPlanos, contagem, exportarMarkdown, aplicarIA } from '../utils/posologiasBula.js';
 import { itemEstruturadoParaSugestao } from '../utils/posologiaEstruturada.js';
@@ -72,7 +72,7 @@ export class PosologiasBulaPage {
             const pend = posologia ? [...desc.slice(0, 6).map((d) => `não entendi: ${d}`), ...(desc.length > 6 ? [`… e mais ${desc.length - 6} palavra(s)`] : []), ...(r.erros || [])] : [];
             return `<div class="p-3 rounded-lg border border-slate-700 bg-slate-800/60 space-y-1.5" data-pos-linha="${esc(i.id)}">
                 <div class="flex items-start gap-2"><div class="flex-1 min-w-0">
-                    <div class="text-sm font-semibold text-white">${esc(i.nome)}${i.label ? ` <span class="ml-1 px-2 py-0.5 rounded-full bg-indigo-500/20 text-indigo-200 text-xs">${esc(i.label)}</span>` : ''}${/^https?:\/\//i.test(i.link || '') ? ` <a href="${esc(i.link)}" target="_blank" rel="noopener noreferrer" class="ml-1 text-xs text-sky-300 underline">fonte ↗</a>` : ''}</div>
+                    <div class="text-sm font-semibold text-white">${esc(i.nome)}${i.label ? ` <span class="ml-1 px-2 py-0.5 rounded-full bg-indigo-500/20 text-indigo-200 text-xs">${esc(i.label)}</span>` : ''}${i.apresentacao?.resumo ? ` <span class="ml-1 text-xs text-slate-400" title="De onde saiu a via deduzida: nome da bula, seção de apresentações ou texto">💊 ${esc(i.apresentacao.resumo)}</span>` : ''}${/^https?:\/\//i.test(i.link || '') ? ` <a href="${esc(i.link)}" target="_blank" rel="noopener noreferrer" class="ml-1 text-xs text-sky-300 underline">fonte ↗</a>` : ''}</div>
                     <div class="text-xs text-slate-500">${esc(i.fonte || '?')} · ${esc(i.publico_bula || '?')}${i.data_bula ? ' · ' + esc(i.data_bula) : ''} · ${esc(i.secao || '')}${i.sumiu ? ' · <b class="text-amber-300">não aparece mais na bula</b>' : ''}</div></div>
                     <span class="text-xs px-2 py-1 rounded-full ${COR[i.status]} whitespace-nowrap">${ROTULO[i.status]}</span></div>
                 <div class="text-xs text-slate-300"><span class="text-slate-500">Trecho da bula:</span> ${esc(i.trecho)}</div>
@@ -304,7 +304,7 @@ export class PosologiasBulaPage {
             for (const bl of bulas) {
                 const ach = extrairPosologiasDeSecoes(bl.sections, { nome: bl.name });
                 if (!ach.length && !this.docs[bl.id]) continue;
-                const doc = mesclarBula(this.docs[bl.id] || null, bl, ach);
+                const doc = mesclarBula(this.docs[bl.id] || null, { ...bl, apresentacao: rastrearApresentacao(bl.name, bl.sections) }, ach);
                 achadas += ach.length; grava.push({ id: bl.id, doc });
             }
             if (grava.length) await this.salvarFn(grava);

@@ -15,7 +15,10 @@ export function forcasDaApresentacao(nome = '', sections = []) {
     const mgs = new Set(); let unidade = '';
     for (const t of textos) {
         const x = t.replace(/\s+/g, ' ');
-        for (const m of x.matchAll(new RegExp(`${FORMA}[^.;()]{0,70}?(\\d[\\d.,]*)\\s*mg\\b`, 'gi'))) { mgs.add(num(m[2])); unidade = unidade || UNID[chave(m[1])] || ''; }
+        for (const m of x.matchAll(new RegExp(`${FORMA}[^.;()]{0,70}?(\\d[\\d.,]*)\\s*mg\\b((?:\\s*(?:,|e|ou|\\/)\\s*\\d[\\d.,]*\\s*mg\\b)*)`, 'gi'))) {
+            mgs.add(num(m[2])); unidade = unidade || UNID[chave(m[1])] || '';
+            for (const k of String(m[3] || '').matchAll(/(\d[\d.,]*)\s*mg/gi)) mgs.add(num(k[1]));
+        }
         for (const m of x.matchAll(new RegExp(`(\\d[\\d.,]*)\\s*mg\\b[^.;()]{0,25}?${FORMA}`, 'gi'))) { mgs.add(num(m[1])); unidade = unidade || UNID[chave(m[2])] || ''; }
         // "(6,25 mg, 12,5 mg ou 25 mg)" no nome, depois da forma ou sozinho
         if (t === textos[0]) for (const m of x.matchAll(/\((?:[^)]*?)(\d[\d.,]*\s*mg(?:\s*(?:,|ou|e|\/)\s*\d[\d.,]*\s*mg)*)[^)]*\)/gi)) for (const k of m[1].matchAll(/(\d[\d.,]*)\s*mg/gi)) mgs.add(num(k[1]));

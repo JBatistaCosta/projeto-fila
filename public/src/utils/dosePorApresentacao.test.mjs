@@ -23,3 +23,9 @@ test('50 mg ao dia com comprimido de 25 mg = 2 comprimidos, mantendo a frequênc
     assert.equal(converterParaUnidades('vo 5 mg/kg 1x/dia', f), null); // dose por kg
     assert.equal(converterParaUnidades('vo 25 mg 1x/dia > vo 50 mg 1x/dia', f).comando, 'vo 1 comprimido 1x/dia > vo 2 comprimidos 1x/dia');
 });
+
+test('lista de concentrações na seção de apresentações (30 mg e 60 mg) impede a conversão', () => {
+    const f = forcasDaApresentacao('Cymbalta', [{ title: 'APRESENTAÇÕES', text: 'Cápsulas de 30 mg e 60 mg.' }]);
+    assert.deepEqual(f.mgs, [30, 60]);
+    assert.equal(converterParaUnidades('vo 60 mg 1x/dia', f), null);
+});

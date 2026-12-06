@@ -195,6 +195,29 @@ export function viaDoNome(nome) {
     return '';
 }
 
+const FORMAS = [['comprimido revestido', /comprimidos? revestidos?/i], ['comprimido sublingual', /comprimidos? sublingua(?:l|is)/i], ['comprimido', /comprimidos?/i], ['cápsula', /c[aá]psulas?/i], ['drágea', /dr[aá]geas?/i], ['xarope', /xarope/i], ['solução oral', /solu[cç][aã]o oral/i], ['suspensão oral', /suspens[aã]o oral|p[oó] para suspens/i], ['gotas', /\bgotas\b/i], ['colírio', /col[ií]rio/i], ['pomada', /pomada/i], ['creme', /\bcreme\b/i], ['gel', /\bgel\b/i], ['spray', /spray|aerossol/i], ['injetável', /injet|ampola|frasco-ampola/i], ['supositório', /supositor/i], ['óvulo', /[oó]vulo/i], ['adesivo', /adesivo|transd[eé]rmic/i], ['pó/sachê', /sach[eê]/i]];
+const VIA_DA_FORMA = { 'comprimido sublingual': 'sublingual', colírio: 'oftálmica', pomada: 'tópica', creme: 'tópica', gel: 'tópica', supositório: 'retal', óvulo: 'vaginal', adesivo: 'transdérmica', 'comprimido': 'oral', 'comprimido revestido': 'oral', cápsula: 'oral', drágea: 'oral', xarope: 'oral', 'solução oral': 'oral', 'suspensão oral': 'oral', 'pó/sachê': 'oral' };
+
+/**
+ * Rastreio da apresentação da bula: formas farmacêuticas, concentrações (mg) e a via que se deduz delas, dizendo DE ONDE veio
+ * (nome da bula, seção de apresentações ou texto). Só informa; a via só entra no comando quando a frase não a declara.
+ * @returns {{formas:string[], mgs:number[], via:string, origem:string, resumo:string}}
+ */
+export function rastrearApresentacao(nome = '', sections = []) {
+    const apres = (sections || []).filter((x) => /apresenta|forma farmac|composi/i.test(String(x?.title || ''))).map((x) => String(x.text || '')).join(' ');
+    const nomeStr = String(nome || '');
+    const formas = [];
+    for (const [f, re] of FORMAS) if ((re.test(nomeStr) || re.test(apres)) && !formas.some((g) => g.startsWith(f) || f.startsWith(g))) formas.push(f);
+    const forc = forcasDaApresentacao(nome, sections);
+    let via = viaDoNome(nomeStr), origem = via ? 'nome da bula' : '';
+    if (!via) { const v = viaDaApresentacao(sections); if (v) { via = 'oral'; origem = 'seção de apresentações'; } }
+    if (!via) { const v = FORMAS.map(([f, re]) => (re.test(apres) ? VIA_DA_FORMA[f] : '')).filter(Boolean); const u = [...new Set(v)]; if (u.length === 1 && !/injet|ampola/i.test(apres)) { via = u[0]; origem = 'seção de apresentações'; } }
+    if (!via) { const v = viaEvidente((sections || []).map((x) => String(x?.text || '')).join(' ').slice(0, 20000)); if (v) { via = 'oral'; origem = 'texto da bula'; } }
+    const mgs = forc?.mgs || [];
+    const resumo = [formas.length ? formas.join(' / ') : 'forma não identificada', mgs.length ? mgs.map((n) => String(n).replace('.', ',') + ' mg').join(', ') : '', via ? `via deduzida: ${via} (${origem})` : 'via não deduzida'].filter(Boolean).join(' · ');
+    return { formas, mgs, via, origem, resumo };
+}
+
 const resumoDesconhecidos = (d) => (d.length > 6 ? [...d.slice(0, 6).map((x) => `não entendi: ${x}`), `… e mais ${d.length - 6} palavra(s) não entendida(s)`] : d.map((x) => `não entendi: ${x}`));
 
 export function lerSecoes(base, { nome = '', via = '' } = {}) { return daSecoes(base, { nome, via }); }
