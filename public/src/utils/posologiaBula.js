@@ -4,6 +4,7 @@
 import { forcasDaApresentacao, converterParaUnidades, converterLiquido } from './dosePorApresentacao.js';
 import { forcasDoCmed } from './apresentacaoCmed.js';
 import { analisarApresentacao, resumoDaAnalise, viaDeclarada } from './apresentacaoBula.js';
+import { limitesDaFrase, resumoLimites } from './limitesBula.js';
 import { dividirSecoes } from './anvisaPdf.js';
 import { semanasSeparadas, interpretarPosologia } from './interpretaPosologia.js';
 import { describeCondition } from './caseLogic.js';
@@ -38,6 +39,7 @@ export function extrairFaixa(frase) {
             return lo < hi ? { type: 'between', aspect: a, lo: Math.round(lo * 1000) / 1000, hi: Math.round(hi * 1000) / 1000 } : null;
         })
         || tenta(new RegExp(`${PREF}(?:acima de|mais de|maior(?:es)? que|superior a|>)\\s*${N}\\s*${UNI}\\b\\s*[:,-]?`, 'i'), (m) => ({ type: 'cmp', aspect: asp(m[2]), op: '>', value: emAnos(nume(m[1]), m[2]) }))
+        || tenta(new RegExp(`${PREF}(?:a\\s+partir\\s+d[eo]s?|a\\s+contar\\s+d[eo]s?)\\s*${N}\\s*${UNI}\\b\\s*[:,-]?`, 'i'), (m) => ({ type: 'cmp', aspect: asp(m[2]), op: '>=', value: emAnos(nume(m[1]), m[2]) }))
         || tenta(new RegExp(`${PREF}${N}\\s*${UNI}\\s+ou\\s+mais\\b\\s*[:,-]?`, 'i'), (m) => ({ type: 'cmp', aspect: asp(m[2]), op: '>=', value: emAnos(nume(m[1]), m[2]) }))
         || tenta(new RegExp(`${PREF}(?:abaixo de|menos de|menor(?:es)? que|inferior a|<)\\s*${N}\\s*${UNI}\\b\\s*[:,-]?`, 'i'), (m) => ({ type: 'cmp', aspect: asp(m[2]), op: '<', value: emAnos(nume(m[1]), m[2]) }))
         || tenta(new RegExp(`${PREF}at[eé]\\s+${N}\\s*${UNI}\\b\\s*[:,-]?`, 'i'), (m) => ({ type: 'cmp', aspect: asp(m[2]), op: '<=', value: emAnos(nume(m[1]), m[2]) }));
@@ -143,7 +145,9 @@ export function tipoDaFrase(f) {
 /** Tira o enfeite que não é posologia ("a dose recomendada é de", "recomenda-se", nome do medicamento). */
 function limpaFrase(f, nome = '') {
     let t = f;
-    for (const w of String(nome || '').split(/\s+/).filter((x) => x.length >= 4)) t = t.replace(new RegExp(`\\b${w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\b`, 'gi'), ' ');
+    // forma e unidade que fazem parte do nome ("Tylenol Gotas", "Dipirona Comprimido") não podem sumir da frase: "20 gotas" viraria "20"
+    const FORMA_NO_NOME = /^(?:gotas?|comprimidos?|c[aá]psulas?|dr[aá]geas?|ampolas?|sach[eê]s?|solu[cç][aã]o|suspens[aã]o|xarope|oral|injet[aá]vel|sublingual)$/i;
+    for (const w of String(nome || '').split(/\s+/).filter((x) => x.length >= 4 && !FORMA_NO_NOME.test(x.replace(/[()]/g, '')))) t = t.replace(new RegExp(`\\b${w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\b`, 'gi'), ' ');
     return t
         .replace(/\b(?:a\s+)?(?:dose|dosagem)(?:\s+(?:inicial|recomendada|usual|habitual|di[aá]ria|de\s+manuten[cç][aã]o))*\s+(?:[eé]|ser[aá]|deve\s+ser)(?:\s+de)?\s*/gi, ' ')
         .replace(/\b(?:deve|devem|pode|podem)\s+ser\s+(?:tomad|administrad|utilizad|ingerid)[oa]s?\b/gi, ' ')
@@ -267,11 +271,14 @@ function daSecoes(base, { nome = '', via = '', forcas = null, liquido = null, vi
             const conv = (forcas ? converterParaUnidades(r.comando, forcas) : null) || (liquido ? converterLiquido(r.comando, liquido) : null);
             if (conv) { const r3 = interpretarPosologia(conv.comando); if (r3.resultado?.frase && !(r3.desconhecidos || []).length) { r = r3; notaConversao = conv.nota; } }
             const desconhecidos = r.desconhecidos || [];
+            // limites escritos na bula (dose mín./máx., vezes ao dia, intervalo): só guardados para uso clínico futuro; a frase não muda
+            const limites = limitesDaFrase(semRot);
+            const avisoFaixa = limites?.faixa ? `A bula dá intervalo (${resumoLimites(limites)}): a frase usa o valor maior; o médico decide e edita o texto.` : '';
             achados.push({
-                ...base0, faixa: fx ? { cond: fx.cond, texto: describeCondition(fx.cond) } : null,
+                ...base0, limites, faixa: fx ? { cond: fx.cond, texto: describeCondition(fx.cond) } : null,
                 label: [s.contexto || '', base0.publico, ind?.rotulo || '', fx ? rotuloFaixa(fx.cond) : '', !porSemana && /\bdose\s+inicial\b/i.test(semRot) ? 'Dose inicial' : '', !porSemana && /\bmanuten[cç][aã]o\b/i.test(semRot) ? 'Manutenção' : ''].filter(Boolean).join(' · ') || 'Geral',
                 comando: r.comando || '', frase: r.resultado?.frase || '', completo: !!r.completo, desconhecidos,
-                avisos: [...resumoDesconhecidos(desconhecidos), ...(r.avisos || []), ...(r.resultado?.erros || [])], viaInferida,
+                avisos: [...resumoDesconhecidos(desconhecidos), ...(r.avisos || []), ...(r.resultado?.erros || []), ...(avisoFaixa ? [avisoFaixa] : [])], viaInferida,
                 nota: porSemana ? 'Esquema por semana convertido em fases (uma por semana): confira as durações.' + (viaInferida ? ' Via oral inferida da apresentação.' : '') : viaInferida ? 'Via inferida do nome/texto da bula (comprimido, cápsula, uso oral…): confira.' : '',
                 convertida: !!notaConversao,
             });
