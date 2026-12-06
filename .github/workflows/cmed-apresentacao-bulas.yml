@@ -1,0 +1,36 @@
+name: Medir apresentações da bula resolvidas pelo CMED (só leitura)
+
+on:
+  workflow_dispatch:
+    inputs:
+      limite:
+        description: 'Quantas bulas ler'
+        required: false
+        default: '1000'
+
+jobs:
+  medir:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Instalar dependências das Functions
+        working-directory: functions
+        run: npm ci
+      - name: Autenticar no Google Cloud
+        uses: google-github-actions/auth@v2
+        with:
+          credentials_json: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+      - name: Medir
+        env:
+          LIMITE: ${{ inputs.limite || '1000' }}
+        run: |
+          node scripts/cmed-apresentacao-bulas.mjs --limit "$LIMITE" | tee resumo.log
+          { echo "## Bula × CMED"; echo '```'; cat resumo.log; echo '```'; head -c 30000 cmed-apresentacao.md; } >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: cmed-apresentacao
+          path: cmed-apresentacao.md
