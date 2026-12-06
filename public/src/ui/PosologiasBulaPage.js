@@ -8,6 +8,7 @@ import { mesclarBula, editarComando, decidirItem, validarMeta, itensPlanos, cont
 import { itemEstruturadoParaSugestao } from '../utils/posologiaEstruturada.js';
 import { paginar } from '../utils/paginacao.js';
 import { extrairPosologiasDeProtocolo, montarDocProtocolo, MAX_ITENS_PROTOCOLO } from '../utils/posologiaProtocolo.js';
+import { pareceReceita } from '../utils/fraseReceita.js';
 import { aprimorarCampoData } from './CampoData.js';
 
 const esc = (s) => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
@@ -23,7 +24,7 @@ export class PosologiasBulaPage {
     constructor(container, { carregar = null, salvar = null, lerBulas = null, interpretarIA = null, listarGov = null, baixarGov = null, toast = null, usuario = '' } = {}) {
         this.listarGovFn = listarGov; this.baixarGovFn = baixarGov; this.gov = { letra: 'a', itens: null, ocupado: false, msg: '' };
         this.el = container; this.carregarFn = carregar; this.salvarFn = salvar; this.lerFn = lerBulas; this.iaFn = interpretarIA; this.ocupadoIA = false; this.toast = toast;
-        this.usuario = usuario; this.docs = {}; this.busca = ''; this.estado = 'a_conferir'; this.tipo = 'posologia'; this.pagina = 1; this.somenteOk = false;
+        this.usuario = usuario; this.docs = {}; this.busca = ''; this.estado = 'a_conferir'; this.tipo = 'posologia'; this.pagina = 1; this.somenteOk = false; this.soReceita = true;
         this.revisor = usuario; this.data = hojeISO(); this.erro = ''; this.erro2 = ''; this.ultimo = null; this.acabou = false; this.lote = 30; this.lendo = false; this.relato = '';
         this.prot = { titulo: '', entidade: '', ano: '', link: '', texto: '' }; this.protRelato = ''; this.protAberto = false;
     }
@@ -41,12 +42,20 @@ export class PosologiasBulaPage {
         this.desenhar();
     }
 
+    /** Frase que parece prescrição, ou item que o revisor já mexeu (decidido, comando editado, sugestão da IA): nunca escondemos esses. */
+    mostraComoReceita(i) {
+        if (i.tipo && i.tipo !== 'posologia') return true;
+        if (i.status !== 'a_conferir' || (i.comando && i.comando !== i.comando_bula) || (i.ia?.sugestoes || []).length) return true;
+        return pareceReceita(i.trecho);
+    }
+
     itens() {
         const b = SEM(this.busca);
         return itensPlanos(this.docs).filter((i) =>
             (this.estado === 'todos' || i.status === this.estado)
             && (this.tipo === 'todos' || i.tipo === this.tipo)
             && (!this.somenteOk || i.completo)
+            && (!this.soReceita || this.mostraComoReceita(i))
             && (!b || SEM(`${i.nome} ${i.label} ${i.trecho}`).includes(b)));
     }
 
@@ -54,6 +63,7 @@ export class PosologiasBulaPage {
         const todos = itensPlanos(this.docs);
         const c = contagem(todos);
         const lista = this.itens();
+        this.escondidas = this.soReceita ? itensPlanos(this.docs).filter((i) => (this.estado === 'todos' || i.status === this.estado) && (this.tipo === 'todos' || i.tipo === this.tipo) && !this.mostraComoReceita(i)).length : 0;
         const p = paginar(lista, this.pagina); this.pagina = p.pagina;
         const linhas = p.itens.map((i) => {
             const posologia = i.tipo === 'posologia';
@@ -120,6 +130,7 @@ export class PosologiasBulaPage {
                 <input id="pos-busca" class="px-3 py-2 rounded-lg bg-slate-800 border border-slate-700 text-sm text-white" placeholder="Buscar medicação, rótulo ou trecho" value="${esc(this.busca)}">
                 ${sel('pos-tipo', this.tipo, [['posologia', 'Posologias'], ['titulacao', 'Titulações'], ['excecao', 'Com exceção'], ['limite', 'Limites de dose'], ['ajuste', 'Ajustes renal/hepático'], ['todos', 'Todos os tipos']])}
                 ${sel('pos-estado', this.estado, ESTADOS.map(([k, t]) => [k, k === 'todos' ? `${t} (${todos.length})` : `${t} (${c[k] || 0})`]))}
+                <label class="flex items-center gap-2 text-xs text-slate-300" title="Esconde frases que explicam, descrevem estudo ou exame e não prescrevem dose; nada é apagado"><input type="checkbox" id="pos-receita" class="sw" ${this.soReceita ? 'checked' : ''}> só frases que parecem prescrição${this.escondidas ? ` (${this.escondidas} escondida(s))` : ''}</label>
                 <label class="flex items-center gap-2 text-xs text-slate-300"><input type="checkbox" id="pos-ok" class="sw" ${this.somenteOk ? 'checked' : ''}> só as que o leitor entendeu por inteiro</label>
                 <button id="pos-ia-lote" class="px-3 py-2 rounded-lg bg-violet-700 hover:bg-violet-600 text-white text-xs font-semibold disabled:opacity-40" ${this.ocupadoIA || !p.itens.some((x) => x.tipo === 'posologia' && !x.completo) ? 'disabled' : ''} title="Envia à IA (Gemini) os itens a revisar desta página, em lotes de até 8 trechos">${this.ocupadoIA ? 'IA trabalhando…' : '🤖 IA nos itens a revisar desta página'}</button>
                 <button id="pos-exportar" class="px-3 py-2 rounded-lg bg-slate-700 hover:bg-slate-600 text-white text-xs font-semibold disabled:opacity-40" ${lista.length ? '' : 'disabled'} title="Baixa o resultado da pesquisa (todas as páginas) em um arquivo">⬇ Exportar resultado (${lista.length})</button></div>
@@ -144,6 +155,7 @@ export class PosologiasBulaPage {
         q('#pos-estado')?.addEventListener('change', (e) => { this.guardar(); this.estado = e.target.value; this.pagina = 1; this.desenhar(); });
         q('#pos-tipo')?.addEventListener('change', (e) => { this.guardar(); this.tipo = e.target.value; this.pagina = 1; this.desenhar(); });
         q('#pos-lote')?.addEventListener('change', (e) => { this.lote = Number(e.target.value) || 30; });
+        q('#pos-receita')?.addEventListener('change', (e) => { this.guardar(); this.soReceita = e.target.checked; this.pagina = 1; this.desenhar(); });
         q('#pos-ok')?.addEventListener('change', (e) => { this.guardar(); this.somenteOk = e.target.checked; this.pagina = 1; this.desenhar(); });
         q('#pos-ant')?.addEventListener('click', () => { this.guardar(); this.pagina--; this.desenhar(); });
         q('#pos-prox')?.addEventListener('click', () => { this.guardar(); this.pagina++; this.desenhar(); });
@@ -233,7 +245,7 @@ export class PosologiasBulaPage {
     /** Baixa a lista filtrada (todas as páginas) em Markdown, para o revisor compartilhar. */
     exportar() {
         const lista = this.itens();
-        const filtro = [this.tipo !== 'todos' ? (TIPOS[this.tipo] || this.tipo) : '', this.estado !== 'todos' ? `situação ${ROTULO[this.estado]}` : '', this.somenteOk ? 'só as entendidas por inteiro' : '', this.busca ? `busca "${this.busca}"` : ''].filter(Boolean).join(', ');
+        const filtro = [this.tipo !== 'todos' ? (TIPOS[this.tipo] || this.tipo) : '', this.estado !== 'todos' ? `situação ${ROTULO[this.estado]}` : '', this.somenteOk ? 'só as entendidas por inteiro' : '', this.soReceita ? 'só frases que parecem prescrição' : '', this.busca ? `busca "${this.busca}"` : ''].filter(Boolean).join(', ');
         const texto = exportarMarkdown(lista, { filtro, geradoEm: new Date().toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo' }) }, (cmd) => parseFases(cmd || '').frase);
         this.ultimaExportacao = texto;
         const url = URL.createObjectURL(new Blob([texto], { type: 'text/markdown;charset=utf-8' }));

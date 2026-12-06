@@ -198,3 +198,14 @@ test('via oral evidente no texto, "para o tratamento de X:" vira rótulo, "dose 
     const q = extrairPosologiasDeSecoes([{ title: 'Posologia e modo de usar', text: 'A dose diária recomendada de captopril é de 75 a 100 mg em 3 doses.' }], { nome: 'captopril' });
     assert.ok(!/recomendada/.test(q[0]?.comando || ''));
 });
+
+test('via subentendida pelo nome da bula (forma farmacêutica)', async () => {
+    const { viaDoNome, extrairPosologiasDeSecoes } = await import('./posologiaBula.js');
+    assert.equal(viaDoNome('Rivotril (Comprimido sublingual)'), 'sublingual');
+    assert.equal(viaDoNome('Bactrim (Comprimido)'), 'oral');
+    assert.equal(viaDoNome('Algum Colírio'), 'oftálmica');
+    assert.equal(viaDoNome('Soro injetável'), '');
+    assert.equal(viaDoNome('Dipirona'), '');
+    const secs = [{ title: 'COMO DEVO USAR ESTE MEDICAMENTO?', text: 'Adultos: 1 gota a cada 8 horas.' }];
+    assert.match(extrairPosologiasDeSecoes(secs, { nome: 'Algum Colírio' })[0].comando, /^oft /);
+});

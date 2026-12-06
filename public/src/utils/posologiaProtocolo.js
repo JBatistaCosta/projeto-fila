@@ -4,6 +4,8 @@
 import { lerSecoes, semEntidades } from './posologiaBula.js';
 import { mesclarBula, idItem } from './posologiasBula.js';
 import { impressao } from './revisaoCalculadoras.js';
+import { ehPosologiaReal } from './fraseReceita.js';
+export { ehPosologiaReal };
 
 const RE_NUMERADO = /^\s*(\d{1,2}(?:\.\d{1,2}){0,3})[.)]?\s+([A-ZÀ-Ú][^\n]{2,90})$/;
 const RE_CAIXA_ALTA = /^[A-ZÀ-Ú0-9 ,.:;()\/ªº–-]{5,90}$/;
@@ -108,16 +110,6 @@ export function medicamentoNaFrase(frase, nomes = []) {
 
 // Tópicos que descrevem a doença, não o tratamento: nunca viram posologia.
 const TOPICO_IGNORADO = /^(?:introdu[cç][aã]o|epidemiolog|metodolog|hist[oó]ria|fisiopatolog|diagn[oó]stic|rastreamento|crit[eé]rios? de (?:inclus|exclus|diagn)|classifica|apresenta[cç][aã]o cl[ií]nica|refer[eê]ncias|anexo|justificativa|evid[eê]ncia|busca|an[aá]lise|resultados?|limita[cç][oõ]es|discuss[aã]o|conclus[oõ]es?|desfechos?|estudos? )/i;
-const DOSE = /\d[\d.,]*\s*(?:a|à|-|–)?\s*[\d.,]*\s*(?:mg|mcg|µg|μg|g|ml|mL|UI|unidades?|gotas?|comprimidos?|c[aá]psulas?|ampolas?)(?:\/(?:kg|m2|m²|dia|h|hora|semana))*\b/i;
-const USO = /(?:via\s+(?:oral|intravenosa|subcut[aâ]nea|intramuscular|t[oó]pica|inalat[oó]ria)|\bvo\b|\biv\b|\bsc\b|\bim\b|ao dia|por dia|\d\s*(?:x|vez(?:es)?)\s*(?:\/|ao|por|na|no)?\s*(?:dia|semana|m[eê]s)|a cada\s+\d|\d+\s*\/\s*\d+\s*h|\/dia\b|dose [uú]nica|mensal|semanal|di[aá]ri[ao])/i;
-const RUIDO = /(?:\d\s*%|\bp\s*[<=>]|\bn\s*=|estudo|ensaio|grupo (?:placebo|controle|interven)|pacientes do grupo|coorte|valores? (?:maiores|menores|de refer)|considerad[oa]s? normais|n[ií]veis? s[eé]ricos? (?:de|acima|abaixo)|sensibilidade|especificidade|prevalência|incid[eê]ncia|odds|hazard|IC ?95|mediana)/i;
-
-/** Frase de posologia de verdade: dose com unidade + via/frequência, e sem cara de estudo/epidemiologia/exame. */
-export function ehPosologiaReal(frase) {
-    const f = String(frase || '');
-    return DOSE.test(f) && USO.test(f) && !RUIDO.test(f);
-}
-
 const NOME = "[A-ZÁÉÍÓÚÂÊÔÃÕÇ][A-Za-zÀ-ÿ-]{2,}(?: (?:de |do |da |e )?[A-Za-zÀ-ÿ-]{2,}){0,3}";
 const PALAVRAS_NAO_MED = /^(?:dose|esquema|esquemas|tratamento|adultos?|crian[cç]as?|pacientes?|doses?|manuten[cç][aã]o|inicial|usual|di[aá]ria|recomendada|total|m[aá]xima|primeira|segunda|terceira|quarta|ap[oó]s|caso|se|quando|ent[aã]o|nota|notas|obs|observa[cç][aã]o|iniciar|manter|administrar|usar|utilizar|via|vo|iv|sc|im)$/i;
 
