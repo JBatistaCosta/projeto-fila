@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { ehTitulo, dividirProtocolo, tituloCurto, extrairPosologiasDeProtocolo, montarDocProtocolo } from './posologiaProtocolo.js';
+import { ehPosologiaReal, medicamentoDe, ehTitulo, dividirProtocolo, tituloCurto, extrairPosologiasDeProtocolo, montarDocProtocolo } from './posologiaProtocolo.js';
 
 const TEXTO = `PROTOCOLO CLÍNICO E DIRETRIZES TERAPÊUTICAS DA GOTA
 Introdução geral do documento.
@@ -46,4 +46,25 @@ test('documento do protocolo: id estável, fonte, link e decisões mantidas', ()
 test('tituloCurto tira a numeração e baixa a caixa alta', () => {
     assert.equal(tituloCurto('4. TRATAMENTO DA CRISE AGUDA'), 'Tratamento da crise aguda');
     assert.equal(tituloCurto('4.1 Anti-inflamatórios'), 'Anti-inflamatórios');
+});
+
+test('filtro: dose real passa; estudo, exame e epidemiologia não', () => {
+    assert.ok(ehPosologiaReal('Ácido Fólico: 5 a 10 mg/dia, por via oral, 1 vez ao dia.'));
+    assert.ok(!ehPosologiaReal('15% dos pacientes do grupo pasireotida 40 mg alcançaram resposta bioquímica.'));
+    assert.ok(!ehPosologiaReal('Já a albuminúria corresponde a valores maiores que 300 mg/24 horas.'));
+    assert.ok(!ehPosologiaReal('Esquema completo sem dose'));
+});
+
+test('nome do medicamento sai da própria frase', () => {
+    assert.equal(medicamentoDe('Esquemas de administração - Ácido Fólico: 5 a 10 mg/dia, por via oral.'), 'Ácido Fólico');
+    assert.equal(medicamentoDe('- Ciclofosfamida: 100 mg/dia, por via oral'), 'Ciclofosfamida');
+    assert.equal(medicamentoDe('A dose de abiraterona é 1.000 mg ao dia, via oral.'), 'Abiraterona');
+    assert.equal(medicamentoDe('Tratamento: 500 mg ao dia'), '');
+});
+
+test('tópicos de diagnóstico são ignorados e o medicamento entra no rótulo', () => {
+    const txt = 'DIAGNÓSTICO\nSe níveis acima de 300 mg/dL, por via oral 1 vez ao dia.\nTRATAMENTO\nAlopurinol: 100 mg por via oral, 1 vez ao dia.';
+    const ach = extrairPosologiasDeProtocolo(txt, { titulo: 'x' });
+    assert.equal(ach.length, 1);
+    assert.match(ach[0].label, /Alopurinol/);
 });
