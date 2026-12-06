@@ -59,3 +59,14 @@ test('exportação: Markdown com trecho, comando, frase, situação e revisão',
     assert.match(md, /Aprovada por João, 2026-12-05 · ok/);
     assert.match(md, /### abaixo de 20 kg — a conferir/);
 });
+
+test('sugestão da IA: guardada no item, mantida na releitura e exportada', async () => {
+    const { aplicarIA, mesclarBula, exportarMarkdown, itensPlanos } = await import('./posologiasBula.js');
+    const ach = [{ secao: 's', tipo: 'posologia', label: 'Geral', trecho: 'Tomar 1 comprimido de 8 em 8 horas.', comando: '1cp 8/8h', frase: 'f', completo: false, avisos: [] }];
+    const doc = mesclarBula(null, { id: 'b', name: 'N' }, ach);
+    doc.itens[0] = aplicarIA(doc.itens[0], [{ rotulo: 'adultos', comando: '1cp vo 8/8h', frase: 'Tomar…', avisos: ['x'] }], { modelo: 'm' });
+    const de = mesclarBula(doc, { id: 'b', name: 'N' }, ach);
+    assert.equal(de.itens[0].ia.sugestoes[0].comando, '1cp vo 8/8h');
+    const md = exportarMarkdown(itensPlanos({ b: de }), {});
+    assert.match(md, /Sugestão da IA \(adultos\): `1cp vo 8\/8h`/);
+});
