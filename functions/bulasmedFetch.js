@@ -76,9 +76,11 @@ function parseBulasmedHtmlNovo(html) {
     const titulo = html.match(/<h1[^>]*id="bula-titulo"[^>]*>([\s\S]*?)<\/h1>/i);
     const fab = html.match(/<a[^>]*href="\/laboratorio\/[^"]*"[^>]*>([\s\S]*?)<\/a>/i);
     const idNum = (html.match(/<span>L(\d+)<\/span>/) || [])[1] || null;
-    // só vale o link "-profissional" DESTA bula (a página lista bulas parecidas ao lado: Tylenol Gotas lista a do Tylenol Infantil)
+    // preferência do João: bula do PROFISSIONAL sempre que existir (mesmo endereço + "-profissional", como no sitemap do site; nem toda
+    // página do paciente traz o link). Se der 404, fetchBulasmed fica com a do paciente. Links de OUTRAS bulas parecidas da página
+    // (Tylenol Gotas lista a do Tylenol Infantil) nunca servem: só o slug desta própria página.
     const slugAqui = (html.match(/<link rel="canonical" href="https:\/\/www\.bulas\.med\.br\/bula\/([a-z0-9-]+)"/i) || [])[1];
-    const pro = slugAqui && !/-profissional$/i.test(slugAqui) && html.includes(`href="/bula/${slugAqui}-profissional"`) ? [null, `/bula/${slugAqui}-profissional`] : null;
+    const pro = slugAqui && !/-profissional$/i.test(slugAqui) ? [null, `/bula/${slugAqui}-profissional`] : null;
     return {
         text,
         bulaDate: dataBr[3] ? `${dataBr[3]}-${dataBr[2]}-${dataBr[1]}` : null,

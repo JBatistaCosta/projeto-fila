@@ -140,11 +140,20 @@ test('site novo: lê nome, laboratório, data, tipo e o corpo da bula (com tabel
     assert.equal(parseBulasmedHtml(HTML_NOVO('tylenol-infantil-profissional', { pro: true })).audience, 'profissional');
 });
 
-test('site novo: só segue o link "-profissional" da PRÓPRIA bula (a página lista bulas parecidas)', () => {
+test('site novo: tenta SEMPRE a bula do profissional da PRÓPRIA página (nome + "-profissional"), nunca a de outra bula listada ao lado', () => {
     const outras = '<a href="/bula/tylenol-infantil-profissional">outra</a>';
-    assert.equal(parseBulasmedHtml(HTML_NOVO('tylenol-gotas', { extra: outras })).professionalUrl, null);
-    const propria = '<a href="/bula/tylenol-infantil-profissional">Bula do profissional</a>';
-    assert.equal(parseBulasmedHtml(HTML_NOVO('tylenol-infantil', { extra: propria })).professionalUrl, 'https://www.bulas.med.br/bula/tylenol-infantil-profissional');
+    assert.equal(parseBulasmedHtml(HTML_NOVO('tylenol-gotas', { extra: outras })).professionalUrl, 'https://www.bulas.med.br/bula/tylenol-gotas-profissional');
+    assert.equal(parseBulasmedHtml(HTML_NOVO('tylenol-gotas-profissional', { pro: true })).professionalUrl, null);
+});
+
+test('site novo: prefere a do profissional e cai para a do paciente se ela não existir (404)', async () => {
+    const PAC = 'https://www.bulas.med.br/bula/tylenol-gotas';
+    const PRO = PAC + '-profissional';
+    const resp = (html, status = 200) => ({ ok: status === 200, status, headers: { get: () => 'text/html; charset=utf-8' }, arrayBuffer: async () => Buffer.from(html) });
+    let r = await fetchBulasmed(PAC, async (u) => (u === PRO ? resp(HTML_NOVO('tylenol-gotas-profissional', { pro: true })) : resp(HTML_NOVO('tylenol-gotas'))));
+    assert.equal(r.audience, 'profissional');
+    r = await fetchBulasmed(PAC, async (u) => (u === PRO ? resp('', 404) : resp(HTML_NOVO('tylenol-gotas'))));
+    assert.equal(r.audience, 'paciente');
 });
 
 test('fetch segue o redirecionamento do endereço antigo só dentro do site e guarda o endereço antigo (id do banco não muda)', async () => {
