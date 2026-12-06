@@ -26,7 +26,7 @@ const r = await pg.evaluate(async () => {
     const pag = new PosologiasBulaPage(document.getElementById('app'), {
         carregar: async () => ({}), salvar: async (it) => { salvos.push(...it); },
         lerBulas: async () => ({ bulas, ultimo: 'b2', acabou: true }),
-        interpretarIA: async ({ trechos }) => { chamadasIA.push(trechos.length); return { modelo: 'teste', itens: [{ trecho_id: trechos[0].id, tipo: 'posologia', rotulo: 'adultos', faixa: { tipo_faixa: 'nenhuma' }, fases: [{ dose_qtd: 2, dose_unidade: 'comprimido', via: 'vo', frequencia_tipo: 'intervalo_horas', frequencia_valor: 12, duracao_valor: 3, duracao_unidade: 'dias' }] }] }; }, toast: { success() {} }, usuario: 'Dra. Teste',
+        listarGov: async (l) => ({ itens: [{ nome: 'Acromegalia', url: 'https://www.gov.br/saude/pt-br/assuntos/pcdt/a/acromegalia.pdf' }], avisos: 0 }), baixarGov: async () => { throw new Error('sem rede no teste'); }, interpretarIA: async ({ trechos }) => { chamadasIA.push(trechos.length); return { modelo: 'teste', itens: [{ trecho_id: trechos[0].id, tipo: 'posologia', rotulo: 'adultos', faixa: { tipo_faixa: 'nenhuma' }, fases: [{ dose_qtd: 2, dose_unidade: 'comprimido', via: 'vo', frequencia_tipo: 'intervalo_horas', frequencia_valor: 12, duracao_valor: 3, duracao_unidade: 'dias' }] }] }; }, toast: { success() {} }, usuario: 'Dra. Teste',
     });
     await pag.render();
     const out = {};
@@ -55,6 +55,12 @@ const r = await pg.evaluate(async () => {
     document.querySelector('[data-pos-iausar]').click();
     await new Promise((r) => setTimeout(r, 80));
     out.usouIA = /de 12\/12 horas/.test(document.body.innerText);
+    document.querySelector('#gov-buscar').click();
+    await new Promise((r) => setTimeout(r, 80));
+    out.govLista = /1 PDF\(s\) na letra A/.test(document.body.innerText) && !!document.querySelector('[data-gov-importar]');
+    document.querySelector('[data-gov-importar]').click();
+    await new Promise((r) => setTimeout(r, 80));
+    out.govErro = /sem rede no teste/.test(document.body.innerText);
     // protocolo: texto colado -> itens com rótulo do tópico e link da fonte
     const set = (id, v) => { const e = document.querySelector(id); e.value = v; };
     set('#prot-titulo', 'PCDT Teste'); set('#prot-entidade', 'Ministério da Saúde'); set('#prot-ano', '2024x'); set('#prot-link', 'https://www.gov.br/conitec/teste');
@@ -66,6 +72,6 @@ const r = await pg.evaluate(async () => {
     return out;
 });
 console.log(r, erros);
-const ok = r.vazio && r.linhas === 2 && r.salvouBula && r.fraseNova && r.aprovadas === 1 && r.aprovadasVisiveis === 1 && r.revisor && r.exportou && r.blocoIA && r.usouIA && r.protRelato && r.protLink && !erros.length;
+const ok = r.vazio && r.linhas === 2 && r.salvouBula && r.fraseNova && r.aprovadas === 1 && r.aprovadasVisiveis === 1 && r.revisor && r.exportou && r.blocoIA && r.usouIA && r.govLista && r.govErro && r.protRelato && r.protLink && !erros.length;
 await nav.close(); srv.close();
 if (!ok) { console.error('FALHOU'); process.exit(1); } console.log('OK');

@@ -20,7 +20,8 @@ const COR = { a_conferir: 'bg-slate-600/40 text-slate-300', aprovada: 'bg-emeral
 
 export class PosologiasBulaPage {
     /** @param {{carregar?:Function, salvar?:Function, lerBulas?:Function, toast?:object, usuario?:string, uid?:string}} opcoes injetáveis para teste */
-    constructor(container, { carregar = null, salvar = null, lerBulas = null, interpretarIA = null, toast = null, usuario = '' } = {}) {
+    constructor(container, { carregar = null, salvar = null, lerBulas = null, interpretarIA = null, listarGov = null, baixarGov = null, toast = null, usuario = '' } = {}) {
+        this.listarGovFn = listarGov; this.baixarGovFn = baixarGov; this.gov = { letra: 'a', itens: null, ocupado: false, msg: '' };
         this.el = container; this.carregarFn = carregar; this.salvarFn = salvar; this.lerFn = lerBulas; this.iaFn = interpretarIA; this.ocupadoIA = false; this.toast = toast;
         this.usuario = usuario; this.docs = {}; this.busca = ''; this.estado = 'a_conferir'; this.tipo = 'posologia'; this.pagina = 1; this.somenteOk = false;
         this.revisor = usuario; this.data = hojeISO(); this.erro = ''; this.erro2 = ''; this.ultimo = null; this.acabou = false; this.lote = 30; this.lendo = false; this.relato = '';
@@ -28,7 +29,7 @@ export class PosologiasBulaPage {
     }
 
     async servicos() {
-        if (!this.carregarFn) { const s = await import('../services/posologiasBulaService.js'); this.carregarFn = s.carregarSugestoes; this.salvarFn = s.salvarSugestoes; this.lerFn = s.lerBulasDoBanco; this.iaFn = this.iaFn || s.interpretarTrechosComIA; }
+        if (!this.carregarFn) { const s = await import('../services/posologiasBulaService.js'); this.carregarFn = s.carregarSugestoes; this.salvarFn = s.salvarSugestoes; this.lerFn = s.lerBulasDoBanco; this.iaFn = this.iaFn || s.interpretarTrechosComIA; this.listarGovFn = this.listarGovFn || s.listarProtocolosGov; this.baixarGovFn = this.baixarGovFn || s.baixarProtocoloGov; }
         if (!this.toast) this.toast = (await import('./toast.js')).Toast;
         if (!this.usuario) { try { const { auth } = await import('../config/firebase.js'); this.usuario = auth.currentUser?.displayName || auth.currentUser?.email || ''; this.revisor = this.usuario; } catch { /* sem login no teste */ } }
     }
@@ -99,6 +100,13 @@ export class PosologiasBulaPage {
                 <summary class="text-sm font-semibold text-slate-200 cursor-pointer">📚 Protocolos e consensos (PCDT, sociedades)</summary>
                 <div class="mt-2 space-y-2 text-xs text-slate-300">
                     <p>Cole o texto ou escolha o PDF (lido no seu navegador, sem IA e sem envio). O leitor divide por tópico e usa o título do tópico como rótulo. Tudo fica "a conferir". Informe sempre a fonte e o link.</p>
+                    <div class="p-2 rounded border border-slate-700 space-y-2" id="gov-quadro">
+                        <div class="flex flex-wrap items-center gap-2"><b class="text-slate-200">PCDTs do Ministério da Saúde</b>
+                            <select id="gov-letra" class="px-2 py-1.5 rounded bg-slate-800 border border-slate-700 text-white">${'abcdefghijlmnopqrstuvxz'.split('').map((l) => `<option value="${l}" ${l === this.gov.letra ? 'selected' : ''}>${l.toUpperCase()}</option>`).join('')}</select>
+                            <button id="gov-buscar" class="px-3 py-1.5 rounded-lg bg-sky-700 hover:bg-sky-600 text-white font-semibold disabled:opacity-40" ${this.gov.ocupado ? 'disabled' : ''}>${this.gov.ocupado ? 'Aguarde…' : '🔎 Buscar PCDTs desta letra'}</button>
+                            <span class="text-slate-400">o servidor lê o índice do gov.br, devagar; só PDFs do Ministério</span></div>
+                        ${this.gov.msg ? `<div class="text-slate-200">${esc(this.gov.msg)}</div>` : ''}
+                        ${this.gov.itens ? `<div class="max-h-48 overflow-y-auto space-y-1">${this.gov.itens.map((g, k) => `<div class="flex items-center gap-2"><span class="flex-1 min-w-0 truncate">${esc(g.nome)}</span><button data-gov-importar="${k}" class="px-2 py-0.5 rounded bg-indigo-700 hover:bg-indigo-600 text-white" ${this.gov.ocupado ? 'disabled' : ''}>Usar este PDF</button></div>`).join('') || '<div class="text-slate-400">Nenhum PDF nesta letra.</div>'}</div>` : ''}</div>
                     <div class="grid grid-cols-2 gap-2">
                         <label>Título do documento<input id="prot-titulo" class="mt-1 w-full px-2 py-1.5 rounded bg-slate-800 border border-slate-700 text-sm text-white" value="${esc(this.prot.titulo)}" placeholder="Ex.: PCDT Artrite Reumatoide"></label>
                         <label>Entidade<input id="prot-entidade" class="mt-1 w-full px-2 py-1.5 rounded bg-slate-800 border border-slate-700 text-sm text-white" value="${esc(this.prot.entidade)}" placeholder="Ex.: Ministério da Saúde / Conitec"></label>
@@ -142,6 +150,9 @@ export class PosologiasBulaPage {
         const d = q('#pos-data'); if (d) { aprimorarCampoData(d); d.addEventListener('change', () => this.guardar()); }
         q('#pos-ler')?.addEventListener('click', () => this.lerProximas());
         q('#prot-ler')?.addEventListener('click', () => this.lerProtocolo());
+        q('#gov-letra')?.addEventListener('change', (e) => { this.gov.letra = e.target.value; });
+        q('#gov-buscar')?.addEventListener('click', () => this.buscarGov());
+        this.el.querySelectorAll('[data-gov-importar]').forEach((bt) => bt.addEventListener('click', () => this.usarGov(Number(bt.dataset.govImportar))));
         q('#pos-prot')?.addEventListener('toggle', (e) => { this.protAberto = e.target.open; });
         q('#prot-pdf')?.addEventListener('change', (e) => this.lerPdfProtocolo(e.target.files?.[0]));
         q('#pos-exportar')?.addEventListener('click', () => this.exportar());
@@ -165,6 +176,28 @@ export class PosologiasBulaPage {
     guardarProt() {
         const v = (id) => this.el.querySelector(id)?.value ?? '';
         this.prot = { titulo: v('#prot-titulo'), entidade: v('#prot-entidade'), ano: v('#prot-ano').replace(/\D/g, '').slice(0, 4), link: v('#prot-link'), texto: v('#prot-texto') };
+    }
+
+    async buscarGov() {
+        this.guardarProt(); this.protAberto = true;
+        this.gov.ocupado = true; this.gov.msg = 'Lendo o índice do Ministério (pode levar 1 a 2 minutos)…'; this.gov.itens = null; this.desenhar();
+        try { const r = await this.listarGovFn(this.gov.letra); this.gov.itens = r.itens || []; this.gov.msg = `${this.gov.itens.length} PDF(s) na letra ${this.gov.letra.toUpperCase()}.${r.avisos ? ` ${r.avisos} pasta(s) não lida(s).` : ''}`; }
+        catch (e) { this.gov.msg = 'Não consegui: ' + (e?.message || e); }
+        this.gov.ocupado = false; this.desenhar();
+    }
+
+    /** Baixa o PDF escolhido (servidor), lê o texto no navegador e preenche o formulário; o revisor confere e clica em "Ler documento". */
+    async usarGov(k) {
+        const g = this.gov.itens?.[k]; if (!g) return;
+        this.guardarProt(); this.gov.ocupado = true; this.gov.msg = `Baixando "${g.nome}"…`; this.desenhar();
+        try {
+            const r = await this.baixarGovFn(g.url);
+            const bin = Uint8Array.from(atob(r.base64), (c) => c.charCodeAt(0));
+            const { carregarPdfjs, pdfParaTexto } = await import('../utils/pdfTexto.js');
+            this.prot = { ...this.prot, titulo: g.nome, entidade: 'Ministério da Saúde', link: g.url, texto: await pdfParaTexto(bin.buffer, await carregarPdfjs()) };
+            this.gov.msg = `"${g.nome}" lido (${this.prot.texto.length} caracteres). Informe o ano e clique em "Ler documento".`;
+        } catch (e) { this.gov.msg = 'Não consegui: ' + (e?.message || e); }
+        this.gov.ocupado = false; this.desenhar();
     }
 
     async lerPdfProtocolo(arquivo) {

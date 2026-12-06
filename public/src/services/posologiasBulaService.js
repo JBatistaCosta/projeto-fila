@@ -41,3 +41,16 @@ export async function interpretarTrechosComIA({ trechos, nome = '' }) {
     ]);
     return (await httpsCallable(functions, 'interpretarPosologiasIA', { timeout: 120000 })({ trechos, nome })).data;
 }
+
+async function chamar(nome, dados, timeout = 120000) {
+    const [{ functions }, { httpsCallable }] = await Promise.all([
+        import('../config/firebase.js'),
+        import('https://www.gstatic.com/firebasejs/11.6.1/firebase-functions.js'),
+    ]);
+    return (await httpsCallable(functions, nome, { timeout })(dados)).data;
+}
+
+/** PCDTs do gov.br (só Super Admin): lista os PDFs de uma letra do índice. */
+export const listarProtocolosGov = (letra) => chamar('listarProtocolosGov', { letra });
+/** Baixa um PDF permitido do gov.br; devolve { nome, bytes, base64 }. */
+export const baixarProtocoloGov = (url) => chamar('baixarProtocoloGov', { url });
