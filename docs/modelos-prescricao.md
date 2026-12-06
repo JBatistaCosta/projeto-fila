@@ -117,3 +117,6 @@ Pedido do João: "1 gota em cada olho", "4 gotas na orelha esquerda", "5 gotas e
 - "Estruturar texto" entende "em cada olho", "em ambos os olhos", "olho/ouvido/orelha direito/esquerdo/afetado", "saco conjuntival (do olho X)", "região/área/local afetada", "fina camada (de pomada/creme)" e "N cm de pomada". Antes, "em cada olho" e "camada fina" sumiam em silêncio; agora aparecem na frase.
 - O texto de ouvido/olho direito/esquerdo agora sai como "No ouvido esquerdo." (antes "Ouvido esquerdo.").
 - Testes: `dosePorPeso.test.mjs`. Manual (?) atualizado.
+
+## Exportar resultado
+Na página Modelos de prescrição, o botão "⬇ Exportar resultado (N)" baixa um arquivo Markdown com todos os modelos do filtro atual (todas as páginas), agrupados por medicação: título, lote, público, apresentação, indicação, receita gerada, alerta, fonte, situação (a conferir, desatualizado ou revisado) e, se houver, revisor e data. Serve para o revisor compartilhar a lista (`exportarModelosMarkdown` em `utils/revisaoModelos.js`).

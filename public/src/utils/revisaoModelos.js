@@ -40,3 +40,28 @@ export function aplicarRevisaoLote(modelos, revisado, meta, agora = Date.now()) 
 }
 
 export const LOTES = (modelos) => [...new Set(modelos.map((m) => m.lote ?? 0))].sort((a, b) => a - b);
+
+/** Markdown dos modelos listados (todas as páginas do filtro), agrupado por medicação, para o revisor compartilhar. */
+export function exportarModelosMarkdown(modelos, revisoes = {}, { filtro = '', geradoEm = '' } = {}) {
+    const cel = (t) => String(t ?? '').replace(/\s+/g, ' ').trim();
+    const cont = { a_conferir: 0, desatualizado: 0, revisado: 0 };
+    modelos.forEach((m) => { cont[estadoModelo(m, revisoes[m.id])]++; });
+    const out = ['# Modelos de prescrição (resultado da pesquisa)', '',
+        `${modelos.length} modelo(s)${filtro ? ` · filtro: ${filtro}` : ''}${geradoEm ? ` · gerado em ${geradoEm}` : ''}`,
+        `A conferir: ${cont.a_conferir} · desatualizados: ${cont.desatualizado} · revisados: ${cont.revisado}`,
+        'Todo modelo nasce "a conferir"; só o revisor marca como revisado.', ''];
+    const rotulo = { a_conferir: 'a conferir', desatualizado: 'revisão desatualizada', revisado: 'revisado' };
+    let atual = null;
+    for (const m of [...modelos].sort((a, b) => String(a.ativo).localeCompare(String(b.ativo), 'pt-BR') || String(a.id).localeCompare(String(b.id)))) {
+        if (m.ativo !== atual) { atual = m.ativo; out.push(`## ${cel(String(m.ativo).replace(/_/g, ' '))}`, ''); }
+        const e = estadoModelo(m, revisoes[m.id]), r = revisoes[m.id];
+        out.push(`### ${cel(m.titulo)} — ${rotulo[e]}`,
+            `- Lote ${m.lote ?? '?'} · ${m.publico === 'pediatrico' ? 'pediatria' : 'adulto'} · ${cel(m.apresentacao)}`,
+            `- Indicação: ${cel(m.indicacao)}`,
+            `- Receita gerada: ${cel(textoModelo(m))}`);
+        if (m.alerta) out.push(`- Alerta: ${cel(m.alerta)}`);
+        if (r?.revisado) out.push(`- ${e === 'desatualizado' ? 'Revisado antes de o modelo mudar' : 'Revisado'} por ${cel(r.revisor)}, ${r.data ? r.data.split('-').reverse().join('/') : ''}${r.obs ? ` · ${cel(r.obs)}` : ''}`);
+        out.push(`- Fonte: ${cel(m.fonte)}`, '');
+    }
+    return out.join('\n');
+}
