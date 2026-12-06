@@ -68,7 +68,13 @@ if (RECOLETAR) {
     snap.docs.forEach((d) => { jaColetadas.add(d.id); (d.get('aliases') || []).forEach((x) => jaColetadas.add(x)); });
 }
 if (POR_INDICE && !TERMOS.length) { console.error('coletar-indice exige BULA_TERMOS (ex.: gotas,tylenol).'); process.exit(2); }
-const doIndice = POR_INDICE ? Object.entries(BULASMED_INDEX).filter(([nome]) => TERMOS.some((t) => nome.includes(t))).map(([nome, resto]) => ({ medId: nome, url: BULASMED_PREFIXO + resto, nome })).filter((c) => !jaColetadas.has(bulaIdFromUrl(c.url))) : [];
+// páginas do índice + variantes por apresentação (ex.: "alivium gotas" 50 mg/mL e 100 mg/mL são páginas diferentes)
+const todasPaginas = new Map();
+if (POR_INDICE) {
+    for (const [nome, resto] of Object.entries(BULASMED_INDEX)) if (TERMOS.some((t) => nome.includes(t))) todasPaginas.set(BULASMED_PREFIXO + resto, nome);
+    for (const [nome, lista] of Object.entries(BULASMED_VARIANTES)) if (TERMOS.some((t) => nome.includes(t))) for (const [resto, rotulo] of lista) todasPaginas.set(BULASMED_PREFIXO + resto, `${nome} (${rotulo})`);
+}
+const doIndice = [...todasPaginas].map(([url, nome]) => ({ medId: nome, url, nome })).filter((c) => !jaColetadas.has(bulaIdFromUrl(c.url)));
 const fila = POR_INDICE ? doIndice : RECOLETAR ? antigas : pickCandidates(COLETAR ? perfis.map(({ bula_extraction, ...p }) => p) : perfis, BULASMED_INDEX, BULASMED_PREFIXO, BULASMED_VARIANTES)
     .filter((c) => !COLETAR || !jaColetadas.has(bulaIdFromUrl(c.url)));
 console.log(`Perfis lidos: ${perfis.length} · na fila: ${fila.length} · lote: ${Math.min(limit, fila.length)} · teto R$ ${cap}`);

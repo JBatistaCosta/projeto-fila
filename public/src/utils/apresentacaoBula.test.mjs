@@ -54,3 +54,14 @@ test('via declarada no cabeçalho e composição', async () => {
   assert.ok(composicaoDaBula(comp));
   assert.ok(analisarApresentacao('Dipirona', comp));
 });
+
+test('Tylenol Gotas: faixa de gotas por mL e mg/gota escritos na composição', () => {
+  const secs = [{ title: 'IDENTIFICAÇÃO DO MEDICAMENTO', text: 'TYLENOL® Gotas\nparacetamol\nSolução oral\nAPRESENTAÇÕES\nSolução oral em frasco com 15 mL, contendo 200 mg/mL de paracetamol.\nUSO ADULTO E PEDIÁTRICO\nUSO ORAL\nCOMPOSIÇÃO\nCada mL (14 a 16 gotas) de TYLENOL® Gotas contém:\nparacetamol 200 mg (13,3 mg/gota)\nexcipiente q.s.p. 1 ml' }];
+  const a = analisarApresentacao('Tylenol Gotas', secs);
+  assert.deepEqual(a.equivalencia.gotas_faixa, [14, 16]);
+  assert.equal(a.equivalencia.gotas_por_ml, null); // faixa não vira número único
+  assert.equal(a.equivalencia.mg_por_gota, 13.3);
+  assert.equal(a.conversaoLiquida.unidade, 'gotas');
+  assert.equal(a.conversaoLiquida.mg_ml, 200);
+  assert.equal(converterLiquido('200 mg', a.conversaoLiquida).comando, '15 gotas');
+});
