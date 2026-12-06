@@ -4,13 +4,20 @@
 // Sem varredura em massa: um pedido por clique, identificando o projeto no User-Agent.
 
 const PREFIXO = 'https://www.bulas.med.br/p/bulas-de-medicamentos/bula/';
-const USER_AGENT = 'projeto-fila (revisao clinica interna; contato: headneurotico@gmail.com)';
+// Identifica o projeto sem expor dados pessoais; o contato só entra se alguém definir BULASMED_CONTATO no ambiente.
+const USER_AGENT = `projeto-fila (revisao clinica interna${process.env.BULASMED_CONTATO ? `; contato: ${process.env.BULASMED_CONTATO}` : ''})`;
+const HOST = 'https://www.bulas.med.br/';
 
 /** Só aceita endereços da própria bula do BulasMed (evita usar a função para abrir outros sites). */
 function isBulasmedUrl(url) {
     return typeof url === 'string'
         && url.startsWith(PREFIXO)
         && /^[0-9]+\/[a-z0-9-]+\.htm$/i.test(url.slice(PREFIXO.length));
+}
+
+/** Endereço do site novo do BulasMed (dez/2026): https://www.bulas.med.br/bula/<nome>. Os endereços antigos redirecionam para ele. */
+function isBulasmedUrlNova(url) {
+    return typeof url === 'string' && url.startsWith(`${HOST}bula/`) && /^[a-z0-9-]+$/i.test(url.slice(HOST.length + 5));
 }
 
 const ENTIDADES = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: ' ' };
@@ -50,9 +57,42 @@ function htmlToText(html) {
  * Do HTML da página tira: nome, fabricante, "Atualizado em", tipo (paciente/profissional) e o texto.
  * Devolve null se a estrutura da página não for a esperada.
  */
+function parseBulasmedHtmlNovo(html) {
+    const ini = html.search(/<div class="bula-body\b[^"]*"[^>]*>/i);
+    if (ini < 0) return null;
+    let prof = 0;
+    let fim = -1;
+    const re = /<(\/?)div\b[^>]*>/gi;
+    re.lastIndex = ini;
+    for (let m = re.exec(html); m; m = re.exec(html)) {
+        prof += m[1] ? -1 : 1;
+        if (prof === 0) { fim = m.index + m[0].length; break; }
+    }
+    if (fim < 0) return null;
+    const text = htmlToText(html.slice(ini, fim));
+    if (!text) return null;
+    const dataBr = html.match(/Atualizado em\s*(?:<!--\s*-->)?\s*(\d{2})\/(\d{2})\/(\d{4})/i) || [];
+    const tipo = html.match(/<div class="band[^"]*">\s*<span>\s*Bula do (paciente|profissional)/i);
+    const titulo = html.match(/<h1[^>]*id="bula-titulo"[^>]*>([\s\S]*?)<\/h1>/i);
+    const fab = html.match(/<a[^>]*href="\/laboratorio\/[^"]*"[^>]*>([\s\S]*?)<\/a>/i);
+    const idNum = (html.match(/<span>L(\d+)<\/span>/) || [])[1] || null;
+    // só vale o link "-profissional" DESTA bula (a página lista bulas parecidas ao lado: Tylenol Gotas lista a do Tylenol Infantil)
+    const slugAqui = (html.match(/<link rel="canonical" href="https:\/\/www\.bulas\.med\.br\/bula\/([a-z0-9-]+)"/i) || [])[1];
+    const pro = slugAqui && !/-profissional$/i.test(slugAqui) && html.includes(`href="/bula/${slugAqui}-profissional"`) ? [null, `/bula/${slugAqui}-profissional`] : null;
+    return {
+        text,
+        bulaDate: dataBr[3] ? `${dataBr[3]}-${dataBr[2]}-${dataBr[1]}` : null,
+        name: titulo ? htmlToText(titulo[1]) : null,
+        manufacturer: fab ? htmlToText(fab[1]) : null,
+        professionalUrl: pro ? HOST.slice(0, -1) + pro[1] : null,
+        audience: tipo && /profissional/i.test(tipo[1]) ? 'profissional' : 'paciente',
+        idNum,
+    };
+}
+
 function parseBulasmedHtml(html) {
     const art = html.match(/<article[^>]*itemprop="articleBody"[^>]*>([\s\S]*?)<\/article>/i);
-    if (!art) return null;
+    if (!art) return parseBulasmedHtmlNovo(html);
     const text = htmlToText(art[1]);
     if (!text) return null;
 
@@ -68,7 +108,7 @@ function parseBulasmedHtml(html) {
         bulaDate,
         name: titulo ? htmlToText(titulo[1]) : null,
         manufacturer: fab ? htmlToText(fab[1]) : null,
-        professionalUrl: isBulasmedUrl(proUrl) ? proUrl : null,
+        professionalUrl: isBulasmedUrl(proUrl) || isBulasmedUrlNova(proUrl) ? proUrl : null,
         audience: /Bula do profissional/i.test(html.slice(0, html.indexOf('<article'))) &&
             /<span class="tab active tabProf">/i.test(html) ? 'profissional' : 'paciente',
     };
@@ -177,15 +217,19 @@ function buildBulaDocument(page, requestedUrl) {
 async function fetchPage(url, fetchImpl) {
     const res = await fetchImpl(url, {
         headers: { 'User-Agent': USER_AGENT, 'Accept-Language': 'pt-BR' },
-        redirect: 'error',
+        redirect: 'follow', // o site novo redireciona os endereços antigos (/p/.../bula/N/nome.htm → /bula/nome); só dentro do próprio site
     });
+    if (res.url && !String(res.url).startsWith(HOST)) throw new Error('O BulasMed redirecionou para fora do site; não segui.');
     if (!res.ok) throw new Error(`BulasMed respondeu HTTP ${res.status}.`);
     const buf = Buffer.from(await res.arrayBuffer());
     const charset = /charset=([^;]+)/i.exec(res.headers.get('content-type') || '')?.[1]?.trim().toLowerCase();
     const html = new TextDecoder(charset && charset.includes('utf') ? 'utf-8' : 'windows-1252').decode(buf);
     const parsed = parseBulasmedHtml(html);
     if (!parsed) throw new Error('Não consegui ler o texto da bula (a página mudou de formato?).');
-    return { ...parsed, url };
+    // endereço novo sem número: monta o antigo (que redireciona) com o número da página, para o id do banco não mudar
+    const slug = isBulasmedUrlNova(url) ? url.slice(HOST.length + 5) : null;
+    const urlGuardada = slug && parsed.idNum ? `${PREFIXO}${parsed.idNum}/${slug}.htm` : url;
+    return { ...parsed, url: urlGuardada };
 }
 
 /**
@@ -194,7 +238,7 @@ async function fetchPage(url, fetchImpl) {
  * o endereço realmente usado; se a do profissional falhar, fica com a do paciente.
  */
 async function fetchBulasmed(url, fetchImpl = fetch, { preferProfessional = true } = {}) {
-    if (!isBulasmedUrl(url)) throw new Error('Endereço não é de uma bula do BulasMed.');
+    if (!isBulasmedUrl(url) && !isBulasmedUrlNova(url)) throw new Error('Endereço não é de uma bula do BulasMed.');
     const page = await fetchPage(url, fetchImpl);
     if (preferProfessional && page.audience !== 'profissional' && page.professionalUrl && page.professionalUrl !== url) {
         try {
@@ -205,4 +249,4 @@ async function fetchBulasmed(url, fetchImpl = fetch, { preferProfessional = true
     return page;
 }
 
-module.exports = { PREFIXO, TEXT_VERSION, isBulasmedUrl, htmlToText, parseBulasmedHtml, selectSensitiveSections, fetchBulasmed, bulaIdFromUrl, splitSections, buildBulaDocument };
+module.exports = { PREFIXO, TEXT_VERSION, isBulasmedUrl, isBulasmedUrlNova, htmlToText, parseBulasmedHtml, selectSensitiveSections, fetchBulasmed, bulaIdFromUrl, splitSections, buildBulaDocument };
