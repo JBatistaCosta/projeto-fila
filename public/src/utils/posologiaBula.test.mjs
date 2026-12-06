@@ -177,3 +177,12 @@ test('esquema por semana com "caso bem tolerado" e "em diante"; releitura troca 
     velho.itens[0].comando = 'meu';
     assert.equal(mesclarBula(velho, { id: 'b' }, r).itens.find((i) => i.id === id).comando, 'meu');
 });
+
+test('bula do paciente sem seção separada: acha "Como devo usar este medicamento?" dentro do texto', async () => {
+    const { extrairPosologiasDeSecoes } = await import('./posologiaBula.js');
+    const texto = 'Cuidados.\nCOMO DEVO USAR ESTE MEDICAMENTO?\n\nUso oral. Tomar 1 comprimido de 50 mg, 2 vezes ao dia.\nPosologia baseada em área de superfície corporal\nNausedron&reg; 5 mg/m&sup2; por via intravenosa, 1 vez ao dia.\nO QUE DEVO FAZER QUANDO EU ME ESQUECER?\nTome 3 comprimidos de 10 mg 3 vezes ao dia.';
+    const r = extrairPosologiasDeSecoes([{ title: 'IDENTIFICAÇÃO DO MEDICAMENTO', text: texto }, { title: 'DIZERES LEGAIS', text: 'x' }], { nome: 'Nausedron' });
+    assert.ok(r.length >= 2);
+    assert.ok(r.every((x) => !/3 comprimidos/.test(x.trecho)));
+    assert.ok(r.some((x) => /m2|m²/.test(x.comando) || /m²/.test(x.trecho)));
+});

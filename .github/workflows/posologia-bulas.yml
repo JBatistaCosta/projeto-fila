@@ -36,8 +36,10 @@ jobs:
           NOME: ${{ inputs.nome || '' }}
         run: |
           node scripts/posologia-bulas-banco.mjs --limit "$LIMITE" --nome "$NOME" --saida posologias-bulas.md | tee resumo.log
-          { echo "## Posologias das bulas"; echo '```'; cat resumo.log; echo '```'; head -c 60000 posologias-bulas.md; } >> "$GITHUB_STEP_SUMMARY"
+          { echo "## Posologias das bulas"; echo '```'; cat resumo.log; echo '```'; head -c 30000 diagnostico-posologias.md; } >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v4
         with:
           name: posologias-bulas
-          path: posologias-bulas.md
+          path: |
+            posologias-bulas.md
+            diagnostico-posologias.md

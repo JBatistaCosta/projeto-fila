@@ -6,9 +6,9 @@ import { semanasSeparadas, interpretarPosologia } from './interpretaPosologia.js
 import { describeCondition } from './caseLogic.js';
 
 // Bula do profissional: "8. POSOLOGIA E MODO DE USAR"; bula do paciente: "6. COMO DEVO USAR ESTE MEDICAMENTO?"
-const SECAO_POSOLOGIA = /posologia e modo de usar|como devo usar este medicamento|^\W*posologia\W*$|modo de usar/i;
-const TEM_DOSE = /\b\d+(?:[.,]\d+)?\s*(?:mg|g|mcg|µg|ml|mL|ui|gotas?|comprimidos?|c[aá]psulas?|ampolas?|colher(?:es)?|aplica[cç][oõ]es|jatos?|cm)\b|\b(?:um|uma|dois|duas|meio|meia)\s+(?:comprimidos?|c[aá]psulas?|gotas?|colher)/i;
-const TEM_FREQ = /\bvez(?:es)?\b|\bhoras?\b|\bdi[aá]ri|\bpor dia\b|\bao dia\b|\bsemana|\d\s*\/\s*\d+\s*h|\ba cada\b/i;
+export const SECAO_POSOLOGIA = /posologia e modo de usar|como devo usar este medicamento|^\W*posologia\W*$|modo de usar/i;
+export const TEM_DOSE = /\b\d+(?:[.,]\d+)?\s*(?:mg|g|mcg|µg|ml|mL|ui|gotas?|comprimidos?|c[aá]psulas?|ampolas?|colher(?:es)?|aplica[cç][oõ]es|jatos?|cm)\b|\b(?:um|uma|dois|duas|meio|meia)\s+(?:comprimidos?|c[aá]psulas?|gotas?|colher)/i;
+export const TEM_FREQ = /\bvez(?:es)?\b|\bhoras?\b|\bdi[aá]ri|\bpor dia\b|\bao dia\b|\bsemana|\d\s*\/\s*\d+\s*h|\ba cada\b/i;
 
 const N = '(\\d+(?:[.,]\\d+)?)';
 const PREF = '(?:(?:para\\s+)?(?:crian[cç]as?|pacientes?|adultos?|lactentes?|adolescentes?)\\s+)?(?:com\\s+)?(?:(?:peso|idade)(?:\\s+corporal)?\\s+)?';
@@ -54,7 +54,8 @@ export function rotuloFaixa(cond) {
 
 /** Divide em frases, juntando linhas quebradas pelo PDF. */
 export function frasesDe(texto) {
-    return String(texto || '').replace(/-\n(?=[a-zà-ú])/g, '').replace(/\s*\n\s*/g, ' ').replace(/\s+/g, ' ').trim()
+    // linhas que são só subtítulo ("Posologia", "Modo de uso", "Posologia baseada em área…", sem ponto nem número) não fazem parte da frase seguinte
+    return String(texto || '').replace(/^[ \t]*(?:posologia|modo de (?:uso|usar)|forma de uso|dosagem)\b[^.:;\d\n]{0,80}$/gim, ' ').replace(/-\n(?=[a-zà-ú])/g, '').replace(/\s*\n\s*/g, ' ').replace(/\s+/g, ' ').trim()
         .split(/(?<=[.;])\s+(?=[A-ZÀ-Ú•\d-])/).map((f) => f.trim()).filter(Boolean)
         // esquema por semana ("1ª semana: …; 2ª semana: …") é uma frase só: as semanas seguintes voltam para a anterior
         .reduce((acc, f) => {
@@ -70,8 +71,10 @@ const RE_TEM_SEMANA = /(?:\d\s*[ªa°o]?\s*semanas?|semanas?\s+\d|(?:primeira|se
  * @returns {{secao:string, label:string, publico:string, faixa:{cond:object,texto:string}|null, trecho:string, comando:string, frase:string, completo:boolean, desconhecidos:string[], avisos:string[]}[]}
  */
 export function extrairPosologias(texto, opcoes = {}) {
-    const secoes = dividirSecoes(texto).filter((s) => SECAO_POSOLOGIA.test(s.title));
-    return daSecoes(secoes.length ? secoes : dividirSecoes(texto), opcoes); // sem título reconhecível: tenta o texto todo
+    const todas = dividirSecoes(semEntidades(texto));
+    let secoes = todas.filter((s) => SECAO_POSOLOGIA.test(s.title));
+    if (!secoes.length) secoes = recortePosologia(todas);
+    return daSecoes(secoes.length ? secoes : todas, opcoes); // sem título reconhecível: tenta o texto todo
 }
 
 /**
@@ -79,7 +82,34 @@ export function extrairPosologias(texto, opcoes = {}) {
  * Só as seções de posologia entram; sem seção reconhecida, devolve lista vazia (não chuta).
  */
 export function extrairPosologiasDeSecoes(sections = [], { nome = '' } = {}) {
-    return daSecoes((sections || []).filter((s) => SECAO_POSOLOGIA.test(String(s?.title || ''))).map((s) => ({ title: String(s.title), text: String(s.text || '') })), { nome, via: viaDaApresentacao(sections) });
+    const lista = (sections || []).map((s) => ({ title: String(s?.title || ''), text: semEntidades(s?.text) }));
+    let alvo = lista.filter((s) => SECAO_POSOLOGIA.test(s.title));
+    // bula do paciente: o banco nem sempre separa "Como devo usar este medicamento?"; procura a linha do título dentro do texto todo
+    if (!alvo.length) alvo = recortePosologia(lista);
+    return daSecoes(alvo, { nome, via: viaDaApresentacao(lista) });
+}
+
+const MAPA_ENTIDADES = { reg: '', trade: '', copy: '', sup2: '²', sup3: '³', micro: 'µ', plusmn: '±', ge: '≥', le: '≤', times: '×', deg: '°', ordm: 'º', ordf: 'ª', ndash: '–', mdash: '—', amp: '&', lt: '<', gt: '>', quot: '"', nbsp: ' ', hellip: '…', bull: '•' };
+/** Entidades HTML que sobraram no texto do banco (ex.: "Nausedron&reg;", "5 mg/m&sup2;") viram o caractere; as desconhecidas somem. */
+export function semEntidades(t) {
+    return String(t ?? '').replace(/&#(\d+);/g, (m, n) => String.fromCodePoint(Number(n))).replace(/&([a-zA-Z][a-zA-Z0-9]*);/g, (m, k) => (k in MAPA_ENTIDADES ? MAPA_ENTIDADES[k] : ''));
+}
+
+const RE_TITULO_USO = /^\s*(?:\d{1,2}\s*[.)-]?\s*)?(?:como\s+devo\s+usar\s+este\s+medicamento\s*\??|posologia\s+e\s+modo\s+de\s+usar)\s*$/i;
+const RE_TITULO_SEGUINTE = /^\s*(?:\d{1,2}\s*[.)-]?\s*)?(?:o\s+que\s+devo\s+fazer|quais\s+os\s+males|o\s+que\s+acontece\s+se|rea[cç][oõ]es\s+adversas|superdose|dizeres\s+legais|onde,?\s+como|para\s+que\s+este|como\s+este\s+medicamento\s+funciona|quando\s+n[aã]o\s+devo|o\s+que\s+devo\s+saber)/i;
+/** Recorta, do texto todo, o trecho entre a linha "COMO DEVO USAR ESTE MEDICAMENTO?" (ou "POSOLOGIA E MODO DE USAR") e o próximo título. */
+export function recortePosologia(secoes) {
+    const linhas = secoes.flatMap((s) => String(s.text || '').split('\n'));
+    const out = [];
+    for (let i = 0; i < linhas.length; i++) {
+        if (!RE_TITULO_USO.test(linhas[i])) continue;
+        let j = i + 1;
+        while (j < linhas.length && !RE_TITULO_SEGUINTE.test(linhas[j])) j++;
+        const texto = linhas.slice(i + 1, j).join('\n').trim();
+        if (texto) out.push({ title: linhas[i].trim(), text: texto });
+        i = j - 1;
+    }
+    return out;
 }
 
 // Tipos de frase da seção de posologia. Só "posologia" vira comando da barra; os outros são mostrados com o trecho e uma nota,
