@@ -151,6 +151,9 @@ function limpaFrase(f, nome = '') {
         .replace(/\b(?:recomenda-se|recomendam-se)\s+(?:utilizar|usar|tomar|administrar)?\s*/gi, ' ')
         .replace(/\b(?:utilizar|administrar)\s+(?=\d)/gi, ' ')
         .replace(/\(\s*\d+(?:[.,]\d+)?\s*(?:mg|mcg|g|ui)\s*\)/gi, ' ')
+        .replace(/\(\s*(?:um|uma|dois|duas|tr[eê]s|quatro|cinco|seis|sete|oito|nove|dez|onze|doze|vinte(?:\s+e\s+quatro)?|quarenta\s+e\s+oito|setenta\s+e\s+duas|meio|meia)\s*\)/gi, ' ') // número por extenso entre parênteses: "1 (um)", "12 (doze)"
+        .replace(/\(\s*(?:comprimidos?|c[aá]psulas?|dr[aá]geas?|sach[eê]s?|ampolas?)\s+(?:de\s+)?\d+(?:[.,]\d+)?\s*(?:mg|mcg|g|ui)\s*\)/gi, ' ') // "(comprimido de 50 mg)": só descreve a apresentação
+        .replace(/(\b\d+(?:[.,]\d+)?\s*(?:comprimidos?|c[aá]psulas?|dr[aá]geas?))\s+(?:de\s+)?\d+(?:[.,]\d+)?\s*(?:mg|mcg|g|ui)\b/gi, '$1') // "1 comprimido de 100 mg": a concentração é da apresentação
         .replace(/\brecomenda-se\b|\bpara\s+(?:ambas|todas)\s+as\s+indica[cç][oõ]es,?/gi, ' ')
         .replace(/\s+/g, ' ').replace(/\s+([,.;:])/g, '$1').trim();
 }

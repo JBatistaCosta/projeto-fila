@@ -54,3 +54,11 @@ test('via declarada no cabeçalho e composição', async () => {
   assert.ok(composicaoDaBula(comp));
   assert.ok(analisarApresentacao('Dipirona', comp));
 });
+
+test('número por extenso entre parênteses não vira pendência', () => {
+  const secs = [{ title: '6. COMO DEVO USAR ESTE MEDICAMENTO?', text: 'A dose usual é de 1 (um) comprimido de 100 mg por via oral a cada 12 (doze) horas.' }];
+  const r = extrairPosologiasDeSecoes(secs, { nome: 'Teste (Comprimido 100 mg)' });
+  assert.ok(r.length >= 1);
+  assert.ok(!r.some((x) => /não entendi: \((um|doze)\)|não entendi: (um|doze)\b/.test((x.avisos || []).concat(x.desconhecidos || []).join(' '))));
+  assert.match(r[0].comando, /12|8\/8|12\/12/);
+});
