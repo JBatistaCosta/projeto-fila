@@ -159,7 +159,7 @@ export function analisarApresentacao(nome = '', sections = []) {
     const temGotas = liquidas.some((e) => e.unidade_dose === 'gotas');
     const unidades = [...new Set(liquidas.filter((e) => !(temGotas && e.forma === 'solução oral')).map((e) => e.unidade_dose).filter(Boolean))];
     const conversaoLiquida = liquidas.length && concs.length === 1 && unidades.length === 1 && (unidades[0] === 'gotas' || unidades[0] === 'mL') && !entradas.some((e) => !liquidas.includes(e) && e.forma && e.forma !== 'solução injetável' && e.mg_ml.length)
-        ? { unidade: unidades[0], mg_ml: concs[0], gotas_por_ml: equivalencia.ambigua ? null : equivalencia.gotas_por_ml, mg_por_gota: equivalencia.ambigua ? null : equivalencia.mg_por_gota }
+        ? { unidade: unidades[0], mg_ml: concs[0], gotas_por_ml: equivalencia.ambigua ? null : (equivalencia.gotas_por_ml ?? (equivalencia.gotas_faixa && !equivalencia.mg_por_gota ? (equivalencia.gotas_faixa[0] + equivalencia.gotas_faixa[1]) / 2 : null)), gotas_faixa: !equivalencia.gotas_por_ml && !equivalencia.mg_por_gota ? equivalencia.gotas_faixa : null, mg_por_gota: equivalencia.ambigua ? null : equivalencia.mg_por_gota }
         : null;
     const textoAp = (sections || []).filter((s) => SEC_APRES.test(String(s?.title || ''))).map((s) => s.text).join(' | ') || recorteApresentacao(sections);
     return { entradas, equivalencia, conversaoLiquida, via_declarada: declarada, composicao: composicaoDaBula(sections), texto_completo: norm(textoAp).slice(0, 3000) };

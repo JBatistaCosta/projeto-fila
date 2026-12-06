@@ -65,3 +65,13 @@ test('Tylenol Gotas: faixa de gotas por mL e mg/gota escritos na composição', 
   assert.equal(a.conversaoLiquida.mg_ml, 200);
   assert.equal(converterLiquido('200 mg', a.conversaoLiquida).comando, '15 gotas');
 });
+
+test('faixa de gotas por mL sem mg/gota: usa o valor médio', () => {
+  const secs = [{ title: 'IDENTIFICAÇÃO DO MEDICAMENTO', text: 'Teste Gotas\nAPRESENTAÇÕES\nSolução oral (gotas) 100 mg/mL\nUSO ORAL\nCOMPOSIÇÃO\nCada mL (14 a 16 gotas) contém:\nsubstância 100 mg\nexcipiente q.s.p. 1 ml' }];
+  const a = analisarApresentacao('Teste Gotas', secs);
+  assert.equal(a.conversaoLiquida.gotas_por_ml, 15);
+  assert.deepEqual(a.conversaoLiquida.gotas_faixa, [14, 16]);
+  const r = converterLiquido('100 mg', a.conversaoLiquida);
+  assert.equal(r.comando, '15 gotas');
+  assert.match(r.nota, /média da faixa 14 a 16/);
+});
