@@ -61,8 +61,9 @@ while (!RECOLETAR && !POR_INDICE && perfis.length < LIMITE_PERFIS) {
 const jaColetadas = new Set();
 const antigas = [];
 if (RECOLETAR) {
-    const snap = await db.collection('bula_texts').select('url', 'name', 'text_version').get();
-    snap.docs.forEach((d) => { if ((d.get('text_version') || 1) < TEXT_VERSION && d.get('url')) antigas.push({ medId: d.id, url: d.get('url'), nome: d.get('name') || d.id }); });
+    const snap = await db.collection('bula_texts').select('url', 'name', 'text_version', 'recollect_status').get();
+    // bulas que o site novo não tem mais (404) ficam marcadas e saem da fila: sem isso as mesmas voltavam sempre ao começo e travavam o lote
+    snap.docs.forEach((d) => { if ((d.get('text_version') || 1) < TEXT_VERSION && d.get('url') && !d.get('recollect_status')) antigas.push({ medId: d.id, url: d.get('url'), nome: d.get('name') || d.id }); });
 } else if (COLETAR) {
     const snap = await db.collection('bula_texts').select('aliases').get();
     snap.docs.forEach((d) => { jaColetadas.add(d.id); (d.get('aliases') || []).forEach((x) => jaColetadas.add(x)); });
@@ -87,6 +88,17 @@ if (a.dry) {
 // ── extração de uma bula (mesma lógica da função do app) ──
 const relatorio = [];
 async function extract(medId, url) {
+    if (RECOLETAR) {
+        try { return await extrairColeta(medId, url); } catch (err) {
+            if (!/HTTP 404/.test(String(err?.message))) throw err;
+            await db.collection('bula_texts').doc(medId).set({ recollect_status: 'sumiu_do_site_404', recollect_checked_at: admin.firestore.FieldValue.serverTimestamp() }, { merge: true });
+            console.log(`   ${medId}: bula não existe mais no site (404); documento antigo mantido e marcado`);
+            return { cost_brl: 0, bula_date: null };
+        }
+    }
+    return extrairColeta(medId, url);
+}
+async function extrairColeta(medId, url) {
     if (COLETAR) {
         const page = await fetchBulasmed(url);
         if (page.text.length < 200) throw new Error(`Texto muito curto (${page.text.length}).`);
