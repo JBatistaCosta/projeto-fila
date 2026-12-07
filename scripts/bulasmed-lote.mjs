@@ -76,7 +76,7 @@ if (POR_INDICE) {
     for (const [nome, lista] of Object.entries(BULASMED_VARIANTES)) if (TERMOS.some((t) => nome.includes(t))) for (const [resto, rotulo] of lista) todasPaginas.set(BULASMED_PREFIXO + resto, `${nome} (${rotulo})`);
 }
 const doIndice = [...todasPaginas].map(([url, nome]) => ({ medId: nome, url, nome })).filter((c) => !jaColetadas.has(bulaIdFromUrl(c.url)));
-const fila = POR_INDICE ? doIndice : RECOLETAR ? antigas : pickCandidates(COLETAR ? perfis.map(({ bula_extraction, ...p }) => p) : perfis, BULASMED_INDEX, BULASMED_PREFIXO, BULASMED_VARIANTES)
+const fila = POR_INDICE ? doIndice : RECOLETAR ? antigas : pickCandidates(COLETAR ? perfis.map(({ bula_extraction, ...p }) => p) : perfis, BULASMED_INDEX, BULASMED_PREFIXO, BULASMED_VARIANTES, { soPorUrl: COLETAR })
     .filter((c) => !COLETAR || !jaColetadas.has(bulaIdFromUrl(c.url)));
 console.log(`Perfis lidos: ${perfis.length} · na fila: ${fila.length} · lote: ${Math.min(limit, fila.length)} · teto R$ ${cap}`);
 if (a.dry) {
