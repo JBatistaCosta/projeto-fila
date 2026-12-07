@@ -142,6 +142,8 @@ if (SEM_IA && relatorio.length) {
 console.log(`\nTerminou (${sum.stoppedBecause}): ${sum.done} extraídas, ${sum.errors} com erro, R$ ${sum.costBrl.toFixed(4)}.`);
 sum.items.filter((i) => !i.ok).forEach((i) => console.log(`ERRO ${i.nome}: ${i.error}`));
 // Bula com página quase vazia no BulasMed ("Texto muito curto") não é falha do lote: fica na fila e é avisada no log,
-// mas não deixa a rodada vermelha. Só os outros erros contam.
-const errosReais = sum.items.filter((i) => !i.ok && !/^Texto muito curto/.test(i.error || '')).length;
+// mas não deixa a rodada vermelha. O mesmo vale para página que o BulasMed não tem mais (HTTP 404, ex.: Atropina):
+// é "sem bula no site", não falha do lote. Só os outros erros contam.
+const SEM_BULA = /^(Texto muito curto|BulasMed respondeu HTTP 404)/;
+const errosReais = sum.items.filter((i) => !i.ok && !SEM_BULA.test(i.error || '')).length;
 process.exit(sum.done === 0 && errosReais > 0 ? 1 : 0);
