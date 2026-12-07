@@ -49,7 +49,7 @@ let last = null;
 const LIMITE_PERFIS = COLETAR ? 40000 : 1500; // o catálogo CMED passa de 26 mil perfis
 while (!RECOLETAR && !POR_INDICE && perfis.length < LIMITE_PERFIS) {
     let q = db.collection('medication_profiles').orderBy('__name__').limit(300)
-        .select('substance_group_id', 'cmed.name', 'cmed.trade_name', 'cmed.product_type', 'bula_extraction.status', 'bula_extraction.source.type');
+        .select('substance_group_id', 'cmed.name', 'cmed.trade_name', 'cmed.product_type', 'cmed.presentation', 'cmed.concentration', 'cmed.form', 'bula_extraction.status', 'bula_extraction.source.type'); // presentation/concentration/form: a bula variante por apresentação (ex.: Singulair 4 mg x 10 mg) depende deles
     if (last) q = q.startAfter(last);
     const snap = await q.get();
     if (snap.empty) break;
