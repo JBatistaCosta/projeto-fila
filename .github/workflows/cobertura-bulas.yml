@@ -1,0 +1,29 @@
+name: Cobertura de bulas x catálogo CMED (só leitura)
+
+on:
+  workflow_dispatch:
+
+jobs:
+  medir:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Instalar dependências das Functions
+        working-directory: functions
+        run: npm ci
+      - name: Autenticar no Google Cloud
+        uses: google-github-actions/auth@v2
+        with:
+          credentials_json: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+      - name: Medir
+        run: |
+          node scripts/cobertura-bulas.mjs | tee resumo.log
+          { echo "## Cobertura de bulas"; cat cobertura-bulas.md; } >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: cobertura-bulas
+          path: cobertura-bulas.md
