@@ -46,7 +46,7 @@ const { runExtraction } = require('../functions/bulaPipeline.js');
 // ── fila ──
 const perfis = [];
 let last = null;
-const LIMITE_PERFIS = COLETAR ? 20000 : 1500;
+const LIMITE_PERFIS = COLETAR ? 40000 : 1500; // o catálogo CMED passa de 26 mil perfis
 while (!RECOLETAR && !POR_INDICE && perfis.length < LIMITE_PERFIS) {
     let q = db.collection('medication_profiles').orderBy('__name__').limit(300)
         .select('substance_group_id', 'cmed.name', 'cmed.trade_name', 'cmed.product_type', 'bula_extraction.status', 'bula_extraction.source.type');
