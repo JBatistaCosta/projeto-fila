@@ -28,6 +28,17 @@ test('pickCandidates: fichas sem grupo com a mesma bula entram uma vez só', () 
     assert.deepEqual(c.map((x) => x.medId), ['a']);
 });
 
+test('pickCandidates com soPorUrl: perfis do mesmo grupo com bulas diferentes entram, mesma bula só uma vez', () => {
+    const c = pickCandidates([
+        prof('a', 'Dipirona', { substance_group_id: 'g1' }),
+        prof('b', 'Ibuprofeno', { substance_group_id: 'g1' }),   // mesmo grupo, outra bula
+        prof('c', 'Ibuprofeno', { substance_group_id: 'g1' }),   // mesma bula do 'b'
+    ], INDEX, P, {}, { soPorUrl: true });
+    assert.deepEqual(c.map((x) => x.medId), ['a', 'b']);
+    // sem a opção, o lote por IA continua com um por grupo
+    assert.deepEqual(pickCandidates([prof('a', 'Dipirona', { substance_group_id: 'g1' }), prof('b', 'Ibuprofeno', { substance_group_id: 'g1' })], INDEX, P).map((x) => x.medId), ['a']);
+});
+
 const lista = (n) => Array.from({ length: n }, (_, i) => ({ medId: 'm' + i, url: 'u' + i, nome: 'n' + i }));
 const sem = { sleep: async () => {} };
 

@@ -4,13 +4,13 @@
 import { bulasmedUrlPorApresentacao } from './bulasmed.js';
 
 /** Um medicamento por grupo de princípio ativo (a extração vale para o grupo todo), ainda sem extração do BulasMed. */
-export function pickCandidates(profiles, index, prefixo, variantes = {}) {
+export function pickCandidates(profiles, index, prefixo, variantes = {}, { soPorUrl = false } = {}) {
     const vistos = new Set();
     const urlsVistas = new Set();   // fichas sem grupo (Singulair x3) apontam para a mesma bula: paga-se uma vez só
     const out = [];
     for (const p of profiles) {
         const chave = p.substance_group_id || p.id;
-        if (vistos.has(chave)) continue;
+        if (!soPorUrl && vistos.has(chave)) continue;
         const cmed = p.cmed || {};
         const nomes = cmed.product_type === 'generico' ? [cmed.name, cmed.trade_name] : [cmed.trade_name, cmed.name];
         const dica = [cmed.presentation, cmed.concentration, cmed.form, cmed.name].filter(Boolean).join(' ');
