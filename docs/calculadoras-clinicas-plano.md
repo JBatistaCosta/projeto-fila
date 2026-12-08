@@ -379,3 +379,8 @@ Três critérios de classificação (83 calculadoras no total), **com os pesos l
 
 `miopatias-2017` versão 2: para quem atinge o corte de provável (55%), a linha "Subtipo pela árvore de subclassificação" usa a Figura 2 do artigo (lida na imagem da página 7): idade < 18 com pele = dermatomiosite juvenil, sem pele = miosite juvenil que não é DM juvenil (opinião de especialistas); idade ≥ 18 com pele (heliotropo, pápulas ou sinal de Gottron) e fraqueza objetiva (membros superiores, inferiores, flexores do pescoço ou proximal/distal nas pernas) = dermatomiosite, sem fraqueza = dermatomiosite amiopática; sem pele, miosite com corpos de inclusão se (fraqueza dos flexores dos dedos e sem resposta ao tratamento) ou vacúolos com borda na biópsia, senão polimiosite (inclui a miopatia necrosante imunomediada). Dois campos novos, sem pontos: fraqueza dos flexores dos dedos e não melhorou com o tratamento. **A conferir:** a legenda diz "finger flexor weakness and response to treatment: not improved"; foi lida como os dois juntos.
 
+
+## 45. IG em dias no crescimento e campos mais claros, 08/12/2026
+
+- `crescimento-oms` v5: novo campo "Dias além das semanas" (0 a 6) na idade gestacional ao nascer. A correção da prematuridade usa dias exatos (280 − IG em dias; pré-termo = menos de 259 dias, ou seja 36+6 ainda corrige e 37+0 não); a linha "Idade corrigida" mostra a IG de nascimento. Teste: `crescimentoIgDias.test.mjs`.
+- Formulários: campo pode ter `secao` (título que agrupa os campos, ocupa a linha toda); unidade passa a aparecer dentro do campo numérico (à direita) e a faixa permitida vira dica (placeholder). `crescimento-oms` foi reorganizado em Paciente, Medidas de hoje, Perímetro do braço e pregas e Medida anterior.

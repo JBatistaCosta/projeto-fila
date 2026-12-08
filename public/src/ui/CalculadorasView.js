@@ -65,8 +65,8 @@ function htmlCampo(c, estado) {
         return `<label class="calc-item"><input type="checkbox" class="sw" role="switch" data-tom="${(c.pontos || 0) > 0 ? 'risco' : 'ok'}" data-calc-campo="${esc(c.id)}" ${v === true ? 'checked' : ''}> <span class="calc-rot">${esc(c.rotulo)}</span> ${c.pontos ? `<em>${formatarPontos(c.pontos)}</em>` : ''}</label>`;
     }
     if (c.tipo === 'numero') {
-        return `<label class="campo">${esc(c.rotulo)}${c.unidade ? ` (${esc(c.unidade)})` : ''}${c.opcional ? ' <span class="calc-cad">opcional</span>' : ''}${cad}
-            <input inputmode="${casasPermitidas(c) ? 'decimal' : 'numeric'}" autocomplete="off" maxlength="8" data-num="${casasPermitidas(c) ? 'dec' : 'int'}${(c.min ?? 0) < 0 ? 'neg' : ''}" data-calc-campo="${esc(c.id)}" value="${esc(v ?? '')}">${c.dica ? `<small>${esc(c.dica)}</small>` : ''}</label>`;
+        return `<label class="campo">${esc(c.rotulo)}${c.opcional ? ' <span class="calc-cad">opcional</span>' : ''}${cad}
+            <span class="calc-un-wrap"><input inputmode="${casasPermitidas(c) ? 'decimal' : 'numeric'}" autocomplete="off" maxlength="8" data-num="${casasPermitidas(c) ? 'dec' : 'int'}${(c.min ?? 0) < 0 ? 'neg' : ''}" data-calc-campo="${esc(c.id)}" value="${esc(v ?? '')}"${c.min !== undefined || c.max !== undefined ? ` placeholder="${esc([c.min, c.max].filter(x => x !== undefined).join(' a '))}"` : ''}>${c.unidade ? `<span class="calc-un">${esc(c.unidade)}</span>` : ''}</span>${c.dica ? `<small>${esc(c.dica)}</small>` : ''}</label>`;
     }
     if (c.tipo === 'data') {
         return `<label class="campo">${esc(c.rotulo)}${c.opcional ? ' <span class="calc-cad">opcional</span>' : ''}
@@ -79,6 +79,11 @@ function htmlCampo(c, estado) {
     }
     return `<label class="campo">${esc(c.rotulo)}${cad}
         <select data-calc-campo="${esc(c.id)}">${c.padrao === undefined ? '<option value="">Escolha…</option>' : ''}${c.opcoes.map(o => `<option value="${esc(o.valor)}" ${(v ?? c.padrao) === o.valor ? 'selected' : ''}>${esc(o.rotulo)}</option>`).join('')}</select>${c.dica ? `<small>${esc(c.dica)}</small>` : ''}</label>`;
+}
+
+/** Campos em ordem; `secao` no campo abre um título (ocupa a linha toda) para agrupar o formulário. */
+function htmlCampos(campos, estado) {
+    return campos.map(c => (c.secao ? `<h3 class="calc-secao">${esc(c.secao)}</h3>` : '') + htmlCampo(c, estado)).join('');
 }
 
 /** Gráficos das curvas: botões "Escore z" e "Percentis" (a escolha vale até trocar de novo, mesmo com o resultado refeito). */
@@ -140,7 +145,7 @@ export function htmlCalculadora(calc, estado, cfg = null, revisao = null, { semP
         <p class="ajuda">${esc(calc.finalidade)}<br><b>Para quem:</b> ${esc(calc.populacao)}</p>
         ${semPaciente ? '' : `<label class="campo" style="margin-bottom:10px">Paciente (opcional: só preenche idade, sexo, peso e altura; nada é gravado)
             <span style="position:relative;display:block"><input id="calc-paciente" class="busca" placeholder="Buscar paciente cadastrado" autocomplete="off" value="${esc(estado.nomePaciente || '')}"></span></label>`}
-        <div class="grade" id="calc-campos">${calc.campos.map(c => htmlCampo(c, estado)).join('')}</div>
+        <div class="grade" id="calc-campos">${htmlCampos(calc.campos, estado)}</div>
         <div class="linhas" style="margin-top:10px;gap:8px;flex-wrap:wrap">
             <button class="btn prim" type="button" id="calc-calcular">${r.completo ? 'Recalcular' : 'Calcular'}</button>
             <button class="btn" type="button" id="calc-limpar">Limpar</button>
