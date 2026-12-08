@@ -118,3 +118,12 @@ export async function listarAgendamentos(clinicaId, dia) {
 }
 export const marcarAgendamento = (clinicaId, pedido) => chamar('marcarAgendamentoClinica', { clinicaId, ...pedido });
 export const mudarSituacaoAgendamento = (clinicaId, id, dados) => chamar('mudarSituacaoAgendamentoClinica', { clinicaId, id, ...dados });
+
+// ── Expediente, duração padrão e bloqueios (etapa 4b): o administrador grava direto (regras `configClinicaValida` e `bloqueioValido`). ──
+export const salvarConfigClinica = (clinicaId, config) => updateDoc(doc(db, 'clinicas', clinicaId), { config });
+export async function listarBloqueios(clinicaId) {
+    const snap = await getDocs(query(collection(db, 'clinicas', clinicaId, 'bloqueios'), orderBy('dia', 'desc'), limit(200)));
+    return snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+}
+export const criarBloqueio = (clinicaId, uid, b) => addDoc(collection(db, 'clinicas', clinicaId, 'bloqueios'), { ...b, criadoPor: uid, criadoEm: serverTimestamp(), atualizadoEm: serverTimestamp() });
+export const alternarBloqueio = (clinicaId, id, ativo) => updateDoc(doc(db, 'clinicas', clinicaId, 'bloqueios', id), { ativo, atualizadoEm: serverTimestamp() });

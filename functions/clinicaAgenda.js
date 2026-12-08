@@ -82,4 +82,50 @@ function ordenarFila(agendamentos = []) {
 
 const hhmm = (min) => `${String(Math.floor(min / 60)).padStart(2, '0')}:${String(min % 60).padStart(2, '0')}`;
 
-module.exports = { SITUACOES, ATIVAS, TIPOS, TRANSICOES, PAPEIS_PROFISSIONAL, PAPEIS_RECEPCAO, DURACAO_PADRAO_MIN, validarPedido, acharConflito, profissionalPodeAtender, motivoNegado, ordenarFila, hhmm, diaValido };
+// ── Expediente semanal e bloqueios (etapa 4b). Expediente: { '0'..'6': [{ ini, fim }, ...] } em minutos (0 = domingo; o Firestore não aceita lista dentro de lista). Vazio = sem restrição. ──
+const DIAS_SEMANA = ['0', '1', '2', '3', '4', '5', '6'];
+const ALVOS_BLOQUEIO = ['clinica', 'sala', 'profissional'];
+
+/** Limpa o expediente: só intervalos válidos (0 ≤ ini < fim ≤ 1440), até 3 por dia, ordenados e sem sobreposição. */
+function normalizarExpediente(e) {
+    const saida = {};
+    for (const d of DIAS_SEMANA) {
+        const lista = (e && Array.isArray(e[d]) ? e[d] : [])
+            .map((x) => (x && typeof x === 'object' ? { ini: Number(x.ini), fim: Number(x.fim) } : null))
+            .filter((x) => x && Number.isInteger(x.ini) && Number.isInteger(x.fim) && x.ini >= 0 && x.fim <= 1440 && x.ini < x.fim)
+            .sort((a, b) => a.ini - b.ini);
+        const sem = [];
+        for (const x of lista) if (!sem.length || x.ini >= sem[sem.length - 1].fim) sem.push(x);
+        if (sem.length) saida[d] = sem.slice(0, 3);
+    }
+    return saida;
+}
+const temExpediente = (e) => Object.keys(normalizarExpediente(e)).length > 0;
+const diaDaSemana = (dia) => String(new Date(dia + 'T12:00:00Z').getUTCDay());
+
+/** O atendimento cabe inteiro dentro de um período do expediente? Sem expediente definido, sempre cabe. */
+function dentroDoExpediente(expediente, dia, inicioMin, duracaoMin) {
+    const e = normalizarExpediente(expediente);
+    if (!Object.keys(e).length) return true;
+    return (e[diaDaSemana(dia)] || []).some(({ ini, fim }) => inicioMin >= ini && inicioMin + duracaoMin <= fim);
+}
+
+/** Valida um bloqueio de horário (erros em lista). */
+function validarBloqueio(b = {}) {
+    const erros = [];
+    if (!diaValido(b.dia)) erros.push('Informe um dia válido.');
+    if (!ALVOS_BLOQUEIO.includes(b.alvo)) erros.push('Escolha o que será bloqueado.');
+    if (b.alvo !== 'clinica' && !b.alvoId) erros.push(b.alvo === 'sala' ? 'Escolha a sala.' : 'Escolha o profissional.');
+    const ini = Number(b.inicioMin), fim = Number(b.fimMin);
+    if (!Number.isInteger(ini) || !Number.isInteger(fim) || ini < 0 || fim > 1440 || ini >= fim) erros.push('O horário final deve ser depois do inicial.');
+    if (String(b.motivo || '').length > 120) erros.push('Motivo: no máximo 120 caracteres.');
+    return erros;
+}
+
+/** Primeiro bloqueio ativo que atinge o horário (clínica toda, a sala ou o profissional). null = livre. */
+function acharBloqueio(bloqueios = [], { dia, inicioMin, duracaoMin, profissionalUid, salaId }) {
+    return bloqueios.find((b) => b.ativo !== false && b.dia === dia && inicioMin < b.fimMin && b.inicioMin < inicioMin + duracaoMin
+        && (b.alvo === 'clinica' || (b.alvo === 'sala' && salaId && b.alvoId === salaId) || (b.alvo === 'profissional' && b.alvoId === profissionalUid))) || null;
+}
+
+module.exports = { DIAS_SEMANA, ALVOS_BLOQUEIO, normalizarExpediente, temExpediente, dentroDoExpediente, validarBloqueio, acharBloqueio, SITUACOES, ATIVAS, TIPOS, TRANSICOES, PAPEIS_PROFISSIONAL, PAPEIS_RECEPCAO, DURACAO_PADRAO_MIN, validarPedido, acharConflito, profissionalPodeAtender, motivoNegado, ordenarFila, hhmm, diaValido };

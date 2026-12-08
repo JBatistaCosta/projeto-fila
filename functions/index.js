@@ -3929,7 +3929,7 @@ exports.gerenciarMembroClinica = onCall({ region: 'southamerica-east1', cors: AL
         await ref.update({ ativo, atualizadoEm: FieldValue.serverTimestamp() });
         return { ok: true };
     }
-    const v = clinicaMembros.validarMembro({ papeis: d.papeis, registros: d.registros, registro: d.registro, procedimentosHabilitados: d.procedimentosHabilitados, especialidade: d.especialidade, ativo: atual ? atual.ativo : true });
+    const v = clinicaMembros.validarMembro({ papeis: d.papeis, registros: d.registros, registro: d.registro, procedimentosHabilitados: d.procedimentosHabilitados, especialidade: d.especialidade, duracaoMin: d.duracaoMin, ativo: atual ? atual.ativo : true });
     if (!v.ok) throw new HttpsError('invalid-argument', v.erro);
     if (acao === 'atualizar' && clinicaMembros.deixariaSemAdmin(todos, uid, { papeis: v.membro.papeis })) throw new HttpsError('failed-precondition', 'A clínica não pode ficar sem administrador.');
     if (acao === 'adicionar') {
@@ -4053,6 +4053,12 @@ exports.marcarAgendamentoClinica = onCall({ region: 'southamerica-east1', cors: 
     if (!pac.exists || pac.data().arquivado === true) throw new HttpsError('failed-precondition', 'Paciente não encontrado ou arquivado.');
     if (sala && (!sala.exists || sala.data().ativa === false)) throw new HttpsError('failed-precondition', 'Essa sala não está ativa.');
     const duracaoMin = Number(pedido.duracaoMin) || prof.data().duracaoMin || clin.data()?.config?.duracaoPadraoMin || clinicaAgenda.DURACAO_PADRAO_MIN;
+    if (!encaixe) {
+        if (!clinicaAgenda.dentroDoExpediente(clin.data()?.config?.expediente, pedido.dia, Number(pedido.inicioMin), duracaoMin)) throw new HttpsError('failed-precondition', 'Esse horário está fora do expediente da clínica.');
+        const bl = await db.collection('clinicas').doc(clinicaId).collection('bloqueios').where('dia', '==', pedido.dia).get();
+        const b = clinicaAgenda.acharBloqueio(bl.docs.map((x) => x.data()), { dia: pedido.dia, inicioMin: Number(pedido.inicioMin), duracaoMin, profissionalUid: pedido.profissionalUid, salaId: pedido.salaId });
+        if (b) throw new HttpsError('failed-precondition', `Horário bloqueado (${clinicaAgenda.hhmm(b.inicioMin)}–${clinicaAgenda.hhmm(b.fimMin)})${b.motivo ? ': ' + b.motivo : ''}.`);
+    }
     const remarcarDe = String(d.remarcarDe || '');
     const col = db.collection('clinicas').doc(clinicaId).collection('agendamentos');
     const agora = Timestamp.now();

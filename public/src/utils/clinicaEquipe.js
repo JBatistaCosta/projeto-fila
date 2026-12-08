@@ -57,6 +57,7 @@ export function montarPedido(f) {
         registros,
         procedimentosHabilitados: permiteProcedimentos(papeis) ? [...new Set((f.procedimentos || []).filter((p) => PROCEDIMENTOS.includes(p)))] : [],
         especialidade: so(f.especialidade).slice(0, 80),
+        duracaoMin: so(f.duracaoMin) === '' ? null : Number(so(f.duracaoMin)),
     };
 }
 
@@ -70,6 +71,7 @@ export function validarPedido(p, { novo = false, email = '' } = {}) {
         if (!r || !r.numero) erros.push(`Informe o número do ${c}.`);
         else if (!UFS.includes(r.uf)) erros.push(`Escolha a UF do ${c}.`);
     }
+    if (p.duracaoMin != null && (!Number.isInteger(p.duracaoMin) || p.duracaoMin < 5 || p.duracaoMin > 480)) erros.push('A duração padrão deve ficar entre 5 e 480 minutos.');
     return erros;
 }
 

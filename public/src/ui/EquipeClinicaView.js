@@ -56,6 +56,7 @@ export function htmlFormMembro(m = {}, { novo = false } = {}) {
                 <select id="r-${c}-uf" aria-label="UF do ${c}"><option value="">UF</option>${UFS.map((u) => `<option ${regs[c]?.uf === u ? 'selected' : ''}>${u}</option>`).join('')}</select>
             </div>`).join('')}
             <label class="eq-campo">Especialidade <small>(opcional)</small><input id="f-esp" maxlength="80" value="${esc(m.especialidade || '')}"></label>
+            <label class="eq-campo">Duração padrão do atendimento em minutos <small>(opcional; vazio = a da clínica)</small><input id="f-dur" data-num="int" inputmode="numeric" placeholder="Ex.: 30" value="${esc(m.duracaoMin ?? '')}"></label>
         </section>
         <section id="f-bloco-proc"><h3>Procedimentos que pode registrar</h3>
             <div class="eq-atalhos"><button type="button" class="btn" data-proc-todos="1">Marcar todos</button> <button type="button" class="btn" data-proc-todos="0">Limpar</button></div>
@@ -70,7 +71,7 @@ export function lerFormMembro(raiz) {
     const papeis = [...raiz.querySelectorAll('[data-papel]:checked')].map((c) => c.dataset.papel);
     const registros = Object.fromEntries(CONSELHOS.map((c) => [c, { numero: v(`r-${c}-numero`), uf: v(`r-${c}-uf`) }]));
     return {
-        email: v('f-email'), papeis, registros, especialidade: v('f-esp'),
+        email: v('f-email'), papeis, registros, especialidade: v('f-esp'), duracaoMin: v('f-dur'),
         procedimentos: [...raiz.querySelectorAll('[data-proc]:checked')].map((c) => c.dataset.proc),
     };
 }
