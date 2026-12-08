@@ -254,6 +254,18 @@ Cada PR: docs em `docs/`, linha no `AGENTS.md`, testes (`node --test ...` e regr
 - **Ainda não existe**: tela de administração (equipe, registro profissional, procedimentos); papéis nas outras coleções (virão com salas, pacientes e agenda). Lista de procedimentos e registros profissionais: **a conferir**.
 - **Para usar**: publicar regras + Functions, e o SuperAdmin chamar `criarClinica` (a tela entra na etapa 1b).
 
+## 12. Marcação, agenda e fila de atendimento (lógica e decisões de 08/12/2026)
+
+**Marcação**: pedido vai a uma Function com transação que confere (1) sala livre, (2) profissional livre, (3) expediente e bloqueios, (4) profissional habilitado ao tipo de sala/procedimento; só então grava com situação `agendado`. Remarcar/cancelar usam a mesma Function (histórico do horário antigo mantido). Cliente não grava horário direto.
+
+**Situações**: `agendado → confirmado → chegou → em_atendimento → atendido`; saídas `faltou`, `cancelado`, `remarcado`. Cada mudança grava quem e quando. Atendente: marcar, confirmar, chegada, falta, remarcar, cancelar. Profissional: `em_atendimento` e `atendido`.
+
+**Fila**: nasce no "chegou"; ordenada pela hora marcada, com tempo de espera; cada profissional chama o próximo da própria fila. Atraso: a atendente decide a ordem (o sistema só avisa). Prioridade (idoso, gestante etc.) é marca manual. Técnico/enfermeiro veem a fila de procedimentos do dia; médico só a dele; atendente vê tudo sem dado clínico.
+
+**Decisões do João**:
+1. Chamada por painel de TV: **depois**.
+2. Duração padrão da consulta **20 min, configurável** (por clínica e por profissional: `config.duracaoPadraoMin` e `membros/{uid}.duracaoMin`).
+3. **Entrada na fila sem marcação prévia** (encaixe/demanda espontânea): permitida. A atendente adiciona o paciente direto na fila; a Function cria um agendamento "sem horário" (`tipo: 'encaixe'`, `semHorario: true`, situação já `chegou`, hora de chegada = hora de entrada), que fica no fim da fila do profissional por ordem de chegada. Não ocupa sala até ser chamado; ao chamar, a Function confere sala e profissional livres. Aparece nos relatórios como encaixe.
 ## 13. Etapa 1b entregue (tela da equipe)
 
 - Página `public/clinica.html` + `public/src/clinicaApp.js` (link "Clínica" no topo da Prescrição). Serviço `services/clinicaService.js` (lê `clinicas/{id}` e `membros`; grava só pelas Functions). Lógica em `utils/clinicaEquipe.js` (espelha `functions/clinicaMembros.js`; teste de paridade) e HTML em `ui/EquipeClinicaView.js`.
