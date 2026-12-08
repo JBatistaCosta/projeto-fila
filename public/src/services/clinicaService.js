@@ -49,3 +49,60 @@ export async function atualizarSala(clinicaId, id, sala) {
     await updateDoc(doc(db, 'clinicas', clinicaId, 'salas', id), { ...sala, atualizadoEm: serverTimestamp() });
 }
 export const alternarSala = (clinicaId, id, ativa) => atualizarSala(clinicaId, id, { ativa });
+
+// ── Pacientes (etapa 3a): identificação e contato. Dado clínico (peso, alergias...) NÃO é gravado aqui (etapa 3b). ──
+import { query, where, limit, orderBy } from 'https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js';
+import { normalizarPaciente, nascimentoDoTermo, buscarPacientes, acharDuplicatas } from '../utils/pacientesMedico.js';
+import { chavesIndice, chavesConsulta, MAX_CANDIDATOS } from '../utils/indiceBusca.js';
+
+const pacientesRef = (clinicaId) => collection(db, 'clinicas', clinicaId, 'pacientes');
+// Campos clínicos que o normalizador do módulo do médico também devolve: ficam de fora do cadastro da clínica.
+const CAMPOS_CLINICOS = ['weight', 'pesoData', 'height', 'alturaData', 'medidas', 'allergies', 'dadosClinicos', 'usoContinuo'];
+
+/** Só a identificação/contato, normalizada, pronta para gravar. */
+export function identificacaoDoPaciente(dados) {
+    const n = normalizarPaciente(dados);
+    CAMPOS_CLINICOS.forEach((k) => delete n[k]);
+    return n;
+}
+
+/** Candidatos pelo índice de busca (até 200) e depois o filtro/ordem do módulo do médico. */
+export async function buscarPacientesClinica(clinicaId, termo, { arquivados = false, minLetras, minDigitos } = {}) {
+    const chaves = chavesConsulta(termo, nascimentoDoTermo(termo));
+    if (!chaves.length) return { pacientes: [], truncado: false };
+    const snap = await getDocs(query(pacientesRef(clinicaId), where('buscaChaves', 'array-contains-any', chaves), limit(MAX_CANDIDATOS + 1)));
+    const docs = snap.docs.slice(0, MAX_CANDIDATOS).map((d) => ({ id: d.id, ...d.data() }));
+    return { pacientes: buscarPacientes(docs, termo, { arquivados, minLetras, minDigitos }), truncado: snap.docs.length > MAX_CANDIDATOS };
+}
+
+/** Possíveis duplicados (mesmo CPF/CNS/nome) entre os candidatos do nome digitado. */
+export async function duplicadosClinica(clinicaId, dados, ignorarId = '') {
+    const { pacientes } = await buscarPacientesClinica(clinicaId, dados.name || '', { arquivados: true, minLetras: 2 });
+    return acharDuplicatas(pacientes, dados, ignorarId);
+}
+
+/** Cria (sem id) ou atualiza (com id). `atualizadoPor`/`criadoPor` = o próprio usuário (as regras exigem; o gatilho do servidor registra no log). */
+export async function salvarPacienteClinica(clinicaId, uid, dados, id = null) {
+    const limpo = identificacaoDoPaciente(dados);
+    const corpo = { ...limpo, buscaChaves: chavesIndice(limpo), atualizadoPor: uid, atualizadoEm: serverTimestamp() };
+    if (id) { await updateDoc(doc(db, 'clinicas', clinicaId, 'pacientes', id), corpo); return id; }
+    const ref = await addDoc(pacientesRef(clinicaId), { ...corpo, criadoPor: uid, criadoEm: serverTimestamp() });
+    return ref.id;
+}
+
+export const arquivarPacienteClinica = (clinicaId, uid, id, arquivado) =>
+    updateDoc(doc(db, 'clinicas', clinicaId, 'pacientes', id), { arquivado, atualizadoPor: uid, atualizadoEm: serverTimestamp() });
+
+export async function lerPacienteClinica(clinicaId, id) {
+    const s = await getDoc(doc(db, 'clinicas', clinicaId, 'pacientes', id));
+    return s.exists() ? { id, ...s.data() } : null;
+}
+
+/** Avisa o servidor que a ficha foi aberta (vira linha do log). Falha nunca impede abrir a ficha. */
+export const registrarAbertura = (clinicaId, pacienteId) => chamar('registrarAberturaPacienteClinica', { clinicaId, pacienteId }).catch((e) => console.warn('[Clínica] log de abertura:', e));
+
+/** Últimas linhas do log de acessos (só o admin consegue ler). */
+export async function listarAcessos(clinicaId, n = 100) {
+    const snap = await getDocs(query(collection(db, 'clinicas', clinicaId, 'acessos'), orderBy('em', 'desc'), limit(n)));
+    return snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+}

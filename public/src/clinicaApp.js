@@ -4,14 +4,17 @@ import { onAuthStateChanged, signOut } from 'https://www.gstatic.com/firebasejs/
 import { Toast } from './ui/toast.js';
 import { perguntar, avisarErro } from './ui/dialogos.js';
 import { ligarCamposNumericos } from './ui/padroesCampos.js';
-import { carregarPerfilClinica, carregarClinica, criarClinica, gerenciarMembro, listarSalas, criarSala, atualizarSala, alternarSala } from './services/clinicaService.js';
+import { carregarPerfilClinica, carregarClinica, criarClinica, gerenciarMembro, listarSalas, criarSala, atualizarSala, alternarSala, buscarPacientesClinica, duplicadosClinica, salvarPacienteClinica, arquivarPacienteClinica, lerPacienteClinica, registrarAbertura, listarAcessos } from './services/clinicaService.js';
+import { htmlPacientes, htmlFicha, htmlAcessos } from './ui/PacientesClinicaView.js';
+import { abrirPainelPaciente } from './ui/PainelPaciente.js';
+import { buscaPacienteValida, MINIMOS_ABA, validarPaciente } from './utils/pacientesMedico.js';
 import { htmlEquipe, htmlFormMembro, lerFormMembro, ajustarFormMembro, htmlSemClinica } from './ui/EquipeClinicaView.js';
 import { montarPedido, validarPedido, ehAdmin } from './utils/clinicaEquipe.js';
 import { htmlSalas, htmlFormSala, lerFormSala, ajustarFormSala } from './ui/SalasClinicaView.js';
 import { normalizarSala, validarSala } from './utils/clinicaSalas.js';
 
 const el = (id) => document.getElementById(id);
-const app = { user: null, perfil: null, clinica: null, pagina: 1, salas: [], paginaSalas: 1 };
+const app = { user: null, perfil: null, clinica: null, pagina: 1, salas: [], paginaSalas: 1, termo: '', resultado: null, truncado: false, erroBusca: '', paginaPac: 1, acessos: [], paginaAcessos: 1 };
 ligarCamposNumericos();
 
 const msgErro = (e) => (e && e.message ? String(e.message).replace(/^.*?:\s*/, '') : 'Não foi possível concluir. Tente de novo.');
@@ -19,6 +22,8 @@ const msgErro = (e) => (e && e.message ? String(e.message).replace(/^.*?:\s*/, '
 async function recarregar() {
     app.clinica = await carregarClinica(app.perfil.clinicaId, app.user.uid);
     app.salas = app.clinica ? await listarSalas(app.clinica.id).catch((e) => { console.warn('[Clínica] salas:', e); return []; }) : [];
+    app.acessos = [];
+    if (app.clinica && (ehAdmin(app.clinica.eu) || app.perfil.superAdmin)) app.acessos = await listarAcessos(app.clinica.id).catch((e) => { console.warn('[Clínica] acessos:', e); return []; });
     desenhar();
 }
 
@@ -31,7 +36,16 @@ function desenhar() {
     }
     const souAdmin = ehAdmin(app.clinica.eu) || app.perfil.superAdmin;
     raiz.innerHTML = htmlEquipe({ clinica: app.clinica, membros: app.clinica.membros, euUid: app.user.uid, souAdmin, pagina: app.pagina })
+        + htmlPacientes({ resultado: app.resultado, termo: app.termo, pagina: app.paginaPac, truncado: app.truncado, erro: app.erroBusca })
+        + (souAdmin ? htmlAcessos({ linhas: app.acessos, nomes: Object.fromEntries(app.clinica.membros.map((m) => [m.uid, m.nome || m.email])), pagina: app.paginaAcessos }) : '')
         + htmlSalas({ salas: app.salas, souAdmin, pagina: app.paginaSalas });
+    const caixa = el('busca-paciente');
+    caixa?.addEventListener('keydown', (ev) => { if (ev.key === 'Enter') buscar(caixa.value); });
+    el('btn-buscar-paciente')?.addEventListener('click', () => buscar(caixa.value));
+    el('btn-novo-paciente')?.addEventListener('click', () => cadastrarPaciente(caixa?.value || ''));
+    raiz.querySelectorAll('[data-abrir-paciente]').forEach((b) => b.addEventListener('click', () => abrirFicha(b.dataset.abrirPaciente)));
+    raiz.querySelectorAll('[data-pag-pac]').forEach((b) => b.addEventListener('click', () => { app.paginaPac = Number(b.dataset.pagPac); desenhar(); }));
+    raiz.querySelectorAll('[data-pag-acessos]').forEach((b) => b.addEventListener('click', () => { app.paginaAcessos = Number(b.dataset.pagAcessos); desenhar(); }));
     raiz.querySelectorAll('[data-pag]').forEach((b) => b.addEventListener('click', () => { app.pagina = Number(b.dataset.pag); desenhar(); }));
     el('btn-add-membro')?.addEventListener('click', () => abrirFormulario());
     raiz.querySelectorAll('[data-editar]').forEach((b) => b.addEventListener('click', () => abrirFormulario(app.clinica.membros.find((m) => m.uid === b.dataset.editar))));
@@ -42,6 +56,65 @@ function desenhar() {
     raiz.querySelectorAll('[data-reativar-sala]').forEach((b) => b.addEventListener('click', () => mudarSala(b.dataset.reativarSala, true)));
     raiz.querySelectorAll('[data-desativar]').forEach((b) => b.addEventListener('click', () => mudarAtivo(b.dataset.desativar, false)));
     raiz.querySelectorAll('[data-reativar]').forEach((b) => b.addEventListener('click', () => mudarAtivo(b.dataset.reativar, true)));
+}
+
+async function buscar(termo) {
+    app.termo = termo; app.paginaPac = 1; app.erroBusca = '';
+    if (!buscaPacienteValida(termo, MINIMOS_ABA)) { app.resultado = null; app.erroBusca = 'Digite pelo menos 3 letras, 6 números (CPF/CNS) ou uma data de nascimento.'; desenhar(); return; }
+    try {
+        const r = await buscarPacientesClinica(app.clinica.id, termo, MINIMOS_ABA);
+        app.resultado = r.pacientes; app.truncado = r.truncado;
+    } catch (e) { console.error(e); app.resultado = null; app.erroBusca = 'Não foi possível buscar agora. Tente de novo.'; }
+    desenhar();
+    el('busca-paciente')?.focus();
+}
+
+/** Grava (cria ou atualiza). Antes de criar, avisa de possível duplicado e o usuário decide. */
+async function gravarPaciente(dados, existente) {
+    const problemas = validarPaciente(dados);
+    if (problemas.length) throw new Error(problemas[0]);
+    const completo = existente ? { ...existente, ...dados } : dados;   // campos que o painel não mostra (passaporte etc.) ficam como estavam
+    if (!existente) {
+        const iguais = await duplicadosClinica(app.clinica.id, completo).catch(() => []);
+        if (iguais.length) {
+            const nomes = iguais.slice(0, 3).map((x) => `${x.p.name} (${x.motivo})`).join('; ');
+            const ok = await perguntar('Possível paciente repetido', `Já existe cadastro parecido (${nomes}). Cadastrar mesmo assim?`, { confirmar: 'Cadastrar mesmo assim' });
+            if (!ok) return null;
+        }
+    }
+    const id = await salvarPacienteClinica(app.clinica.id, app.user.uid, completo, existente?.id || null);
+    return { id, ...completo };
+}
+
+function cadastrarPaciente(nome) {
+    abrirPainelPaciente({
+        nome, clinico: false, textoSalvar: 'Salvar',
+        salvar: (dados) => gravarPaciente(dados, null),
+        aoSalvar: (p) => { Toast.show('Paciente cadastrado.', 'success'); app.termo = p.name; buscar(p.name); },
+    });
+}
+
+async function abrirFicha(id) {
+    let p;
+    try { p = await lerPacienteClinica(app.clinica.id, id); } catch (e) { avisarErro('Não foi possível abrir', msgErro(e)); return; }
+    if (!p) { avisarErro('Paciente não encontrado', 'O cadastro pode ter sido removido.'); return; }
+    registrarAbertura(app.clinica.id, id);   // entra no log de acessos (falha não impede a leitura)
+    const r = await window.Swal.fire({
+        title: 'Ficha do paciente', html: htmlFicha(p), showCancelButton: true, showDenyButton: true, width: 560,
+        confirmButtonText: 'Editar', denyButtonText: p.arquivado ? 'Reativar' : 'Arquivar', cancelButtonText: 'Fechar',
+    });
+    if (r.isConfirmed) {
+        abrirPainelPaciente({
+            inicial: p, clinico: false, titulo: 'Editar paciente', textoSalvar: 'Salvar alterações',
+            salvar: (dados) => gravarPaciente(dados, p),
+            aoSalvar: () => { Toast.show('Cadastro salvo.', 'success'); if (app.termo) buscar(app.termo); },
+        });
+    } else if (r.isDenied) {
+        const ok = await perguntar(p.arquivado ? 'Reativar cadastro?' : 'Arquivar cadastro?', p.arquivado ? 'O paciente volta a aparecer nas buscas.' : 'O paciente deixa de aparecer nas buscas comuns. Nada é apagado.', { confirmar: p.arquivado ? 'Reativar' : 'Arquivar', perigo: !p.arquivado });
+        if (!ok) return;
+        try { await arquivarPacienteClinica(app.clinica.id, app.user.uid, id, !p.arquivado); Toast.show('Cadastro atualizado.', 'success'); if (app.termo) await buscar(app.termo); }
+        catch (e) { avisarErro('Não foi possível alterar', msgErro(e)); }
+    }
 }
 
 async function aoCriarClinica() {

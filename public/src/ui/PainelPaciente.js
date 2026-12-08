@@ -19,8 +19,12 @@ export function fecharPainelPaciente() { document.getElementById(ID)?.remove(); 
  * @param {(dados:object)=>Promise<object|null>} o.salvar devolve o paciente salvo, ou null se o médico desistiu (ex.: duplicado)
  * @param {(paciente:object)=>void} o.aoSalvar
  * @param {()=>void} [o.aoFechar] fechou sem salvar (✕, Cancelar, Esc ou clique fora)
+ * @param {object} [o.inicial] paciente existente (edição da ficha da clínica): preenche os campos
+ * @param {string} [o.titulo] título do painel (padrão "Cadastrar paciente")
+ * @param {string} [o.textoSalvar] texto do botão (padrão "Salvar e usar")
+ * @param {boolean} [o.clinico] false esconde peso, altura e alergias (cadastro da clínica: dado clínico fica fora; etapa 3b)
  */
-export function abrirPainelPaciente({ nome = '', salvar, aoSalvar, aoFechar = () => {} }) {
+export function abrirPainelPaciente({ nome = '', salvar, aoSalvar, aoFechar = () => {}, inicial = null, titulo = 'Cadastrar paciente', textoSalvar = 'Salvar e usar', clinico = true }) {
     fecharPainelPaciente();
     const fundo = document.createElement('div');
     fundo.id = ID + '-fundo';
@@ -28,39 +32,40 @@ export function abrirPainelPaciente({ nome = '', salvar, aoSalvar, aoFechar = ()
     const painel = document.createElement('aside');
     painel.id = ID;
     painel.setAttribute('role', 'dialog');
-    painel.setAttribute('aria-label', 'Cadastrar paciente');
+    painel.setAttribute('aria-label', titulo);
     painel.style.cssText = 'position:fixed;top:0;right:0;bottom:0;width:min(440px,100vw);background:#fff;z-index:100001;box-shadow:-8px 0 24px rgba(0,0,0,.2);display:flex;flex-direction:column;font-family:inherit';
+    const ini = inicial || {};
     const campo = (id, rotulo, valor = '', extra = '') => `<label class="campo">${rotulo}<input id="pp-${id}" value="${esc(valor)}" autocomplete="off" ${extra}></label>`;
     painel.innerHTML = `
         <div style="display:flex;justify-content:space-between;align-items:center;padding:12px 16px;border-bottom:1px solid #e2e8f0">
-            <b style="font-size:15px">Cadastrar paciente</b>
+            <b style="font-size:15px">${esc(titulo)}</b>
             <button type="button" class="btn" id="pp-fechar" aria-label="Fechar">✕</button>
         </div>
         <div style="padding:14px 16px;overflow:auto;flex:1">
             <div class="grade">
-                <div class="largo">${campo('name', 'Nome completo *', nome)}</div>
-                <label class="campo">Nascimento<input id="pp-birth" type="date"></label>
-                <label class="campo">Sexo<select id="pp-gender">${['', 'Masculino', 'Feminino', 'Indeterminado'].map(g => `<option value="${g}">${g || 'Selecione'}</option>`).join('')}</select></label>
-                <div class="largo">${campo('mae', 'Nome da mãe (ajuda a separar homônimos)')}</div>
-                ${campo('cpf', 'CPF', '', 'inputmode="numeric" placeholder="000.000.000-00"')}
-                ${campo('cns', 'CNS (cartão SUS)', '', 'inputmode="numeric"')}
-                ${campo('email', 'E-mail (para enviar documentos)', '', 'type="email" placeholder="paciente@exemplo.com" autocomplete="off"')}
-                ${campo('weight', 'Peso (kg)', '', 'inputmode="decimal" data-num="dec"')}
+                <div class="largo">${campo('name', 'Nome completo *', ini.name ?? nome)}</div>
+                <label class="campo">Nascimento<input id="pp-birth" type="date" value="${esc(ini.birthdate || '')}"></label>
+                <label class="campo">Sexo<select id="pp-gender">${['', 'Masculino', 'Feminino', 'Indeterminado'].map(g => `<option value="${g}" ${g === (ini.gender || '') ? 'selected' : ''}>${g || 'Selecione'}</option>`).join('')}</select></label>
+                <div class="largo">${campo('mae', 'Nome da mãe (ajuda a separar homônimos)', ini.nomeMae)}</div>
+                ${campo('cpf', 'CPF', ini.cpf, 'inputmode="numeric" placeholder="000.000.000-00"')}
+                ${campo('cns', 'CNS (cartão SUS)', ini.cns, 'inputmode="numeric"')}
+                ${campo('email', 'E-mail (para enviar documentos)', ini.email, 'type="email" placeholder="paciente@exemplo.com" autocomplete="off"')}
+                ${clinico ? `${campo('weight', 'Peso (kg)', '', 'inputmode="decimal" data-num="dec"')}
                 ${campo('height', 'Altura (cm)', '', 'inputmode="decimal" data-num="dec"')}
-                <div class="largo">${campo('allergies', 'Alergias', '', 'placeholder="Ex.: dipirona, penicilina" style="color:#b91c1c;font-weight:600"')}</div>
+                <div class="largo">${campo('allergies', 'Alergias', '', 'placeholder="Ex.: dipirona, penicilina" style="color:#b91c1c;font-weight:600"')}</div>` : ''}
             </div>
-            <details style="margin-top:10px"><summary style="cursor:pointer;font-size:12px;font-weight:700;color:#1d4ed8">Telefone, endereço e contato de recado (opcional)</summary>
-                <div class="grade" style="margin-top:8px">${htmlCamposContato('pp')}${htmlCamposEndereco('pp')}</div>
+            <details style="margin-top:10px" ${inicial ? 'open' : ''}><summary style="cursor:pointer;font-size:12px;font-weight:700;color:#1d4ed8">Telefone, endereço e contato de recado (opcional)</summary>
+                <div class="grade" style="margin-top:8px">${htmlCamposContato('pp', ini)}${htmlCamposEndereco('pp', ini.enderecoDet, ini.address)}</div>
             </details>
-            <p class="ajuda">Só o nome é obrigatório. Dá para completar depois na aba Pacientes.</p>
+            <p class="ajuda">${inicial ? 'Só o nome é obrigatório.' : 'Só o nome é obrigatório. Dá para completar depois na aba Pacientes.'}</p>
         </div>
         <div style="display:flex;gap:8px;padding:12px 16px;border-top:1px solid #e2e8f0">
-            <button type="button" class="btn prim" id="pp-salvar">Salvar e usar</button>
+            <button type="button" class="btn prim" id="pp-salvar">${esc(textoSalvar)}</button>
             <button type="button" class="btn" id="pp-cancelar">Cancelar</button>
         </div>`;
     document.body.append(fundo, painel);
     const q = (id) => painel.querySelector('#pp-' + id);
-    ligarBuscaAlergia(q('allergies'));
+    if (clinico) ligarBuscaAlergia(q('allergies'));
     aprimorarCampoData(q('birth'), { nascimento: true, mostrarIdade: true });
     [['cpf', 'cpf'], ['cns', 'cns']].forEach(([id, tipo]) => ligarMascara(q(id), tipo));
     ligarCamposEndereco(painel, 'pp');
@@ -72,7 +77,8 @@ export function abrirPainelPaciente({ nome = '', salvar, aoSalvar, aoFechar = ()
     q('salvar').onclick = async () => {
         const dados = {
             name: q('name').value, birthdate: q('birth').value, gender: q('gender').value, nomeMae: q('mae').value, cpf: q('cpf').value, cns: q('cns').value,
-            ...lerContatoDosCampos(painel, 'pp'), enderecoDet: lerEnderecoDosCampos(painel, 'pp'), email: q('email').value, weight: q('weight').value, height: q('height').value, allergies: q('allergies').value,
+            ...lerContatoDosCampos(painel, 'pp'), enderecoDet: lerEnderecoDosCampos(painel, 'pp'), email: q('email').value,
+            ...(clinico ? { weight: q('weight').value, height: q('height').value, allergies: q('allergies').value } : {}),
         };
         const dataRuim = primeiraDataInvalida(painel);
         if (dataRuim) return Toast.error(dataRuim);
