@@ -16,6 +16,11 @@ export function chaveAtivoDoItem(item) {
     return ids.length === 1 ? ids[0] : null;
 }
 
+// Palavras do catálogo que NÃO identificam o remédio: sais/contra-íons ("cloridrato de X" vira "cloridrato" + "X") e excipientes comuns.
+const IGNORAR = new Set(['cloridrato', 'bromidrato', 'sulfato', 'maleato', 'fosfato', 'acetato', 'besilato', 'tartarato', 'succinato', 'fumarato',
+    'citrato', 'mesilato', 'sodico', 'potassico', 'calcico', 'magnesico', 'macrogol', 'manitol', 'lactose', 'celulose', 'amido', 'talco', 'povidona',
+    'agua', 'agua para injetaveis', 'dioxido de titanio', 'estearato de magnesio']);
+
 /** Texto do cabeçalho da bula: do início até "COMPOSIÇÃO" (máx. 1.500 caracteres). */
 export function cabecalhoDaBula(texto) {
     const t = String(texto || '').slice(0, 6000);
@@ -32,7 +37,7 @@ export function ativosDoCabecalho(cabecalho, catalogo) {
     const achados = [];
     for (const e of catalogo || []) {
         const n = normalizeText(e?.nome);
-        if (n.length >= 4 && alvo.includes(` ${n} `)) achados.push({ nome: e.nome, n });
+        if (n.length >= 4 && !IGNORAR.has(n) && alvo.includes(` ${n} `)) achados.push({ nome: e.nome, n });
     }
     return achados.filter((a) => !achados.some((b) => b !== a && b.n.length > a.n.length && ` ${b.n} `.includes(` ${a.n} `))).map((a) => a.nome);
 }
