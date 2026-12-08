@@ -29,10 +29,10 @@ for (;;) {
 }
 
 // perfis do catálogo
-let nPerfis = 0, comTexto = 0, soIndice = 0, semBula = 0; last = null;
+let nPerfis = 0, comAnvisa = 0, comAnvisaSemBulasmed = 0, comTexto = 0, soIndice = 0, semBula = 0; last = null;
 const semBulaPorNome = new Map(); const bulasUsadas = new Set(); const faltamTexto = new Map(); const urlDe = new Map();
 for (;;) {
-    let q = db.collection('medication_profiles').orderBy('__name__').limit(500).select('cmed.name', 'cmed.trade_name', 'cmed.product_type', 'cmed.presentation', 'cmed.concentration', 'cmed.form');
+    let q = db.collection('medication_profiles').orderBy('__name__').limit(500).select('cmed.name', 'cmed.trade_name', 'cmed.product_type', 'cmed.presentation', 'cmed.concentration', 'cmed.form', 'cmed.registro_anvisa');
     if (last) q = q.startAfter(last);
     const s = await q.get(); if (s.empty) break;
     for (const d of s.docs) {
@@ -41,6 +41,10 @@ for (;;) {
         const dica = [c.presentation, c.concentration, c.form, c.name].filter(Boolean).join(' ');
         const url = bulasmedUrlPorApresentacao(BULASMED_INDEX, BULASMED_VARIANTES, BULASMED_PREFIXO, nomes, dica);
         const id = url && bulaIdFromUrl(url, BULASMED_PREFIXO);
+        const reg = String(c.registro_anvisa ?? '').replace(/\D/g, '');
+        const temAnvisa = reg.length >= 9 && guardadas.has(`anvisa_reg_${reg.slice(0, 9)}`);
+        if (temAnvisa) comAnvisa++;
+        if (temAnvisa && !(id && guardadas.has(id))) comAnvisaSemBulasmed++;
         if (id && guardadas.has(id)) { comTexto++; bulasUsadas.add(id); }
         else if (id) { soIndice++; (faltamTexto.get(id) || faltamTexto.set(id, []).get(id)).push(String(c.trade_name || c.name || '?')); urlDe.set(id, url); }
         else { semBula++; const n = String(c.name || c.trade_name || '?').toUpperCase(); semBulaPorNome.set(n, (semBulaPorNome.get(n) || 0) + 1); }
@@ -67,6 +71,7 @@ const md = [
     `- Perfis do catálogo CMED: **${nPerfis}**`,
     `- Perfis com bula guardada: **${comTexto}** (${pct(comTexto)}), usando ${bulasUsadas.size} bulas diferentes`,
     `- Perfis com bula no índice mas ainda sem texto guardado (falta coletar ou deu 404): **${soIndice}** (${pct(soIndice)})`,
+    `- Perfis com bula da ANVISA (PDF importado, ligada pelo registro): **${comAnvisa}** (${pct(comAnvisa)}); destes, **${comAnvisaSemBulasmed}** não tinham bula do BulasMed`,
     `- Bulas DIFERENTES que faltam guardar (várias apresentações dividem a mesma bula): **${faltamTexto.size}**`,
     `- Perfis sem bula no índice do BulasMed: **${semBula}** (${pct(semBula)})`,
     '',
@@ -80,4 +85,4 @@ const md = [
     '',
 ].join('\n');
 writeFileSync(a.saida, md);
-console.log(md.split('\n').slice(0, 11).join('\n'));
+console.log(md.split('\n').slice(0, 12).join('\n'));
