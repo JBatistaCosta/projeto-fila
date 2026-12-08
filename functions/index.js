@@ -2,7 +2,7 @@ const { onDocumentUpdated, onDocumentCreated, onDocumentWritten } = require("fir
 const { onObjectFinalized } = require("firebase-functions/v2/storage");
 const { onRequest, onCall, HttpsError } = require("firebase-functions/v2/https");
 const { initializeApp } = require("firebase-admin/app");
-const { getFirestore, FieldValue } = require("firebase-admin/firestore");
+const { getFirestore, FieldValue, Timestamp } = require("firebase-admin/firestore");
 const { getStorage } = require("firebase-admin/storage");
 const textToSpeech = require('@google-cloud/text-to-speech');
 const logger = require("firebase-functions/logger");
@@ -4018,4 +4018,99 @@ exports.salvarDadosClinicosPaciente = onCall({ region: 'southamerica-east1', cor
     await db.doc(`clinicas/${ctx.clinicaId}/pacientes/${ctx.pacienteId}`).update({ temAlergia: clinicaClinico.temAlergia(dados.alergias) });
     await logClinico(db, ctx, request.auth.uid, 'editou_clinico');
     return { ok: true, ...dados };
+});
+
+// Agenda e fila (etapa 4). O cliente nunca grava em clinicas/{c}/agendamentos: tudo passa por estas Functions, com transação.
+// Horário = dia 'AAAA-MM-DD' + minutos desde 00:00 (hora local da clínica). Lógica pura em functions/clinicaAgenda.js.
+const clinicaAgenda = require("./clinicaAgenda.js");
+async function membroAgendaOuErro(db, request) {
+    if (!request.auth) throw new HttpsError('unauthenticated', 'Entre na sua conta.');
+    const clinicaId = String(request.data?.clinicaId || '');
+    if (!clinicaId) throw new HttpsError('invalid-argument', 'Pedido inválido.');
+    const eu = await db.doc(`clinicas/${clinicaId}/membros/${request.auth.uid}`).get();
+    if (!eu.exists || eu.data().ativo !== true) throw new HttpsError('permission-denied', 'Você não faz parte desta clínica.');
+    return { clinicaId, papeis: Array.isArray(eu.data().papeis) ? eu.data().papeis : [] };
+}
+
+exports.marcarAgendamentoClinica = onCall({ region: 'southamerica-east1', cors: ALLOWED_CORS_ORIGINS }, async (request) => {
+    const db = getFirestore();
+    const { clinicaId, papeis } = await membroAgendaOuErro(db, request);
+    if (!papeis.some((p) => clinicaAgenda.PAPEIS_RECEPCAO.includes(p))) throw new HttpsError('permission-denied', 'Só a recepção ou o administrador marca horários.');
+    const d = request.data || {};
+    const pedido = { tipo: String(d.tipo || ''), pacienteId: String(d.pacienteId || ''), profissionalUid: String(d.profissionalUid || ''), salaId: String(d.salaId || ''),
+        dia: String(d.dia || ''), inicioMin: d.inicioMin, duracaoMin: d.duracaoMin, observacao: String(d.observacao || '').trim() };
+    const erros = clinicaAgenda.validarPedido({ ...pedido, duracaoMin: pedido.duracaoMin ?? clinicaAgenda.DURACAO_PADRAO_MIN });
+    if (erros.length) throw new HttpsError('invalid-argument', erros[0]);
+    const encaixe = pedido.tipo === 'encaixe';
+    const [prof, pac, clin, sala] = await Promise.all([
+        db.doc(`clinicas/${clinicaId}/membros/${pedido.profissionalUid}`).get(),
+        db.doc(`clinicas/${clinicaId}/pacientes/${pedido.pacienteId}`).get(),
+        db.doc(`clinicas/${clinicaId}`).get(),
+        pedido.salaId ? db.doc(`clinicas/${clinicaId}/salas/${pedido.salaId}`).get() : Promise.resolve(null),
+    ]);
+    if (!prof.exists || prof.data().ativo !== true) throw new HttpsError('failed-precondition', 'Esse profissional não está ativo na clínica.');
+    if (!clinicaAgenda.profissionalPodeAtender(prof.data(), pedido.tipo)) throw new HttpsError('failed-precondition', 'Esse profissional não está habilitado para este tipo de atendimento.');
+    if (!pac.exists || pac.data().arquivado === true) throw new HttpsError('failed-precondition', 'Paciente não encontrado ou arquivado.');
+    if (sala && (!sala.exists || sala.data().ativa === false)) throw new HttpsError('failed-precondition', 'Essa sala não está ativa.');
+    const duracaoMin = Number(pedido.duracaoMin) || prof.data().duracaoMin || clin.data()?.config?.duracaoPadraoMin || clinicaAgenda.DURACAO_PADRAO_MIN;
+    const remarcarDe = String(d.remarcarDe || '');
+    const col = db.collection('clinicas').doc(clinicaId).collection('agendamentos');
+    const agora = Timestamp.now();
+    const novoId = await db.runTransaction(async (tx) => {
+        if (!encaixe) {
+            const doDia = await tx.get(col.where('dia', '==', pedido.dia));
+            const existentes = doDia.docs.map((x) => ({ id: x.id, ...x.data() }));
+            const c = clinicaAgenda.acharConflito(existentes, { profissionalUid: pedido.profissionalUid, salaId: pedido.salaId, inicioMin: Number(pedido.inicioMin), duracaoMin }, remarcarDe);
+            if (c) throw new HttpsError('failed-precondition', c.tipo === 'sala' ? `A sala já está ocupada às ${clinicaAgenda.hhmm(c.com.inicioMin)}.` : `O profissional já tem atendimento às ${clinicaAgenda.hhmm(c.com.inicioMin)}.`);
+        }
+        let antigo = null;
+        if (remarcarDe) {
+            antigo = await tx.get(col.doc(remarcarDe));
+            if (!antigo.exists || !['agendado', 'confirmado'].includes(antigo.data().situacao)) throw new HttpsError('failed-precondition', 'Só dá para remarcar horário agendado ou confirmado.');
+        }
+        const ref = col.doc();
+        tx.set(ref, {
+            pacienteId: pedido.pacienteId, pacienteNome: String(pac.data().name || '').slice(0, 120), profissionalUid: pedido.profissionalUid, salaId: pedido.salaId,
+            tipo: pedido.tipo, semHorario: encaixe, dia: pedido.dia, inicioMin: encaixe ? null : Number(pedido.inicioMin), duracaoMin,
+            situacao: encaixe ? 'chegou' : 'agendado', situacoes: [{ situacao: encaixe ? 'chegou' : 'agendado', uid: request.auth.uid, em: agora }],
+            chegouMs: encaixe ? agora.toMillis() : null, prioridade: false, observacao: pedido.observacao, remarcadoDe: remarcarDe,
+            criadoPor: request.auth.uid, criadoEm: FieldValue.serverTimestamp(),
+        });
+        if (antigo) tx.update(antigo.ref, { situacao: 'remarcado', remarcadoPara: ref.id, situacoes: FieldValue.arrayUnion({ situacao: 'remarcado', uid: request.auth.uid, em: agora }) });
+        return ref.id;
+    });
+    return { ok: true, id: novoId };
+});
+
+exports.mudarSituacaoAgendamentoClinica = onCall({ region: 'southamerica-east1', cors: ALLOWED_CORS_ORIGINS }, async (request) => {
+    const db = getFirestore();
+    const { clinicaId, papeis } = await membroAgendaOuErro(db, request);
+    const id = String(request.data?.id || ''), para = String(request.data?.situacao || ''), salaId = String(request.data?.salaId || '');
+    const prioridade = request.data?.prioridade;
+    if (!id) throw new HttpsError('invalid-argument', 'Pedido inválido.');
+    const col = db.collection('clinicas').doc(clinicaId).collection('agendamentos');
+    await db.runTransaction(async (tx) => {
+        const s = await tx.get(col.doc(id));
+        if (!s.exists) throw new HttpsError('not-found', 'Agendamento não encontrado.');
+        const a = s.data();
+        if (typeof prioridade === 'boolean' && !para) {   // marca de prioridade (idoso, gestante...): decisão manual da recepção
+            if (!papeis.some((p) => clinicaAgenda.PAPEIS_RECEPCAO.includes(p))) throw new HttpsError('permission-denied', 'Só a recepção marca prioridade.');
+            if (a.situacao !== 'chegou') throw new HttpsError('failed-precondition', 'Prioridade vale para quem está na fila.');
+            tx.update(s.ref, { prioridade }); return;
+        }
+        const negado = clinicaAgenda.motivoNegado({ de: a.situacao, para, papeis, uid: request.auth.uid, profissionalUid: a.profissionalUid });
+        if (negado) throw new HttpsError('permission-denied', negado);
+        const campos = { situacao: para, situacoes: FieldValue.arrayUnion({ situacao: para, uid: request.auth.uid, em: Timestamp.now() }) };
+        if (para === 'chegou') campos.chegouMs = Date.now();
+        if (para === 'em_atendimento') {
+            const doDia = await tx.get(col.where('dia', '==', a.dia));
+            const outros = doDia.docs.filter((x) => x.id !== id).map((x) => ({ id: x.id, ...x.data() })).filter((x) => x.situacao === 'em_atendimento');
+            if (outros.some((x) => x.profissionalUid === a.profissionalUid)) throw new HttpsError('failed-precondition', 'Termine o atendimento em andamento antes de chamar o próximo.');
+            const salaUsada = salaId || a.salaId;
+            if (salaUsada && outros.some((x) => x.salaId === salaUsada)) throw new HttpsError('failed-precondition', 'Essa sala está em uso agora.');
+            if (salaId) campos.salaId = salaId;
+        }
+        tx.update(s.ref, campos);
+    });
+    return { ok: true };
 });

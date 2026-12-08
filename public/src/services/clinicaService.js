@@ -110,3 +110,11 @@ export async function listarAcessos(clinicaId, n = 100) {
 // ── Dados clínicos (etapa 3b): só por Function (as regras negam o cliente); cada uso entra no log de acessos. ──
 export const lerDadosClinicos = (clinicaId, pacienteId) => chamar('lerDadosClinicosPaciente', { clinicaId, pacienteId });
 export const salvarDadosClinicos = (clinicaId, pacienteId, dados) => chamar('salvarDadosClinicosPaciente', { clinicaId, pacienteId, dados });
+
+// ── Agenda e fila (etapa 4): leitura direta; marcar e mudar situação só por Function (transação, regras do servidor). ──
+export async function listarAgendamentos(clinicaId, dia) {
+    const snap = await getDocs(query(collection(db, 'clinicas', clinicaId, 'agendamentos'), where('dia', '==', dia)));
+    return snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+}
+export const marcarAgendamento = (clinicaId, pedido) => chamar('marcarAgendamentoClinica', { clinicaId, ...pedido });
+export const mudarSituacaoAgendamento = (clinicaId, id, dados) => chamar('mudarSituacaoAgendamentoClinica', { clinicaId, id, ...dados });

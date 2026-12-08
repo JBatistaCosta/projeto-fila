@@ -144,3 +144,13 @@ test('dados clínicos: ninguém lê nem grava pelo cliente (só as Functions)', 
         await assertFails(setDoc(ref(u), { alergias: [] }));
     }
 });
+
+test('agendamentos: a equipe lê; ninguém grava pelo cliente; fora da clínica não lê', async () => {
+    await seed();
+    await env.withSecurityRulesDisabled(async (ctx) => { await setDoc(doc(ctx.firestore(), 'clinicas', 'c1', 'agendamentos', 'g1'), { dia: '2026-12-10', situacao: 'agendado' }); });
+    for (const u of ['dono', 'med', 'rec']) await assertSucceeds(getDoc(doc(as(u), 'clinicas', 'c1', 'agendamentos', 'g1')));
+    await assertFails(getDoc(doc(as('ex'), 'clinicas', 'c1', 'agendamentos', 'g1')));
+    await assertFails(setDoc(doc(as('rec'), 'clinicas', 'c1', 'agendamentos', 'g2'), { dia: '2026-12-10', situacao: 'agendado' }));
+    await assertFails(updateDoc(doc(as('dono'), 'clinicas', 'c1', 'agendamentos', 'g1'), { situacao: 'atendido' }));
+    await assertFails(deleteDoc(doc(as('dono'), 'clinicas', 'c1', 'agendamentos', 'g1')));
+});
