@@ -3884,7 +3884,7 @@ exports.criarClinica = onCall({ region: 'southamerica-east1', cors: ALLOWED_CORS
     let user;
     try { user = await getAuth().getUserByEmail(email); }
     catch (e) { throw new HttpsError('not-found', 'Esse e-mail ainda não tem conta. A pessoa precisa entrar uma vez no sistema.'); }
-    const v = clinicaMembros.validarMembro({ papeis: request.data?.papeis || ['admin'], registro: request.data?.registro });
+    const v = clinicaMembros.validarMembro({ papeis: request.data?.papeis || ['admin'], registros: request.data?.registros, registro: request.data?.registro });
     if (!v.ok || !v.membro.papeis.includes('admin')) throw new HttpsError('invalid-argument', v.erro || 'O dono precisa ser admin.');
     const ref = db.collection('clinicas').doc();
     const batch = db.batch();
@@ -3896,7 +3896,7 @@ exports.criarClinica = onCall({ region: 'southamerica-east1', cors: ALLOWED_CORS
 });
 
 // Admin da clínica (ou SuperAdmin) adiciona/atualiza/desativa membros.
-// { clinicaId, acao:'adicionar'|'atualizar'|'desativar'|'reativar', email?, uid?, papeis, registro, procedimentosHabilitados, especialidade }
+// { clinicaId, acao:'adicionar'|'atualizar'|'desativar'|'reativar', email?, uid?, papeis, registros, procedimentosHabilitados, especialidade }
 exports.gerenciarMembroClinica = onCall({ region: 'southamerica-east1', cors: ALLOWED_CORS_ORIGINS }, async (request) => {
     if (!request.auth) throw new HttpsError('unauthenticated', 'Entre na sua conta.');
     const d = request.data || {};
@@ -3929,7 +3929,7 @@ exports.gerenciarMembroClinica = onCall({ region: 'southamerica-east1', cors: AL
         await ref.update({ ativo, atualizadoEm: FieldValue.serverTimestamp() });
         return { ok: true };
     }
-    const v = clinicaMembros.validarMembro({ papeis: d.papeis, registro: d.registro, procedimentosHabilitados: d.procedimentosHabilitados, especialidade: d.especialidade, ativo: atual ? atual.ativo : true });
+    const v = clinicaMembros.validarMembro({ papeis: d.papeis, registros: d.registros, registro: d.registro, procedimentosHabilitados: d.procedimentosHabilitados, especialidade: d.especialidade, ativo: atual ? atual.ativo : true });
     if (!v.ok) throw new HttpsError('invalid-argument', v.erro);
     if (acao === 'atualizar' && clinicaMembros.deixariaSemAdmin(todos, uid, { papeis: v.membro.papeis })) throw new HttpsError('failed-precondition', 'A clínica não pode ficar sem administrador.');
     if (acao === 'adicionar') {

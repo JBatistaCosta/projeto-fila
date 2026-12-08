@@ -273,3 +273,11 @@ Cada PR: docs em `docs/`, linha no `AGENTS.md`, testes (`node --test ...` e regr
 - Formulário: papel (só administração, médico, dentista, enfermeiro, técnico, atendente), "também é administrador" (interruptor), registro (CRM/CRO/COREN + número + UF) só para quem exige, e procedimentos habilitados (lista de marcar) só para quem registra procedimento.
 - As Functions passaram a gravar `user_profiles/{uid}.clinicaId` (atalho para a tela achar a clínica; quem manda é `membros`). **Publicar as Functions de novo** (`criarClinica`, `gerenciarMembroClinica`) e o hosting.
 - Testes: `node --test public/src/utils/clinicaEquipe.test.mjs public/src/ui/EquipeClinicaView.test.mjs`. **Ainda sem teste de navegador** (e2e com Firebase simulado fica para depois); a tela precisa ser testada pelo João com login real.
+
+## 14. Vários papéis por pessoa e formulário refeito (08/12/2026)
+
+- Uma pessoa pode ter **vários papéis** ao mesmo tempo (ex.: administrador + médico + dentista). Os papéis são caixas de marcar (escolher itens de lista), não interruptores.
+- **Um registro por conselho exigido**: médico → CRM, dentista → CRO, enfermeiro e técnico → COREN (um só COREN, mesmo com os dois papéis). Novo campo `registros: [{conselho, numero, uf}]`; o `registro` único antigo ainda é lido (e zerado ao salvar).
+- Procedimentos habilitados valem se **qualquer** papel marcado registra procedimento.
+- Formulário em seções (Quem é, Papéis, Registro profissional, Procedimentos), só mostra o que os papéis pedem; "Marcar todos/Limpar" nos procedimentos. Corrigido o interruptor que quebrava o layout (o CSS dos campos esticava a caixa).
+- As regras do Firestore não mudaram (`papeis.hasAny`). **Publicar Functions + hosting.**

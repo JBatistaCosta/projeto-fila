@@ -22,11 +22,6 @@ export const UFS = ['AC','AL','AP','AM','BA','CE','DF','ES','GO','MA','MT','MS',
 
 const so = (v) => String(v == null ? '' : v).trim();
 
-/** Papel clínico (o único além de admin), ou '' se a pessoa é só administradora. */
-export function papelPrincipal(papeis) {
-    return (papeis || []).find((p) => p !== 'admin') || '';
-}
-
 export function rotuloPapeis(papeis) {
     const lista = (papeis || []).map((p) => ROTULO_PAPEL[p] || p);
     return lista.length ? lista.join(' + ') : '—';
@@ -34,17 +29,33 @@ export function rotuloPapeis(papeis) {
 
 export const ehAdmin = (m) => !!m && m.ativo !== false && (m.papeis || []).includes('admin');
 
-/** Dados do formulário (valores crus) → pedido para a Function. `papel` = papel clínico escolhido ('' = só admin). */
+/** Conselhos que os papéis escolhidos exigem, sem repetir (enfermeiro e técnico usam o mesmo COREN). */
+export function conselhosExigidos(papeis) {
+    return [...new Set((papeis || []).map((p) => CONSELHO_DO_PAPEL[p]).filter(Boolean))];
+}
+
+/** Algum dos papéis escolhidos registra procedimentos? */
+export const permiteProcedimentos = (papeis) => (papeis || []).some((p) => PAPEIS_COM_PROCEDIMENTO.includes(p));
+
+/** Registros de um membro como lista (aceita o formato antigo, com um `registro` só). */
+export function registrosDoMembro(m) {
+    if (Array.isArray(m?.registros) && m.registros.length) return m.registros;
+    return m?.registro && m.registro.numero ? [m.registro] : [];
+}
+
+/** Dados do formulário (valores crus) → pedido para a Function.
+ *  `f.papeis` = papéis marcados; `f.registros` = { CRM: {numero, uf}, ... } só dos conselhos exigidos. */
 export function montarPedido(f) {
-    const papel = so(f.papel);
-    const papeis = [...(f.admin || papel === 'admin' ? ['admin'] : []), ...(papel && papel !== 'admin' ? [papel] : [])];
-    const conselho = CONSELHO_DO_PAPEL[papel];
-    const registro = conselho ? { conselho, numero: so(f.numero).replace(/\D/g, ''), uf: so(f.uf).toUpperCase() } : null;
-    const permiteProc = PAPEIS_COM_PROCEDIMENTO.includes(papel);
+    const marcados = new Set((f.papeis || []).map(so));
+    const papeis = PAPEIS.filter((p) => marcados.has(p));
+    const registros = conselhosExigidos(papeis).map((conselho) => {
+        const r = (f.registros || {})[conselho] || {};
+        return { conselho, numero: so(r.numero).replace(/\D/g, ''), uf: so(r.uf).toUpperCase() };
+    });
     return {
         papeis,
-        registro,
-        procedimentosHabilitados: permiteProc ? [...new Set((f.procedimentos || []).filter((p) => PROCEDIMENTOS.includes(p)))] : [],
+        registros,
+        procedimentosHabilitados: permiteProcedimentos(papeis) ? [...new Set((f.procedimentos || []).filter((p) => PROCEDIMENTOS.includes(p)))] : [],
         especialidade: so(f.especialidade).slice(0, 80),
     };
 }
@@ -53,11 +64,11 @@ export function montarPedido(f) {
 export function validarPedido(p, { novo = false, email = '' } = {}) {
     const erros = [];
     if (novo && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(so(email))) erros.push('Informe um e-mail válido (a pessoa precisa já ter conta no sistema).');
-    if (!p.papeis.length) erros.push('Escolha o papel da pessoa.');
-    const papel = papelPrincipal(p.papeis);
-    if (CONSELHO_DO_PAPEL[papel]) {
-        if (!p.registro || !p.registro.numero) erros.push(`Informe o número do ${CONSELHO_DO_PAPEL[papel]}.`);
-        if (!p.registro || !UFS.includes(p.registro.uf)) erros.push('Escolha a UF do registro.');
+    if (!p.papeis.length) erros.push('Marque pelo menos um papel.');
+    for (const c of conselhosExigidos(p.papeis)) {
+        const r = (p.registros || []).find((x) => x.conselho === c);
+        if (!r || !r.numero) erros.push(`Informe o número do ${c}.`);
+        else if (!UFS.includes(r.uf)) erros.push(`Escolha a UF do ${c}.`);
     }
     return erros;
 }
@@ -70,9 +81,9 @@ export function ordenarEquipe(membros) {
         || chave(a).localeCompare(chave(b), 'pt-BR'));
 }
 
-/** Texto do registro: "CRM 12345/CE". */
-export function textoRegistro(r) {
-    return r && r.numero ? `${r.conselho} ${r.numero}/${r.uf}` : '';
+/** Texto dos registros do membro: "CRM 12345/CE · CRO 777/SP". */
+export function textoRegistro(m) {
+    return registrosDoMembro(m).map((r) => `${r.conselho} ${r.numero}/${r.uf}`).join(' · ');
 }
 
 export function textoProcedimentos(lista) {

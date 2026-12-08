@@ -50,8 +50,12 @@ async function abrirFormulario(membro) {
     const novo = !membro;
     const r = await window.Swal.fire({
         title: novo ? 'Adicionar pessoa' : 'Editar pessoa', html: htmlFormMembro(membro || {}, { novo }), showCancelButton: true,
-        confirmButtonText: 'Salvar', cancelButtonText: 'Cancelar', focusConfirm: false, width: 560,
-        didOpen: (d) => { ajustarFormMembro(d); d.querySelector('#f-papel').addEventListener('change', () => ajustarFormMembro(d)); },
+        confirmButtonText: 'Salvar', cancelButtonText: 'Cancelar', focusConfirm: false, width: 680,
+        didOpen: (d) => {
+            ajustarFormMembro(d);
+            d.querySelectorAll('[data-papel]').forEach((c) => c.addEventListener('change', () => ajustarFormMembro(d)));
+            d.querySelectorAll('[data-proc-todos]').forEach((b) => b.addEventListener('click', () => d.querySelectorAll('[data-proc]').forEach((c) => { c.checked = b.dataset.procTodos === '1'; })));
+        },
         preConfirm: () => {
             const f = lerFormMembro(window.Swal.getHtmlContainer());
             const pedido = montarPedido(f);
