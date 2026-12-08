@@ -118,3 +118,6 @@ export async function listarAgendamentos(clinicaId, dia) {
 }
 export const marcarAgendamento = (clinicaId, pedido) => chamar('marcarAgendamentoClinica', { clinicaId, ...pedido });
 export const mudarSituacaoAgendamento = (clinicaId, id, dados) => chamar('mudarSituacaoAgendamentoClinica', { clinicaId, id, ...dados });
+
+// ── Lembrete de atendimento (etapa 4c): e-mail pelo servidor; WhatsApp só registra o envio feito pelo wa.me. ──
+export const enviarLembrete = (clinicaId, id, canal) => chamar('enviarLembreteAgendamentoClinica', { clinicaId, id, canal });

@@ -91,12 +91,38 @@ function ligarAgenda() {
     raiz.querySelectorAll('[data-pag-agenda]').forEach((b) => b.addEventListener('click', () => { app.paginaAgenda = Number(b.dataset.pagAgenda); atualizarAgenda(); }));
     raiz.querySelectorAll('[data-situacao]').forEach((b) => b.addEventListener('click', () => mudarSituacao(b.dataset.id, b.dataset.situacao)));
     raiz.querySelectorAll('[data-prioridade]').forEach((b) => b.addEventListener('click', () => chamarAgenda(() => mudarSituacaoAgendamento(app.clinica.id, b.dataset.prioridade, { prioridade: b.dataset.valor === '1' }), 'Prioridade atualizada.')));
+    raiz.querySelectorAll('[data-lembrar]').forEach((b) => b.addEventListener('click', () => abrirLembrete(b.dataset.lembrar)));
     raiz.querySelectorAll('[data-remarcar]').forEach((b) => b.addEventListener('click', () => abrirMarcacao({ remarcando: app.agendamentos.find((a) => a.id === b.dataset.remarcar) })));
 }
 async function chamarAgenda(fazer, ok) {
     try { await fazer(); if (ok) Toast.show(ok, 'success'); } catch (e) { avisarErro('Não foi possível concluir', msgErro(e)); }
     await atualizarAgenda();
 }
+/** Lembrete manual: a recepção confere o texto e escolhe e-mail (enviado pelo servidor) ou WhatsApp (abre o wa.me; o envio é registrado). */
+async function abrirLembrete(id) {
+    const a = app.agendamentos.find((x) => x.id === id);
+    if (!a) return;
+    let p;
+    try { p = await lerPacienteClinica(app.clinica.id, a.pacienteId); } catch (e) { avisarErro('Não foi possível abrir o cadastro', msgErro(e)); return; }
+    const texto = textoLembrete({ clinicaNome: app.clinica.nome, pacienteNome: a.pacienteNome, dia: a.dia, inicioMin: a.inicioMin, profissionalNome: nomesEquipe()[a.profissionalUid] || '', telefoneClinica: app.clinica.telefone || '' });
+    const zap = linkWhatsapp(p?.telefone, texto), email = emailValido(p?.email) ? p.email.trim() : '';
+    if (!zap && !email) { avisarErro('Sem contato cadastrado', 'Este paciente não tem e-mail válido nem telefone. Complete o cadastro em "Pacientes".'); return; }
+    const esc = (t) => String(t).replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]));
+    const r = await window.Swal.fire({
+        title: 'Enviar lembrete', width: 520,
+        html: `<div style="text-align:left;font-size:13px"><p style="margin:0 0 6px"><b>${esc(a.pacienteNome)}</b> · ${esc(diaBR(a.dia))}</p>
+            <pre style="white-space:pre-wrap;font:inherit;background:#f8fafc;border:1px solid #e2e8f0;border-radius:8px;padding:10px;margin:0">${esc(texto)}</pre>
+            <p class="ajuda" style="margin-top:8px">A mensagem não traz o tipo de atendimento nem dado clínico. Confira o contato antes de enviar.</p></div>`,
+        showConfirmButton: !!email, confirmButtonText: `✉ Enviar e-mail para ${mascararEmail(email)}`,
+        showDenyButton: !!zap, denyButtonText: `💬 WhatsApp ${mascararTelefone(p?.telefone)}`, showCancelButton: true, cancelButtonText: 'Fechar',
+    });
+    if (r.isConfirmed) await chamarAgenda(() => enviarLembrete(app.clinica.id, id, 'email'), 'Lembrete enviado por e-mail.');
+    else if (r.isDenied) {
+        window.open(zap, '_blank', 'noopener');
+        await chamarAgenda(() => enviarLembrete(app.clinica.id, id, 'whatsapp'), 'Envio por WhatsApp registrado.');
+    }
+}
+
 async function mudarSituacao(id, para) {
     const a = app.agendamentos.find((x) => x.id === id);
     if (['cancelado', 'faltou'].includes(para)) {
