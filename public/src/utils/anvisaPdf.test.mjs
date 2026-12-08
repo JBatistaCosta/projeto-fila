@@ -107,3 +107,9 @@ test('montarDocumentoBula e situacaoDaFila', () => {
     assert.equal(a.situacaoDaFila({ registros: [], chars: 999 }, false), 'sem-registro');
     assert.equal(a.situacaoDaFila({ registros: ['121100433'], chars: 10 }, false), 'sem-texto');
 });
+
+test('registro: "Reg. M.S. nº:" e lista "Registros:" com um número por linha', () => {
+    assert.deepEqual(a.extrairRegistros('VENDA SOB PRESCRIÇÃO\nReg. M.S. nº: 1.0311.0139\nResp. Técnico'), ['103110139']);
+    assert.deepEqual(a.extrairRegistros('DIZERES LEGAIS\nRegistros:\n1.0475.0052.001-3\n1.0475.0052.002-1\n1.0475.0052.004-8\nVenda sob prescrição'), ['104750052']);
+    assert.deepEqual(a.extrairRegistros('Registro: 1.2110.0433'), ['121100433']);
+});

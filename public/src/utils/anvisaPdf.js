@@ -19,7 +19,9 @@ export function normalizar(texto) {
         .trim();
 }
 
-const RE_REG = /(?:Registro|Reg\.?\s*M\.?S\.?|\bMS)\s*(?:no\s+)?(?:M\.?S\.?)?\s*[-–:]?\s*(\d\.\d{4}\.\d{4})/gi;
+const RE_REG = /(?:Registro|Reg\.?\s*M\.?S\.?|\bMS)\s*(?:n[oº°]\.?\s*)?(?:M\.?S\.?)?\s*[-–:]?\s*(\d\.\d{4}\.\d{4})/gi;
+// "Registros:" seguido de uma lista, um por linha ("1.0475.0052.001-3"): um registro por apresentação, todos do mesmo medicamento
+const RE_REG_LISTA = /Registros?\s*:?[ \t]*\n((?:[ \t]*\d\.\d{4}\.\d{4}[\d.\-]*[ \t]*\n?)+)/gi;
 
 /** Registros de 9 dígitos que aparecem no texto ("Registro: 1.2110.0433" → "121100433"), sem repetir. */
 export function extrairRegistros(texto) {
@@ -27,6 +29,13 @@ export function extrairRegistros(texto) {
     for (const m of String(texto).matchAll(RE_REG)) {
         const d = m[1].replace(/\D/g, '');
         if (d.length === 9 && !out.includes(d)) out.push(d);
+    }
+    for (const lista of String(texto).matchAll(RE_REG_LISTA)) {
+        for (const linha of lista[1].split('\n')) {
+            const m = linha.match(/(\d\.\d{4}\.\d{4})/);
+            const d = m ? m[1].replace(/\D/g, '') : '';
+            if (d.length === 9 && !out.includes(d)) out.push(d);
+        }
     }
     return out;
 }
