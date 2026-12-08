@@ -1,6 +1,6 @@
 # Endereços das calculadoras (página pública)
 
-GERADO por `scripts/gerar-links-calculadoras.mjs` (não editar à mão). 83 calculadoras. Cada uma abre direto no **link curto /c/código** (regra `/c/**` do firebase.json; o formato antigo calculadoras.html#código também continua valendo); a página é aberta ao público (sem login, sem Firebase), mas não tem busca de paciente. O código (`id`) nunca muda; se uma calculadora for renomeada, o link continua valendo.
+GERADO por `scripts/gerar-links-calculadoras.mjs` (não editar à mão). 88 calculadoras. Cada uma abre direto no **link curto /c/código** (regra `/c/**` do firebase.json; o formato antigo calculadoras.html#código também continua valendo); a página é aberta ao público (sem login, sem Firebase), mas não tem busca de paciente. O código (`id`) nunca muda; se uma calculadora for renomeada, o link continua valendo.
 
 | Calculadora | Especialidade | Código | Link |
 |---|---|---|---|
@@ -31,7 +31,9 @@ GERADO por `scripts/gerar-links-calculadoras.mjs` (não editar à mão). 83 calc
 | Escala de coma de Glasgow | Urgência, Neurologia | `glasgow` | /c/glasgow |
 | Esclerose sistêmica: critérios ACR/EULAR 2013 | Reumatologia, Clínica médica | `ssc-2013` | /c/ssc-2013 |
 | Escore de Alvarado | Urgência, Cirurgia | `alvarado` | /c/alvarado |
+| Escore de Beighton (hipermobilidade articular) | Ortopedia, Reumatologia | `beighton` | /c/beighton |
 | Escore de Downes (desconforto respiratório do recém-nascido) | Pediatria, Urgência | `downes` | /c/downes |
+| Escore de Mirels: risco de fratura patológica | Ortopedia, Clínica médica | `mirels-1989` | /c/mirels-1989 |
 | Escore de Risco Global, Framingham 2008 (ER2020 da SBC) | Cardiologia, Clínica médica, Endocrinologia | `framingham-2008` | /c/framingham-2008 |
 | Escore de Wells (embolia pulmonar) | Urgência, Clínica médica | `wells-tep` | /c/wells-tep |
 | Escore de Wells (trombose venosa profunda) | Urgência, Clínica médica | `wells-tvp` | /c/wells-tvp |
@@ -40,6 +42,7 @@ GERADO por `scripts/gerar-links-calculadoras.mjs` (não editar à mão). 83 calc
 | Espondiloartrite periférica: critérios ASAS 2011 | Reumatologia, Clínica médica | `asas-periferica-2011` | /c/asas-periferica-2011 |
 | Estatura estimada pela altura do joelho (Chumlea) | Clínica médica, Endocrinologia | `chumlea-estatura` | /c/chumlea-estatura |
 | FINDRISC (risco de diabetes tipo 2 em 10 anos) | Endocrinologia, Clínica médica | `findrisc` | /c/findrisc |
+| Fratura exposta: classificação de Gustilo-Anderson | Ortopedia, Urgência, Cirurgia | `gustilo-anderson` | /c/gustilo-anderson |
 | Glasgow pediátrico (menores de 2 anos) | Pediatria, Urgência, Neurologia | `glasgow-pediatrico` | /c/glasgow-pediatrico |
 | Gota: critérios ACR/EULAR 2015 | Reumatologia, Clínica médica | `gota` | /c/gota |
 | Granulomatose com poliangiite (GPA): critérios ACR/EULAR 2022 | Reumatologia, Nefrologia, Clínica médica | `gpa-2022` | /c/gpa-2022 |
@@ -79,6 +82,8 @@ GERADO por `scripts/gerar-links-calculadoras.mjs` (não editar à mão). 83 calc
 | Potássio EV: volume do sal e tempo mínimo | Clínica médica, Urgência, Nefrologia | `repos-potassio` | /c/repos-potassio |
 | PRAM: gravidade da crise de asma na criança | Pediatria, Urgência | `pram` | /c/pram |
 | qSOFA (suspeita de sepse) | Urgência, Clínica médica | `qsofa` | /c/qsofa |
+| Regra de Ottawa para joelho | Ortopedia, Urgência | `ottawa-joelho` | /c/ottawa-joelho |
+| Regras de Ottawa: tornozelo e médio-pé | Ortopedia, Urgência | `ottawa-tornozelo-pe` | /c/ottawa-tornozelo-pe |
 | Risco cardiovascular em 10 anos (PREVENT, AHA) | Cardiologia, Clínica médica, Endocrinologia | `prevent-10a` | /c/prevent-10a |
 | Risco de DCV aterosclerótica em 10 anos (Pooled Cohort Equations, ACC/AHA) | Cardiologia, Clínica médica | `pce-2013` | /c/pce-2013 |
 | Síndrome antifosfolípide: critérios ACR/EULAR 2023 | Reumatologia, Clínica médica | `saf-2023` | /c/saf-2023 |

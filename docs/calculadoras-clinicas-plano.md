@@ -380,6 +380,15 @@ Três critérios de classificação (83 calculadoras no total), **com os pesos l
 `miopatias-2017` versão 2: para quem atinge o corte de provável (55%), a linha "Subtipo pela árvore de subclassificação" usa a Figura 2 do artigo (lida na imagem da página 7): idade < 18 com pele = dermatomiosite juvenil, sem pele = miosite juvenil que não é DM juvenil (opinião de especialistas); idade ≥ 18 com pele (heliotropo, pápulas ou sinal de Gottron) e fraqueza objetiva (membros superiores, inferiores, flexores do pescoço ou proximal/distal nas pernas) = dermatomiosite, sem fraqueza = dermatomiosite amiopática; sem pele, miosite com corpos de inclusão se (fraqueza dos flexores dos dedos e sem resposta ao tratamento) ou vacúolos com borda na biópsia, senão polimiosite (inclui a miopatia necrosante imunomediada). Dois campos novos, sem pontos: fraqueza dos flexores dos dedos e não melhorou com o tratamento. **A conferir:** a legenda diz "finger flexor weakness and response to treatment: not improved"; foi lida como os dois juntos.
 
 
+## 44. Ortopedia: Ottawa (tornozelo/pé e joelho), Mirels, Gustilo-Anderson e Beighton, 08/12/2026
+
+Especialidade nova "Ortopedia". Cinco calculadoras (total 88), todas "a conferir":
+- `ottawa-tornozelo-pe`: critérios lidos na diretriz de British Columbia (2014; PDF aberto). Pontos A a D e "4 passos"; resultado separa tornozelo, pé, os dois ou nenhum.
+- `ottawa-joelho`: cinco critérios (idade ≥55, cabeça da fíbula, patela isolada, flexão <90°, 4 passos). Fonte dos critérios: página de resumo (Wikipedia citando Stiell 1997); o texto original do JAMA não abriu da nuvem. Sensibilidade/especificidade da revisão de Bachmann 2004 (PubMed).
+- `mirels-1989`: pesos conferidos em tabela de acesso aberto (PMC8482272); corte ≥8 no artigo original (resumo do PubMed), ≥9 como uso comum; sem percentuais de risco (não confirmados).
+- `gustilo-anderson`: tipos IIIA/IIIB/IIIC conforme o resumo do artigo de 1984 (PubMed 6471139); tipos I e II e a regra de 10 cm vêm de resumo secundário. Só classifica, sem antibiótico nem prazo (conduta fica fora).
+- `beighton`: 9 itens; cortes ≥4 adultos e ≥5 crianças (uso comum; revisão de 2021 diz que não há evidência para os cortes).
+Fora por falta de fonte aberta confirmada: Pittsburgh knee rule, Canadian C-spine, escores funcionais com licença (WOMAC, DASH, Oxford, Constant).
 ## 45. IG em dias no crescimento e campos mais claros, 08/12/2026
 
 - `crescimento-oms` v5: novo campo "Dias além das semanas" (0 a 6) na idade gestacional ao nascer. A correção da prematuridade usa dias exatos (280 − IG em dias; pré-termo = menos de 259 dias, ou seja 36+6 ainda corrige e 37+0 não); a linha "Idade corrigida" mostra a IG de nascimento. Teste: `crescimentoIgDias.test.mjs`.
