@@ -1,0 +1,233 @@
+# Plano: ambiente de clínica particular (agenda, pacientes, salas e perfis)
+
+Status: **PLANEJAMENTO, nada implementado** (08/12/2026). Pedido do João: agenda, banco de dados de pacientes, gerenciamento de consultórios e sala de procedimento, múltiplos perfis (médico, odonto, técnico de enfermagem, enfermeiro, atendente).
+Tudo que for regra normativa está marcado **(a conferir)**: ninguém revisou ainda com advogado, CRM/CRO/COREN ou vigilância sanitária.
+
+## 1. Visão geral
+
+Hoje o app tem dois mundos separados:
+
+1. **Unidades (hospital/UBS)**: `institutions/{id}` com subcoleção `users/{uid}` (campo `roles`, ex.: `'ADM'`), filas, painéis de TV, farmácia, enfermagem, prescrição hospitalar. Dados ficam sob a instituição, e a regra curinga libera leitura/escrita a **qualquer membro** da instituição.
+2. **Médico solo (módulo Prescrição)**: tudo sob `user_profiles/{uid}/...` (pacientes, receitas, atestados, exames, envios, locais). **Só o próprio médico** lê e escreve. Não há compartilhamento.
+
+A clínica particular é um **terceiro mundo**: vários profissionais e uma atendente compartilham **os mesmos pacientes e a mesma agenda**, cada um vendo só o que seu perfil permite. Nem o mundo 1 (permissão ampla demais para dado clínico) nem o mundo 2 (dado preso a um único médico) servem como estão.
+
+### O que já existe e pode ser reaproveitado
+
+| Já existe | Onde | Como reaproveitar |
+|---|---|---|
+| Cadastro de paciente completo (CPF/CNS validados, endereço com CEP, alergias, peso/altura com data, busca por índice, duplicados, arquivar) | `utils/pacientesMedico.js`, `indiceBusca.js`, `ui/PacienteLookup.js`, `ui/PainelPaciente.js`, `ui/CamposEndereco.js` | Mesma ficha e mesmos componentes; muda só **onde** é gravada (coleção da clínica, não do médico) |
+| Receita, atestado, exames, APAC, LME, calculadoras | módulo Prescrição (`prescricaoApp.js`) | O médico da clínica usa as mesmas telas; documentos passam a gravar também no prontuário do paciente da clínica |
+| Envio digital por link seguro | `functions/envioLinks.js`, `ui/EnviarDocumentoDialog.js` | Reuso direto; base também para lembretes de consulta |
+| Locais de atendimento e cabeçalho impresso | `locaisMedico.js`, `utils/cabecalhoLocal.js` | Vira "unidade da clínica" (um local por clínica) |
+| Instituição + usuários + `roles` + `app_roles` | `institutions/{id}/users`, `app_roles` | Modelo de papéis por instituição é a base do vínculo profissional↔clínica |
+| Sinais vitais e enfermagem (unidades) | `modules/vitalSignsModule.js`, `nursingModule.js` | Reaproveitar campos e cálculos de sinais vitais (a verificar o acoplamento com a fila) |
+| Campos padronizados (data, interruptor, número), SweetAlert2, paginação, máscaras | `ui/CampoData.js`, `ui/padroesCampos.js`, `ui/dialogos.js`, `paginacao.js` | Obrigatórios em todas as telas novas (regra do AGENTS.md) |
+| Auditoria | coleção `audit_logs` | Estender para acesso a prontuário (quem abriu o quê) |
+| Custom claims (`isSuperAdmin`) | `functions/index.js`, regras | Estender com claims de clínica/papel (ver seção 3) |
+
+### O que NÃO existe
+
+Agenda, salas/consultórios como recurso reservável, vínculo paciente↔clínica compartilhado, papéis clínicos (odonto, técnico, enfermeiro, atendente) com regras de leitura por tipo de dado, odontograma, registro de procedimento, prontuário compartilhado, lembretes de consulta, financeiro/convênio.
+
+## 2. Modelo de dados proposto
+
+Princípio: **tudo da clínica fica sob `clinicas/{clinicaId}/...`**, para a regra do Firestore conferir o vínculo do usuário com **uma leitura só** (`clinicas/{id}/membros/{uid}`), do mesmo jeito que `institutions` já faz. Não reutilizar `institutions`: aquela regra curinga dá acesso a tudo para qualquer membro, e isso é inaceitável para prontuário.
+
+```
+clinicas/{clinicaId}
+  nome, cnpj?, endereco, telefone, cnes?, fusoHorario ('America/Sao_Paulo'),
+  config { duracaoPadraMin, antecedenciaMinCancelarH, lembretes{...} }
+
+clinicas/{clinicaId}/membros/{uid}            ← vínculo profissional↔clínica
+  papel: 'admin' | 'medico' | 'odonto' | 'enfermeiro' | 'tecnico_enf' | 'atendente'
+  ativo: bool, desde, ate?
+  registro { conselho:'CRM'|'CRO'|'COREN', numero, uf }   ← obrigatório p/ clínicos
+  especialidade?, corAgenda, salasPermitidas[]
+
+clinicas/{clinicaId}/salas/{salaId}
+  nome, tipo: 'consultorio' | 'procedimento' | 'odontologico' | 'outra'
+  ativa, capacidade (1), equipamentos[], observacao
+  bloqueios[] (manutenção, limpeza)               ← ou subcoleção
+
+clinicas/{clinicaId}/pacientes/{pacId}        ← mesma ficha do módulo solo + campos novos
+  (campos atuais de pacientesMedico.js)
+  clinicaId, criadoPor, criadoEm, arquivado, buscaChaves[]
+  contatoPreferido, consentimentoLembretes {whatsapp,email,sms,data,quem}
+  convenio? (só se decidirem, seção 9)
+
+clinicas/{clinicaId}/agenda/{agId}            ← 1 documento por agendamento
+  inicio, fim (Timestamp, UTC), salaId, profissionalUid, pacienteId?, pacienteNomeAvulso?
+  tipo: 'consulta'|'retorno'|'procedimento'|'avaliacao'|'bloqueio'
+  situacao: 'agendado'|'confirmado'|'chegou'|'em_atendimento'|'atendido'|'faltou'|'cancelado'|'remarcado'
+  motivoCurto (SEM dado clínico detalhado), criadoPor, historicoSituacao[]
+  chaveConflito (ver abaixo)
+
+clinicas/{clinicaId}/atendimentos/{atId}      ← o "prontuário" por visita (só se prontuário completo)
+  agId, pacienteId, profissionalUid, data
+  tipoRegistro: 'medico'|'odonto'|'enfermagem'|'procedimento'
+  conteudo{...} (evolução, CID-10, conduta)  ← acesso restrito por papel
+  anexos[] (Storage), assinadoEm?, retificacoes[] (nunca apagar, só retificar)
+
+clinicas/{clinicaId}/pacientes/{pacId}/sinaisVitais/{id}
+  pa, fc, fr, tax, spo2, glicemia, peso, altura, dor, aferidoPor, em
+clinicas/{clinicaId}/pacientes/{pacId}/odontograma/{id}   ← estado por dente + histórico
+  dente (FDI 11–48, 51–85), faces, situacao, procedimento, data, profissionalUid
+clinicas/{clinicaId}/procedimentos/{id}
+  pacienteId, salaId, tipo, executadoPor, supervisionadoPor?, materiais[], lote?, intercorrencia?, em
+clinicas/{clinicaId}/documentos/{id}          ← receita/atestado/exame emitidos (referência ao módulo Prescrição)
+clinicas/{clinicaId}/acessos/{id}             ← log de acesso a prontuário (quem, quando, paciente) — só escrita por Function
+```
+
+### Conflito de horário (ponto técnico crítico)
+O Firestore não tem "constraint única" nem consulta de sobreposição de intervalos. Duas atendentes podem marcar a mesma sala ao mesmo tempo. Solução proposta: **agendar por Cloud Function (callable) com transação**, que lê os agendamentos da sala e do profissional no intervalo e recusa se houver sobreposição. A regra do Firestore **proíbe criar/alterar `inicio/fim/salaId/profissionalUid` direto pelo cliente**; o cliente só muda `situacao` (chegou, atendido…). Alternativa mais simples (menos segura): agenda em "slots" fixos de 15 min com ID determinístico `{salaId}_{AAAAMMDDHHmm}` (a criação falha se o documento já existe). Recomendo a Function.
+
+## 3. Perfis e permissões (matriz)
+
+Legenda: **L** ler, **E** escrever/criar, **—** sem acesso, **(próprio)** só o que ele mesmo registrou, **(admin)** só a administração.
+
+| Dado | Admin | Médico | Odonto | Enfermeiro | Técnico enf. | Atendente |
+|---|---|---|---|---|---|---|
+| Config da clínica, membros, salas | L/E | L | L | L | L | L (salas) |
+| Agenda | L/E | L/E | L/E | L/E (proced.) | L (do dia) | L/E (agendar, confirmar, chegada) |
+| Cadastro do paciente (identificação, contato) | L/E | L/E | L/E | L | L | L/E |
+| Alergias, peso/altura | L/E | L/E | L/E | L/E | L/E (aferição) | L (só alerta de alergia) |
+| Sinais vitais | L/E | L/E | L/E | L/E | L/E | — |
+| Prontuário médico (evolução, CID, conduta) | L | L/E | — (ver nota) | L (resumo) | — | — |
+| Prontuário odontológico + odontograma | L | — (ver nota) | L/E | — | — | — |
+| Receita / atestado / exame | L | L/E | L/E (receita odonto; escopo CFO, a conferir) | L | — | — |
+| Registro de procedimento (sala) | L | L/E | L/E | L/E | L/E (próprio; sob prescrição/supervisão) | — |
+| Prescrição para administrar (medicação na sala) | L | L/E | L/E | L | L (executa) | — |
+| Financeiro / convênio (se entrar) | L/E | — | — | — | — | L/E (cobrança) |
+| Log de acessos | L | — | — | — | — | — |
+
+Notas importantes:
+- **Atendente nunca lê dado clínico** (diagnóstico, evolução, receita). Vê só identificação, contato, agenda e o alerta "tem alergia" (sem detalhe) se a clínica decidir. Isso é o núcleo do princípio de **necessidade/minimização** da LGPD.
+- **Médico ↔ odonto**: por padrão cada um enxerga o prontuário da própria especialidade; ver o do outro exige decisão da clínica (um interruptor por clínica) e fica registrado no log. A conferir com CFM/CFO (compartilhamento entre categorias).
+- **Técnico de enfermagem**: executa procedimentos prescritos e aferições; não prescreve, não faz avaliação/diagnóstico de enfermagem privativo do enfermeiro (Lei 7.498/86, Dec. 94.406/87, a conferir). A tela deve exigir "prescrição/ordem vinculada" ao registrar procedimento e permitir "supervisionado por".
+- **Enfermeiro**: consulta de enfermagem/SAE registrada como `tipoRegistro: 'enfermagem'` (COFEN 358/2009, a conferir).
+- **Prontuário é do paciente e a clínica é a guardiã**; nunca apagar, só retificar com histórico (a conferir: CFM 1.638/2002 e 2.299/2021; Lei 13.787/2018: guarda mínima de 20 anos; CFO para odonto, ver seção 7).
+
+### Como implementar o papel nas regras do Firestore
+
+Funções auxiliares novas (rascunho, **não aplicar ainda**):
+
+```
+function membro(c) { return get(/databases/$(database)/documents/clinicas/$(c)/membros/$(request.auth.uid)).data; }
+function ehMembro(c) { return request.auth != null && exists(/databases/$(database)/documents/clinicas/$(c)/membros/$(request.auth.uid)) && membro(c).ativo == true; }
+function papelEm(c, lista) { return ehMembro(c) && membro(c).papel in lista; }
+
+match /clinicas/{c}/pacientes/{p} {
+  allow read: if ehMembro(c);
+  allow create, update: if papelEm(c, ['admin','medico','odonto','atendente','enfermeiro','tecnico_enf']);
+  allow delete: if false;                       // só arquivar
+}
+match /clinicas/{c}/atendimentos/{a} {
+  allow read:   if papelEm(c, ['admin']) ||
+                   (papelEm(c, ['medico']) && resource.data.tipoRegistro == 'medico') ||
+                   (papelEm(c, ['odonto']) && resource.data.tipoRegistro == 'odonto') ||
+                   (papelEm(c, ['enfermeiro']) && resource.data.tipoRegistro in ['enfermagem','procedimento']);
+  allow create: if papelEm(c, [request.resource.data.tipoRegistro == 'medico' ? 'medico' : 'odonto']) ...;  // detalhar
+  allow update: if false;  allow delete: if false;   // retificação = novo documento
+}
+```
+
+Cuidados técnicos:
+- Cada `get()` em regra custa uma leitura e o limite é 10 `get()` por requisição: **papel e `ativo` num documento só** (como acima), ou levar `clinicaId` e `papel` em **custom claims** (`request.auth.token.clinicas[c]`), atualizados por Cloud Function ao mudar o vínculo. Claims são mais barato, mas só atualizam no próximo token (revogação não é instantânea): para desligar um profissional na hora, manter também a checagem `ativo` no documento.
+- O Firestore **não filtra campos**: quem lê o documento lê tudo dele. Por isso dado clínico fica em coleção separada (`atendimentos`, `odontograma`), nunca dentro do documento do paciente ou da agenda.
+- Cliente **não escreve** em `membros`, `acessos` nem em horário da agenda: só Cloud Functions (admin SDK). Convite de profissional por `invite_tokens` (já existe, ver `functions`) e criação do vínculo na Function.
+- Teste das regras com o emulador (`@firebase/rules-unit-testing`): uma matriz de teste "papel × coleção × operação" gerada da tabela acima. **Nenhuma regra vai a produção sem esses testes.**
+- Não mexer na regra curinga de `institutions`; a clínica fica em `clinicas`, isolada.
+
+## 4. LGPD (orientação técnica, não parecer jurídico; a conferir com advogado)
+
+Dado de saúde é **dado pessoal sensível** (LGPD art. 5º II e art. 11; Lei 13.709/2018, <https://www.planalto.gov.br/ccivil_03/_ato2015-2018/2018/lei/l13709.htm>). Implicações para o projeto:
+
+- **Quem é quem**: a clínica é a **controladora**; o app (João) é **operador**. Precisa de contrato/termo de uso e política de privacidade (já há uma thread aberta de política de privacidade/termos). A conferir.
+- **Base legal**: tutela da saúde por profissional de saúde (art. 11, II, "f"); lembrete por WhatsApp/e-mail **precisa de consentimento registrado** (campo `consentimentoLembretes`). A conferir.
+- **Minimização**: atendente sem dado clínico; mensagens de lembrete **sem diagnóstico** ("consulta dia X às Y", nunca o motivo clínico); `motivoCurto` da agenda é livre mas o treinamento deve dizer para não pôr diagnóstico.
+- **Log de acesso** (`acessos`): cada abertura de prontuário grava quem/quando/qual paciente; só admin lê; Function escreve. Útil para responder incidente e pedido do titular.
+- **Direitos do titular** (art. 18): exportar dados do paciente (já existe "Exportar dados" na aba Pacientes), corrigir, e **não apagar prontuário** dentro do prazo de guarda (conflito conhecido: guarda de 20 anos prevalece; a conferir).
+- **Backups e exclusão**: política de retenção, backup criptografado do Firestore, e plano de resposta a incidente (comunicação à ANPD, a conferir).
+- **Escopo regional**: região do Firestore e do Storage em `southamerica-east1` (São Paulo) é preferível; verificar a região atual do projeto antes (transferência internacional é ponto de atenção, a conferir).
+- **Terceiros**: qualquer serviço externo que receba dado de paciente (WhatsApp API, e-mail, SMS, pagamento) exige **decisão do João e texto de privacidade** (regra já existente em `docs/privacidade-apis-publicas.md`). Resend (e-mail) já é usado nos Envios.
+- **Autenticação forte**: e-mail+senha **com verificação de e-mail**, bloqueio por inatividade (a aba Pacientes já fecha após 10 min parado: replicar) e, para admin/médico, recomendar **2º fator** (Firebase Auth multifator, a verificar disponibilidade no plano).
+- **Contas compartilhadas proibidas**: cada pessoa com login próprio (rastreabilidade).
+
+## 5. Telas principais (por perfil)
+
+1. **Agenda (todos)**: visão dia/semana por **sala** ou por **profissional** (filtro), cores por profissional, arrastar para remarcar (via Function), situação com 1 toque (chegou → em atendimento → atendido), bloqueios (almoço, manutenção). Lista do dia em tela estreita (celular da recepção).
+2. **Recepção (atendente)**: busca de paciente (componente `PacienteLookup` existente), "+ Cadastrar paciente" (painel lateral existente), novo agendamento, fila de chegada, confirmação, lista de espera, impressão do comprovante de agendamento.
+3. **Paciente (visão ampla)**: identificação, contatos, consentimentos, histórico de agendamentos; abas clínicas aparecem **só se o papel permitir** (esconder, não só desabilitar).
+4. **Atendimento do médico**: reaproveita o módulo Prescrição com o paciente já carregado da agenda ("Atender" na agenda abre receita/atestado/exames); evolução simples, CID-10, anexos.
+5. **Atendimento odontológico**: **odontograma** (SVG com 32 dentes permanentes + 20 decíduos, numeração FDI, 5 faces, legenda de situações: hígido, cárie, restaurado, ausente, implante, coroa, endodontia, etc.), plano de tratamento com procedimentos e orçamento (se cobrança entrar), evolução por dente/data. Receita/atestado odonto reaproveitam o módulo (escopo de substâncias a conferir com o CFO).
+6. **Enfermagem**: sinais vitais (formulário rápido com validação de faixas), registro de procedimento (tipo, sala, material/lote, ordem de quem prescreveu, intercorrência), consulta de enfermagem (enfermeiro). Técnico: lista "a executar hoje" com a ordem vinculada.
+7. **Salas**: cadastro (consultório, sala de procedimento, sala odontológica), equipamentos, bloqueios, mapa de ocupação do dia ("taxa de ocupação").
+8. **Admin**: membros e papéis (convite por e-mail), registro profissional, salas, horários de funcionamento, consentimentos, **log de acessos**, exportação.
+9. **Documentos e Envios**: aba Envios existente servindo à clínica (links seguros).
+10. **Lembretes**: configuração de mensagem (sem dado clínico), janela de envio (ex.: 24 h antes), taxa de confirmação/falta.
+
+## 6. Riscos
+
+| Risco | Gravidade | Mitigação |
+|---|---|---|
+| Vazamento de prontuário por regra Firestore frouxa (a regra atual de `institutions` é curinga) | Alta | `clinicas` isolada; coleções clínicas separadas; testes de regra por papel no emulador; revisão antes de publicar |
+| Conflito de horário (duplo agendamento) | Média | Agendar só por Function com transação |
+| Fuso horário/horário de verão (Brasil não tem hoje, mas manter UTC + `fusoHorario` da clínica) | Média | Gravar Timestamp UTC, exibir no fuso da clínica; testes de borda (virada de dia) |
+| Valor jurídico/regulatório do prontuário eletrônico (exige assinatura/certificação para ser "sem papel"; sistemas com SBIS-CFM) | Alta | A conferir: Resolução CFM 1.821/2007 (prontuário digital, NGS2 para dispensar papel) e Lei 13.787/2018. Começar **sem prometer** substituir o papel |
+| SaMD (RDC 657/2022): software com função clínica pode ser dispositivo médico | Média | Agenda/cadastro são administrativos (baixo risco); evitar avisos/condutas automáticas no prontuário; já levantado na estratégia do projeto |
+| Escopo muito grande para um desenvolvedor solo (~20 h/semana, orçamento limitado) | Alta | Etapas pequenas e **começar pelo que a recepção usa** (seção 8) |
+| Custos Firebase: leituras da agenda por tela | Média | Consultas por intervalo e sala; `onSnapshot` só no dia visível; índices (`firestore.indexes.json`) |
+| Cobrança/convênio (TISS/TUSS, glosa) é um produto inteiro | Alta | **Fora** da primeira versão, salvo decisão contrária |
+| Bloqueio por conselho: registro profissional inválido/expirado | Baixa | Guardar número/UF/conselho; conferência manual do admin na entrada |
+| Perda do dispositivo/sessão aberta na recepção | Média | Timeout de inatividade, logout, sem dado clínico na recepção |
+| Responsabilidade por mensagem automática errada (paciente errado) | Média | Lembrete só após consentimento, prévia, sem dado clínico, log de envios |
+
+## 7. Normas a conferir (fontes)
+
+Todas **a conferir** com o conselho/jurídico; links são pontos de partida, não parecer.
+
+- **LGPD**, Lei 13.709/2018: <https://www.planalto.gov.br/ccivil_03/_ato2015-2018/2018/lei/l13709.htm>
+- **Digitalização/guarda de prontuário**, Lei 13.787/2018 (guarda mínima de 20 anos): <https://www.planalto.gov.br/ccivil_03/_ato2015-2018/2018/lei/l13787.htm>
+- **CFM**: prontuário (Res. 1.638/2002), prontuário digital/SBIS (Res. 1.821/2007), documentos médicos eletrônicos (Res. 2.299/2021), telemedicina (Res. 2.314/2022): <https://portal.cfm.org.br/> (busca de resoluções)
+- **CFO** (odontologia): prontuário e guarda (Res. 118/2012 e posteriores; Código de Ética Res. 118/2012 e atualizações): <https://website.cfo.org.br/> (conferir a resolução vigente de prontuário odontológico e o prazo de guarda)
+- **COFEN**: Lei 7.498/1986 (exercício da enfermagem) <https://www.planalto.gov.br/ccivil_03/leis/l7498.htm>, Decreto 94.406/1987, Res. COFEN 358/2009 (SAE/processo de enfermagem), Res. 564/2017 (código de ética): <http://www.cofen.gov.br/>
+- **ANVISA**: RDC 50/2002 (estrutura física de estabelecimentos de saúde), RDC 63/2011 (boas práticas), RDC 222/2018 (resíduos), RDC 15/2012 (processamento de produtos para saúde) e RDC 657/2022 (software como dispositivo médico): <https://www.gov.br/anvisa/pt-br>
+- **Alvará/vigilância sanitária e CNES** do município (a clínica precisa; fora do app).
+- **TISS/TUSS (ANS)**, se convênio entrar: <https://www.gov.br/ans/pt-br>
+
+## 8. Etapas (cada uma vira um PR pequeno) e por onde começar
+
+**Recomendação: começar pela Etapa 1 (clínica + membros + salas) e Etapa 2 (agenda)** porque entregam valor visível à recepção sem tocar em prontuário, onde está o maior risco. Prontuário só depois de decidir o escopo (pergunta 5).
+
+0. **Decisões e termos** (sem código): respostas da seção 9; rascunho de política de privacidade/termos para clínica.
+1. **Núcleo da clínica**: coleção `clinicas`, `membros`, convite por e-mail (Function), papel `admin`, tela Admin (membros, registro profissional). Regras + **testes de regra no emulador**.
+2. **Salas**: cadastro de consultório/sala de procedimento/sala odontológica, bloqueios.
+3. **Pacientes da clínica**: ficha compartilhada (reusa `pacientesMedico.js` e componentes), papéis identificação vs. clínico, busca por índice, log de acessos. Opcional: "importar meus pacientes do módulo solo" (cópia explícita, nunca automática).
+4. **Agenda v1**: Function `agendar` com transação (sem sobreposição de sala/profissional), visão dia/semana por sala e por profissional, situações. Regra impede escrita direta de horário.
+5. **Recepção**: lista de chegada, confirmação, lista de espera, impressão de comprovante.
+6. **Atendimento médico**: botão "Atender" na agenda abre o módulo Prescrição com o paciente da clínica; documentos emitidos gravam referência em `documentos`.
+7. **Enfermagem**: sinais vitais + registro de procedimento (enfermeiro e técnico, com ordem vinculada e supervisão).
+8. **Odontologia**: odontograma + plano de tratamento + evolução (maior etapa; quebrar em 3 PRs: SVG/estado do odontograma; histórico por dente; plano e orçamento).
+9. **Prontuário/evolução** (só se "prontuário completo"): `atendimentos`, retificação com histórico, anexos no Storage (regras de Storage por papel), guarda e exportação.
+10. **Lembretes** (e-mail pelos Envios; WhatsApp só com decisão): consentimento, modelos sem dado clínico, taxa de falta.
+11. **Relatórios**: ocupação de salas, faltas, atendimentos por profissional (sem dado clínico individual).
+12. **Financeiro/convênio**: só se decidido; produto separado.
+13. **Agendamento online pelo paciente**: só depois do núcleo estável (exige página pública, antiabuso, confirmação, LGPD reforçada).
+
+Cada PR: docs em `docs/`, linha no `AGENTS.md`, testes (`node --test ...` e regras no emulador), hosting + regras publicados após o "sim" do João (fluxo habitual do projeto).
+
+## 9. Perguntas para o João decidir
+
+1. **Uma clínica ou várias unidades?** O modelo `clinicas/{id}` já permite várias; uma só simplifica telas e preço. Recomendo: uma por conta agora, mas com o `clinicaId` desde o início.
+2. **Prontuário completo ou só agenda + receitas/documentos?** Prontuário completo (evolução, odontograma, guarda de 20 anos, retificação) é o que mais pesa em regra, risco e trabalho. Recomendo: agenda, pacientes, salas e documentos primeiro; prontuário na fase 2.
+3. **Cobrança/convênio entra?** Particular puro (só valor da consulta) ou convênios (TISS)? Recomendo: fora da versão 1.
+4. **Agendamento online pelo paciente e lembretes (WhatsApp/e-mail/SMS)?** Lembrete por e-mail dá para fazer já (Resend); WhatsApp oficial tem custo e termos de uso. Recomendo: lembrete por e-mail e link para WhatsApp manual; agendamento online depois.
+5. **Odontologia desde o início ou depois?** O odontograma é um módulo grande. Recomendo: perfis e agenda valem para todos; odontograma na etapa 8.
+6. **Quem usa de verdade?** Para quem é o primeiro cliente: a sua própria clínica ou clínicas de terceiros (aí entram contrato, preço, suporte e responsabilidade de operador de dados)? Isso muda a ordem.
+7. **Um profissional pode ver o prontuário do outro** (ex.: médico vê o do dentista do mesmo paciente)? Padrão proposto: não, com interruptor por clínica e log.
+8. **Técnico de enfermagem registra procedimento sozinho ou sempre com ordem/supervisão de enfermeiro ou médico?** Proposta: sempre com ordem vinculada (a conferir com COREN).
+
+## 10. Próximo passo sugerido
+
+Responder as perguntas 1, 2 e 4 (as demais têm padrão recomendado). Com isso, abro a Etapa 1 (núcleo da clínica + testes de regra) como PR rascunho.

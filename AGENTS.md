@@ -50,3 +50,6 @@ Ver docs/modelos-prescricao.md. Dados em `public/src/data/modelosPrescricao.js` 
 
 ## Histórico de medidas e dados clínicos do paciente
 Ver docs/prescricao-medico.md (seções "Histórico de medidas" e "Dados clínicos"). Peso/altura atuais vêm de `medidas` (`utils/medidasPaciente.js`); `allergies` vem de `dadosClinicos` (`utils/dadosClinicos.js`: alergias e comorbidades com data e situação ativa/latente/resolvida). Ambos são derivados em `normalizarPaciente`; ao salvar a ficha, passar sempre as listas completas (o salvamento substitui os arrays).
+
+## Clínica particular (planejamento, nada implementado)
+Ver docs/clinica-particular-plano.md: agenda, pacientes compartilhados, salas, perfis (médico, odonto, enfermeiro, técnico, atendente), coleção `clinicas/{id}` isolada de `institutions`, matriz de permissões, LGPD e etapas. Regras normativas marcadas "a conferir"; as perguntas do fim são decisão do João.
