@@ -244,3 +244,12 @@ Cada PR: docs em `docs/`, linha no `AGENTS.md`, testes (`node --test ...` e regr
 1 núcleo da clínica e membros (com procedimentos habilitados) → 2 salas → 3 pacientes compartilhados + log de acessos → 4 agenda (Function com transação) → 5 recepção → 6 "Atender" abre o módulo Prescrição → 7 sinais vitais e procedimentos → 10 lembretes por e-mail (com consentimento) → 11 relatórios simples. Adiadas: 8, 9, 12, 13.
 
 **Próximo passo:** abrir a Etapa 1 (núcleo da clínica) como PR rascunho, com testes das regras no emulador.
+
+## 11. Etapa 1 entregue (núcleo da clínica, sem tela ainda)
+
+- **Regras** (`firestore.rules`, bloco "CLÍNICA PARTICULAR"): `clinicas/{c}` lida só por membro ativo ou SuperAdmin; admin da clínica altera só `nome, cnpj, cnes, telefone, endereco, fusoHorario, config`; **ninguém cria/apaga clínica nem escreve em `membros` pelo cliente**. Nada mudou em `institutions`.
+- **Vínculo**: `membros/{uid}` com `papeis` (lista; `admin` pode vir junto de UM papel clínico, ex.: dono que também é médico), `ativo`, `registro` (CRM/CRO/COREN + número + UF, exigido para médico/odonto/enfermeiro/técnico) e `procedimentosHabilitados[]` (catálogo em `functions/clinicaMembros.js`: ECG, coleta, medicação IM/EV/SC, curativo etc.).
+- **Functions** (precisam de publicação): `criarClinica` (só SuperAdmin; o dono precisa já ter conta) e `gerenciarMembroClinica` (adicionar/atualizar/desativar/reativar; só admin da clínica ou SuperAdmin; nunca deixa a clínica sem admin ativo). Adicionar membro exige que a pessoa **já tenha conta** (convite por e-mail fica para depois).
+- **Testes**: `node --test functions/clinicaMembros.test.js`; regras no emulador: `tests/firestore/clinica.rules.test.mjs` (mesmo modo de rodar de `medications.rules.test.mjs`, com `--test-force-exit`).
+- **Ainda não existe**: tela de administração (equipe, registro profissional, procedimentos); papéis nas outras coleções (virão com salas, pacientes e agenda). Lista de procedimentos e registros profissionais: **a conferir**.
+- **Para usar**: publicar regras + Functions, e o SuperAdmin chamar `criarClinica` (a tela entra na etapa 1b).
