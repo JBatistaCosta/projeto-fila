@@ -489,9 +489,10 @@ service cloud.firestore {
     }
 
     function salaValida(d) {
-      return d.keys().hasOnly(['nome', 'tipo', 'ativa', 'equipamentos', 'observacao', 'criadoEm', 'atualizadoEm']) &&
+      return d.keys().hasOnly(['nome', 'tipo', 'ativa', 'equipamentos', 'modalidades', 'observacao', 'criadoEm', 'atualizadoEm']) &&
         d.nome is string && d.nome.size() > 0 && d.nome.size() <= 60 &&
-        d.tipo in ['consultorio', 'procedimento', 'odontologica', 'outra'] &&
+        d.tipo in ['consultorio', 'procedimento', 'exames', 'odontologica', 'outra'] &&
+        (!('modalidades' in d) || (d.modalidades is list && d.modalidades.size() <= 20)) &&
         d.ativa is bool &&
         (!('equipamentos' in d) || (d.equipamentos is list && d.equipamentos.size() <= 30)) &&
         (!('observacao' in d) || (d.observacao is string && d.observacao.size() <= 300));

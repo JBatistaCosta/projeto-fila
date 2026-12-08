@@ -26,3 +26,18 @@ test('ordem: ativas primeiro, por tipo e nome natural; resumo', () => {
     assert.equal(S.resumoSalas(l), '3 ativas · 1 desativada');
     assert.equal(S.resumoSalas([{ ativa: true }]), '1 ativa');
 });
+
+test('sala de exames: lista de exames da sala, sem repetição; outros tipos não guardam exames', () => {
+    const s = S.normalizarSala({ nome: 'US 1', tipo: 'exames', modalidades: ['ultrassonografia', 'ecocardiograma', 'Ultrassonografia', 'Doppler vascular'] });
+    assert.deepEqual(s.modalidades, ['ultrassonografia', 'ecocardiograma', 'Doppler vascular']);
+    assert.deepEqual(S.normalizarSala({ nome: 'x', tipo: 'exames', modalidades: 'colonoscopia, endoscopia_digestiva' }).modalidades, ['colonoscopia', 'endoscopia_digestiva']);
+    assert.equal('modalidades' in S.normalizarSala({ nome: 'C1', tipo: 'consultorio', modalidades: ['ultrassonografia'] }), false);
+    assert.equal(S.normalizarSala({ nome: 'x', tipo: 'exames', modalidades: Array.from({ length: 30 }, (_, i) => 'E' + i) }).modalidades.length, 20);
+});
+test('sala de exames exige pelo menos um exame; rótulos de todos os exames da lista', () => {
+    assert.deepEqual(S.validarSala(S.normalizarSala({ nome: 'US', tipo: 'exames' })), ['Marque pelo menos um exame realizado nesta sala.']);
+    assert.deepEqual(S.validarSala(S.normalizarSala({ nome: 'US', tipo: 'exames', modalidades: ['ultrassonografia'] })), []);
+    for (const m of S.MODALIDADES_EXAME) assert.ok(S.ROTULO_MODALIDADE[m], m);
+    assert.equal(S.rotuloModalidade('ecocardiograma'), 'Ecocardiograma'); assert.equal(S.rotuloModalidade('Doppler vascular'), 'Doppler vascular');
+    assert.equal(S.ROTULO_TIPO_SALA.exames, 'Sala de exames');
+});

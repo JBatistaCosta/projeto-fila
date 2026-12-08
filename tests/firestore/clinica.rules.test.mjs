@@ -76,3 +76,12 @@ test('salas: equipe lê; só admin cria/edita com dados válidos; ninguém apaga
     await assertFails(setDoc(doc(as('dono'), 'clinicas', 'c1', 'salas', 's3'), { ...ok, equipamentos: Array.from({ length: 31 }, (_, i) => 'e' + i) }));
     await assertFails(deleteDoc(doc(as('dono'), 'clinicas', 'c1', 'salas', 's1')));
 });
+
+test('salas de exames: modalidades válidas passam; lista grande demais não', async () => {
+    await seed();
+    const ok = { nome: 'US 1', tipo: 'exames', ativa: true, equipamentos: [], modalidades: ['ultrassonografia', 'ecocardiograma'], observacao: '' };
+    await assertSucceeds(setDoc(doc(as('dono'), 'clinicas', 'c1', 'salas', 'u1'), ok));
+    await assertFails(setDoc(doc(as('dono'), 'clinicas', 'c1', 'salas', 'u2'), { ...ok, modalidades: Array.from({ length: 21 }, (_, i) => 'm' + i) }));
+    await assertFails(setDoc(doc(as('dono'), 'clinicas', 'c1', 'salas', 'u3'), { ...ok, modalidades: 'ultrassonografia' }));
+    await assertFails(setDoc(doc(as('rec'), 'clinicas', 'c1', 'salas', 'u4'), ok));
+});
