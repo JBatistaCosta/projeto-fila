@@ -488,6 +488,15 @@ service cloud.firestore {
       return ehMembroClinica(c) && clinicaMembro(c).papeis.hasAny(lista);
     }
 
+    function salaValida(d) {
+      return d.keys().hasOnly(['nome', 'tipo', 'ativa', 'equipamentos', 'observacao', 'criadoEm', 'atualizadoEm']) &&
+        d.nome is string && d.nome.size() > 0 && d.nome.size() <= 60 &&
+        d.tipo in ['consultorio', 'procedimento', 'odontologica', 'outra'] &&
+        d.ativa is bool &&
+        (!('equipamentos' in d) || (d.equipamentos is list && d.equipamentos.size() <= 30)) &&
+        (!('observacao' in d) || (d.observacao is string && d.observacao.size() <= 300));
+    }
+
     match /clinicas/{c} {
       allow read: if isSuperAdmin() || ehMembroClinica(c);
       allow create, delete: if false;
@@ -500,6 +509,13 @@ service cloud.firestore {
         // Toda a equipe vê quem é quem (necessário para agenda e salas); ninguém escreve pelo cliente.
         allow read: if ehMembroClinica(c);
         allow write: if false;
+      }
+
+      // Salas (etapa 2): equipe lê; só admin cria/edita (nunca apaga: desativa com ativa=false).
+      match /salas/{salaId} {
+        allow read: if ehMembroClinica(c);
+        allow create, update: if papelClinica(c, ['admin']) && salaValida(request.resource.data);
+        allow delete: if false;
       }
     }
 

@@ -281,3 +281,11 @@ Cada PR: docs em `docs/`, linha no `AGENTS.md`, testes (`node --test ...` e regr
 - Procedimentos habilitados valem se **qualquer** papel marcado registra procedimento.
 - Formulário em seções (Quem é, Papéis, Registro profissional, Procedimentos), só mostra o que os papéis pedem; "Marcar todos/Limpar" nos procedimentos. Corrigido o interruptor que quebrava o layout (o CSS dos campos esticava a caixa).
 - As regras do Firestore não mudaram (`papeis.hasAny`). **Publicar Functions + hosting.**
+
+## 15. Etapa 2 entregue (salas)
+
+- Coleção `clinicas/{c}/salas/{id}`: `nome` (único na clínica, sem diferenciar acento/caixa), `tipo` (consultório, sala de procedimento, sala odontológica, outra), `ativa`, `equipamentos[]` (lista sugerida + "Outros"), `observacao`. **Ninguém apaga sala**: desativa (`ativa=false`) e ela some da agenda, mantendo o histórico.
+- Regras: toda a equipe ativa lê; só **admin** cria/edita, com validação dos campos (`salaValida`: nome 1–60, tipo da lista, `ativa` booleano, até 30 equipamentos, sem campos extras). Teste no emulador em `tests/firestore/clinica.rules.test.mjs`.
+- Tela: card "Salas" em `clinica.html` abaixo da equipe (`ui/SalasClinicaView.js`, `utils/clinicaSalas.js`, funções de salas em `services/clinicaService.js`); lista paginada (10), adicionar/editar/desativar/reativar só para admin.
+- **Bloqueios de horário** (manutenção, limpeza) ficam para a etapa da agenda, junto com os campos de data/hora.
+- Publicar **hosting + regras** (não há Function nova).
