@@ -543,6 +543,12 @@ service cloud.firestore {
         }
       }
 
+      // Agenda e fila (etapa 4): a equipe lê; ninguém escreve pelo cliente (só as Functions marcarAgendamentoClinica e mudarSituacaoAgendamentoClinica, com transação).
+      match /agendamentos/{agId} {
+        allow read: if ehMembroClinica(c);
+        allow write: if false;
+      }
+
       // Log de acessos (etapa 3a): só o admin lê; só o servidor escreve.
       match /acessos/{acessoId} {
         allow read: if papelClinica(c, ['admin']);

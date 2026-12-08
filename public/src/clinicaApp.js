@@ -4,7 +4,9 @@ import { onAuthStateChanged, signOut } from 'https://www.gstatic.com/firebasejs/
 import { Toast } from './ui/toast.js';
 import { perguntar, avisarErro } from './ui/dialogos.js';
 import { ligarCamposNumericos } from './ui/padroesCampos.js';
-import { carregarPerfilClinica, carregarClinica, criarClinica, gerenciarMembro, listarSalas, criarSala, atualizarSala, alternarSala, buscarPacientesClinica, duplicadosClinica, salvarPacienteClinica, arquivarPacienteClinica, lerPacienteClinica, registrarAbertura, listarAcessos, lerDadosClinicos, salvarDadosClinicos } from './services/clinicaService.js';
+import { carregarPerfilClinica, carregarClinica, criarClinica, gerenciarMembro, listarSalas, criarSala, atualizarSala, alternarSala, buscarPacientesClinica, duplicadosClinica, salvarPacienteClinica, arquivarPacienteClinica, lerPacienteClinica, registrarAbertura, listarAcessos, lerDadosClinicos, salvarDadosClinicos, listarAgendamentos, marcarAgendamento, mudarSituacaoAgendamento } from './services/clinicaService.js';
+import { htmlAgenda, htmlFormMarcar, profissionaisParaTipo } from './ui/AgendaClinicaView.js';
+import { minutosDeHora, somarDias, visiveisPara } from './utils/clinicaAgenda.js';
 import { htmlDadosClinicos, htmlHistoricoMedidas, htmlLinhaAlergia, lerDadosClinicos as lerFormClinico, podeLerClinico, podeEditarClinico } from './ui/DadosClinicosView.js';
 import { aprimorarCampoData } from './ui/CampoData.js';
 import { htmlPacientes, htmlFicha, htmlAcessos } from './ui/PacientesClinicaView.js';
@@ -15,8 +17,9 @@ import { montarPedido, validarPedido, ehAdmin } from './utils/clinicaEquipe.js';
 import { htmlSalas, htmlFormSala, lerFormSala, ajustarFormSala } from './ui/SalasClinicaView.js';
 import { normalizarSala, validarSala } from './utils/clinicaSalas.js';
 
+function hojeISO() { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; }
 const el = (id) => document.getElementById(id);
-const app = { user: null, perfil: null, clinica: null, pagina: 1, salas: [], paginaSalas: 1, termo: '', resultado: null, truncado: false, erroBusca: '', paginaPac: 1, acessos: [], paginaAcessos: 1 };
+const app = { user: null, perfil: null, clinica: null, pagina: 1, salas: [], paginaSalas: 1, termo: '', resultado: null, truncado: false, erroBusca: '', paginaPac: 1, acessos: [], paginaAcessos: 1, dia: hojeISO(), agendamentos: [], paginaAgenda: 1 };
 ligarCamposNumericos();
 
 const msgErro = (e) => (e && e.message ? String(e.message).replace(/^.*?:\s*/, '') : 'Não foi possível concluir. Tente de novo.');
@@ -24,6 +27,7 @@ const msgErro = (e) => (e && e.message ? String(e.message).replace(/^.*?:\s*/, '
 async function recarregar() {
     app.clinica = await carregarClinica(app.perfil.clinicaId, app.user.uid);
     app.salas = app.clinica ? await listarSalas(app.clinica.id).catch((e) => { console.warn('[Clínica] salas:', e); return []; }) : [];
+    app.agendamentos = app.clinica ? await listarAgendamentos(app.clinica.id, app.dia).catch((e) => { console.warn('[Clínica] agenda:', e); return []; }) : [];
     app.acessos = [];
     if (app.clinica && (ehAdmin(app.clinica.eu) || app.perfil.superAdmin)) app.acessos = await listarAcessos(app.clinica.id).catch((e) => { console.warn('[Clínica] acessos:', e); return []; });
     desenhar();
@@ -37,10 +41,11 @@ function desenhar() {
         return;
     }
     const souAdmin = ehAdmin(app.clinica.eu) || app.perfil.superAdmin;
-    raiz.innerHTML = htmlEquipe({ clinica: app.clinica, membros: app.clinica.membros, euUid: app.user.uid, souAdmin, pagina: app.pagina })
+    raiz.innerHTML = `<div id="ag-raiz">${htmlAgendaAtual()}</div>` + htmlEquipe({ clinica: app.clinica, membros: app.clinica.membros, euUid: app.user.uid, souAdmin, pagina: app.pagina })
         + htmlPacientes({ resultado: app.resultado, termo: app.termo, pagina: app.paginaPac, truncado: app.truncado, erro: app.erroBusca })
         + (souAdmin ? htmlAcessos({ linhas: app.acessos, nomes: Object.fromEntries(app.clinica.membros.map((m) => [m.uid, m.nome || m.email])), pagina: app.paginaAcessos }) : '')
         + htmlSalas({ salas: app.salas, souAdmin, pagina: app.paginaSalas });
+    ligarAgenda();
     const caixa = el('busca-paciente');
     caixa?.addEventListener('keydown', (ev) => { if (ev.key === 'Enter') buscar(caixa.value); });
     el('btn-buscar-paciente')?.addEventListener('click', () => buscar(caixa.value));
@@ -58,6 +63,119 @@ function desenhar() {
     raiz.querySelectorAll('[data-reativar-sala]').forEach((b) => b.addEventListener('click', () => mudarSala(b.dataset.reativarSala, true)));
     raiz.querySelectorAll('[data-desativar]').forEach((b) => b.addEventListener('click', () => mudarAtivo(b.dataset.desativar, false)));
     raiz.querySelectorAll('[data-reativar]').forEach((b) => b.addEventListener('click', () => mudarAtivo(b.dataset.reativar, true)));
+}
+
+// ── Agenda e fila ──
+const nomesEquipe = () => Object.fromEntries(app.clinica.membros.map((m) => [m.uid, m.nome || m.email || m.uid]));
+const papeisEu = () => app.clinica.eu?.papeis || [];
+function htmlAgendaAtual() {
+    const ctx = { papeis: papeisEu(), uid: app.user.uid };
+    return htmlAgenda({ dia: app.dia, agendamentos: visiveisPara(app.agendamentos, ctx.papeis, ctx.uid), nomes: nomesEquipe(), salas: Object.fromEntries(app.salas.map((s) => [s.id, s.nome])), ctx, pagina: app.paginaAgenda });
+}
+async function atualizarAgenda(trocouDia = false) {
+    if (!app.clinica) return;
+    if (trocouDia) app.paginaAgenda = 1;
+    try { app.agendamentos = await listarAgendamentos(app.clinica.id, app.dia); } catch (e) { console.warn('[Clínica] agenda:', e); }
+    const raiz = el('ag-raiz');
+    if (raiz) { raiz.innerHTML = htmlAgendaAtual(); ligarAgenda(); }
+}
+function ligarAgenda() {
+    const raiz = el('ag-raiz'); if (!raiz) return;
+    const campoDia = el('ag-dia');
+    if (campoDia) { aprimorarCampoData(campoDia, {}); campoDia.addEventListener('change', () => { if (campoDia.value) { app.dia = campoDia.value; atualizarAgenda(true); } }); }
+    el('ag-ontem')?.addEventListener('click', () => { app.dia = somarDias(app.dia, -1); atualizarAgenda(true); });
+    el('ag-amanha')?.addEventListener('click', () => { app.dia = somarDias(app.dia, 1); atualizarAgenda(true); });
+    el('ag-hoje')?.addEventListener('click', () => { app.dia = hojeISO(); atualizarAgenda(true); });
+    el('ag-marcar')?.addEventListener('click', () => abrirMarcacao({}));
+    el('ag-encaixe')?.addEventListener('click', () => abrirMarcacao({ encaixe: true }));
+    raiz.querySelectorAll('[data-pag-agenda]').forEach((b) => b.addEventListener('click', () => { app.paginaAgenda = Number(b.dataset.pagAgenda); atualizarAgenda(); }));
+    raiz.querySelectorAll('[data-situacao]').forEach((b) => b.addEventListener('click', () => mudarSituacao(b.dataset.id, b.dataset.situacao)));
+    raiz.querySelectorAll('[data-prioridade]').forEach((b) => b.addEventListener('click', () => chamarAgenda(() => mudarSituacaoAgendamento(app.clinica.id, b.dataset.prioridade, { prioridade: b.dataset.valor === '1' }), 'Prioridade atualizada.')));
+    raiz.querySelectorAll('[data-remarcar]').forEach((b) => b.addEventListener('click', () => abrirMarcacao({ remarcando: app.agendamentos.find((a) => a.id === b.dataset.remarcar) })));
+}
+async function chamarAgenda(fazer, ok) {
+    try { await fazer(); if (ok) Toast.show(ok, 'success'); } catch (e) { avisarErro('Não foi possível concluir', msgErro(e)); }
+    await atualizarAgenda();
+}
+async function mudarSituacao(id, para) {
+    const a = app.agendamentos.find((x) => x.id === id);
+    if (['cancelado', 'faltou'].includes(para)) {
+        const ok = await perguntar(para === 'faltou' ? 'Registrar falta?' : 'Cancelar horário?', `${a?.pacienteNome || 'O paciente'}: o horário fica livre e o histórico é mantido.`, { confirmar: para === 'faltou' ? 'Registrar falta' : 'Cancelar horário', perigo: true });
+        if (!ok) return;
+    }
+    const dados = { situacao: para };
+    if (para === 'em_atendimento' && !a?.salaId && app.salas.some((s) => s.ativa !== false)) {
+        const r = await window.Swal.fire({
+            title: 'Chamar paciente', input: 'select', inputOptions: { '': 'Sem sala definida', ...Object.fromEntries(app.salas.filter((s) => s.ativa !== false).map((s) => [s.id, s.nome])) },
+            inputLabel: 'Em qual sala?', showCancelButton: true, confirmButtonText: 'Chamar', cancelButtonText: 'Voltar',
+        });
+        if (!r.isConfirmed) return;
+        if (r.value) dados.salaId = r.value;
+    }
+    await chamarAgenda(() => mudarSituacaoAgendamento(app.clinica.id, id, dados), para === 'em_atendimento' ? 'Paciente chamado.' : 'Situação atualizada.');
+}
+async function abrirMarcacao({ encaixe = false, remarcando = null }) {
+    const membros = app.clinica.membros.filter((m) => m.ativo !== false);
+    const salas = app.salas.filter((s) => s.ativa !== false);
+    const duracaoPadrao = app.clinica.config?.duracaoPadraoMin || 20;
+    let pacienteId = remarcando?.pacienteId || '';
+    const r = await window.Swal.fire({
+        title: remarcando ? 'Remarcar horário' : (encaixe ? 'Colocar na fila' : 'Marcar horário'),
+        html: htmlFormMarcar({ encaixe, dia: app.dia, profissionais: membros, salas, duracaoPadrao, remarcando }),
+        showCancelButton: true, confirmButtonText: remarcando ? 'Remarcar' : (encaixe ? 'Colocar na fila' : 'Marcar'), cancelButtonText: 'Voltar', focusConfirm: false, width: 620,
+        didOpen: (d) => {
+            ligarCamposNumericos();
+            const diaForm = d.querySelector('#ag-form-dia'); if (diaForm) aprimorarCampoData(diaForm, {});
+            const tipo = d.querySelector('#ag-tipo'), prof = d.querySelector('#ag-prof');
+            const refazerProfissionais = () => {
+                const atual = prof.value;
+                const lista = profissionaisParaTipo(membros, tipo.value);
+                prof.innerHTML = lista.length ? lista.map((m) => `<option value="${m.uid}">${(m.nome || m.email || m.uid).replace(/</g, '&lt;')}</option>`).join('') : '<option value="">Ninguém habilitado para este tipo</option>';
+                if (lista.some((m) => m.uid === atual)) prof.value = atual; else if (remarcando && lista.some((m) => m.uid === remarcando.profissionalUid)) prof.value = remarcando.profissionalUid;
+            };
+            tipo.addEventListener('change', refazerProfissionais); refazerProfissionais();
+            const busca = d.querySelector('#ag-busca');
+            if (busca) {
+                const msg = d.querySelector('#ag-busca-msg'), lista = d.querySelector('#ag-paciente');
+                const procurar = async () => {
+                    if (!buscaPacienteValida(busca.value, MINIMOS_ABA)) { msg.textContent = 'Digite pelo menos 3 letras, 6 números ou uma data de nascimento.'; return; }
+                    msg.textContent = 'Buscando…';
+                    try {
+                        const res = await buscarPacientesClinica(app.clinica.id, busca.value, MINIMOS_ABA);
+                        const ativos = res.pacientes.filter((p) => !p.arquivado);
+                        lista.innerHTML = ativos.map((p) => `<option value="${p.id}" data-nome="${String(p.name).replace(/"/g, '&quot;')}">${String(p.name).replace(/</g, '&lt;')}</option>`).join('');
+                        msg.textContent = ativos.length ? 'Clique no paciente para escolher.' : 'Ninguém encontrado. Cadastre antes em "Pacientes".';
+                        if (ativos.length === 1) { lista.value = ativos[0].id; }
+                    } catch (e) { console.error(e); msg.textContent = 'Não foi possível buscar agora.'; }
+                };
+                busca.addEventListener('keydown', (ev) => { if (ev.key === 'Enter') { ev.preventDefault(); procurar(); } });
+                d.querySelector('#ag-buscar').addEventListener('click', procurar);
+                busca.focus();
+            }
+        },
+        preConfirm: () => {
+            const c = window.Swal.getHtmlContainer(), v = (id) => c.querySelector('#' + id)?.value ?? '';
+            const escolhido = c.querySelector('#ag-paciente')?.value || pacienteId;
+            if (!escolhido) { window.Swal.showValidationMessage('Escolha o paciente na lista (busque pelo nome e clique nele).'); return false; }
+            if (!v('ag-prof')) { window.Swal.showValidationMessage('Escolha o profissional.'); return false; }
+            const pedido = { tipo: v('ag-tipo'), pacienteId: escolhido, profissionalUid: v('ag-prof'), observacao: v('ag-obs'), dia: encaixe ? hojeISO() : v('ag-form-dia') };
+            if (!encaixe) {
+                const min = minutosDeHora(v('ag-hora'));
+                if (Number.isNaN(min)) { window.Swal.showValidationMessage('Informe a hora do atendimento.'); return false; }
+                pedido.inicioMin = min; pedido.salaId = v('ag-sala');
+                if (v('ag-dur')) pedido.duracaoMin = Number(v('ag-dur'));
+            }
+            if (remarcando) pedido.remarcarDe = remarcando.id;
+            return pedido;
+        },
+    });
+    if (!r.isConfirmed) return;
+    try {
+        await marcarAgendamento(app.clinica.id, r.value);
+        Toast.show(encaixe ? 'Paciente na fila.' : (remarcando ? 'Horário remarcado.' : 'Horário marcado.'), 'success');
+        if (r.value.dia !== app.dia) app.dia = r.value.dia;
+        await atualizarAgenda(true);
+    } catch (e) { avisarErro('Não foi possível marcar', msgErro(e)); }
 }
 
 async function buscar(termo) {
@@ -223,6 +341,9 @@ async function mudarSala(id, ativa) {
     try { await alternarSala(app.clinica.id, id, ativa); Toast.show(ativa ? 'Sala reativada.' : 'Sala desativada.', 'success'); await recarregar(); }
     catch (e) { avisarErro('Não foi possível alterar a sala', msgErro(e)); }
 }
+
+// A fila muda sozinha (outra pessoa marca "chegou"): atualiza só o cartão da agenda a cada 30 s, sem mexer em janelas abertas.
+setInterval(() => { if (!document.hidden && !window.Swal?.isVisible?.() && app.clinica) atualizarAgenda(); }, 30000);
 
 el('btn-sair').addEventListener('click', async () => { await signOut(auth); window.location.href = 'index.html'; });
 

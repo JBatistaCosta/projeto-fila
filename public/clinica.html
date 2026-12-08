@@ -28,6 +28,8 @@
         .eq-opcao:has(input:checked) { border-color: #1d4ed8; background: #eff6ff; }
         .eq-opcao:has(input:focus-visible) { outline: 2px solid #1d4ed8; outline-offset: 2px; }
         .eq-linha { display: grid; grid-template-columns: 150px 1fr 90px; gap: 8px; align-items: center; margin-top: 6px; }
+        .eq-duo { display: grid; grid-template-columns: 1fr 1fr; gap: 0 12px; }
+        @media (max-width: 520px) { .eq-duo { grid-template-columns: 1fr; } }
         .eq-rotulo { font-size: 12px; font-weight: 700; color: #475569; }
         .eq-atalhos { display: flex; gap: 6px; margin-bottom: 8px; } .eq-atalhos .btn { padding: 3px 10px; font-size: 12px; }
         @media (max-width: 520px) { .eq-linha { grid-template-columns: 1fr 1fr; } .eq-rotulo { grid-column: 1 / -1; } }
