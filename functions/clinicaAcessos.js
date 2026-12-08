@@ -8,6 +8,9 @@ const ACOES = ['criou', 'editou', 'arquivou', 'reativou', 'abriu', 'abriu_clinic
 function acaoDaGravacao(antes, depois) {
     if (!depois) return null;                       // apagar não é permitido pelas regras; se acontecer, o servidor ignora
     if (!antes) return 'criou';
+    // Só o aviso `temAlergia` mudou (gravado pela Function dos dados clínicos, que já registra a própria linha): não duplica.
+    const sem = (o) => JSON.stringify(Object.fromEntries(Object.entries(o).filter(([k]) => k !== 'temAlergia').sort(([a], [b]) => (a < b ? -1 : 1))));
+    if (sem(antes) === sem(depois)) return null;
     if (antes.arquivado !== true && depois.arquivado === true) return 'arquivou';
     if (antes.arquivado === true && depois.arquivado !== true) return 'reativou';
     return 'editou';
