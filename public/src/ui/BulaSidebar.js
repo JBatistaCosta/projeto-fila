@@ -8,6 +8,7 @@ import {
     doc, getDoc, collection, query, where, limit, getDocs,
 } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
 import { escapeHtml as esc } from '../utils/escapeHtml.js';
+import { chaveAtivoDoItem, aliasDeAtivo } from '../utils/bulaAtivo.js';
 import { bulaUrlForItem, bulaIdFromUrl, formatBulaDate, filterSections, namesForItem, bulaAlternativas, anvisaAliasForItem } from '../utils/bulaLookup.js';
 
 const PANEL_ID = 'bula-sidebar';
@@ -78,6 +79,28 @@ function renderSections(panel, bula) {
         : '<p class="text-sm text-slate-400 italic text-center mt-6">Nenhuma seção com esse termo.</p>';
 }
 
+/** Mostra uma bula da Anvisa na barra lateral (`aviso` = caixa de aviso acima do texto). */
+function mostrarAnvisa(panel, anvisa, titulo, aviso) {
+    const selos = [
+        anvisa.audience === 'profissional' ? 'Bula do profissional' : 'Bula do paciente',
+        anvisa.bula_date ? `aprovada em ${formatBulaDate(anvisa.bula_date)}` : null,
+        anvisa.manufacturer || null,
+    ].filter(Boolean).map(esc).join(' · ');
+    panel.innerHTML = header(anvisa.name || titulo, selos, 'anvisa') + aviso + `
+        <div class="px-4 pt-3 flex items-center gap-2">
+            <input id="bula-sidebar-busca" type="search" placeholder="Buscar na bula (ex.: gravidez, dose, interação)"
+                class="flex-1 min-w-0 border rounded px-2 py-1.5 text-sm" autocomplete="off">
+            <a href="https://consultas.anvisa.gov.br/#/bulario/" target="_blank" rel="noopener" class="shrink-0 text-xs underline text-blue-600" title="Abrir o Bulário Eletrônico da Anvisa">Bulário ↗</a>
+        </div>
+        <div id="bula-sidebar-body" class="flex-1 overflow-y-auto p-4"></div>`;
+    panel.querySelector('#bula-sidebar-close').onclick = closeBulaSidebar;
+    panel.querySelector('#bula-sidebar-busca').addEventListener('input', () => renderSections(panel, anvisa));
+    renderSections(panel, anvisa);
+}
+
+const AVISO_ATIVO = `<div class="mx-4 mt-3 text-[11px] leading-snug text-amber-900 bg-amber-50 border border-amber-300 rounded p-2">
+    <b>Bula de outro fabricante, do mesmo princípio ativo (a conferir).</b> Não há bula deste produto no banco; esta é da Anvisa para o mesmo ativo e pode diferir em apresentação, dose e advertências. Confira sempre a bula do produto no Bulário da Anvisa.</div>`;
+
 /** Abre a barra lateral com a bula do item da receita (objeto do item: name, display, catalog...). */
 export async function openBulaSidebar(item, urlEscolhida) {
     const panel = ensurePanel();
@@ -91,21 +114,7 @@ export async function openBulaSidebar(item, urlEscolhida) {
         const aliasAnvisa = urlEscolhida ? null : anvisaAliasForItem(item);
         const anvisa = aliasAnvisa ? await loadAnvisaDoc(aliasAnvisa).catch(() => null) : null;
         if (anvisa) {
-            const selos = [
-                anvisa.audience === 'profissional' ? 'Bula do profissional' : 'Bula do paciente',
-                anvisa.bula_date ? `aprovada em ${formatBulaDate(anvisa.bula_date)}` : null,
-                anvisa.manufacturer || null,
-            ].filter(Boolean).map(esc).join(' · ');
-            panel.innerHTML = header(anvisa.name || titulo, selos, 'anvisa') + AVISO_ANVISA + `
-                <div class="px-4 pt-3 flex items-center gap-2">
-                    <input id="bula-sidebar-busca" type="search" placeholder="Buscar na bula (ex.: gravidez, dose, interação)"
-                        class="flex-1 min-w-0 border rounded px-2 py-1.5 text-sm" autocomplete="off">
-                    <a href="https://consultas.anvisa.gov.br/#/bulario/" target="_blank" rel="noopener" class="shrink-0 text-xs underline text-blue-600" title="Abrir o Bulário Eletrônico da Anvisa">Bulário ↗</a>
-                </div>
-                <div id="bula-sidebar-body" class="flex-1 overflow-y-auto p-4"></div>`;
-            panel.querySelector('#bula-sidebar-close').onclick = closeBulaSidebar;
-            panel.querySelector('#bula-sidebar-busca').addEventListener('input', () => renderSections(panel, anvisa));
-            renderSections(panel, anvisa);
+            mostrarAnvisa(panel, anvisa, titulo, AVISO_ANVISA);
             return;
         }
         const [{ BULASMED_INDEX, BULASMED_PREFIXO }, { BULASMED_VARIANTES }] = await Promise.all([
@@ -126,6 +135,12 @@ export async function openBulaSidebar(item, urlEscolhida) {
         const id = bulaIdFromUrl(url, BULASMED_PREFIXO);
         const bula = id ? await loadBulaDoc(id) : null;
 
+        if (!bula && !urlEscolhida) {
+            // 2ª tentativa: bula da Anvisa do mesmo princípio ativo (outro fabricante), sempre marcada "a conferir"
+            const chave = chaveAtivoDoItem(item);
+            const doAtivo = chave ? await loadAnvisaDoc(aliasDeAtivo(chave)).catch(() => null) : null;
+            if (doAtivo) { mostrarAnvisa(panel, doAtivo, titulo, AVISO_ATIVO); return; }
+        }
         if (!bula) {
             const link = url ? `<a href="${esc(url)}" target="_blank" rel="noopener" class="underline text-blue-600">Abrir no BulasMed ↗</a>` : '';
             panel.innerHTML = header(titulo, '') + AVISO + seletor + `
