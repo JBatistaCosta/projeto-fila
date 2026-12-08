@@ -228,6 +228,19 @@ Cada PR: docs em `docs/`, linha no `AGENTS.md`, testes (`node --test ...` e regr
 7. **Um profissional pode ver o prontuário do outro** (ex.: médico vê o do dentista do mesmo paciente)? Padrão proposto: não, com interruptor por clínica e log.
 8. **Técnico de enfermagem registra procedimento sozinho ou sempre com ordem/supervisão de enfermeiro ou médico?** Proposta: sempre com ordem vinculada (a conferir com COREN).
 
-## 10. Próximo passo sugerido
+## 10. Decisões do João (08/12/2026)
 
-Responder as perguntas 1, 2 e 4 (as demais têm padrão recomendado). Com isso, abro a Etapa 1 (núcleo da clínica + testes de regra) como PR rascunho.
+1. **Uma clínica por conta** (modelo já tem `clinicaId`, sem tela de várias unidades).
+2. **Sem prontuário completo**: ficam agenda, pacientes, salas, documentos (receita/atestado/exames), sinais vitais e registro de procedimento. Etapa 9 (`atendimentos`/evolução) **adiada**.
+3. **Convênio/cobrança fora** por enquanto (etapa 12 adiada).
+4. **Lembretes entram** (e-mail pelos Envios; WhatsApp só com mensagem pronta, sem API); **agendamento online pelo paciente não** (etapa 13 adiada).
+5. **Odontologia depois** (etapa 8 adiada; perfil `odonto` existe, mas sem odontograma por ora).
+6. **Primeiro uso na clínica do próprio João** (menos peso contratual de operador de dados; LGPD continua valendo).
+7. **Prontuário entre profissionais**: seguir a proposta (cada um só o da própria especialidade; interruptor por clínica; log de acesso).
+8. **Técnico de enfermagem**: não exige ordem/supervisão vinculada em cada registro; **basta estar habilitado** para o procedimento (ex.: ECG, coleta de sangue, aplicação de medicação, curativo). Implementação: o admin marca, no vínculo (`membros/{uid}.procedimentosHabilitados[]`), quais procedimentos cada profissional pode registrar; a tela só oferece esses e grava quem executou. **A conferir** com o COREN se medicação/procedimentos exigem prescrição ou protocolo da clínica (Lei 7.498/86); o app não bloqueia, mas guarda `executadoPor` e, quando houver, a prescrição de origem (campo opcional).
+
+### Ordem final das etapas
+
+1 núcleo da clínica e membros (com procedimentos habilitados) → 2 salas → 3 pacientes compartilhados + log de acessos → 4 agenda (Function com transação) → 5 recepção → 6 "Atender" abre o módulo Prescrição → 7 sinais vitais e procedimentos → 10 lembretes por e-mail (com consentimento) → 11 relatórios simples. Adiadas: 8, 9, 12, 13.
+
+**Próximo passo:** abrir a Etapa 1 (núcleo da clínica) como PR rascunho, com testes das regras no emulador.
