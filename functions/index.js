@@ -3890,6 +3890,7 @@ exports.criarClinica = onCall({ region: 'southamerica-east1', cors: ALLOWED_CORS
     const batch = db.batch();
     batch.set(ref, { nome, dono: user.uid, fusoHorario: 'America/Sao_Paulo', criadoEm: FieldValue.serverTimestamp(), criadoPor: request.auth.uid });
     batch.set(ref.collection('membros').doc(user.uid), { ...v.membro, email, desde: FieldValue.serverTimestamp() });
+    batch.set(db.collection('user_profiles').doc(user.uid), { clinicaId: ref.id }, { merge: true });   // atalho para a tela achar a clínica; quem manda é o vínculo em membros
     await batch.commit();
     return { clinicaId: ref.id };
 });
@@ -3931,7 +3932,10 @@ exports.gerenciarMembroClinica = onCall({ region: 'southamerica-east1', cors: AL
     const v = clinicaMembros.validarMembro({ papeis: d.papeis, registro: d.registro, procedimentosHabilitados: d.procedimentosHabilitados, especialidade: d.especialidade, ativo: atual ? atual.ativo : true });
     if (!v.ok) throw new HttpsError('invalid-argument', v.erro);
     if (acao === 'atualizar' && clinicaMembros.deixariaSemAdmin(todos, uid, { papeis: v.membro.papeis })) throw new HttpsError('failed-precondition', 'A clínica não pode ficar sem administrador.');
-    if (acao === 'adicionar') await ref.set({ ...v.membro, email, desde: FieldValue.serverTimestamp() });
+    if (acao === 'adicionar') {
+        await ref.set({ ...v.membro, email, desde: FieldValue.serverTimestamp() });
+        await db.collection('user_profiles').doc(uid).set({ clinicaId }, { merge: true });
+    }
     else await ref.set({ ...v.membro, atualizadoEm: FieldValue.serverTimestamp() }, { merge: true });
     return { ok: true, uid };
 });

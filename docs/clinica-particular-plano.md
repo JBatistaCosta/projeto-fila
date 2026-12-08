@@ -253,3 +253,11 @@ Cada PR: docs em `docs/`, linha no `AGENTS.md`, testes (`node --test ...` e regr
 - **Testes**: `node --test functions/clinicaMembros.test.js`; regras no emulador: `tests/firestore/clinica.rules.test.mjs` (mesmo modo de rodar de `medications.rules.test.mjs`, com `--test-force-exit`).
 - **Ainda não existe**: tela de administração (equipe, registro profissional, procedimentos); papéis nas outras coleções (virão com salas, pacientes e agenda). Lista de procedimentos e registros profissionais: **a conferir**.
 - **Para usar**: publicar regras + Functions, e o SuperAdmin chamar `criarClinica` (a tela entra na etapa 1b).
+
+## 13. Etapa 1b entregue (tela da equipe)
+
+- Página `public/clinica.html` + `public/src/clinicaApp.js` (link "Clínica" no topo da Prescrição). Serviço `services/clinicaService.js` (lê `clinicas/{id}` e `membros`; grava só pelas Functions). Lógica em `utils/clinicaEquipe.js` (espelha `functions/clinicaMembros.js`; teste de paridade) e HTML em `ui/EquipeClinicaView.js`.
+- Quem vê o quê: SuperAdmin sem clínica vê "Criar clínica" (nome + e-mail do administrador, que já precisa ter conta); administrador vê a equipe com Adicionar/Editar/Desativar/Reativar; os demais veem a equipe sem botões. Ninguém desativa a si mesmo pela tela; o servidor também impede ficar sem administrador.
+- Formulário: papel (só administração, médico, dentista, enfermeiro, técnico, atendente), "também é administrador" (interruptor), registro (CRM/CRO/COREN + número + UF) só para quem exige, e procedimentos habilitados (lista de marcar) só para quem registra procedimento.
+- As Functions passaram a gravar `user_profiles/{uid}.clinicaId` (atalho para a tela achar a clínica; quem manda é `membros`). **Publicar as Functions de novo** (`criarClinica`, `gerenciarMembroClinica`) e o hosting.
+- Testes: `node --test public/src/utils/clinicaEquipe.test.mjs public/src/ui/EquipeClinicaView.test.mjs`. **Ainda sem teste de navegador** (e2e com Firebase simulado fica para depois); a tela precisa ser testada pelo João com login real.
