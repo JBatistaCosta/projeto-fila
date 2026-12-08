@@ -16,43 +16,49 @@ const PROCEDIMENTOS = [
 
 const so = (v) => String(v == null ? '' : v).trim();
 
-function normalizarRegistro(papel, reg) {
-    const esperado = CONSELHO_DO_PAPEL[papel];
-    if (!esperado) return { ok: true, registro: null };
-    const r = reg || {};
-    const conselho = so(r.conselho).toUpperCase();
-    const numero = so(r.numero).replace(/\D/g, '');
-    const uf = so(r.uf).toUpperCase();
-    if (conselho !== esperado) return { ok: false, erro: `Registro deve ser do ${esperado}.` };
-    if (!numero || numero.length > 10) return { ok: false, erro: 'Número do registro inválido.' };
-    if (!UFS.includes(uf)) return { ok: false, erro: 'UF do registro inválida.' };
-    return { ok: true, registro: { conselho, numero, uf } };
+// Conselhos exigidos pelos papéis escolhidos (sem repetir: enfermeiro e técnico usam o mesmo COREN).
+function conselhosExigidos(papeis) {
+    return [...new Set(papeis.map((p) => CONSELHO_DO_PAPEL[p]).filter(Boolean))];
 }
 
-function normalizarProcedimentos(papel, lista) {
+// `entrada` = lista [{conselho, numero, uf}] (ou o objeto único antigo). Devolve um registro por conselho exigido.
+function normalizarRegistros(papeis, entrada) {
+    const lista = Array.isArray(entrada) ? entrada : (entrada && typeof entrada === 'object' ? [entrada] : []);
+    const registros = [];
+    for (const conselho of conselhosExigidos(papeis)) {
+        const r = lista.find((x) => so(x && x.conselho).toUpperCase() === conselho);
+        if (!r) return { ok: false, erro: `Informe o registro do ${conselho}.` };
+        const numero = so(r.numero).replace(/\D/g, '');
+        const uf = so(r.uf).toUpperCase();
+        if (!numero || numero.length > 10) return { ok: false, erro: `Número do ${conselho} inválido.` };
+        if (!UFS.includes(uf)) return { ok: false, erro: `UF do ${conselho} inválida.` };
+        registros.push({ conselho, numero, uf });
+    }
+    return { ok: true, registros };
+}
+
+function normalizarProcedimentos(papeis, lista) {
     if (lista == null) return { ok: true, procedimentos: [] };
     if (!Array.isArray(lista)) return { ok: false, erro: 'Procedimentos devem ser uma lista.' };
-    if (!PAPEIS_COM_PROCEDIMENTO.includes(papel) && lista.length) return { ok: false, erro: 'Este papel não registra procedimentos.' };
+    const pode = papeis.some((p) => PAPEIS_COM_PROCEDIMENTO.includes(p));
+    if (!pode && lista.length) return { ok: false, erro: 'Nenhum dos papéis escolhidos registra procedimentos.' };
     const unicos = [...new Set(lista.map(so))];
     const fora = unicos.filter((p) => !PROCEDIMENTOS.includes(p));
     if (fora.length) return { ok: false, erro: `Procedimento desconhecido: ${fora[0]}.` };
     return { ok: true, procedimentos: unicos };
 }
 
-// Valida e normaliza os dados de um vínculo. Um membro tem `papeis` (lista): 'admin' pode vir junto de UM papel clínico
-// (ex.: dono da clínica que também é médico). Devolve { ok, membro } ou { ok:false, erro }.
+// Valida e normaliza os dados de um vínculo. Um membro pode ter VÁRIOS papéis (`papeis`); cada conselho exigido
+// (CRM, CRO, COREN) pede um registro em `registros`. Devolve { ok, membro } ou { ok:false, erro }.
 function validarMembro(d) {
     const entrada = Array.isArray(d && d.papeis) ? d.papeis : (d && d.papel ? [d.papel] : []);
-    const papeis = [...new Set(entrada.map(so))];
-    if (!papeis.length || papeis.some((p) => !PAPEIS.includes(p))) return { ok: false, erro: 'Papel inválido.' };
-    const outros = papeis.filter((p) => p !== 'admin');
-    if (outros.length > 1) return { ok: false, erro: 'Use no máximo um papel além de admin.' };
-    const papel = outros[0] || 'admin';
-    const reg = normalizarRegistro(papel, d.registro);
+    const papeis = PAPEIS.filter((p) => entrada.map(so).includes(p));   // ordem fixa, sem repetição
+    if (!papeis.length || entrada.map(so).some((p) => !PAPEIS.includes(p))) return { ok: false, erro: 'Papel inválido.' };
+    const reg = normalizarRegistros(papeis, d.registros != null ? d.registros : d.registro);
     if (!reg.ok) return reg;
-    const proc = normalizarProcedimentos(papel, d.procedimentosHabilitados);
+    const proc = normalizarProcedimentos(papeis, d.procedimentosHabilitados);
     if (!proc.ok) return proc;
-    const membro = { papeis, ativo: d.ativo !== false, registro: reg.registro, procedimentosHabilitados: proc.procedimentos };
+    const membro = { papeis, ativo: d.ativo !== false, registros: reg.registros, registro: null, procedimentosHabilitados: proc.procedimentos };
     const esp = so(d.especialidade);
     if (esp) membro.especialidade = esp.slice(0, 80);
     return { ok: true, membro };
@@ -70,4 +76,4 @@ function podeRegistrarProcedimento(membro, procedimento) {
     return (membro.procedimentosHabilitados || []).includes(procedimento);
 }
 
-module.exports = { PAPEIS, PROCEDIMENTOS, CONSELHO_DO_PAPEL, validarMembro, deixariaSemAdmin, podeRegistrarProcedimento, normalizarRegistro };
+module.exports = { PAPEIS, PROCEDIMENTOS, CONSELHO_DO_PAPEL, PAPEIS_COM_PROCEDIMENTO, validarMembro, deixariaSemAdmin, podeRegistrarProcedimento, conselhosExigidos };

@@ -10,6 +10,28 @@
     <script type="text/javascript" src="https://cdn.jsdelivr.net/npm/toastify-js"></script>
     <link rel="stylesheet" type="text/css" href="https://cdn.jsdelivr.net/npm/toastify-js/src/toastify.min.css">
     <link rel="stylesheet" href="css/prescricao-base.css">
+    <style>
+        .eq-form { text-align: left; display: grid; gap: 14px; font-size: 13px; }
+        .eq-form section { border: 1px solid #e2e8f0; border-radius: 10px; padding: 10px 12px; }
+        .eq-form h3 { margin: 0 0 8px; font-size: 12px; text-transform: uppercase; letter-spacing: .04em; color: #1e3a8a; }
+        .eq-form h3 small, .eq-form label small { text-transform: none; letter-spacing: 0; font-weight: 400; color: #64748b; }
+        .eq-campo { display: grid; gap: 3px; font-size: 12px; font-weight: 700; color: #475569; margin-top: 8px; }
+        .eq-campo small { font-size: 11px; }
+        .eq-form input:not([type=checkbox]), .eq-form select { width: 100%; box-sizing: border-box; padding: 7px 9px; border: 1px solid #cbd5e1; border-radius: 6px; font-size: 13px; background: #fff; }
+        .eq-grade { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 8px; }
+        .eq-grade-proc { grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); }
+        .eq-opcao { display: flex; align-items: flex-start; gap: 8px; padding: 8px 10px; border: 1.5px solid #cbd5e1; border-radius: 8px; cursor: pointer; line-height: 1.25; }
+        .eq-opcao input { margin-top: 2px; flex: none; width: auto; }
+        .eq-opcao span { display: grid; gap: 1px; }
+        .eq-opcao small { font-size: 11px; }
+        .eq-curta { align-items: center; padding: 6px 10px; }
+        .eq-opcao:has(input:checked) { border-color: #1d4ed8; background: #eff6ff; }
+        .eq-opcao:has(input:focus-visible) { outline: 2px solid #1d4ed8; outline-offset: 2px; }
+        .eq-linha { display: grid; grid-template-columns: 150px 1fr 90px; gap: 8px; align-items: center; margin-top: 6px; }
+        .eq-rotulo { font-size: 12px; font-weight: 700; color: #475569; }
+        .eq-atalhos { display: flex; gap: 6px; margin-bottom: 8px; } .eq-atalhos .btn { padding: 3px 10px; font-size: 12px; }
+        @media (max-width: 520px) { .eq-linha { grid-template-columns: 1fr 1fr; } .eq-rotulo { grid-column: 1 / -1; } }
+    </style>
 </head>
 <body>
     <header class="top">
