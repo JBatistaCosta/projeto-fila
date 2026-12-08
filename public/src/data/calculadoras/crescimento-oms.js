@@ -14,9 +14,13 @@ function analisar(v) {
     const dataMed = v.dataMedida || hojeISO();
     const idadeReal = idadeEmDias(v.nascimento, dataMed);
     if (idadeReal === null) return { idadeReal: null, itens: [], avisos: [] };
-    const ig = num(v.igNascer);
-    const corrige = ig !== null && ig < 37 && idadeReal < 730;
-    const idade = corrige ? Math.max(0, idadeReal - Math.round((40 - ig) * 7)) : idadeReal;
+    // IG ao nascer em dias (semanas completas + dias); a termo = 280 dias, pré-termo = menos de 259 dias (37 semanas)
+    const igSem = num(v.igNascer);
+    const ig = igSem === null ? null : igSem + (num(v.igDias) || 0) / 7;
+    const igDiasTot = igSem === null ? null : igSem * 7 + (num(v.igDias) || 0);
+    const corrige = igDiasTot !== null && igDiasTot < 259 && idadeReal < 730;
+    const faltou = igDiasTot === null ? 0 : 280 - igDiasTot;
+    const idade = corrige ? Math.max(0, idadeReal - faltou) : idadeReal;
     const peso = num(v.peso), est = num(v.estatura), pc = num(v.pc);
     // Comprimento (deitado) abaixo de 24 meses e estatura (em pé) a partir dos 24 meses; medida feita do outro jeito: +0,7 ou -0,7 cm (OMS)
     const ajuste = idade <= 1856 ? (idade < 730 && v.posicao === 'pe' ? 0.7 : idade >= 730 && v.posicao === 'deitado' ? -0.7 : 0) : 0;
@@ -42,7 +46,7 @@ function analisar(v) {
         const idadeAntReal = idadeEmDias(v.nascimento, dataAnt);
         if (idadeAntReal === null || idadeAntReal >= idadeReal) avisos.push('Velocidade: a data da medida anterior precisa estar entre o nascimento e a data das medidas.');
         else {
-            const idadeAnt = corrige ? Math.max(0, idadeAntReal - Math.round((40 - ig) * 7)) : idadeAntReal;
+            const idadeAnt = corrige ? Math.max(0, idadeAntReal - faltou) : idadeAntReal;
             const pares = [['vp', peso, num(v.pesoAnterior), 1000], ['vc', est, num(v.estaturaAnterior), 1], ['vh', pc, num(v.pcAnterior), 1]];
             for (const [tipo, atual, ant, f] of pares) {
                 if (atual === null || ant === null) continue;
@@ -52,7 +56,7 @@ function analisar(v) {
             if (!velocidades.length && !avisos.length) avisos.push('Velocidade: preencha a medida anterior do mesmo tipo da medida de agora (peso, comprimento ou perímetro cefálico).');
         }
     }
-    return { idadeReal, idade, corrige, ig, ajuste, itens, velocidades, avisos, dataMed };
+    return { idadeReal, idade, corrige, ig, igDias: igDiasTot, ajuste, itens, velocidades, avisos, dataMed };
 }
 
 export default {
@@ -68,21 +72,22 @@ export default {
         'Confira as unidades: peso em kg, medidas em cm. Medidas biologicamente improváveis geram aviso.',
     ],
     campos: [
-        { id: 'sexo', rotulo: 'Sexo', tipo: 'escolha', opcoes: [{ valor: 'F', rotulo: 'Feminino' }, { valor: 'M', rotulo: 'Masculino' }], doPaciente: 'sexo' },
+        { id: 'sexo', secao: 'Paciente', rotulo: 'Sexo', tipo: 'escolha', opcoes: [{ valor: 'F', rotulo: 'Feminino' }, { valor: 'M', rotulo: 'Masculino' }], doPaciente: 'sexo' },
         { id: 'nascimento', rotulo: 'Data de nascimento', tipo: 'data', doPaciente: 'nascimento' },
-        { id: 'dataMedida', rotulo: 'Data das medidas (vazio = hoje)', tipo: 'data', opcional: true },
         { id: 'igNascer', rotulo: 'Idade gestacional ao nascer', tipo: 'numero', unidade: 'semanas', min: 22, max: 42, passo: 1, opcional: true, dica: 'Opcional. Abaixo de 37 semanas, a idade é corrigida até os 24 meses.' },
+        { id: 'igDias', rotulo: 'Dias além das semanas', tipo: 'numero', unidade: 'dias', min: 0, max: 6, passo: 1, opcional: true, dica: 'De 0 a 6. Ex.: 32 semanas e 4 dias. A correção usa os dias exatos até 40 semanas (280 dias).' },
+        { id: 'dataMedida', secao: 'Medidas de hoje', rotulo: 'Data das medidas (vazio = hoje)', tipo: 'data', opcional: true },
         { id: 'peso', rotulo: 'Peso', tipo: 'numero', unidade: 'kg', min: 0.3, max: 200, passo: 0.01, opcional: true, doPaciente: 'peso' },
         { id: 'estatura', rotulo: 'Comprimento ou estatura', tipo: 'numero', unidade: 'cm', min: 30, max: 230, passo: 0.1, opcional: true, doPaciente: 'altura' },
+        { id: 'posicao', rotulo: 'Como a estatura foi medida', tipo: 'escolha', padrao: 'auto', opcoes: [{ valor: 'auto', rotulo: 'Como o esperado pela idade (deitado até 2 anos, em pé depois)' }, { valor: 'deitado', rotulo: 'Deitado (comprimento)' }, { valor: 'pe', rotulo: 'Em pé (estatura)' }] },
         { id: 'pc', rotulo: 'Perímetro cefálico', tipo: 'numero', unidade: 'cm', min: 20, max: 70, passo: 0.1, opcional: true },
-        { id: 'pb', rotulo: 'Perímetro do braço (3 meses a 5 anos)', tipo: 'numero', unidade: 'cm', min: 5, max: 30, passo: 0.1, opcional: true, dica: 'Ponto médio entre o acrômio e o olécrano, braço esquerdo.' },
+        { id: 'pb', secao: 'Perímetro do braço e pregas', rotulo: 'Perímetro do braço (3 meses a 5 anos)', tipo: 'numero', unidade: 'cm', min: 5, max: 30, passo: 0.1, opcional: true, dica: 'Ponto médio entre o acrômio e o olécrano, braço esquerdo.' },
         { id: 'pt', rotulo: 'Prega cutânea tricipital (3 meses a 5 anos)', tipo: 'numero', unidade: 'mm', min: 1, max: 40, passo: 0.1, opcional: true },
         { id: 'ps', rotulo: 'Prega cutânea subescapular (3 meses a 5 anos)', tipo: 'numero', unidade: 'mm', min: 1, max: 40, passo: 0.1, opcional: true },
-        { id: 'dataAnterior', rotulo: 'Velocidade: data da medida anterior', tipo: 'data', opcional: true, dica: 'Opcional. A OMS tem velocidade de peso (intervalos de 1, 2, 3, 4 ou 6 meses) e de comprimento e perímetro cefálico (2, 3, 4 ou 6 meses) até 24 meses. Preencha a data e os valores anteriores abaixo.' },
+        { id: 'dataAnterior', secao: 'Medida anterior (para velocidade de crescimento)', rotulo: 'Velocidade: data da medida anterior', tipo: 'data', opcional: true, dica: 'Opcional. A OMS tem velocidade de peso (intervalos de 1, 2, 3, 4 ou 6 meses) e de comprimento e perímetro cefálico (2, 3, 4 ou 6 meses) até 24 meses. Preencha a data e os valores anteriores abaixo.' },
         { id: 'pesoAnterior', rotulo: 'Velocidade: peso anterior', tipo: 'numero', unidade: 'kg', min: 0.3, max: 30, passo: 0.01, opcional: true },
         { id: 'estaturaAnterior', rotulo: 'Velocidade: comprimento anterior', tipo: 'numero', unidade: 'cm', min: 30, max: 120, passo: 0.1, opcional: true },
         { id: 'pcAnterior', rotulo: 'Velocidade: perímetro cefálico anterior', tipo: 'numero', unidade: 'cm', min: 20, max: 60, passo: 0.1, opcional: true },
-        { id: 'posicao', rotulo: 'Como a estatura foi medida', tipo: 'escolha', padrao: 'auto', opcoes: [{ valor: 'auto', rotulo: 'Como o esperado pela idade (deitado até 2 anos, em pé depois)' }, { valor: 'deitado', rotulo: 'Deitado (comprimento)' }, { valor: 'pe', rotulo: 'Em pé (estatura)' }] },
     ],
     faltaDados: (v) => {
         if (idadeEmDias(v.nascimento, v.dataMedida || hojeISO()) === null) return 'datas coerentes (a data das medidas não pode ser anterior ao nascimento)';
@@ -92,7 +97,7 @@ export default {
     extras: (v) => {
         const a = analisar(v);
         const e = [{ rotulo: 'Idade', texto: idadeTxt(a.idadeReal) }];
-        if (a.corrige) e.push({ rotulo: 'Idade corrigida usada nas curvas', texto: idadeTxt(a.idade) });
+        if (a.corrige) e.push({ rotulo: 'Idade corrigida usada nas curvas', texto: `${idadeTxt(a.idade)} (nasceu com ${Math.floor(a.igDias / 7)} semanas${a.igDias % 7 ? ` e ${a.igDias % 7} ${a.igDias % 7 === 1 ? 'dia' : 'dias'}` : ''})` });
         for (const i of a.itens) {
             const pct = i.percentil < 0.1 ? 'abaixo de 0,1' : i.percentil > 99.9 ? 'acima de 99,9' : fmt(i.percentil, 1);
             e.push({ rotulo: INDICADORES[i.indicador].nome, texto: `z = ${fmt(i.z, 2)}${i.ajustado ? ' (ajustado pela OMS)' : ''}; percentil ${pct}; ${i.classificacao}${i.improvavel ? ' (valor biologicamente improvável: confira a medida)' : ''}` });
@@ -151,7 +156,7 @@ export default {
         { citacao: 'WHO Multicentre Growth Reference Study Group. WHO Child Growth Standards: growth velocity based on weight, length and head circumference: methods and development. Geneva: World Health Organization, 2009.', link: 'https://www.who.int/tools/child-growth-standards/standards/weight-velocity' },
         { citacao: 'de Onis M, Onyango AW, Borghi E, Siyam A, Nishida C, Siekmann J. Development of a WHO growth reference for school-aged children and adolescents. Bull World Health Organ 2007;85(9):660-667.', link: 'https://www.who.int/tools/growth-reference-data-for-5to19-years/indicators' },
     ],
-    mudancas: [{ versao: '4', data: '2026-11-30', texto: 'Eixo da idade dos gráficos: números só nos anos e traços nos meses intermediários.' }, { versao: '3', data: '2026-11-30', texto: 'Gráficos das curvas da OMS com o ponto da criança, um por indicador, em escore z (−3 a +3) ou em percentis (3, 15, 50, 85, 97), com z e percentil no ponto.' }, { versao: '2', data: '2026-11-30', texto: 'Acrescentados perímetro do braço, pregas tricipital e subescapular (3 meses a 5 anos) e velocidades de peso, comprimento e perímetro cefálico (0 a 24 meses), das tabelas oficiais da OMS.' }, { versao: '1', data: '2026-11-30', texto: 'Criada a partir das tabelas oficiais de z-score da OMS (padrões 0 a 5 anos e referência 5 a 19 anos).' }],
+    mudancas: [{ versao: '5', data: '2026-12-08', texto: 'Idade gestacional ao nascer com campo de dias (semanas + dias): a correção da prematuridade usa os dias exatos até 280 dias. Campos agrupados em seções.' }, { versao: '4', data: '2026-11-30', texto: 'Eixo da idade dos gráficos: números só nos anos e traços nos meses intermediários.' }, { versao: '3', data: '2026-11-30', texto: 'Gráficos das curvas da OMS com o ponto da criança, um por indicador, em escore z (−3 a +3) ou em percentis (3, 15, 50, 85, 97), com z e percentil no ponto.' }, { versao: '2', data: '2026-11-30', texto: 'Acrescentados perímetro do braço, pregas tricipital e subescapular (3 meses a 5 anos) e velocidades de peso, comprimento e perímetro cefálico (0 a 24 meses), das tabelas oficiais da OMS.' }, { versao: '1', data: '2026-11-30', texto: 'Criada a partir das tabelas oficiais de z-score da OMS (padrões 0 a 5 anos e referência 5 a 19 anos).' }],
     // Porções com pendência específica de revisão (aparecem em Super Admin › Revisão das calculadoras)
     revisao: [
         { id: 'tabelas', rotulo: 'Tabelas da OMS (L, M, S)', descricao: 'Geradas por script das planilhas oficiais; conferir amostras contra a tabela da OMS ou o WHO Anthro.' },
@@ -160,7 +165,7 @@ export default {
         { id: 'braco-pregas', rotulo: 'Perímetro do braço e pregas', descricao: 'Sem classificação oficial da OMS; o texto de ±2 é só referência; conferir.' },
         { id: 'correcao', rotulo: 'Idade corrigida e correção de posição (0,7 cm)', descricao: 'Regras escritas de memória (OMS); conferir.' },
     ],
-    versao: '4', atualizadoEm: '2026-11-30',
+    versao: '5', atualizadoEm: '2026-12-08',
     aviso: 'Apoio à decisão clínica. Não substitui o julgamento do médico. Conteúdo a conferir.',
     licenca: 'Tabelas públicas da OMS (uso livre com citação da fonte); textos próprios.',
     status: 'a_conferir',

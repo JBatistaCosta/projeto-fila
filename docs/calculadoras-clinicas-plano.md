@@ -389,3 +389,7 @@ Especialidade nova "Ortopedia". Cinco calculadoras (total 88), todas "a conferir
 - `gustilo-anderson`: tipos IIIA/IIIB/IIIC conforme o resumo do artigo de 1984 (PubMed 6471139); tipos I e II e a regra de 10 cm vêm de resumo secundário. Só classifica, sem antibiótico nem prazo (conduta fica fora).
 - `beighton`: 9 itens; cortes ≥4 adultos e ≥5 crianças (uso comum; revisão de 2021 diz que não há evidência para os cortes).
 Fora por falta de fonte aberta confirmada: Pittsburgh knee rule, Canadian C-spine, escores funcionais com licença (WOMAC, DASH, Oxford, Constant).
+## 45. IG em dias no crescimento e campos mais claros, 08/12/2026
+
+- `crescimento-oms` v5: novo campo "Dias além das semanas" (0 a 6) na idade gestacional ao nascer. A correção da prematuridade usa dias exatos (280 − IG em dias; pré-termo = menos de 259 dias, ou seja 36+6 ainda corrige e 37+0 não); a linha "Idade corrigida" mostra a IG de nascimento. Teste: `crescimentoIgDias.test.mjs`.
+- Formulários: campo pode ter `secao` (título que agrupa os campos, ocupa a linha toda); unidade passa a aparecer dentro do campo numérico (à direita) e a faixa permitida vira dica (placeholder). `crescimento-oms` foi reorganizado em Paciente, Medidas de hoje, Perímetro do braço e pregas e Medida anterior.
