@@ -106,3 +106,7 @@ export async function listarAcessos(clinicaId, n = 100) {
     const snap = await getDocs(query(collection(db, 'clinicas', clinicaId, 'acessos'), orderBy('em', 'desc'), limit(n)));
     return snap.docs.map((d) => ({ id: d.id, ...d.data() }));
 }
+
+// ── Dados clínicos (etapa 3b): só por Function (as regras negam o cliente); cada uso entra no log de acessos. ──
+export const lerDadosClinicos = (clinicaId, pacienteId) => chamar('lerDadosClinicosPaciente', { clinicaId, pacienteId });
+export const salvarDadosClinicos = (clinicaId, pacienteId, dados) => chamar('salvarDadosClinicosPaciente', { clinicaId, pacienteId, dados });

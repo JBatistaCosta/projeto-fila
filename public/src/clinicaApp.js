@@ -4,7 +4,9 @@ import { onAuthStateChanged, signOut } from 'https://www.gstatic.com/firebasejs/
 import { Toast } from './ui/toast.js';
 import { perguntar, avisarErro } from './ui/dialogos.js';
 import { ligarCamposNumericos } from './ui/padroesCampos.js';
-import { carregarPerfilClinica, carregarClinica, criarClinica, gerenciarMembro, listarSalas, criarSala, atualizarSala, alternarSala, buscarPacientesClinica, duplicadosClinica, salvarPacienteClinica, arquivarPacienteClinica, lerPacienteClinica, registrarAbertura, listarAcessos } from './services/clinicaService.js';
+import { carregarPerfilClinica, carregarClinica, criarClinica, gerenciarMembro, listarSalas, criarSala, atualizarSala, alternarSala, buscarPacientesClinica, duplicadosClinica, salvarPacienteClinica, arquivarPacienteClinica, lerPacienteClinica, registrarAbertura, listarAcessos, lerDadosClinicos, salvarDadosClinicos } from './services/clinicaService.js';
+import { htmlDadosClinicos, htmlHistoricoMedidas, htmlLinhaAlergia, lerDadosClinicos as lerFormClinico, podeLerClinico, podeEditarClinico } from './ui/DadosClinicosView.js';
+import { aprimorarCampoData } from './ui/CampoData.js';
 import { htmlPacientes, htmlFicha, htmlAcessos } from './ui/PacientesClinicaView.js';
 import { abrirPainelPaciente } from './ui/PainelPaciente.js';
 import { buscaPacienteValida, MINIMOS_ABA, validarPaciente } from './utils/pacientesMedico.js';
@@ -100,7 +102,9 @@ async function abrirFicha(id) {
     if (!p) { avisarErro('Paciente não encontrado', 'O cadastro pode ter sido removido.'); return; }
     registrarAbertura(app.clinica.id, id);   // entra no log de acessos (falha não impede a leitura)
     const r = await window.Swal.fire({
-        title: 'Ficha do paciente', html: htmlFicha(p), showCancelButton: true, showDenyButton: true, width: 560,
+        title: 'Ficha do paciente', html: htmlFicha(p) + (podeLerClinico(app.clinica.eu?.papeis) ? '<div style="margin-top:10px"><button type="button" class="btn" id="btn-dados-clinicos">Dados clínicos (alergias e medidas)</button></div>' : ''),
+        didOpen: (d) => d.querySelector('#btn-dados-clinicos')?.addEventListener('click', () => { window.Swal.close(); abrirClinico(p); }),
+        showCancelButton: true, showDenyButton: true, width: 560,
         confirmButtonText: 'Editar', denyButtonText: p.arquivado ? 'Reativar' : 'Arquivar', cancelButtonText: 'Fechar',
     });
     if (r.isConfirmed) {
@@ -115,6 +119,32 @@ async function abrirFicha(id) {
         try { await arquivarPacienteClinica(app.clinica.id, app.user.uid, id, !p.arquivado); Toast.show('Cadastro atualizado.', 'success'); if (app.termo) await buscar(app.termo); }
         catch (e) { avisarErro('Não foi possível alterar', msgErro(e)); }
     }
+}
+
+/** Alergias e medidas: leitura e gravação só por Function (com log). */
+async function abrirClinico(p) {
+    let d;
+    try { d = await lerDadosClinicos(app.clinica.id, p.id); } catch (e) { avisarErro('Não foi possível abrir os dados clínicos', msgErro(e)); return; }
+    const podeEditar = podeEditarClinico(app.clinica.eu?.papeis);
+    const medidas = d.medidas || [];
+    const r = await window.Swal.fire({
+        title: `Dados clínicos · ${p.name}`, html: htmlDadosClinicos({ alergias: d.alergias || [], medidas, podeEditar }), width: 560,
+        showCancelButton: podeEditar, showConfirmButton: podeEditar, confirmButtonText: 'Salvar', cancelButtonText: 'Cancelar', showDenyButton: !podeEditar, denyButtonText: 'Fechar',
+        didOpen: (c) => {
+            ligarCamposNumericos();
+            const data = c.querySelector('#cl-m-data'); if (data) aprimorarCampoData(data, {});
+            const lista = c.querySelector('#cl-alergias');
+            const ligarRemover = (raiz) => raiz.querySelectorAll('[data-al-remover]').forEach((b) => { b.onclick = () => b.closest('[data-linha-alergia]').remove(); });
+            ligarRemover(c);
+            c.querySelector('#cl-add-alergia')?.addEventListener('click', () => { lista.insertAdjacentHTML('beforeend', htmlLinhaAlergia({})); ligarRemover(lista); lista.lastElementChild.querySelector('input').focus(); });
+            const hist = c.querySelector('#cl-hist');
+            hist.addEventListener('click', (ev) => { const b = ev.target.closest('[data-pag-med]'); if (b) hist.innerHTML = htmlHistoricoMedidas(medidas, Number(b.dataset.pagMed)); });
+        },
+        preConfirm: () => lerFormClinico(window.Swal.getHtmlContainer(), medidas),
+    });
+    if (!r.isConfirmed) return;
+    try { await salvarDadosClinicos(app.clinica.id, p.id, r.value); Toast.show('Dados clínicos salvos.', 'success'); }
+    catch (e) { avisarErro('Não foi possível salvar', msgErro(e)); }
 }
 
 async function aoCriarClinica() {

@@ -536,6 +536,11 @@ service cloud.firestore {
           (papelClinica(c, ['admin', 'medico', 'odonto', 'enfermeiro', 'tecnico_enf']) ||
            !request.resource.data.diff(resource.data).affectedKeys().hasAny(['temAlergia']));
         allow delete: if false;
+
+        // Dados clínicos (etapa 3b): alergias e medidas. Nunca pelo cliente; só as Functions lerDadosClinicosPaciente/salvarDadosClinicosPaciente (com log).
+        match /clinico/{doc} {
+          allow read, write: if false;
+        }
       }
 
       // Log de acessos (etapa 3a): só o admin lê; só o servidor escreve.

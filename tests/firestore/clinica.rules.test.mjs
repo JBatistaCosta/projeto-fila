@@ -134,3 +134,13 @@ test('acessos: só admin lê; ninguém escreve pelo cliente', async () => {
     await assertFails(setDoc(doc(as('dono'), 'clinicas', 'c1', 'acessos', 'a2'), { acao: 'criou', uid: 'dono' }));
     await assertFails(deleteDoc(doc(as('dono'), 'clinicas', 'c1', 'acessos', 'a1')));
 });
+
+test('dados clínicos: ninguém lê nem grava pelo cliente (só as Functions)', async () => {
+    await seed();
+    const ref = (u) => doc(as(u), 'clinicas', 'c1', 'pacientes', 'x', 'clinico', 'dados');
+    await env.withSecurityRulesDisabled(async (ctx) => { await setDoc(doc(ctx.firestore(), 'clinicas', 'c1', 'pacientes', 'x', 'clinico', 'dados'), { alergias: [{ substancia: 'dipirona' }] }); });
+    for (const u of ['dono', 'med', 'rec']) {
+        await assertFails(getDoc(ref(u)));
+        await assertFails(setDoc(ref(u), { alergias: [] }));
+    }
+});

@@ -7,7 +7,7 @@ test('ação da gravação: criou, editou, arquivou, reativou, apagado ignorado'
     assert.equal(A.acaoDaGravacao({ name: 'A', arquivado: false }, { name: 'B', arquivado: false }), 'editou');
     assert.equal(A.acaoDaGravacao({ arquivado: false }, { arquivado: true }), 'arquivou');
     assert.equal(A.acaoDaGravacao({ arquivado: true }, { arquivado: false }), 'reativou');
-    assert.equal(A.acaoDaGravacao({ arquivado: true }, { arquivado: true }), 'editou');
+    assert.equal(A.acaoDaGravacao({ arquivado: true, atualizadoEm: 1 }, { arquivado: true, atualizadoEm: 2 }), 'editou');
     assert.equal(A.acaoDaGravacao({ name: 'A' }, null), null);
 });
 test('linha do log: só quem, o quê e qual paciente (sem conteúdo)', () => {
@@ -18,4 +18,10 @@ test('linha do log: só quem, o quê e qual paciente (sem conteúdo)', () => {
 test('abertura de ficha é uma ação válida do log', () => {
     assert.ok(A.ACOES.includes('abriu'));
     assert.equal(A.linhaDeLog({ acao: 'abriu', uid: 'u', pacienteId: 'p', nomePaciente: 'X' }).acao, 'abriu');
+});
+
+test('só temAlergia mudou: sem linha de log (a Function clínica já registra)', () => {
+    const { acaoDaGravacao } = require('./clinicaAcessos');
+    assert.equal(acaoDaGravacao({ name: 'A', temAlergia: false, atualizadoPor: 'u' }, { name: 'A', temAlergia: true, atualizadoPor: 'u' }), null);
+    assert.equal(acaoDaGravacao({ name: 'A', temAlergia: false }, { name: 'B', temAlergia: true }), 'editou');
 });

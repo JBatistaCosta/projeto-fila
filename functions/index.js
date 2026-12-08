@@ -3976,3 +3976,46 @@ exports.registrarAberturaPacienteClinica = onCall({ region: 'southamerica-east1'
     });
     return { ok: true };
 });
+
+// Dados clínicos do paciente da clínica (etapa 3b): alergias e medidas. Ficam em clinicas/{c}/pacientes/{p}/clinico/dados,
+// que as regras negam ao cliente; só estas duas Functions leem/gravam, e cada uso vira linha do log de acessos.
+const clinicaClinico = require("./clinicaClinico.js");
+async function membroClinicoOuErro(db, request, exigeEscrita) {
+    if (!request.auth) throw new HttpsError('unauthenticated', 'Entre na sua conta.');
+    const clinicaId = String(request.data?.clinicaId || ''), pacienteId = String(request.data?.pacienteId || '');
+    if (!clinicaId || !pacienteId) throw new HttpsError('invalid-argument', 'Pedido inválido.');
+    const [eu, pac] = await Promise.all([
+        db.doc(`clinicas/${clinicaId}/membros/${request.auth.uid}`).get(),
+        db.doc(`clinicas/${clinicaId}/pacientes/${pacienteId}`).get(),
+    ]);
+    if (!eu.exists || eu.data().ativo !== true) throw new HttpsError('permission-denied', 'Você não faz parte desta clínica.');
+    const papeis = Array.isArray(eu.data().papeis) ? eu.data().papeis : [];
+    const pode = exigeEscrita ? clinicaClinico.podeEscrever(papeis) : clinicaClinico.podeLer(papeis);
+    if (!pode) throw new HttpsError('permission-denied', exigeEscrita ? 'Seu papel não permite alterar dados clínicos.' : 'Seu papel não permite ver dados clínicos.');
+    if (!pac.exists) throw new HttpsError('not-found', 'Paciente não encontrado.');
+    return { clinicaId, pacienteId, paciente: pac.data() };
+}
+const logClinico = (db, { clinicaId, pacienteId, paciente }, uid, acao) => db.collection('clinicas').doc(clinicaId).collection('acessos').add({
+    ...clinicaAcessos.linhaDeLog({ acao, uid, pacienteId, nomePaciente: paciente.name }), em: FieldValue.serverTimestamp(),
+});
+
+exports.lerDadosClinicosPaciente = onCall({ region: 'southamerica-east1', cors: ALLOWED_CORS_ORIGINS }, async (request) => {
+    const db = getFirestore();
+    const ctx = await membroClinicoOuErro(db, request, false);
+    const s = await db.doc(`clinicas/${ctx.clinicaId}/pacientes/${ctx.pacienteId}/clinico/dados`).get();
+    await logClinico(db, ctx, request.auth.uid, 'abriu_clinico');   // sem log não entrega: a leitura é auditada
+    const d = s.exists ? s.data() : {};
+    return { alergias: d.alergias || [], medidas: d.medidas || [] };
+});
+
+exports.salvarDadosClinicosPaciente = onCall({ region: 'southamerica-east1', cors: ALLOWED_CORS_ORIGINS }, async (request) => {
+    const db = getFirestore();
+    const ctx = await membroClinicoOuErro(db, request, true);
+    const { dados, erros } = clinicaClinico.validarClinico(request.data?.dados || {});
+    if (erros.length) throw new HttpsError('invalid-argument', erros[0]);
+    await db.doc(`clinicas/${ctx.clinicaId}/pacientes/${ctx.pacienteId}/clinico/dados`).set({ ...dados, atualizadoPor: request.auth.uid, atualizadoEm: FieldValue.serverTimestamp() });
+    // Aviso sim/não para a recepção (sem dizer a qual substância).
+    await db.doc(`clinicas/${ctx.clinicaId}/pacientes/${ctx.pacienteId}`).update({ temAlergia: clinicaClinico.temAlergia(dados.alergias) });
+    await logClinico(db, ctx, request.auth.uid, 'editou_clinico');
+    return { ok: true, ...dados };
+});
