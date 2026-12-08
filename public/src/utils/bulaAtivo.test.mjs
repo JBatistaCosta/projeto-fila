@@ -34,3 +34,9 @@ test('chaves: ativo único, associação e item sem ativo', () => {
 test('sem ativo do catálogo no cabeçalho: nada', () => {
     assert.deepEqual(ativosDoCabecalho('BULA PROFISSIONAL\nXarope', CAT), []);
 });
+
+test('sais e excipientes do catálogo não contam como ativo', () => {
+    const cat = [{ nome: 'buspirona' }, { nome: 'cloridrato' }, { nome: 'colecalciferol' }, { nome: 'macrogol' }];
+    assert.deepEqual(ativosDoCabecalho('ANSITEC cloridrato de buspirona', cat), ['buspirona']);
+    assert.deepEqual(ativosDoCabecalho('ADDERA D3 colecalciferol macrogol', cat), ['colecalciferol']);
+});
