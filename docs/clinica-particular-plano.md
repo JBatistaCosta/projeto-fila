@@ -289,3 +289,9 @@ Cada PR: docs em `docs/`, linha no `AGENTS.md`, testes (`node --test ...` e regr
 - Tela: card "Salas" em `clinica.html` abaixo da equipe (`ui/SalasClinicaView.js`, `utils/clinicaSalas.js`, funções de salas em `services/clinicaService.js`); lista paginada (10), adicionar/editar/desativar/reativar só para admin.
 - **Bloqueios de horário** (manutenção, limpeza) ficam para a etapa da agenda, junto com os campos de data/hora.
 - Publicar **hosting + regras** (não há Function nova).
+
+## 16. Sala de exames (08/12/2026)
+
+- Novo tipo de sala **"Sala de exames"** (`tipo: 'exames'`) com `modalidades[]`: os exames feitos naquela sala (ultrassonografia, endoscopia digestiva, colonoscopia, eletrocardiograma, ecocardiograma, teste ergométrico, Holter, MAPA, espirometria, EEG, ENMG, audiometria, colposcopia, nasofibrolaringoscopia, broncoscopia, cistoscopia, densitometria, mamografia, radiografia, tomografia, ressonância, capilaroscopia) mais "Outros exames" digitados. Sala de exames exige ao menos um exame; outros tipos de sala não guardam `modalidades`.
+- **Objetivo (decisão do João): facilitar a confecção de laudo.** Este passo só cadastra o que cada sala realiza. O laudo em si (modelos por exame, texto estruturado, quem assina, guarda) é **outra etapa, ainda não planejada**; regras de conteúdo e responsabilidade do laudo (CFM/CFO, Lei 13.787/2018) ficam **a conferir**. Ideia para depois: ao atender na sala X, a agenda abre o laudo do exame daquela sala já com o paciente.
+- Regras: `salaValida` aceita `modalidades` (lista de até 20). Publicar **hosting + regras**.

@@ -7,7 +7,7 @@ import { ligarCamposNumericos } from './ui/padroesCampos.js';
 import { carregarPerfilClinica, carregarClinica, criarClinica, gerenciarMembro, listarSalas, criarSala, atualizarSala, alternarSala } from './services/clinicaService.js';
 import { htmlEquipe, htmlFormMembro, lerFormMembro, ajustarFormMembro, htmlSemClinica } from './ui/EquipeClinicaView.js';
 import { montarPedido, validarPedido, ehAdmin } from './utils/clinicaEquipe.js';
-import { htmlSalas, htmlFormSala, lerFormSala } from './ui/SalasClinicaView.js';
+import { htmlSalas, htmlFormSala, lerFormSala, ajustarFormSala } from './ui/SalasClinicaView.js';
 import { normalizarSala, validarSala } from './utils/clinicaSalas.js';
 
 const el = (id) => document.getElementById(id);
@@ -97,6 +97,7 @@ async function abrirFormularioSala(sala) {
     const r = await window.Swal.fire({
         title: nova ? 'Adicionar sala' : 'Editar sala', html: htmlFormSala(sala || {}), showCancelButton: true,
         confirmButtonText: 'Salvar', cancelButtonText: 'Cancelar', focusConfirm: false, width: 680,
+        didOpen: (d) => { ajustarFormSala(d); d.querySelector('#s-tipo').addEventListener('change', () => ajustarFormSala(d)); },
         preConfirm: () => {
             const s = normalizarSala({ ...lerFormSala(window.Swal.getHtmlContainer()), ativa: sala ? sala.ativa !== false : true });
             const erros = validarSala(s, app.salas.filter((x) => x.id !== sala?.id));
