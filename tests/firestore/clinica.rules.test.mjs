@@ -58,3 +58,21 @@ test('clínica: admin muda só campos permitidos; ninguém cria ou apaga', async
     await assertFails(setDoc(doc(as('root'), 'clinicas', 'c3'), { nome: 'Nova' }));
     await assertFails(deleteDoc(doc(as('dono'), 'clinicas', 'c1')));
 });
+
+test('salas: equipe lê; só admin cria/edita com dados válidos; ninguém apaga', async () => {
+    await seed();
+    const ok = { nome: 'Consultório 1', tipo: 'consultorio', ativa: true, equipamentos: ['Maca'], observacao: '', criadoEm: new Date() };
+    await assertSucceeds(setDoc(doc(as('dono'), 'clinicas', 'c1', 'salas', 's1'), ok));
+    await assertSucceeds(getDoc(doc(as('rec'), 'clinicas', 'c1', 'salas', 's1')));
+    await assertSucceeds(updateDoc(doc(as('dono'), 'clinicas', 'c1', 'salas', 's1'), { ativa: false }));
+    await assertFails(getDoc(doc(as('outro'), 'clinicas', 'c1', 'salas', 's1')));
+    await assertFails(getDoc(doc(as('ex'), 'clinicas', 'c1', 'salas', 's1')));
+    await assertFails(setDoc(doc(as('rec'), 'clinicas', 'c1', 'salas', 's2'), ok));            // atendente não cria
+    await assertFails(setDoc(doc(as('outro'), 'clinicas', 'c1', 'salas', 's2'), ok));          // outra clínica não cria aqui
+    await assertFails(setDoc(doc(as('dono'), 'clinicas', 'c1', 'salas', 's3'), { ...ok, tipo: 'garagem' }));
+    await assertFails(setDoc(doc(as('dono'), 'clinicas', 'c1', 'salas', 's3'), { ...ok, nome: '' }));
+    await assertFails(setDoc(doc(as('dono'), 'clinicas', 'c1', 'salas', 's3'), { ...ok, ativa: 'sim' }));
+    await assertFails(setDoc(doc(as('dono'), 'clinicas', 'c1', 'salas', 's3'), { ...ok, extra: 1 }));
+    await assertFails(setDoc(doc(as('dono'), 'clinicas', 'c1', 'salas', 's3'), { ...ok, equipamentos: Array.from({ length: 31 }, (_, i) => 'e' + i) }));
+    await assertFails(deleteDoc(doc(as('dono'), 'clinicas', 'c1', 'salas', 's1')));
+});

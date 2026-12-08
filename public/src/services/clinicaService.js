@@ -32,3 +32,20 @@ export async function carregarClinica(clinicaId, uid) {
 const chamar = async (nome, dados) => (await httpsCallable(functions, nome)(dados)).data;
 export const criarClinica = (dados) => chamar('criarClinica', dados);
 export const gerenciarMembro = (dados) => chamar('gerenciarMembroClinica', dados);
+
+// ── Salas (etapa 2): a regra do Firestore deixa só o admin gravar; ninguém apaga (desativa com ativa=false) ──
+import { addDoc, setDoc, updateDoc, serverTimestamp } from 'https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js';
+
+const salasRef = (clinicaId) => collection(db, 'clinicas', clinicaId, 'salas');
+
+export async function listarSalas(clinicaId) {
+    return (await getDocs(salasRef(clinicaId))).docs.map((d) => ({ id: d.id, ...d.data() }));
+}
+export async function criarSala(clinicaId, sala) {
+    const r = await addDoc(salasRef(clinicaId), { ...sala, criadoEm: serverTimestamp(), atualizadoEm: serverTimestamp() });
+    return r.id;
+}
+export async function atualizarSala(clinicaId, id, sala) {
+    await updateDoc(doc(db, 'clinicas', clinicaId, 'salas', id), { ...sala, atualizadoEm: serverTimestamp() });
+}
+export const alternarSala = (clinicaId, id, ativa) => atualizarSala(clinicaId, id, { ativa });
