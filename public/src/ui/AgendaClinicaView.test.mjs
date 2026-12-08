@@ -49,3 +49,8 @@ test('lembrete: botão só para a recepção em horário agendado/confirmado; mo
     assert.ok(!htmlAgenda({ dia: '2026-12-10', agendamentos: ags, nomes, ctx: med }).includes('data-lembrar'));
     assert.ok(!htmlAgenda({ dia: '2026-12-10', agendamentos: [ags[0]], nomes, ctx: rec }).includes('data-lembrar'), 'quem já chegou não precisa de lembrete');
 });
+test('avisa os bloqueios do dia', () => {
+    const h = htmlAgenda({ dia: '2026-12-10', agendamentos: [], ctx: rec, bloqueios: ['10:00–11:00 Sala <1> (manutenção)'] });
+    assert.match(h, /Bloqueado neste dia/); assert.match(h, /Sala &lt;1&gt;/);
+    assert.ok(!htmlAgenda({ dia: '2026-12-10', agendamentos: [], ctx: rec }).includes('Bloqueado neste dia'));
+});

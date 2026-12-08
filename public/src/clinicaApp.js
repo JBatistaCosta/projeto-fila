@@ -4,9 +4,13 @@ import { onAuthStateChanged, signOut } from 'https://www.gstatic.com/firebasejs/
 import { Toast } from './ui/toast.js';
 import { perguntar, avisarErro } from './ui/dialogos.js';
 import { ligarCamposNumericos } from './ui/padroesCampos.js';
-import { carregarPerfilClinica, carregarClinica, criarClinica, gerenciarMembro, listarSalas, criarSala, atualizarSala, alternarSala, buscarPacientesClinica, duplicadosClinica, salvarPacienteClinica, arquivarPacienteClinica, lerPacienteClinica, registrarAbertura, listarAcessos, lerDadosClinicos, salvarDadosClinicos, listarAgendamentos, marcarAgendamento, mudarSituacaoAgendamento } from './services/clinicaService.js';
+import { carregarPerfilClinica, carregarClinica, criarClinica, gerenciarMembro, listarSalas, criarSala, atualizarSala, alternarSala, buscarPacientesClinica, duplicadosClinica, salvarPacienteClinica, arquivarPacienteClinica, lerPacienteClinica, registrarAbertura, listarAcessos, lerDadosClinicos, salvarDadosClinicos, listarAgendamentos, marcarAgendamento, mudarSituacaoAgendamento, salvarConfigClinica, listarBloqueios, criarBloqueio, alternarBloqueio } from './services/clinicaService.js';
 import { htmlAgenda, htmlFormMarcar, profissionaisParaTipo } from './ui/AgendaClinicaView.js';
-import { minutosDeHora, somarDias, visiveisPara } from './utils/clinicaAgenda.js';
+import { minutosDeHora, somarDias, visiveisPara, hhmm } from './utils/clinicaAgenda.js';
+import { textoAlvo } from './ui/ExpedienteClinicaView.js';
+import { bloqueiosDoDia } from './utils/clinicaExpediente.js';
+import { htmlConfigAgenda, htmlFormConfig, lerFormConfig, htmlBloqueios, htmlFormBloqueio, ajustarFormBloqueio, lerFormBloqueio } from './ui/ExpedienteClinicaView.js';
+import { montarExpediente, validarBloqueio } from './utils/clinicaExpediente.js';
 import { htmlDadosClinicos, htmlHistoricoMedidas, htmlLinhaAlergia, lerDadosClinicos as lerFormClinico, podeLerClinico, podeEditarClinico } from './ui/DadosClinicosView.js';
 import { aprimorarCampoData } from './ui/CampoData.js';
 import { htmlPacientes, htmlFicha, htmlAcessos } from './ui/PacientesClinicaView.js';
@@ -19,7 +23,7 @@ import { normalizarSala, validarSala } from './utils/clinicaSalas.js';
 
 function hojeISO() { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; }
 const el = (id) => document.getElementById(id);
-const app = { user: null, perfil: null, clinica: null, pagina: 1, salas: [], paginaSalas: 1, termo: '', resultado: null, truncado: false, erroBusca: '', paginaPac: 1, acessos: [], paginaAcessos: 1, dia: hojeISO(), agendamentos: [], paginaAgenda: 1 };
+const app = { user: null, perfil: null, clinica: null, pagina: 1, salas: [], paginaSalas: 1, termo: '', resultado: null, truncado: false, erroBusca: '', paginaPac: 1, acessos: [], paginaAcessos: 1, dia: hojeISO(), agendamentos: [], paginaAgenda: 1, bloqueios: [], paginaBloq: 1 };
 ligarCamposNumericos();
 
 const msgErro = (e) => (e && e.message ? String(e.message).replace(/^.*?:\s*/, '') : 'Não foi possível concluir. Tente de novo.');
@@ -28,6 +32,7 @@ async function recarregar() {
     app.clinica = await carregarClinica(app.perfil.clinicaId, app.user.uid);
     app.salas = app.clinica ? await listarSalas(app.clinica.id).catch((e) => { console.warn('[Clínica] salas:', e); return []; }) : [];
     app.agendamentos = app.clinica ? await listarAgendamentos(app.clinica.id, app.dia).catch((e) => { console.warn('[Clínica] agenda:', e); return []; }) : [];
+    app.bloqueios = app.clinica ? await listarBloqueios(app.clinica.id).catch((e) => { console.warn('[Clínica] bloqueios:', e); return []; }) : [];
     app.acessos = [];
     if (app.clinica && (ehAdmin(app.clinica.eu) || app.perfil.superAdmin)) app.acessos = await listarAcessos(app.clinica.id).catch((e) => { console.warn('[Clínica] acessos:', e); return []; });
     desenhar();
@@ -44,8 +49,15 @@ function desenhar() {
     raiz.innerHTML = `<div id="ag-raiz">${htmlAgendaAtual()}</div>` + htmlEquipe({ clinica: app.clinica, membros: app.clinica.membros, euUid: app.user.uid, souAdmin, pagina: app.pagina })
         + htmlPacientes({ resultado: app.resultado, termo: app.termo, pagina: app.paginaPac, truncado: app.truncado, erro: app.erroBusca })
         + (souAdmin ? htmlAcessos({ linhas: app.acessos, nomes: Object.fromEntries(app.clinica.membros.map((m) => [m.uid, m.nome || m.email])), pagina: app.paginaAcessos }) : '')
-        + htmlSalas({ salas: app.salas, souAdmin, pagina: app.paginaSalas });
+        + htmlSalas({ salas: app.salas, souAdmin, pagina: app.paginaSalas })
+        + htmlConfigAgenda({ config: app.clinica.config || {}, souAdmin })
+        + htmlBloqueios({ bloqueios: app.bloqueios, salas: Object.fromEntries(app.salas.map((x) => [x.id, x.nome])), nomes: nomesEquipe(), souAdmin, pagina: app.paginaBloq });
     ligarAgenda();
+    el('btn-config-agenda')?.addEventListener('click', abrirConfigAgenda);
+    el('btn-add-bloq')?.addEventListener('click', abrirBloqueio);
+    raiz.querySelectorAll('[data-pag-bloq]').forEach((b) => b.addEventListener('click', () => { app.paginaBloq = Number(b.dataset.pagBloq); desenhar(); }));
+    raiz.querySelectorAll('[data-desativar-bloq]').forEach((b) => b.addEventListener('click', () => mudarBloqueio(b.dataset.desativarBloq, false)));
+    raiz.querySelectorAll('[data-reativar-bloq]').forEach((b) => b.addEventListener('click', () => mudarBloqueio(b.dataset.reativarBloq, true)));
     const caixa = el('busca-paciente');
     caixa?.addEventListener('keydown', (ev) => { if (ev.key === 'Enter') buscar(caixa.value); });
     el('btn-buscar-paciente')?.addEventListener('click', () => buscar(caixa.value));
@@ -70,7 +82,8 @@ const nomesEquipe = () => Object.fromEntries(app.clinica.membros.map((m) => [m.u
 const papeisEu = () => app.clinica.eu?.papeis || [];
 function htmlAgendaAtual() {
     const ctx = { papeis: papeisEu(), uid: app.user.uid };
-    return htmlAgenda({ dia: app.dia, agendamentos: visiveisPara(app.agendamentos, ctx.papeis, ctx.uid), nomes: nomesEquipe(), salas: Object.fromEntries(app.salas.map((s) => [s.id, s.nome])), ctx, pagina: app.paginaAgenda });
+    return htmlAgenda({ dia: app.dia, agendamentos: visiveisPara(app.agendamentos, ctx.papeis, ctx.uid), nomes: nomesEquipe(), salas: Object.fromEntries(app.salas.map((s) => [s.id, s.nome])), ctx, pagina: app.paginaAgenda,
+        bloqueios: bloqueiosDoDia(app.bloqueios, app.dia).map((b) => `${b.inicioMin === 0 && b.fimMin === 1440 ? 'dia inteiro' : hhmm(b.inicioMin) + '–' + hhmm(b.fimMin)} ${textoAlvo(b, { salas: Object.fromEntries(app.salas.map((x) => [x.id, x.nome])), nomes: nomesEquipe() })}${b.motivo ? ' (' + b.motivo + ')' : ''}`) });
 }
 async function atualizarAgenda(trocouDia = false) {
     if (!app.clinica) return;
@@ -138,7 +151,7 @@ async function mudarSituacao(id, para) {
         if (!r.isConfirmed) return;
         if (r.value) dados.salaId = r.value;
     }
-    await chamarAgenda(() => mudarSituacaoAgendamento(app.clinica.id, id, dados), para === 'em_atendimento' ? 'Paciente chamado.' : 'Situação atualizada.');
+    await chamarAgenda(() => mudarSituacaoAgendamento(app.clinica.id, id, dados), para === 'em_atendimento' ? 'Paciente chamado.' : (para === 'chegou' ? 'Presença confirmada: paciente na fila.' : 'Situação atualizada.'));
 }
 async function abrirMarcacao({ encaixe = false, remarcando = null }) {
     const membros = app.clinica.membros.filter((m) => m.ativo !== false);
@@ -202,6 +215,64 @@ async function abrirMarcacao({ encaixe = false, remarcando = null }) {
         if (r.value.dia !== app.dia) app.dia = r.value.dia;
         await atualizarAgenda(true);
     } catch (e) { avisarErro('Não foi possível marcar', msgErro(e)); }
+}
+
+// ── Expediente, duração e bloqueios ──
+async function abrirConfigAgenda() {
+    const r = await window.Swal.fire({
+        title: 'Expediente e duração', html: htmlFormConfig({ config: app.clinica.config || {} }), showCancelButton: true, confirmButtonText: 'Salvar', cancelButtonText: 'Cancelar', focusConfirm: false, width: 760,
+        didOpen: (d) => {
+            ligarCamposNumericos();
+            const campo = (dia, n, lado) => d.querySelector(`[data-exp="${dia}-${n}-${lado}"]`);
+            d.querySelector('#cfg-copiar').addEventListener('click', () => {
+                for (const dia of ['2', '3', '4', '5']) for (const n of [0, 1]) for (const lado of ['i', 'f']) campo(dia, n, lado).value = campo('1', n, lado).value;
+            });
+            d.querySelector('#cfg-limpar').addEventListener('click', () => d.querySelectorAll('[data-exp]').forEach((c) => { c.value = ''; }));
+        },
+        preConfirm: () => {
+            const f = lerFormConfig(window.Swal.getHtmlContainer());
+            if (f.duracaoPadraoMin != null && (!Number.isInteger(f.duracaoPadraoMin) || f.duracaoPadraoMin < 5 || f.duracaoPadraoMin > 480)) { window.Swal.showValidationMessage('A duração padrão deve ficar entre 5 e 480 minutos.'); return false; }
+            const { expediente, erros } = montarExpediente(f.dados);
+            if (erros.length) { window.Swal.showValidationMessage(erros[0]); return false; }
+            return { duracaoPadraoMin: f.duracaoPadraoMin, expediente };
+        },
+    });
+    if (!r.isConfirmed) return;
+    const config = {};
+    if (r.value.duracaoPadraoMin != null) config.duracaoPadraoMin = r.value.duracaoPadraoMin;
+    if (Object.keys(r.value.expediente).length) config.expediente = r.value.expediente;
+    try { await salvarConfigClinica(app.clinica.id, config); Toast.show('Expediente salvo.', 'success'); await recarregar(); }
+    catch (e) { avisarErro('Não foi possível salvar', msgErro(e)); }
+}
+
+async function abrirBloqueio() {
+    const salas = app.salas.filter((x) => x.ativa !== false);
+    const profissionais = app.clinica.membros.filter((m) => m.ativo !== false && (m.papeis || []).some((p) => ['medico', 'odonto', 'enfermeiro', 'tecnico_enf'].includes(p)));
+    const r = await window.Swal.fire({
+        title: 'Bloquear horário', html: htmlFormBloqueio({ dia: app.dia, salas, profissionais }), showCancelButton: true, confirmButtonText: 'Bloquear', cancelButtonText: 'Cancelar', focusConfirm: false, width: 560,
+        didOpen: (d) => {
+            const diaCampo = d.querySelector('#bl-dia'); if (diaCampo) aprimorarCampoData(diaCampo, {});
+            ajustarFormBloqueio(d);
+            d.querySelector('#bl-alvo').addEventListener('change', () => ajustarFormBloqueio(d));
+            d.querySelector('#bl-inteiro').addEventListener('change', () => ajustarFormBloqueio(d));
+        },
+        preConfirm: () => {
+            const b = lerFormBloqueio(window.Swal.getHtmlContainer());
+            const erros = validarBloqueio(b);
+            if (erros.length) { window.Swal.showValidationMessage(erros[0]); return false; }
+            return b;
+        },
+    });
+    if (!r.isConfirmed) return;
+    try { await criarBloqueio(app.clinica.id, app.user.uid, r.value); Toast.show('Horário bloqueado.', 'success'); await recarregar(); }
+    catch (e) { avisarErro('Não foi possível bloquear', msgErro(e)); }
+}
+
+async function mudarBloqueio(id, ativo) {
+    const ok = await perguntar(ativo ? 'Reativar bloqueio?' : 'Desativar bloqueio?', ativo ? 'O horário volta a ficar bloqueado na agenda.' : 'O horário volta a poder ser marcado. O registro é mantido.', { confirmar: ativo ? 'Reativar' : 'Desativar', perigo: !ativo });
+    if (!ok) return;
+    try { await alternarBloqueio(app.clinica.id, id, ativo); Toast.show(ativo ? 'Bloqueio reativado.' : 'Bloqueio desativado.', 'success'); await recarregar(); }
+    catch (e) { avisarErro('Não foi possível alterar', msgErro(e)); }
 }
 
 async function buscar(termo) {

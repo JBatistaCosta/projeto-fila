@@ -19,7 +19,7 @@ function botoes(a, { papeis, uid }) {
     if (rec && ['agendado', 'confirmado'].includes(a.situacao)) extras.push(`<button class="btn" data-lembrar="${esc(a.id)}" title="Enviar lembrete por e-mail ou WhatsApp">✉ Lembrar</button>`);
     if (rec && ['agendado', 'confirmado'].includes(a.situacao)) extras.push(`<button class="btn" data-remarcar="${esc(a.id)}">Remarcar</button>`);
     if (rec && a.situacao === 'chegou') extras.push(`<button class="btn" data-prioridade="${esc(a.id)}" data-valor="${a.prioridade ? '0' : '1'}">${a.prioridade ? 'Tirar prioridade' : '★ Prioridade'}</button>`);
-    return `<div class="linhas" style="margin-top:6px">${acoes.map((para) => `<button class="btn ${para === 'cancelado' || para === 'faltou' ? 'perigo' : (para === 'em_atendimento' ? 'prim' : '')}" data-situacao="${para}" data-id="${esc(a.id)}">${esc(ROTULO_ACAO[para])}</button>`).join('')}${extras.join('')}</div>`;
+    return `<div class="linhas" style="margin-top:6px">${acoes.map((para) => `<button class="btn ${para === 'cancelado' || para === 'faltou' ? 'perigo' : (para === 'em_atendimento' ? 'prim' : '')}" data-situacao="${para}" data-id="${esc(a.id)}" title="${esc(ROTULO_ACAO[para].replace(/^\S+\s/, ''))}">${esc(ROTULO_ACAO[para])}</button>`).join('')}${extras.join('')}</div>`;
 }
 
 /** Fila de espera (quem já chegou). `agoraMs` para o tempo de espera. */
@@ -32,11 +32,11 @@ export function htmlFila({ agendamentos, nomes, ctx, agoraMs = Date.now() }) {
             <div style="font-size:12px;color:#475569">com ${esc(nomes[a.profissionalUid] || '—')}${a.semHorario ? '' : ` · marcado ${esc(hhmm(a.inicioMin))}`} · espera ${espera} min</div>
             ${botoes(a, ctx)}</div>`;
     }).join('');
-    return `<h3 style="font-size:14px;margin:12px 0 4px">Fila de espera (${fila.length})</h3>${itens || '<p class="ajuda">Ninguém na fila agora. A pessoa entra na fila quando chega (botão "Chegou") ou como encaixe.</p>'}`;
+    return `<h3 style="font-size:14px;margin:12px 0 4px">Fila de espera (${fila.length})</h3>${itens || '<p class="ajuda">Ninguém na fila agora. A pessoa entra na fila quando chega (botão "Confirmar presença") ou como encaixe.</p>'}`;
 }
 
 /** Cartão da agenda: navegação por dia, fila e horários marcados (10 por página). */
-export function htmlAgenda({ dia, agendamentos = [], nomes = {}, salas = {}, ctx, pagina = 1, agoraMs = Date.now(), hoje = new Date() }) {
+export function htmlAgenda({ dia, agendamentos = [], nomes = {}, salas = {}, ctx, pagina = 1, agoraMs = Date.now(), hoje = new Date(), bloqueios = [] }) {
     const rec = ctx.papeis.some((p) => ['admin', 'atendente'].includes(p));
     const marcados = doDiaComHorario(agendamentos);
     const pg = paginar(marcados, pagina);
@@ -53,6 +53,7 @@ export function htmlAgenda({ dia, agendamentos = [], nomes = {}, salas = {}, ctx
             ${ehHoje(dia, hoje) ? '<b style="font-size:12px;color:#15803d">Hoje</b>' : '<button class="btn" id="ag-hoje">Ir para hoje</button>'}
         </div>
         ${rec ? `<div class="linhas"><button class="btn prim" id="ag-marcar">+ Marcar horário</button><button class="btn" id="ag-encaixe">+ Colocar na fila (sem marcação)</button></div>` : ''}
+        ${bloqueios.length ? `<div style="margin:8px 0;padding:8px 10px;border:1px solid #fcd34d;background:#fffbeb;border-radius:8px;font-size:12px;color:#92400e"><b>Bloqueado neste dia:</b> ${bloqueios.map(esc).join(' · ')}</div>` : ''}
         ${htmlFila({ agendamentos, nomes, ctx, agoraMs })}
         <h3 style="font-size:14px;margin:14px 0 4px">Horários de ${esc(diaBR(dia))} (${marcados.length})</h3>
         ${linhas || '<p class="ajuda">Nenhum horário marcado neste dia.</p>'}${nav(pg)}</div>`;

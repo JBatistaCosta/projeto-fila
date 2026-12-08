@@ -499,6 +499,21 @@ service cloud.firestore {
     }
 
     // Pacientes da clínica (etapa 3): identificação e contato. Dados clínicos ficam em subcoleção própria (3b).
+    // Configuração da clínica (etapa 4b): duração padrão do atendimento e expediente semanal.
+    function configClinicaValida(cfg) {
+      return cfg is map && cfg.keys().hasOnly(['duracaoPadraoMin', 'expediente']) &&
+        (!('duracaoPadraoMin' in cfg) || (cfg.duracaoPadraoMin is int && cfg.duracaoPadraoMin >= 5 && cfg.duracaoPadraoMin <= 480)) &&
+        (!('expediente' in cfg) || (cfg.expediente is map && cfg.expediente.size() <= 7));
+    }
+    // Bloqueio de horário (etapa 4b): a clínica toda, uma sala ou um profissional. Nunca apaga: ativo=false.
+    function bloqueioValido(d) {
+      return d.keys().hasOnly(['dia', 'inicioMin', 'fimMin', 'alvo', 'alvoId', 'motivo', 'ativo', 'criadoPor', 'criadoEm', 'atualizadoEm']) &&
+        d.dia is string && d.dia.size() == 10 &&
+        d.inicioMin is int && d.fimMin is int && d.inicioMin >= 0 && d.fimMin <= 1440 && d.inicioMin < d.fimMin &&
+        d.alvo in ['clinica', 'sala', 'profissional'] && d.alvoId is string && d.alvoId.size() <= 60 &&
+        d.motivo is string && d.motivo.size() <= 120 && d.ativo is bool;
+    }
+
     function pacienteValido(d) {
       return d.keys().hasOnly(['name', 'birthdate', 'gender', 'cpf', 'cns', 'nomeMae', 'passaporte', 'passaportePais', 'enderecoDet', 'address',
                                'telefone', 'telefoneWhatsapp', 'contatoNome', 'contatoParentesco', 'contatoTelefone', 'email', 'arquivado',
@@ -518,7 +533,8 @@ service cloud.firestore {
       // Admin da clínica muda só dados de identificação/configuração (não o vínculo nem o dono).
       allow update: if papelClinica(c, ['admin']) &&
         request.resource.data.diff(resource.data).affectedKeys()
-          .hasOnly(['nome', 'cnpj', 'cnes', 'telefone', 'endereco', 'fusoHorario', 'config']);
+          .hasOnly(['nome', 'cnpj', 'cnes', 'telefone', 'endereco', 'fusoHorario', 'config']) &&
+        (!('config' in request.resource.data) || configClinicaValida(request.resource.data.config));
 
       match /membros/{uid} {
         // Toda a equipe vê quem é quem (necessário para agenda e salas); ninguém escreve pelo cliente.
@@ -547,6 +563,13 @@ service cloud.firestore {
       match /agendamentos/{agId} {
         allow read: if ehMembroClinica(c);
         allow write: if false;
+      }
+
+      // Bloqueios de horário (etapa 4b): a equipe lê; só admin cria/edita; ninguém apaga.
+      match /bloqueios/{blId} {
+        allow read: if ehMembroClinica(c);
+        allow create, update: if papelClinica(c, ['admin']) && bloqueioValido(request.resource.data);
+        allow delete: if false;
       }
 
       // Log de acessos (etapa 3a): só o admin lê; só o servidor escreve.

@@ -49,3 +49,28 @@ test('fila: prioridade, marcados por hora, encaixes no fim por chegada', () => {
     ]);
     assert.deepEqual(f.map((a) => a.id), ['pri', 'm1', 'm2', 'enc0', 'enc1']);
 });
+
+test('expediente: normaliza, sem expediente tudo cabe, atendimento tem de caber inteiro num período', () => {
+    const I = (ini, fim) => ({ ini, fim });
+    const e = { 1: [I(840, 1080), I(480, 720), I(700, 800), I(900, 100)], 2: 'x' };
+    assert.deepEqual(A.normalizarExpediente(e), { 1: [I(480, 720), I(840, 1080)] });
+    assert.ok(A.dentroDoExpediente({}, '2026-12-07', 0, 30) && A.dentroDoExpediente(null, '2026-12-07', 0, 30));
+    // 2026-12-07 é segunda-feira
+    assert.ok(A.dentroDoExpediente(e, '2026-12-07', 480, 20));
+    assert.ok(!A.dentroDoExpediente(e, '2026-12-07', 710, 20), 'passa do fim do período');
+    assert.ok(!A.dentroDoExpediente(e, '2026-12-07', 730, 20), 'no intervalo de almoço');
+    assert.ok(!A.dentroDoExpediente(e, '2026-12-08', 480, 20), 'terça sem expediente');
+    assert.ok(A.temExpediente(e) && !A.temExpediente({}));
+});
+test('bloqueio: validação e alvo (clínica, sala, profissional); desativado não vale', () => {
+    const ok = { dia: '2026-12-10', alvo: 'sala', alvoId: 's1', inicioMin: 600, fimMin: 660, motivo: 'Manutenção' };
+    assert.deepEqual(A.validarBloqueio(ok), []);
+    assert.ok(A.validarBloqueio({ ...ok, alvoId: '' }).length && A.validarBloqueio({ ...ok, fimMin: 600 }).length && A.validarBloqueio({ ...ok, alvo: 'x' }).length);
+    const q = { dia: '2026-12-10', inicioMin: 620, duracaoMin: 20, profissionalUid: 'm', salaId: 's1' };
+    assert.ok(A.acharBloqueio([ok], q));
+    assert.equal(A.acharBloqueio([ok], { ...q, salaId: 's2' }), null);
+    assert.equal(A.acharBloqueio([{ ...ok, ativo: false }], q), null);
+    assert.ok(A.acharBloqueio([{ ...ok, alvo: 'profissional', alvoId: 'm' }], { ...q, salaId: '' }));
+    assert.ok(A.acharBloqueio([{ ...ok, alvo: 'clinica', alvoId: '' }], q));
+    assert.equal(A.acharBloqueio([ok], { ...q, inicioMin: 660 }), null, 'encostar não bloqueia');
+});
