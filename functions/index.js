@@ -1,4 +1,4 @@
-const { onDocumentUpdated, onDocumentCreated } = require("firebase-functions/v2/firestore");
+const { onDocumentUpdated, onDocumentCreated, onDocumentWritten } = require("firebase-functions/v2/firestore");
 const { onObjectFinalized } = require("firebase-functions/v2/storage");
 const { onRequest, onCall, HttpsError } = require("firebase-functions/v2/https");
 const { initializeApp } = require("firebase-admin/app");
@@ -3938,4 +3938,41 @@ exports.gerenciarMembroClinica = onCall({ region: 'southamerica-east1', cors: AL
     }
     else await ref.set({ ...v.membro, atualizadoEm: FieldValue.serverTimestamp() }, { merge: true });
     return { ok: true, uid };
+});
+
+// Log de acessos (clínica particular, etapa 3a): cada gravação de paciente vira uma linha em clinicas/{c}/acessos.
+// O autor vem de `atualizadoPor`, que as regras do Firestore obrigam a ser o próprio usuário. Não guarda dados do paciente.
+const clinicaAcessos = require("./clinicaAcessos.js");
+exports.registrarGravacaoPacienteClinica = onDocumentWritten(
+    "clinicas/{clinicaId}/pacientes/{pacienteId}",
+    async (event) => {
+        const antes = event.data.before.exists ? event.data.before.data() : null;
+        const depois = event.data.after.exists ? event.data.after.data() : null;
+        const acao = clinicaAcessos.acaoDaGravacao(antes, depois);
+        if (!acao) return;
+        await getFirestore().collection('clinicas').doc(event.params.clinicaId).collection('acessos').add({
+            ...clinicaAcessos.linhaDeLog({ acao, uid: depois.atualizadoPor, pacienteId: event.params.pacienteId, nomePaciente: depois.name }),
+            em: FieldValue.serverTimestamp(),
+        });
+    }
+);
+
+// Registra que um membro abriu a ficha de um paciente (chamada pela tela ao abrir; o log é feito pelo servidor).
+// Limite honesto: é auditoria do fluxo do app (a leitura da identificação é direta pelo Firestore); dado clínico (etapa 3b) só sai por Function.
+exports.registrarAberturaPacienteClinica = onCall({ region: 'southamerica-east1', cors: ALLOWED_CORS_ORIGINS }, async (request) => {
+    if (!request.auth) throw new HttpsError('unauthenticated', 'Entre na sua conta.');
+    const clinicaId = String(request.data?.clinicaId || ''), pacienteId = String(request.data?.pacienteId || '');
+    if (!clinicaId || !pacienteId) throw new HttpsError('invalid-argument', 'Pedido inválido.');
+    const db = getFirestore();
+    const [eu, pac] = await Promise.all([
+        db.doc(`clinicas/${clinicaId}/membros/${request.auth.uid}`).get(),
+        db.doc(`clinicas/${clinicaId}/pacientes/${pacienteId}`).get(),
+    ]);
+    if (!eu.exists || eu.data().ativo !== true) throw new HttpsError('permission-denied', 'Você não faz parte desta clínica.');
+    if (!pac.exists) throw new HttpsError('not-found', 'Paciente não encontrado.');
+    await db.collection('clinicas').doc(clinicaId).collection('acessos').add({
+        ...clinicaAcessos.linhaDeLog({ acao: 'abriu', uid: request.auth.uid, pacienteId, nomePaciente: pac.data().name }),
+        em: FieldValue.serverTimestamp(),
+    });
+    return { ok: true };
 });

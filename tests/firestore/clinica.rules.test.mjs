@@ -21,6 +21,7 @@ async function seed() {
         await setDoc(doc(db, 'clinicas', 'c1', 'membros', 'dono'), { papeis: ['admin', 'medico'], ativo: true });
         await setDoc(doc(db, 'clinicas', 'c1', 'membros', 'rec'), { papeis: ['atendente'], ativo: true });
         await setDoc(doc(db, 'clinicas', 'c1', 'membros', 'ex'), { papeis: ['medico'], ativo: false });
+        await setDoc(doc(db, 'clinicas', 'c1', 'membros', 'med'), { papeis: ['medico'], ativo: true });
         await setDoc(doc(db, 'clinicas', 'c2', 'membros', 'outro'), { papeis: ['admin'], ativo: true });
         await setDoc(doc(db, 'clinicas', 'c2'), { nome: 'Outra' });
         await setDoc(doc(db, 'user_profiles', 'root'), { isSuperAdmin: true });
@@ -84,4 +85,52 @@ test('salas de exames: modalidades válidas passam; lista grande demais não', a
     await assertFails(setDoc(doc(as('dono'), 'clinicas', 'c1', 'salas', 'u2'), { ...ok, modalidades: Array.from({ length: 21 }, (_, i) => 'm' + i) }));
     await assertFails(setDoc(doc(as('dono'), 'clinicas', 'c1', 'salas', 'u3'), { ...ok, modalidades: 'ultrassonografia' }));
     await assertFails(setDoc(doc(as('rec'), 'clinicas', 'c1', 'salas', 'u4'), ok));
+});
+
+const pac = (uid, extra = {}) => ({ name: 'Maria', birthdate: '1990-01-01', gender: 'Feminino', cpf: '', cns: '', arquivado: false, buscaChaves: ['p:mar'], criadoPor: uid, atualizadoPor: uid, ...extra });
+
+test('pacientes: qualquer membro ativo cadastra e lê; fora da clínica e desativado não', async () => {
+    await seed();
+    await assertSucceeds(setDoc(doc(as('rec'), 'clinicas', 'c1', 'pacientes', 'p1'), pac('rec')));
+    await assertSucceeds(getDoc(doc(as('med'), 'clinicas', 'c1', 'pacientes', 'p1')));
+    await assertSucceeds(updateDoc(doc(as('med'), 'clinicas', 'c1', 'pacientes', 'p1'), { name: 'Maria S.', atualizadoPor: 'med' }));
+    await assertFails(getDoc(doc(as('outro'), 'clinicas', 'c1', 'pacientes', 'p1')));
+    await assertFails(getDoc(doc(as('ex'), 'clinicas', 'c1', 'pacientes', 'p1')));
+    await assertFails(setDoc(doc(as('outro'), 'clinicas', 'c1', 'pacientes', 'p2'), pac('outro')));
+    await assertFails(deleteDoc(doc(as('dono'), 'clinicas', 'c1', 'pacientes', 'p1')));
+});
+
+test('pacientes: autoria obrigatória (atualizadoPor/criadoPor = quem grava), campos conhecidos e tamanhos', async () => {
+    await seed();
+    const ref = (id) => doc(as('rec'), 'clinicas', 'c1', 'pacientes', id);
+    await assertFails(setDoc(ref('a'), pac('rec', { atualizadoPor: 'dono' })));
+    await assertFails(setDoc(ref('b'), pac('dono')));
+    await assertFails(setDoc(ref('c'), pac('rec', { allergies: 'dipirona' })));          // dado clínico não entra aqui
+    await assertFails(setDoc(ref('d'), pac('rec', { name: '' })));
+    await assertFails(setDoc(ref('e'), pac('rec', { gender: 'X' })));
+    await assertFails(setDoc(ref('f'), pac('rec', { cpf: '1'.repeat(20) })));
+    await assertFails(setDoc(ref('g'), pac('rec', { buscaChaves: Array.from({ length: 81 }, (_, i) => 'k' + i) })));
+    await assertSucceeds(setDoc(ref('ok'), pac('rec')));
+    await assertFails(updateDoc(ref('ok'), { criadoPor: 'dono', atualizadoPor: 'rec' }));   // não troca o autor da criação
+    await assertFails(updateDoc(doc(as('med'), 'clinicas', 'c1', 'pacientes', 'ok'), { name: 'Outra' }));   // outro usuário sem assumir a autoria da edição
+    await assertSucceeds(updateDoc(ref('ok'), { name: 'Outra' }));                                         // o próprio autor edita
+});
+
+test('pacientes: alerta de alergia só por papel clínico; atendente não liga nem desliga', async () => {
+    await seed();
+    await assertFails(setDoc(doc(as('rec'), 'clinicas', 'c1', 'pacientes', 'x'), pac('rec', { temAlergia: true })));
+    await assertSucceeds(setDoc(doc(as('med'), 'clinicas', 'c1', 'pacientes', 'x'), pac('med', { temAlergia: true })));
+    await assertFails(updateDoc(doc(as('rec'), 'clinicas', 'c1', 'pacientes', 'x'), { temAlergia: false, atualizadoPor: 'rec' }));
+    await assertSucceeds(updateDoc(doc(as('rec'), 'clinicas', 'c1', 'pacientes', 'x'), { name: 'Maria Silva', atualizadoPor: 'rec' }));
+    await assertSucceeds(updateDoc(doc(as('med'), 'clinicas', 'c1', 'pacientes', 'x'), { temAlergia: false, atualizadoPor: 'med' }));
+});
+
+test('acessos: só admin lê; ninguém escreve pelo cliente', async () => {
+    await seed();
+    await env.withSecurityRulesDisabled(async (ctx) => { await setDoc(doc(ctx.firestore(), 'clinicas', 'c1', 'acessos', 'a1'), { acao: 'criou', uid: 'rec' }); });
+    await assertSucceeds(getDoc(doc(as('dono'), 'clinicas', 'c1', 'acessos', 'a1')));
+    await assertFails(getDoc(doc(as('rec'), 'clinicas', 'c1', 'acessos', 'a1')));
+    await assertFails(getDoc(doc(as('med'), 'clinicas', 'c1', 'acessos', 'a1')));
+    await assertFails(setDoc(doc(as('dono'), 'clinicas', 'c1', 'acessos', 'a2'), { acao: 'criou', uid: 'dono' }));
+    await assertFails(deleteDoc(doc(as('dono'), 'clinicas', 'c1', 'acessos', 'a1')));
 });

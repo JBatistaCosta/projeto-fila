@@ -498,6 +498,20 @@ service cloud.firestore {
         (!('observacao' in d) || (d.observacao is string && d.observacao.size() <= 300));
     }
 
+    // Pacientes da clínica (etapa 3): identificação e contato. Dados clínicos ficam em subcoleção própria (3b).
+    function pacienteValido(d) {
+      return d.keys().hasOnly(['name', 'birthdate', 'gender', 'cpf', 'cns', 'nomeMae', 'passaporte', 'passaportePais', 'enderecoDet', 'address',
+                               'telefone', 'telefoneWhatsapp', 'contatoNome', 'contatoParentesco', 'contatoTelefone', 'email', 'arquivado',
+                               'temAlergia', 'buscaChaves', 'criadoPor', 'criadoEm', 'atualizadoPor', 'atualizadoEm']) &&
+        d.name is string && d.name.size() > 0 && d.name.size() <= 120 &&
+        d.birthdate is string && d.birthdate.size() <= 10 &&
+        d.gender in ['', 'Masculino', 'Feminino', 'Indeterminado'] &&
+        d.cpf is string && d.cpf.size() <= 14 && d.cns is string && d.cns.size() <= 15 &&
+        d.arquivado is bool &&
+        d.buscaChaves is list && d.buscaChaves.size() <= 80 &&
+        d.atualizadoPor == request.auth.uid;
+    }
+
     match /clinicas/{c} {
       allow read: if isSuperAdmin() || ehMembroClinica(c);
       allow create, delete: if false;
@@ -509,6 +523,24 @@ service cloud.firestore {
       match /membros/{uid} {
         // Toda a equipe vê quem é quem (necessário para agenda e salas); ninguém escreve pelo cliente.
         allow read: if ehMembroClinica(c);
+        allow write: if false;
+      }
+
+      // Pacientes (etapa 3a): qualquer membro ativo lê e cadastra/edita a identificação; ninguém apaga (arquiva).
+      // `temAlergia` (alerta sem detalhe) só muda por papel clínico. Cada gravação gera uma linha no log (gatilho no servidor).
+      match /pacientes/{pacienteId} {
+        allow read: if ehMembroClinica(c);
+        allow create: if ehMembroClinica(c) && pacienteValido(request.resource.data) && request.resource.data.criadoPor == request.auth.uid &&
+          (papelClinica(c, ['admin', 'medico', 'odonto', 'enfermeiro', 'tecnico_enf']) || request.resource.data.get('temAlergia', false) == false);
+        allow update: if ehMembroClinica(c) && pacienteValido(request.resource.data) && request.resource.data.criadoPor == resource.data.criadoPor &&
+          (papelClinica(c, ['admin', 'medico', 'odonto', 'enfermeiro', 'tecnico_enf']) ||
+           !request.resource.data.diff(resource.data).affectedKeys().hasAny(['temAlergia']));
+        allow delete: if false;
+      }
+
+      // Log de acessos (etapa 3a): só o admin lê; só o servidor escreve.
+      match /acessos/{acessoId} {
+        allow read: if papelClinica(c, ['admin']);
         allow write: if false;
       }
 
