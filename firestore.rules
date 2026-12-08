@@ -472,6 +472,37 @@ service cloud.firestore {
       allow read, write: if false;
     }
 
+    // --- CLÍNICA PARTICULAR (etapa 1; docs/clinica-particular-plano.md) ---
+    // Isolada de `institutions` (cuja regra curinga libera tudo a qualquer membro).
+    // Vínculo = clinicas/{c}/membros/{uid} com `papeis` (lista) e `ativo`. Cliente NUNCA escreve em
+    // membros nem cria/apaga clínica: só Cloud Functions (criarClinica, gerenciarMembroClinica).
+    function clinicaMembro(c) {
+      return get(/databases/$(database)/documents/clinicas/$(c)/membros/$(request.auth.uid)).data;
+    }
+    function ehMembroClinica(c) {
+      return request.auth != null &&
+        exists(/databases/$(database)/documents/clinicas/$(c)/membros/$(request.auth.uid)) &&
+        clinicaMembro(c).ativo == true;
+    }
+    function papelClinica(c, lista) {
+      return ehMembroClinica(c) && clinicaMembro(c).papeis.hasAny(lista);
+    }
+
+    match /clinicas/{c} {
+      allow read: if isSuperAdmin() || ehMembroClinica(c);
+      allow create, delete: if false;
+      // Admin da clínica muda só dados de identificação/configuração (não o vínculo nem o dono).
+      allow update: if papelClinica(c, ['admin']) &&
+        request.resource.data.diff(resource.data).affectedKeys()
+          .hasOnly(['nome', 'cnpj', 'cnes', 'telefone', 'endereco', 'fusoHorario', 'config']);
+
+      match /membros/{uid} {
+        // Toda a equipe vê quem é quem (necessário para agenda e salas); ninguém escreve pelo cliente.
+        allow read: if ehMembroClinica(c);
+        allow write: if false;
+      }
+    }
+
     // --- RECEITAS COM QR (documentos emitidos e contadores) ---
     // Acesso exclusivo via Admin SDK (função emitirDocumentosReceita / verificarReceita). Cliente nunca lê nem escreve.
     match /receita_documentos/{docId} {

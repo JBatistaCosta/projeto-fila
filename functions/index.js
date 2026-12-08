@@ -3861,3 +3861,77 @@ exports.abrirDocumento = onRequest({ region: 'southamerica-east1', invoker: 'pub
         res.status(500).json({ erro: 'Não foi possível abrir agora. Tente novamente.' });
     }
 });
+
+// ─────────────────────────────────────────────────────────────────────────────
+// CLÍNICA PARTICULAR (etapa 1): criar clínica e gerenciar membros.
+// Cliente nunca escreve em clinicas/{id}/membros (ver firestore.rules). Lógica em clinicaMembros.js.
+// ─────────────────────────────────────────────────────────────────────────────
+const clinicaMembros = require("./clinicaMembros.js");
+
+async function ehSuperAdminUid(db, uid) {
+    const s = await db.collection('user_profiles').doc(uid).get();
+    return s.exists && s.data().isSuperAdmin === true;
+}
+
+// Só SuperAdmin cria clínica. { nome, emailAdmin, registro?, papeis? } -> o dono vira admin (e médico, se informado).
+exports.criarClinica = onCall({ region: 'southamerica-east1', cors: ALLOWED_CORS_ORIGINS }, async (request) => {
+    if (!request.auth) throw new HttpsError('unauthenticated', 'Entre na sua conta.');
+    const db = getFirestore();
+    if (!(await ehSuperAdminUid(db, request.auth.uid))) throw new HttpsError('permission-denied', 'Só o SuperAdmin cria clínicas.');
+    const nome = String(request.data?.nome || '').trim().slice(0, 120);
+    const email = String(request.data?.emailAdmin || '').trim().toLowerCase();
+    if (!nome || !email) throw new HttpsError('invalid-argument', 'Informe nome da clínica e e-mail do administrador.');
+    let user;
+    try { user = await getAuth().getUserByEmail(email); }
+    catch (e) { throw new HttpsError('not-found', 'Esse e-mail ainda não tem conta. A pessoa precisa entrar uma vez no sistema.'); }
+    const v = clinicaMembros.validarMembro({ papeis: request.data?.papeis || ['admin'], registro: request.data?.registro });
+    if (!v.ok || !v.membro.papeis.includes('admin')) throw new HttpsError('invalid-argument', v.erro || 'O dono precisa ser admin.');
+    const ref = db.collection('clinicas').doc();
+    const batch = db.batch();
+    batch.set(ref, { nome, dono: user.uid, fusoHorario: 'America/Sao_Paulo', criadoEm: FieldValue.serverTimestamp(), criadoPor: request.auth.uid });
+    batch.set(ref.collection('membros').doc(user.uid), { ...v.membro, email, desde: FieldValue.serverTimestamp() });
+    await batch.commit();
+    return { clinicaId: ref.id };
+});
+
+// Admin da clínica (ou SuperAdmin) adiciona/atualiza/desativa membros.
+// { clinicaId, acao:'adicionar'|'atualizar'|'desativar'|'reativar', email?, uid?, papeis, registro, procedimentosHabilitados, especialidade }
+exports.gerenciarMembroClinica = onCall({ region: 'southamerica-east1', cors: ALLOWED_CORS_ORIGINS }, async (request) => {
+    if (!request.auth) throw new HttpsError('unauthenticated', 'Entre na sua conta.');
+    const d = request.data || {};
+    const clinicaId = String(d.clinicaId || '');
+    const acao = d.acao;
+    if (!clinicaId || !['adicionar', 'atualizar', 'desativar', 'reativar'].includes(acao)) throw new HttpsError('invalid-argument', 'Pedido inválido.');
+    const db = getFirestore();
+    const base = db.collection('clinicas').doc(clinicaId);
+    if (!(await base.get()).exists) throw new HttpsError('not-found', 'Clínica não encontrada.');
+    const superAdmin = await ehSuperAdminUid(db, request.auth.uid);
+    if (!superAdmin) {
+        const eu = await base.collection('membros').doc(request.auth.uid).get();
+        if (!eu.exists || eu.data().ativo !== true || !(eu.data().papeis || []).includes('admin')) throw new HttpsError('permission-denied', 'Só administradores da clínica gerenciam a equipe.');
+    }
+    let uid = String(d.uid || '');
+    let email = String(d.email || '').trim().toLowerCase();
+    if (acao === 'adicionar') {
+        try { const u = await getAuth().getUserByEmail(email); uid = u.uid; }
+        catch (e) { throw new HttpsError('not-found', 'Esse e-mail ainda não tem conta. A pessoa precisa entrar uma vez no sistema.'); }
+    }
+    if (!uid) throw new HttpsError('invalid-argument', 'Informe o membro.');
+    const todos = (await base.collection('membros').get()).docs.map((x) => ({ uid: x.id, ...x.data() }));
+    const atual = todos.find((m) => m.uid === uid);
+    if (acao === 'adicionar' && atual) throw new HttpsError('already-exists', 'Essa pessoa já está na equipe.');
+    if (acao !== 'adicionar' && !atual) throw new HttpsError('not-found', 'Membro não encontrado.');
+    const ref = base.collection('membros').doc(uid);
+    if (acao === 'desativar' || acao === 'reativar') {
+        const ativo = acao === 'reativar';
+        if (!ativo && clinicaMembros.deixariaSemAdmin(todos, uid, { ativo: false })) throw new HttpsError('failed-precondition', 'A clínica não pode ficar sem administrador.');
+        await ref.update({ ativo, atualizadoEm: FieldValue.serverTimestamp() });
+        return { ok: true };
+    }
+    const v = clinicaMembros.validarMembro({ papeis: d.papeis, registro: d.registro, procedimentosHabilitados: d.procedimentosHabilitados, especialidade: d.especialidade, ativo: atual ? atual.ativo : true });
+    if (!v.ok) throw new HttpsError('invalid-argument', v.erro);
+    if (acao === 'atualizar' && clinicaMembros.deixariaSemAdmin(todos, uid, { papeis: v.membro.papeis })) throw new HttpsError('failed-precondition', 'A clínica não pode ficar sem administrador.');
+    if (acao === 'adicionar') await ref.set({ ...v.membro, email, desde: FieldValue.serverTimestamp() });
+    else await ref.set({ ...v.membro, atualizadoEm: FieldValue.serverTimestamp() }, { merge: true });
+    return { ok: true, uid };
+});
