@@ -60,14 +60,23 @@ function profissionalPodeAtender(membro = {}, tipo) {
     return (membro.procedimentosHabilitados || []).length > 0;
 }
 
+/** A pessoa atende nesta sala? (vínculo `salasIds` do membro) */
+function salaVinculada(membro = {}, salaId = '') {
+    return !!salaId && Array.isArray(membro.salasIds) && membro.salasIds.includes(salaId);
+}
+
 /** Pode `papeis`/`uid` mudar a situação? Devolve '' se sim, ou o motivo. */
-function motivoNegado({ de, para, papeis = [], uid = '', profissionalUid = '' }) {
+function motivoNegado({ de, para, papeis = [], uid = '', profissionalUid = '', salaVinculada = false, podeTipo = true }) {
     const quem = TRANSICOES[de]?.[para];
     if (!quem) return 'Essa mudança de situação não é permitida.';
     const recepcao = papeis.some((p) => PAPEIS_RECEPCAO.includes(p));
     if (quem === 'recepcao') return recepcao ? '' : 'Só a recepção ou o administrador faz isso.';
-    if (papeis.includes('admin') || (profissionalUid === uid && papeis.some((p) => PAPEIS_PROFISSIONAL.includes(p)))) return '';
-    return 'Só o profissional deste atendimento (ou o administrador) faz isso.';
+    if (papeis.includes('admin')) return '';
+    const profissional = papeis.some((p) => PAPEIS_PROFISSIONAL.includes(p));
+    if (profissional && profissionalUid === uid) return '';
+    // Quem está vinculado à sala do atendimento pode chamá-lo (assume o paciente), se puder fazer esse tipo de atendimento.
+    if (profissional && para === 'em_atendimento' && salaVinculada && podeTipo) return '';
+    return 'Só o profissional deste atendimento (ou quem atende nesta sala) faz isso.';
 }
 
 /**
@@ -128,4 +137,4 @@ function acharBloqueio(bloqueios = [], { dia, inicioMin, duracaoMin, profissiona
         && (b.alvo === 'clinica' || (b.alvo === 'sala' && salaId && b.alvoId === salaId) || (b.alvo === 'profissional' && b.alvoId === profissionalUid))) || null;
 }
 
-module.exports = { DIAS_SEMANA, ALVOS_BLOQUEIO, normalizarExpediente, temExpediente, dentroDoExpediente, validarBloqueio, acharBloqueio, SITUACOES, ATIVAS, TIPOS, TRANSICOES, PAPEIS_PROFISSIONAL, PAPEIS_RECEPCAO, DURACAO_PADRAO_MIN, validarPedido, acharConflito, profissionalPodeAtender, motivoNegado, ordenarFila, hhmm, diaValido };
+module.exports = { salaVinculada, DIAS_SEMANA, ALVOS_BLOQUEIO, normalizarExpediente, temExpediente, dentroDoExpediente, validarBloqueio, acharBloqueio, SITUACOES, ATIVAS, TIPOS, TRANSICOES, PAPEIS_PROFISSIONAL, PAPEIS_RECEPCAO, DURACAO_PADRAO_MIN, validarPedido, acharConflito, profissionalPodeAtender, motivoNegado, ordenarFila, hhmm, diaValido };

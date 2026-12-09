@@ -24,10 +24,17 @@ export const hhmm = (min) => `${String(Math.floor(min / 60)).padStart(2, '0')}:$
 export function minutosDeHora(h) { const m = /^(\d{1,2}):(\d{2})$/.exec(String(h || '').trim()); return m && Number(m[1]) < 24 && Number(m[2]) < 60 ? Number(m[1]) * 60 + Number(m[2]) : NaN; }
 
 /** Ações que `papeis`/`uid` podem fazer agora neste agendamento (só para mostrar os botões; o servidor confere de novo). */
-export function acoesPossiveis(a, papeis = [], uid = '') {
+export function acoesPossiveis(a, papeis = [], uid = '', membro = null) {
     const recepcao = papeis.some((p) => PAPEIS_RECEPCAO.includes(p));
-    const meu = papeis.includes('admin') || (a.profissionalUid === uid && papeis.some((p) => PAPEIS_PROFISSIONAL.includes(p)));
-    return Object.entries(TRANSICOES[a.situacao] || {}).filter(([, quem]) => (quem === 'recepcao' ? recepcao : meu)).map(([para]) => para);
+    const profissional = papeis.some((p) => PAPEIS_PROFISSIONAL.includes(p));
+    const meu = papeis.includes('admin') || (a.profissionalUid === uid && profissional);
+    const naSala = profissional && salaVinculada(membro || {}, a.salaId) && profissionalPodeAtender({ ...membro, papeis }, a.tipo);
+    return Object.entries(TRANSICOES[a.situacao] || {}).filter(([para, quem]) => (quem === 'recepcao' ? recepcao : (meu || (para === 'em_atendimento' && naSala)))).map(([para]) => para);
+}
+
+/** A pessoa atende nesta sala? (vínculo `salasIds` do membro; espelha o servidor) */
+export function salaVinculada(membro = {}, salaId = '') {
+    return !!salaId && Array.isArray(membro.salasIds) && membro.salasIds.includes(salaId);
 }
 
 /** Fila de espera: prioridade, marcados por hora, encaixes no fim por chegada. */

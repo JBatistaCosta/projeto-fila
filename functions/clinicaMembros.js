@@ -65,6 +65,12 @@ function validarMembro(d) {
     const dur = d.duracaoMin === '' || d.duracaoMin == null ? null : Number(d.duracaoMin);
     if (dur != null && (!Number.isInteger(dur) || dur < 5 || dur > 480)) return { ok: false, erro: 'A duração padrão deve ficar entre 5 e 480 minutos.' };
     membro.duracaoMin = dur;
+    // Salas em que a pessoa atende (vínculo usado na fila do "Atendimento"). Lista de ids de salas; vazio = só os próprios pacientes.
+    const entradaSalas = Array.isArray(d.salasIds) ? d.salasIds.map(so) : [];
+    if (entradaSalas.some((id) => !/^[A-Za-z0-9_-]{1,40}$/.test(id))) return { ok: false, erro: 'Sala inválida.' };
+    const salasIds = [...new Set(entradaSalas)];
+    if (salasIds.length > 30) return { ok: false, erro: 'Vincule no máximo 30 salas.' };
+    membro.salasIds = salasIds;
     return { ok: true, membro };
 }
 

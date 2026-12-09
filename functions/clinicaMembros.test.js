@@ -45,3 +45,11 @@ test('papel inválido e último admin', () => {
     assert.equal(C.deixariaSemAdmin(ms, 'b', { ativo: false }), false);
     assert.equal(C.deixariaSemAdmin([...ms, { uid: 'c', papeis: ['admin', 'medico'], ativo: true }], 'a', { ativo: false }), false);
 });
+
+test('salasIds: lista sem repetição, ids válidos, no máximo 30', () => {
+    const base = { papeis: ['medico'], registros: [crm] };
+    assert.deepEqual(C.validarMembro({ ...base, salasIds: ['a1', 'a1', 'b-2'] }).membro.salasIds, ['a1', 'b-2']);
+    assert.deepEqual(C.validarMembro(base).membro.salasIds, []);
+    assert.equal(C.validarMembro({ ...base, salasIds: ['a/b'] }).ok, false);
+    assert.equal(C.validarMembro({ ...base, salasIds: Array.from({ length: 31 }, (_, i) => 's' + i) }).ok, false);
+});

@@ -74,3 +74,16 @@ test('bloqueio: validação e alvo (clínica, sala, profissional); desativado n�
     assert.ok(A.acharBloqueio([{ ...ok, alvo: 'clinica', alvoId: '' }], q));
     assert.equal(A.acharBloqueio([ok], { ...q, inicioMin: 660 }), null, 'encostar não bloqueia');
 });
+
+test('quem atende na sala pode chamar o paciente de outro profissional (só em_atendimento, só se puder o tipo)', () => {
+    const A = require('./clinicaAgenda.js');
+    const membro = { papeis: ['medico'], salasIds: ['s1'] };
+    assert.equal(A.salaVinculada(membro, 's1'), true);
+    assert.equal(A.salaVinculada(membro, 's2'), false);
+    assert.equal(A.salaVinculada(membro, ''), false);
+    const base = { de: 'chegou', papeis: ['medico'], uid: 'eu', profissionalUid: 'outro' };
+    assert.equal(A.motivoNegado({ ...base, para: 'em_atendimento', salaVinculada: true, podeTipo: true }), '');
+    assert.notEqual(A.motivoNegado({ ...base, para: 'em_atendimento', salaVinculada: false, podeTipo: true }), '');
+    assert.notEqual(A.motivoNegado({ ...base, para: 'em_atendimento', salaVinculada: true, podeTipo: false }), '');
+    assert.notEqual(A.motivoNegado({ ...base, de: 'em_atendimento', para: 'atendido', salaVinculada: true, podeTipo: true }), '');
+});
