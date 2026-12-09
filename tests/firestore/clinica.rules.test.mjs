@@ -154,3 +154,27 @@ test('agendamentos: a equipe lê; ninguém grava pelo cliente; fora da clínica 
     await assertFails(updateDoc(doc(as('dono'), 'clinicas', 'c1', 'agendamentos', 'g1'), { situacao: 'atendido' }));
     await assertFails(deleteDoc(doc(as('dono'), 'clinicas', 'c1', 'agendamentos', 'g1')));
 });
+
+test('config da clínica: só admin; duração 5–480; sem chaves estranhas', async () => {
+    await seed();
+    const ref = (u) => doc(as(u), 'clinicas', 'c1');
+    await assertSucceeds(updateDoc(ref('dono'), { config: { duracaoPadraoMin: 30, expediente: { 1: [{ ini: 480, fim: 720 }] } } }));
+    await assertFails(updateDoc(ref('dono'), { config: { duracaoPadraoMin: 3 } }));
+    await assertFails(updateDoc(ref('dono'), { config: { duracaoPadraoMin: 20, qualquer: 1 } }));
+    await assertFails(updateDoc(ref('rec'), { config: { duracaoPadraoMin: 20 } }));
+});
+
+test('bloqueios: equipe lê; só admin grava, com campos válidos; ninguém apaga', async () => {
+    await seed();
+    const b = { dia: '2026-12-10', inicioMin: 600, fimMin: 660, alvo: 'sala', alvoId: 's1', motivo: 'Manutenção', ativo: true };
+    const ref = (u, id) => doc(as(u), 'clinicas', 'c1', 'bloqueios', id);
+    await assertSucceeds(setDoc(ref('dono', 'b1'), b));
+    await assertFails(setDoc(ref('rec', 'b2'), b));
+    await assertFails(setDoc(ref('dono', 'b3'), { ...b, fimMin: 600 }));
+    await assertFails(setDoc(ref('dono', 'b4'), { ...b, alvo: 'outro' }));
+    await assertFails(setDoc(ref('dono', 'b5'), { ...b, extra: 1 }));
+    await assertSucceeds(getDoc(ref('rec', 'b1')));
+    await assertFails(getDoc(ref('ex', 'b1')));
+    await assertSucceeds(updateDoc(ref('dono', 'b1'), { ativo: false }));
+    await assertFails(deleteDoc(ref('dono', 'b1')));
+});

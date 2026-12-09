@@ -61,6 +61,10 @@ function validarMembro(d) {
     const membro = { papeis, ativo: d.ativo !== false, registros: reg.registros, registro: null, procedimentosHabilitados: proc.procedimentos };
     const esp = so(d.especialidade);
     if (esp) membro.especialidade = esp.slice(0, 80);
+    // Duração padrão dos atendimentos deste profissional (opcional, 5 a 480 min). Vazio = vale a da clínica.
+    const dur = d.duracaoMin === '' || d.duracaoMin == null ? null : Number(d.duracaoMin);
+    if (dur != null && (!Number.isInteger(dur) || dur < 5 || dur > 480)) return { ok: false, erro: 'A duração padrão deve ficar entre 5 e 480 minutos.' };
+    membro.duracaoMin = dur;
     return { ok: true, membro };
 }
 

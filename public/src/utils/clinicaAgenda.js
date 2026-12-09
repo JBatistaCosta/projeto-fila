@@ -16,7 +16,8 @@ export const TRANSICOES = {
     chegou: { em_atendimento: 'profissional', cancelado: 'recepcao' },
     em_atendimento: { atendido: 'profissional' },
 };
-export const ROTULO_ACAO = { confirmado: 'Confirmar', chegou: 'Chegou', faltou: 'Faltou', cancelado: 'Cancelar', em_atendimento: 'Chamar', atendido: 'Finalizar' };
+// Ícone + texto: "Confirmar horário" é o contato antes do dia (agendado → confirmado); "Confirmar presença" é a chegada na clínica (entra na fila).
+export const ROTULO_ACAO = { confirmado: '📞 Confirmar horário', chegou: '✅ Confirmar presença', faltou: '🚫 Faltou', cancelado: '✖ Cancelar', em_atendimento: '▶ Chamar', atendido: '✔ Finalizar' };
 
 export const hhmm = (min) => `${String(Math.floor(min / 60)).padStart(2, '0')}:${String(min % 60).padStart(2, '0')}`;
 /** '09:30' → 570; vazio/inválido → NaN. */
