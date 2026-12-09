@@ -4120,3 +4120,35 @@ exports.mudarSituacaoAgendamentoClinica = onCall({ region: 'southamerica-east1',
     });
     return { ok: true };
 });
+
+// Lembrete de atendimento (etapa 4c): a recepção envia manualmente, por e-mail (aqui, via Resend) ou registra o envio por WhatsApp
+// (o texto sai pelo wa.me no navegador; aqui só entra no histórico). Conteúdo mínimo, sem dado clínico (functions/clinicaLembrete.js).
+const clinicaLembrete = require("./clinicaLembrete.js");
+exports.enviarLembreteAgendamentoClinica = onCall({ secrets: [resendKey], region: 'southamerica-east1', cors: ALLOWED_CORS_ORIGINS }, async (request) => {
+    const db = getFirestore();
+    const { clinicaId, papeis } = await membroAgendaOuErro(db, request);
+    if (!papeis.some((p) => clinicaAgenda.PAPEIS_RECEPCAO.includes(p))) throw new HttpsError('permission-denied', 'Só a recepção ou o administrador envia lembretes.');
+    const id = String(request.data?.id || ''), canal = request.data?.canal === 'whatsapp' ? 'whatsapp' : 'email';
+    if (!id) throw new HttpsError('invalid-argument', 'Pedido inválido.');
+    const ref = db.doc(`clinicas/${clinicaId}/agendamentos/${id}`);
+    const ag = await ref.get();
+    if (!ag.exists) throw new HttpsError('not-found', 'Agendamento não encontrado.');
+    const a = ag.data();
+    const negado = clinicaLembrete.motivoNaoEnviar({ situacao: a.situacao, semHorario: a.semHorario === true, lembretes: a.lembretes || [], agoraMs: Date.now() });
+    if (negado) throw new HttpsError('failed-precondition', negado);
+    if (canal === 'email') {
+        const [pac, clin, prof] = await Promise.all([db.doc(`clinicas/${clinicaId}/pacientes/${a.pacienteId}`).get(), db.doc(`clinicas/${clinicaId}`).get(), db.doc(`clinicas/${clinicaId}/membros/${a.profissionalUid}`).get()]);
+        const email = String(pac.exists ? pac.data().email || '' : '').trim();
+        if (!clinicaLembrete.emailValido(email)) throw new HttpsError('failed-precondition', 'O paciente não tem e-mail válido cadastrado.');
+        const m = clinicaLembrete.montarLembrete({ clinicaNome: clin.data()?.nome, pacienteNome: a.pacienteNome, dia: a.dia, inicioMin: a.inicioMin, profissionalNome: prof.exists ? prof.data().nome || '' : '', telefoneClinica: clin.data()?.telefone || '' });
+        try {
+            const r = await new Resend(getResendKey()).emails.send({ from: 'RegexMed <noreply@mail.regexmed.com.br>', to: email, subject: m.assunto, html: m.html, text: m.texto });
+            if (r.error) throw new Error(`${r.error.name ? r.error.name + ': ' : ''}${r.error.message}`);
+        } catch (e) {
+            logger.warn('lembrete_email_falhou', { clinicaId, message: e.message });
+            throw new HttpsError('unavailable', 'Não foi possível enviar o e-mail agora. Tente de novo em instantes.');
+        }
+    }
+    await ref.update({ lembretes: FieldValue.arrayUnion({ canal, uid: request.auth.uid, emMs: Date.now() }) });   // só canal, quem e quando; nunca o contato
+    return { ok: true };
+});

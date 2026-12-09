@@ -2,6 +2,7 @@
 // HTML da agenda e da fila da clínica (etapa 4). Funções puras (string) para testar sem navegador.
 import { escapeHtml as esc } from '../utils/escapeHtml.js';
 import { paginar } from '../utils/paginacao.js';
+import { textoUltimoLembrete } from '../utils/clinicaLembrete.js';
 import { ROTULO_TIPO, ROTULO_SITUACAO, COR_SITUACAO, ROTULO_ACAO, TIPOS, hhmm, ordenarFila, doDiaComHorario, acoesPossiveis, diaBR, ehHoje, profissionalPodeAtender } from '../utils/clinicaAgenda.js';
 
 const nav = (pg) => (pg.paginas > 1 ? `<div class="linhas">
@@ -15,6 +16,7 @@ function botoes(a, { papeis, uid }) {
     const acoes = acoesPossiveis(a, papeis, uid);
     const rec = papeis.some((p) => ['admin', 'atendente'].includes(p));
     const extras = [];
+    if (rec && ['agendado', 'confirmado'].includes(a.situacao)) extras.push(`<button class="btn" data-lembrar="${esc(a.id)}" title="Enviar lembrete por e-mail ou WhatsApp">✉ Lembrar</button>`);
     if (rec && ['agendado', 'confirmado'].includes(a.situacao)) extras.push(`<button class="btn" data-remarcar="${esc(a.id)}">Remarcar</button>`);
     if (rec && a.situacao === 'chegou') extras.push(`<button class="btn" data-prioridade="${esc(a.id)}" data-valor="${a.prioridade ? '0' : '1'}">${a.prioridade ? 'Tirar prioridade' : '★ Prioridade'}</button>`);
     return `<div class="linhas" style="margin-top:6px">${acoes.map((para) => `<button class="btn ${para === 'cancelado' || para === 'faltou' ? 'perigo' : (para === 'em_atendimento' ? 'prim' : '')}" data-situacao="${para}" data-id="${esc(a.id)}" title="${esc(ROTULO_ACAO[para].replace(/^\S+\s/, ''))}">${esc(ROTULO_ACAO[para])}</button>`).join('')}${extras.join('')}</div>`;
@@ -41,6 +43,7 @@ export function htmlAgenda({ dia, agendamentos = [], nomes = {}, salas = {}, ctx
     const linhas = pg.itens.map((a) => `<div class="hist" style="padding:8px 0;${['cancelado', 'remarcado', 'faltou'].includes(a.situacao) ? 'opacity:.65' : ''}">
         <b>${esc(hhmm(a.inicioMin))}–${esc(hhmm(a.inicioMin + a.duracaoMin))}</b> · ${esc(a.pacienteNome || 'Paciente')} ${selo(a.situacao)}
         <div style="font-size:12px;color:#475569">${esc(ROTULO_TIPO[a.tipo] || a.tipo)} · ${esc(nomes[a.profissionalUid] || '—')}${a.salaId && salas[a.salaId] ? ' · ' + esc(salas[a.salaId]) : ''}${a.observacao ? ' · ' + esc(a.observacao) : ''}</div>
+        ${textoUltimoLembrete(a.lembretes) ? `<div style="font-size:12px;color:#15803d">✉ Lembrete: ${esc(textoUltimoLembrete(a.lembretes))}</div>` : ''}
         ${a.situacao === 'chegou' ? '<div style="font-size:12px;color:#b45309">Aguardando na fila: as ações estão na "Fila de espera" acima.</div>' : botoes(a, ctx)}</div>`).join('');
     return `<div class="card"><h2>Agenda</h2>
         <div class="linhas" style="align-items:center">

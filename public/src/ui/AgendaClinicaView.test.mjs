@@ -43,6 +43,12 @@ test('profissionais do tipo', () => {
     assert.deepEqual(profissionaisParaTipo(ms, 'consulta').map((m) => m.uid), ['a']);
     assert.deepEqual(profissionaisParaTipo(ms, 'exame').map((m) => m.uid), ['a', 'b']);
 });
+test('lembrete: botão só para a recepção em horário agendado/confirmado; mostra o último enviado', () => {
+    const r = htmlAgenda({ dia: '2026-12-10', agendamentos: [{ ...ags[1], lembretes: [{ canal: 'email', emMs: new Date(2026, 11, 9, 14, 5).getTime() }] }], nomes, ctx: rec });
+    assert.ok(r.includes('data-lembrar="2"')); assert.match(r, /Lembrete: E-mail em 09\/12 às 14:05/);
+    assert.ok(!htmlAgenda({ dia: '2026-12-10', agendamentos: ags, nomes, ctx: med }).includes('data-lembrar'));
+    assert.ok(!htmlAgenda({ dia: '2026-12-10', agendamentos: [ags[0]], nomes, ctx: rec }).includes('data-lembrar'), 'quem já chegou não precisa de lembrete');
+});
 test('avisa os bloqueios do dia', () => {
     const h = htmlAgenda({ dia: '2026-12-10', agendamentos: [], ctx: rec, bloqueios: ['10:00–11:00 Sala <1> (manutenção)'] });
     assert.match(h, /Bloqueado neste dia/); assert.match(h, /Sala &lt;1&gt;/);
