@@ -40,7 +40,8 @@ export function htmlEquipe({ clinica, membros, euUid, souAdmin, pagina = 1 }) {
 }
 
 /** Formulário de membro (dentro do SweetAlert2), em seções. `m` = membro existente (edição) ou vazio (novo). */
-export function htmlFormMembro(m = {}, { novo = false } = {}) {
+export function htmlFormMembro(m = {}, { novo = false, salas = [] } = {}) {
+    const salasMarcadas = new Set(m.salasIds || []);
     const papeis = new Set(m.papeis || []);
     const regs = Object.fromEntries(registrosDoMembro(m).map((r) => [r.conselho, r]));
     const marcados = new Set(m.procedimentosHabilitados || []);
@@ -58,6 +59,9 @@ export function htmlFormMembro(m = {}, { novo = false } = {}) {
             <label class="eq-campo">Especialidade <small>(opcional)</small><input id="f-esp" maxlength="80" value="${esc(m.especialidade || '')}"></label>
             <label class="eq-campo">Duração padrão do atendimento em minutos <small>(opcional; vazio = a da clínica)</small><input id="f-dur" data-num="int" inputmode="numeric" placeholder="Ex.: 30" value="${esc(m.duracaoMin ?? '')}"></label>
         </section>
+        ${salas.length ? `<section id="f-bloco-salas"><h3>Salas onde atende <small>(define a fila da aba Atendimento)</small></h3>
+            <div class="eq-grade eq-grade-proc">${salas.map((x) => `<label class="eq-opcao eq-curta"><input type="checkbox" data-sala="${esc(x.id)}" ${salasMarcadas.has(x.id) ? 'checked' : ''}><span>${esc(x.nome)}</span></label>`).join('')}</div>
+        </section>` : ''}
         <section id="f-bloco-proc"><h3>Procedimentos que pode registrar</h3>
             <div class="eq-atalhos"><button type="button" class="btn" data-proc-todos="1">Marcar todos</button> <button type="button" class="btn" data-proc-todos="0">Limpar</button></div>
             <div class="eq-grade eq-grade-proc">${PROCEDIMENTOS.map((p) => `<label class="eq-opcao eq-curta"><input type="checkbox" data-proc="${p}" ${marcados.has(p) ? 'checked' : ''}><span>${esc(ROTULO_PROCEDIMENTO[p])}</span></label>`).join('')}</div>
@@ -73,6 +77,7 @@ export function lerFormMembro(raiz) {
     return {
         email: v('f-email'), papeis, registros, especialidade: v('f-esp'), duracaoMin: v('f-dur'),
         procedimentos: [...raiz.querySelectorAll('[data-proc]:checked')].map((c) => c.dataset.proc),
+        salasIds: [...raiz.querySelectorAll('[data-sala]:checked')].map((c) => c.dataset.sala),
     };
 }
 
@@ -84,6 +89,8 @@ export function ajustarFormMembro(raiz) {
     const reg = raiz.querySelector('#f-bloco-reg'), proc = raiz.querySelector('#f-bloco-proc');
     if (reg) reg.style.display = exigidos.length ? '' : 'none';
     if (proc) proc.style.display = permiteProcedimentos(papeis) ? '' : 'none';
+    const sl = raiz.querySelector('#f-bloco-salas');
+    if (sl) sl.style.display = papeis.some((p) => ['medico', 'odonto', 'enfermeiro', 'tecnico_enf'].includes(p)) ? '' : 'none';
 }
 
 /** Tela inicial de quem não está em nenhuma clínica. */

@@ -58,6 +58,7 @@ export function montarPedido(f) {
         procedimentosHabilitados: permiteProcedimentos(papeis) ? [...new Set((f.procedimentos || []).filter((p) => PROCEDIMENTOS.includes(p)))] : [],
         especialidade: so(f.especialidade).slice(0, 80),
         duracaoMin: so(f.duracaoMin) === '' ? null : Number(so(f.duracaoMin)),
+        salasIds: [...new Set((f.salasIds || []).map(so).filter(Boolean))],
     };
 }
 

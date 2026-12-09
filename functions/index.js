@@ -3929,7 +3929,7 @@ exports.gerenciarMembroClinica = onCall({ region: 'southamerica-east1', cors: AL
         await ref.update({ ativo, atualizadoEm: FieldValue.serverTimestamp() });
         return { ok: true };
     }
-    const v = clinicaMembros.validarMembro({ papeis: d.papeis, registros: d.registros, registro: d.registro, procedimentosHabilitados: d.procedimentosHabilitados, especialidade: d.especialidade, duracaoMin: d.duracaoMin, ativo: atual ? atual.ativo : true });
+    const v = clinicaMembros.validarMembro({ papeis: d.papeis, registros: d.registros, registro: d.registro, procedimentosHabilitados: d.procedimentosHabilitados, especialidade: d.especialidade, duracaoMin: d.duracaoMin, salasIds: d.salasIds, ativo: atual ? atual.ativo : true });
     if (!v.ok) throw new HttpsError('invalid-argument', v.erro);
     if (acao === 'atualizar' && clinicaMembros.deixariaSemAdmin(todos, uid, { papeis: v.membro.papeis })) throw new HttpsError('failed-precondition', 'A clínica não pode ficar sem administrador.');
     if (acao === 'adicionar') {
@@ -4029,7 +4029,7 @@ async function membroAgendaOuErro(db, request) {
     if (!clinicaId) throw new HttpsError('invalid-argument', 'Pedido inválido.');
     const eu = await db.doc(`clinicas/${clinicaId}/membros/${request.auth.uid}`).get();
     if (!eu.exists || eu.data().ativo !== true) throw new HttpsError('permission-denied', 'Você não faz parte desta clínica.');
-    return { clinicaId, papeis: Array.isArray(eu.data().papeis) ? eu.data().papeis : [] };
+    return { clinicaId, papeis: Array.isArray(eu.data().papeis) ? eu.data().papeis : [], membro: eu.data() };
 }
 
 exports.marcarAgendamentoClinica = onCall({ region: 'southamerica-east1', cors: ALLOWED_CORS_ORIGINS }, async (request) => {
@@ -4090,7 +4090,7 @@ exports.marcarAgendamentoClinica = onCall({ region: 'southamerica-east1', cors: 
 
 exports.mudarSituacaoAgendamentoClinica = onCall({ region: 'southamerica-east1', cors: ALLOWED_CORS_ORIGINS }, async (request) => {
     const db = getFirestore();
-    const { clinicaId, papeis } = await membroAgendaOuErro(db, request);
+    const { clinicaId, papeis, membro } = await membroAgendaOuErro(db, request);
     const id = String(request.data?.id || ''), para = String(request.data?.situacao || ''), salaId = String(request.data?.salaId || '');
     const prioridade = request.data?.prioridade;
     if (!id) throw new HttpsError('invalid-argument', 'Pedido inválido.');
@@ -4104,14 +4104,21 @@ exports.mudarSituacaoAgendamentoClinica = onCall({ region: 'southamerica-east1',
             if (a.situacao !== 'chegou') throw new HttpsError('failed-precondition', 'Prioridade vale para quem está na fila.');
             tx.update(s.ref, { prioridade }); return;
         }
-        const negado = clinicaAgenda.motivoNegado({ de: a.situacao, para, papeis, uid: request.auth.uid, profissionalUid: a.profissionalUid });
+        const uid = request.auth.uid;
+        const salaVinculada = clinicaAgenda.salaVinculada(membro, a.salaId || salaId);
+        const negado = clinicaAgenda.motivoNegado({ de: a.situacao, para, papeis, uid, profissionalUid: a.profissionalUid, salaVinculada, podeTipo: clinicaAgenda.profissionalPodeAtender(membro, a.tipo) });
         if (negado) throw new HttpsError('permission-denied', negado);
-        const campos = { situacao: para, situacoes: FieldValue.arrayUnion({ situacao: para, uid: request.auth.uid, em: Timestamp.now() }) };
+        const campos = { situacao: para, situacoes: FieldValue.arrayUnion({ situacao: para, uid, em: Timestamp.now() }) };
+        // Quem atende na sala do agendamento pode assumir o paciente de outro profissional: o atendimento passa a ser dele (fica no histórico `situacoes`).
+        const assumiu = para === 'em_atendimento' && a.profissionalUid !== uid && !papeis.includes('admin');
+        if (assumiu) campos.profissionalUid = uid;
+        const profDoAtendimento = assumiu ? uid : a.profissionalUid;
         if (para === 'chegou') campos.chegouMs = Date.now();
         if (para === 'em_atendimento') {
+            campos.chamadoMs = Date.now();
             const doDia = await tx.get(col.where('dia', '==', a.dia));
             const outros = doDia.docs.filter((x) => x.id !== id).map((x) => ({ id: x.id, ...x.data() })).filter((x) => x.situacao === 'em_atendimento');
-            if (outros.some((x) => x.profissionalUid === a.profissionalUid)) throw new HttpsError('failed-precondition', 'Termine o atendimento em andamento antes de chamar o próximo.');
+            if (outros.some((x) => x.profissionalUid === profDoAtendimento)) throw new HttpsError('failed-precondition', 'Termine o atendimento em andamento antes de chamar o próximo.');
             const salaUsada = salaId || a.salaId;
             if (salaUsada && outros.some((x) => x.salaId === salaUsada)) throw new HttpsError('failed-precondition', 'Essa sala está em uso agora.');
             if (salaId) campos.salaId = salaId;

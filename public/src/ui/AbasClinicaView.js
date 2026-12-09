@@ -3,6 +3,7 @@
 import { escapeHtml as esc } from '../utils/escapeHtml.js';
 
 export const ABAS = [
+    { id: 'atendimento', rotulo: 'Atendimento', icone: '🩺', soProfissional: true },
     { id: 'agenda', rotulo: 'Agenda', icone: '📅' },
     { id: 'pacientes', rotulo: 'Pacientes', icone: '🧑‍⚕️' },
     { id: 'equipe', rotulo: 'Equipe', icone: '👥' },
@@ -12,12 +13,12 @@ export const ABAS = [
 ];
 
 /** Abas que a pessoa pode ver (Acessos = log, só administrador). */
-export const abasVisiveis = ({ souAdmin = false } = {}) => ABAS.filter((a) => !a.soAdmin || souAdmin);
+export const abasVisiveis = ({ souAdmin = false, souProfissional = false } = {}) => ABAS.filter((a) => (!a.soAdmin || souAdmin) && (!a.soProfissional || souProfissional));
 
 /** Aba válida: a pedida se existir e for permitida; senão a Agenda. */
 export const abaValida = (id, opcoes) => (abasVisiveis(opcoes).some((a) => a.id === id) ? id : 'agenda');
 
 /** Barra de abas. `contagens` = { agenda: 3 } mostra um selo (ex.: pessoas na fila). */
-export function htmlAbas({ ativa = 'agenda', souAdmin = false, contagens = {} } = {}) {
-    return `<div class="ab-lista" role="tablist" aria-label="Seções da clínica">${abasVisiveis({ souAdmin }).map((a) => `<button type="button" class="ab" role="tab" id="ab-${a.id}" data-aba="${a.id}" aria-selected="${a.id === ativa}" tabindex="${a.id === ativa ? 0 : -1}"><span aria-hidden="true">${a.icone}</span> ${esc(a.rotulo)}${contagens[a.id] ? ` <span class="ab-n" aria-label="${contagens[a.id]} na fila">${contagens[a.id]}</span>` : ''}</button>`).join('')}</div>`;
+export function htmlAbas({ ativa = 'agenda', souAdmin = false, souProfissional = false, contagens = {} } = {}) {
+    return `<div class="ab-lista" role="tablist" aria-label="Seções da clínica">${abasVisiveis({ souAdmin, souProfissional }).map((a) => `<button type="button" class="ab" role="tab" id="ab-${a.id}" data-aba="${a.id}" aria-selected="${a.id === ativa}" tabindex="${a.id === ativa ? 0 : -1}"><span aria-hidden="true">${a.icone}</span> ${esc(a.rotulo)}${contagens[a.id] ? ` <span class="ab-n" aria-label="${contagens[a.id]} na fila">${contagens[a.id]}</span>` : ''}</button>`).join('')}</div>`;
 }
