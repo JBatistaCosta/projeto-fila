@@ -66,8 +66,9 @@ export function htmlFormMarcar({ encaixe = false, dia, profissionais = [], salas
         <section><h3>Paciente</h3>
             ${remarcando ? `<p style="margin:0"><b>${esc(remarcando.pacienteNome || '')}</b> <small>(remarcando)</small></p>` : `
             <div class="linhas" style="margin:0"><input id="ag-busca" placeholder="Nome, CPF ou CNS" autocomplete="off" style="flex:1"><button type="button" class="btn" id="ag-buscar">Buscar</button></div>
+            <div class="linhas" style="margin:6px 0 0"><button type="button" class="btn" id="ag-novo-pac">+ Cadastrar paciente</button></div>
             <select id="ag-paciente" size="4" style="margin-top:6px" aria-label="Resultado da busca"></select>
-            <small id="ag-busca-msg" class="ajuda">Digite pelo menos 3 letras e aperte Enter. Se não achar, cadastre antes em "Pacientes".</small>`}
+            <small id="ag-busca-msg" class="ajuda">Digite pelo menos 3 letras e aperte Enter. Se não achar, use "+ Cadastrar paciente".</small>`}
         </section>
         <section><h3>Atendimento</h3>
             ${encaixe ? '<input type="hidden" id="ag-tipo" value="encaixe"><p class="ajuda" style="margin:0">A pessoa entra direto na fila de hoje, sem hora marcada, no fim da fila do profissional.</p>' :
