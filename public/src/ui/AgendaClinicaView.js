@@ -27,12 +27,12 @@ export function htmlFila({ agendamentos, nomes, ctx, agoraMs = Date.now() }) {
     const fila = ordenarFila(agendamentos);
     const itens = fila.map((a, i) => {
         const espera = a.chegouMs ? Math.max(0, Math.round((agoraMs - a.chegouMs) / 60000)) : 0;
-        return `<div class="hist" style="padding:8px 0">
+        return `<div class="ag-item ag-fila${a.prioridade ? ' ag-prio' : ''}">
             <b>${i + 1}º · ${esc(a.pacienteNome || 'Paciente')}</b>${a.prioridade ? ' <span style="color:#b45309">★ prioridade</span>' : ''}${a.semHorario ? ' <i style="font-size:12px;color:#475569">encaixe</i>' : ''}
             <div style="font-size:12px;color:#475569">com ${esc(nomes[a.profissionalUid] || '—')}${a.semHorario ? '' : ` · marcado ${esc(hhmm(a.inicioMin))}`} · espera ${espera} min</div>
             ${botoes(a, ctx)}</div>`;
     }).join('');
-    return `<h3 style="font-size:14px;margin:12px 0 4px">Fila de espera (${fila.length})</h3>${itens || '<p class="ajuda">Ninguém na fila agora. A pessoa entra na fila quando chega (botão "Confirmar presença") ou como encaixe.</p>'}`;
+    return `<h3 class="ag-sub">Fila de espera <span class="ag-cont">${fila.length}</span></h3>${itens || '<p class="ag-vazio">Ninguém na fila agora. A pessoa entra na fila quando chega (botão "Confirmar presença") ou como encaixe.</p>'}`;
 }
 
 /** Cartão da agenda: navegação por dia, fila e horários marcados (10 por página). */
@@ -40,8 +40,8 @@ export function htmlAgenda({ dia, agendamentos = [], nomes = {}, salas = {}, ctx
     const rec = ctx.papeis.some((p) => ['admin', 'atendente'].includes(p));
     const marcados = doDiaComHorario(agendamentos);
     const pg = paginar(marcados, pagina);
-    const linhas = pg.itens.map((a) => `<div class="hist" style="padding:8px 0;${['cancelado', 'remarcado', 'faltou'].includes(a.situacao) ? 'opacity:.65' : ''}">
-        <b>${esc(hhmm(a.inicioMin))}–${esc(hhmm(a.inicioMin + a.duracaoMin))}</b> · ${esc(a.pacienteNome || 'Paciente')} ${selo(a.situacao)}
+    const linhas = pg.itens.map((a) => `<div class="ag-item${['cancelado', 'remarcado', 'faltou'].includes(a.situacao) ? ' ag-inativo' : ''}" style="border-left-color:${COR_SITUACAO[a.situacao] || '#475569'}">
+        <b class="ag-hora">${esc(hhmm(a.inicioMin))}–${esc(hhmm(a.inicioMin + a.duracaoMin))}</b> · ${esc(a.pacienteNome || 'Paciente')} ${selo(a.situacao)}
         <div style="font-size:12px;color:#475569">${esc(ROTULO_TIPO[a.tipo] || a.tipo)} · ${esc(nomes[a.profissionalUid] || '—')}${a.salaId && salas[a.salaId] ? ' · ' + esc(salas[a.salaId]) : ''}${a.observacao ? ' · ' + esc(a.observacao) : ''}</div>
         ${textoUltimoLembrete(a.lembretes) ? `<div style="font-size:12px;color:#15803d">✉ Lembrete: ${esc(textoUltimoLembrete(a.lembretes))}</div>` : ''}
         ${a.situacao === 'chegou' ? '<div style="font-size:12px;color:#b45309">Aguardando na fila: as ações estão na "Fila de espera" acima.</div>' : botoes(a, ctx)}</div>`).join('');
@@ -55,8 +55,8 @@ export function htmlAgenda({ dia, agendamentos = [], nomes = {}, salas = {}, ctx
         ${rec ? `<div class="linhas"><button class="btn prim" id="ag-marcar">+ Marcar horário</button><button class="btn" id="ag-encaixe">+ Colocar na fila (sem marcação)</button></div>` : ''}
         ${bloqueios.length ? `<div style="margin:8px 0;padding:8px 10px;border:1px solid #fcd34d;background:#fffbeb;border-radius:8px;font-size:12px;color:#92400e"><b>Bloqueado neste dia:</b> ${bloqueios.map(esc).join(' · ')}</div>` : ''}
         ${htmlFila({ agendamentos, nomes, ctx, agoraMs })}
-        <h3 style="font-size:14px;margin:14px 0 4px">Horários de ${esc(diaBR(dia))} (${marcados.length})</h3>
-        ${linhas || '<p class="ajuda">Nenhum horário marcado neste dia.</p>'}${nav(pg)}</div>`;
+        <h3 class="ag-sub">Horários de ${esc(diaBR(dia))} <span class="ag-cont">${marcados.length}</span></h3>
+        ${linhas || '<p class="ag-vazio">Nenhum horário marcado neste dia.</p>'}${nav(pg)}</div>`;
 }
 
 /** Formulário de marcação (dentro do SweetAlert2). `encaixe` esconde dia, hora, duração e sala. */

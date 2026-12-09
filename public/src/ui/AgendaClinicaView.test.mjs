@@ -21,7 +21,7 @@ test('recepção vê marcar/encaixe e os botões dela; médico vê "Chamar" e n�
 test('escapa nomes e mostra a fila na ordem (marcado antes do encaixe) com espera', () => {
     const h = htmlFila({ agendamentos: ags, nomes, ctx: rec, agoraMs: 1000 + 15 * 60000 });
     assert.match(h, /1º · Paulo/); assert.match(h, /2º · Enzo/); assert.match(h, /espera 15 min/); assert.match(h, /encaixe/);
-    assert.ok(!h.includes('<Ana>')); assert.match(h, /Fila de espera \(2\)/);
+    assert.ok(!h.includes('<Ana>')); assert.match(h, /Fila de espera <span class="ag-cont">2<\/span>/);
 });
 test('horários: encaixe não entra na lista de horários; vazio explica; paginado', () => {
     assert.match(htmlAgenda({ dia: '2026-12-10', agendamentos: [], ctx: rec }), /Nenhum horário marcado/);
