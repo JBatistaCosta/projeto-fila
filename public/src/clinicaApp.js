@@ -213,12 +213,20 @@ async function abrirMarcacao({ encaixe = false, remarcando = null }) {
                         const res = await buscarPacientesClinica(app.clinica.id, busca.value, MINIMOS_ABA);
                         const ativos = res.pacientes.filter((p) => !p.arquivado);
                         lista.innerHTML = ativos.map((p) => `<option value="${p.id}" data-nome="${String(p.name).replace(/"/g, '&quot;')}">${String(p.name).replace(/</g, '&lt;')}</option>`).join('');
-                        msg.textContent = ativos.length ? 'Clique no paciente para escolher.' : 'Ninguém encontrado. Cadastre antes em "Pacientes".';
+                        msg.textContent = ativos.length ? 'Clique no paciente para escolher.' : 'Ninguém encontrado. Use "+ Cadastrar paciente".';
                         if (ativos.length === 1) { lista.value = ativos[0].id; }
                     } catch (e) { console.error(e); msg.textContent = 'Não foi possível buscar agora.'; }
                 };
                 busca.addEventListener('keydown', (ev) => { if (ev.key === 'Enter') { ev.preventDefault(); procurar(); } });
                 d.querySelector('#ag-buscar').addEventListener('click', procurar);
+                d.querySelector('#ag-novo-pac').addEventListener('click', () => abrirPainelPaciente({
+                    nome: busca.value.trim(), clinico: false, textoSalvar: 'Salvar e usar',
+                    salvar: (dados) => gravarPaciente(dados, null),
+                    aoSalvar: (p) => {
+                        lista.innerHTML = `<option value="${p.id}" data-nome="${String(p.name).replace(/"/g, '&quot;')}">${String(p.name).replace(/</g, '&lt;')}</option>`;
+                        lista.value = p.id; msg.textContent = 'Paciente cadastrado e escolhido.';
+                    },
+                }));
                 busca.focus();
             }
         },
