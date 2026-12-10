@@ -369,3 +369,8 @@ Cada PR: docs em `docs/`, linha no `AGENTS.md`, testes (`node --test ...` e regr
 - **Cadastro:** na aba Equipe a pessoa tem uma lista de `especialidades` (campo de texto separado por vírgula; sem repetição, ignora acento e maiúscula, até 10). O campo antigo `especialidade` continua sendo gravado (a primeira) e lido quando só ele existe.
 - **Servidor:** `marcarAgendamentoClinica` recebe `especialidade` (opcional) e recusa se o profissional não a atende (`temEspecialidade`, espelhada em `utils/clinicaAgenda.js` com teste de paridade); a especialidade fica gravada no agendamento e aparece nos cartões da agenda. A regra de habilitação por tipo não mudou.
 - Publicar: hosting + `functions:gerenciarMembroClinica,marcarAgendamentoClinica`.
+
+## 29. Relatórios de gestão (10/12/2026)
+- Aba **Relatórios** (só administrador): período de 7, 30 ou 90 dias; indicadores de **atendimentos, atendidos, taxa de falta** (faltas ÷ atendidos+faltas, alerta a partir de 20%), **cancelados, encaixes** (e % do total) e **espera média** (mediana e % acima de 30 min); gráfico de atendimentos por dia; tabelas por profissional, especialidade e tipo (total, atendidos, faltas e espera média; 10 por página). Remarcados não contam em duplicidade.
+- **LGPD:** só números agregados, nenhum nome de paciente na tela. Espera = da confirmação da presença (`chegouMs`) até ser chamado (`chamadoMs`, gravado desde a aba Atendimento); atendimentos antigos sem os dois horários ficam fora da espera.
+- `utils/relatorioClinica.js` (`resumoPeriodo`), `ui/RelatorioClinicaView.js`, `listarAgendamentosPeriodo` (um filtro só em `dia`, sem índice novo); teste `node --test public/src/utils/relatorioClinica.test.mjs`. Só hosting.

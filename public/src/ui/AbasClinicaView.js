@@ -9,6 +9,7 @@ export const ABAS = [
     { id: 'equipe', rotulo: 'Equipe', icone: '👥' },
     { id: 'salas', rotulo: 'Salas', icone: '🚪' },
     { id: 'horarios', rotulo: 'Horários', icone: '🕒' },
+    { id: 'relatorios', rotulo: 'Relatórios', icone: '📊', soAdmin: true },
     { id: 'acessos', rotulo: 'Acessos', icone: '🔒', soAdmin: true },
 ];
 

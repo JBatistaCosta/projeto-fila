@@ -116,6 +116,11 @@ export async function listarAgendamentos(clinicaId, dia) {
     const snap = await getDocs(query(collection(db, 'clinicas', clinicaId, 'agendamentos'), where('dia', '==', dia)));
     return snap.docs.map((d) => ({ id: d.id, ...d.data() }));
 }
+/** Agendamentos de um período (de..ate, 'AAAA-MM-DD', inclusive). Filtro em um campo só: não precisa de índice composto. */
+export async function listarAgendamentosPeriodo(clinicaId, de, ate) {
+    const snap = await getDocs(query(collection(db, 'clinicas', clinicaId, 'agendamentos'), where('dia', '>=', de), where('dia', '<=', ate)));
+    return snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+}
 export const marcarAgendamento = (clinicaId, pedido) => chamar('marcarAgendamentoClinica', { clinicaId, ...pedido });
 export const mudarSituacaoAgendamento = (clinicaId, id, dados) => chamar('mudarSituacaoAgendamentoClinica', { clinicaId, id, ...dados });
 
