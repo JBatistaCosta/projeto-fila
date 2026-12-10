@@ -11,6 +11,7 @@ import { perfisDisponiveis, perfilValido, atendimentoDoPerfil, opcoesSalaChamada
 import { ROTULO_PAPEL } from './utils/clinicaEquipe.js';
 import { ordenarFila } from './utils/clinicaAgenda.js';
 import { htmlAgenda, htmlFormMarcar } from './ui/AgendaClinicaView.js';
+import { htmlAgendaImpressao, imprimirHtml } from './utils/agendaImpressao.js';
 import { especialidadesDisponiveis, profissionaisDaEspecialidade } from './utils/clinicaAgenda.js';
 import { minutosDeHora, somarDias, visiveisPara, hhmm } from './utils/clinicaAgenda.js';
 import { textoAlvo } from './ui/ExpedienteClinicaView.js';
@@ -158,6 +159,14 @@ async function atualizarAgenda(trocouDia = false) {
     const at = el('at-raiz');
     if (at) { at.innerHTML = htmlAtendimentoAtual(); ligarAtendimento(); }
 }
+function imprimirAgendaDoDia() {
+    const lista = visiveisPara(app.agendamentos, papeisEu(), app.user.uid);
+    if (!lista.length) { Toast.show('Não há atendimentos neste dia para imprimir.', 'info'); return; }
+    imprimirHtml(htmlAgendaImpressao({
+        clinicaNome: app.clinica.nome, dia: app.dia, agendamentos: lista, nomes: nomesEquipe(), salas: Object.fromEntries(app.salas.map((s) => [s.id, s.nome])),
+        emitidoPor: nomesEquipe()[app.user.uid] || '', emitidoEm: new Date().toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' }),
+    }));
+}
 function ligarAgenda() {
     const raiz = el('ag-raiz'); if (!raiz) return;
     const campoDia = el('ag-dia');
@@ -165,6 +174,7 @@ function ligarAgenda() {
     el('ag-ontem')?.addEventListener('click', () => { app.dia = somarDias(app.dia, -1); atualizarAgenda(true); });
     el('ag-amanha')?.addEventListener('click', () => { app.dia = somarDias(app.dia, 1); atualizarAgenda(true); });
     el('ag-hoje')?.addEventListener('click', () => { app.dia = hojeISO(); atualizarAgenda(true); });
+    el('ag-imprimir')?.addEventListener('click', imprimirAgendaDoDia);
     el('ag-marcar')?.addEventListener('click', () => abrirMarcacao({}));
     el('ag-encaixe')?.addEventListener('click', () => abrirMarcacao({ encaixe: true }));
     raiz.querySelectorAll('[data-pag-agenda]').forEach((b) => b.addEventListener('click', () => { app.paginaAgenda = Number(b.dataset.pagAgenda); atualizarAgenda(); }));

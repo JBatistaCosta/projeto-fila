@@ -369,3 +369,7 @@ Cada PR: docs em `docs/`, linha no `AGENTS.md`, testes (`node --test ...` e regr
 - **Cadastro:** na aba Equipe a pessoa tem uma lista de `especialidades` (campo de texto separado por vírgula; sem repetição, ignora acento e maiúscula, até 10). O campo antigo `especialidade` continua sendo gravado (a primeira) e lido quando só ele existe.
 - **Servidor:** `marcarAgendamentoClinica` recebe `especialidade` (opcional) e recusa se o profissional não a atende (`temEspecialidade`, espelhada em `utils/clinicaAgenda.js` com teste de paridade); a especialidade fica gravada no agendamento e aparece nos cartões da agenda. A regra de habilitação por tipo não mudou.
 - Publicar: hosting + `functions:gerenciarMembroClinica,marcarAgendamentoClinica`.
+
+## 27. Imprimir a agenda do dia (10/12/2026)
+- Botão **🖨 Imprimir dia** na aba Agenda: gera uma folha A4 com horários marcados e encaixes (horário, paciente, tipo e especialidade, profissional, sala, situação), cancelados riscados, e rodapé com quem emitiu e quando. Quem é só profissional imprime só a própria agenda; recepção e administrador imprimem tudo.
+- LGPD: **não** imprime a observação livre (pode ter dado clínico) nem contato do paciente; o rodapé avisa que o papel tem nomes de pacientes. Impressão por iframe escondido (sem janela nova, sem bloqueio de pop-up). `utils/agendaImpressao.js` + teste `node --test public/src/utils/agendaImpressao.test.mjs`. Só hosting.
