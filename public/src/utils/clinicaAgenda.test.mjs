@@ -30,3 +30,22 @@ test('habilitação do formulário = servidor; visibilidade por papel', () => {
     const ags = [{ profissionalUid: 'a' }, { profissionalUid: 'b' }];
     assert.equal(C.visiveisPara(ags, ['atendente'], 'x').length, 2); assert.equal(C.visiveisPara(ags, ['medico'], 'a').length, 1);
 });
+
+import { especialidadesDisponiveis, profissionaisDaEspecialidade, SEM_ESPECIALIDADE, temEspecialidade, especialidadesDoMembro } from './clinicaAgenda.js';
+test('marcação: especialidades vêm de quem está habilitado para o tipo; depois o profissional da especialidade', () => {
+    const eq = [
+        { uid: 'a', papeis: ['medico'], especialidades: ['Reumatologia', 'Clínica médica'] },
+        { uid: 'b', papeis: ['medico'], especialidade: 'clinica medica' },          // campo antigo, sem acento/maiúscula
+        { uid: 'c', papeis: ['medico'] },                                            // sem especialidade
+        { uid: 'd', papeis: ['enfermeiro'], especialidades: ['Estomaterapia'], procedimentosHabilitados: ['curativo'] },
+        { uid: 'e', papeis: ['medico'], ativo: false, especialidades: ['Cardiologia'] },
+    ];
+    const cons = especialidadesDisponiveis(eq, 'consulta');
+    assert.deepEqual(cons.map((x) => [x.nome, x.total]), [['Clínica médica', 2], ['Reumatologia', 1], ['Sem especialidade definida', 1]]);
+    assert.deepEqual(profissionaisDaEspecialidade(eq, 'consulta', cons[0].chave).map((m) => m.uid), ['a', 'b']);
+    assert.deepEqual(profissionaisDaEspecialidade(eq, 'consulta', SEM_ESPECIALIDADE).map((m) => m.uid), ['c']);
+    assert.deepEqual(especialidadesDisponiveis(eq, 'procedimento').map((x) => x.nome), ['Clínica médica', 'Estomaterapia', 'Reumatologia', 'Sem especialidade definida']);
+    assert.deepEqual(especialidadesDisponiveis(eq, 'consulta').map((x) => x.nome).includes('Estomaterapia'), false);   // enfermeiro não faz consulta
+    assert.equal(temEspecialidade(eq[1], 'Clínica Médica'), true);
+    assert.deepEqual(especialidadesDoMembro({}), []);
+});

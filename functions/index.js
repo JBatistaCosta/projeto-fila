@@ -3929,7 +3929,7 @@ exports.gerenciarMembroClinica = onCall({ region: 'southamerica-east1', cors: AL
         await ref.update({ ativo, atualizadoEm: FieldValue.serverTimestamp() });
         return { ok: true };
     }
-    const v = clinicaMembros.validarMembro({ papeis: d.papeis, registros: d.registros, registro: d.registro, procedimentosHabilitados: d.procedimentosHabilitados, especialidade: d.especialidade, duracaoMin: d.duracaoMin, salasIds: d.salasIds, ativo: atual ? atual.ativo : true });
+    const v = clinicaMembros.validarMembro({ papeis: d.papeis, registros: d.registros, registro: d.registro, procedimentosHabilitados: d.procedimentosHabilitados, especialidade: d.especialidade, especialidades: d.especialidades, duracaoMin: d.duracaoMin, salasIds: d.salasIds, ativo: atual ? atual.ativo : true });
     if (!v.ok) throw new HttpsError('invalid-argument', v.erro);
     if (acao === 'atualizar' && clinicaMembros.deixariaSemAdmin(todos, uid, { papeis: v.membro.papeis })) throw new HttpsError('failed-precondition', 'A clínica não pode ficar sem administrador.');
     if (acao === 'adicionar') {
@@ -4037,7 +4037,7 @@ exports.marcarAgendamentoClinica = onCall({ region: 'southamerica-east1', cors: 
     const { clinicaId, papeis } = await membroAgendaOuErro(db, request);
     if (!papeis.some((p) => clinicaAgenda.PAPEIS_RECEPCAO.includes(p))) throw new HttpsError('permission-denied', 'Só a recepção ou o administrador marca horários.');
     const d = request.data || {};
-    const pedido = { tipo: String(d.tipo || ''), pacienteId: String(d.pacienteId || ''), profissionalUid: String(d.profissionalUid || ''), salaId: String(d.salaId || ''),
+    const pedido = { tipo: String(d.tipo || ''), pacienteId: String(d.pacienteId || ''), profissionalUid: String(d.profissionalUid || ''), salaId: String(d.salaId || ''), especialidade: String(d.especialidade || '').trim().slice(0, 60),
         dia: String(d.dia || ''), inicioMin: d.inicioMin, duracaoMin: d.duracaoMin, observacao: String(d.observacao || '').trim() };
     const erros = clinicaAgenda.validarPedido({ ...pedido, duracaoMin: pedido.duracaoMin ?? clinicaAgenda.DURACAO_PADRAO_MIN });
     if (erros.length) throw new HttpsError('invalid-argument', erros[0]);
@@ -4050,6 +4050,7 @@ exports.marcarAgendamentoClinica = onCall({ region: 'southamerica-east1', cors: 
     ]);
     if (!prof.exists || prof.data().ativo !== true) throw new HttpsError('failed-precondition', 'Esse profissional não está ativo na clínica.');
     if (!clinicaAgenda.profissionalPodeAtender(prof.data(), pedido.tipo)) throw new HttpsError('failed-precondition', 'Esse profissional não está habilitado para este tipo de atendimento.');
+    if (pedido.especialidade && !clinicaAgenda.temEspecialidade(prof.data(), pedido.especialidade)) throw new HttpsError('failed-precondition', 'Esse profissional não atende essa especialidade.');
     if (!pac.exists || pac.data().arquivado === true) throw new HttpsError('failed-precondition', 'Paciente não encontrado ou arquivado.');
     if (sala && (!sala.exists || sala.data().ativa === false)) throw new HttpsError('failed-precondition', 'Essa sala não está ativa.');
     const duracaoMin = Number(pedido.duracaoMin) || prof.data().duracaoMin || clin.data()?.config?.duracaoPadraoMin || clinicaAgenda.DURACAO_PADRAO_MIN;
@@ -4076,7 +4077,7 @@ exports.marcarAgendamentoClinica = onCall({ region: 'southamerica-east1', cors: 
         }
         const ref = col.doc();
         tx.set(ref, {
-            pacienteId: pedido.pacienteId, pacienteNome: String(pac.data().name || '').slice(0, 120), profissionalUid: pedido.profissionalUid, salaId: pedido.salaId,
+            pacienteId: pedido.pacienteId, pacienteNome: String(pac.data().name || '').slice(0, 120), profissionalUid: pedido.profissionalUid, salaId: pedido.salaId, especialidade: pedido.especialidade,
             tipo: pedido.tipo, semHorario: encaixe, dia: pedido.dia, inicioMin: encaixe ? null : Number(pedido.inicioMin), duracaoMin,
             situacao: encaixe ? 'chegou' : 'agendado', situacoes: [{ situacao: encaixe ? 'chegou' : 'agendado', uid: request.auth.uid, em: agora }],
             chegouMs: encaixe ? agora.toMillis() : null, prioridade: false, observacao: pedido.observacao, remarcadoDe: remarcarDe,

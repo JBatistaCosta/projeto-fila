@@ -42,7 +42,7 @@ export function htmlAgenda({ dia, agendamentos = [], nomes = {}, salas = {}, ctx
     const pg = paginar(marcados, pagina);
     const linhas = pg.itens.map((a) => `<div class="ag-item${['cancelado', 'remarcado', 'faltou'].includes(a.situacao) ? ' ag-inativo' : ''}" style="border-left-color:${COR_SITUACAO[a.situacao] || '#475569'}">
         <b class="ag-hora">${esc(hhmm(a.inicioMin))}–${esc(hhmm(a.inicioMin + a.duracaoMin))}</b> · ${esc(a.pacienteNome || 'Paciente')} ${selo(a.situacao)}
-        <div style="font-size:12px;color:#475569">${esc(ROTULO_TIPO[a.tipo] || a.tipo)} · ${esc(nomes[a.profissionalUid] || '—')}${a.salaId && salas[a.salaId] ? ' · ' + esc(salas[a.salaId]) : ''}${a.observacao ? ' · ' + esc(a.observacao) : ''}</div>
+        <div style="font-size:12px;color:#475569">${esc(ROTULO_TIPO[a.tipo] || a.tipo)}${a.especialidade ? ' · ' + esc(a.especialidade) : ''} · ${esc(nomes[a.profissionalUid] || '—')}${a.salaId && salas[a.salaId] ? ' · ' + esc(salas[a.salaId]) : ''}${a.observacao ? ' · ' + esc(a.observacao) : ''}</div>
         ${textoUltimoLembrete(a.lembretes) ? `<div style="font-size:12px;color:#15803d">✉ Lembrete: ${esc(textoUltimoLembrete(a.lembretes))}</div>` : ''}
         ${a.situacao === 'chegou' ? '<div style="font-size:12px;color:#b45309">Aguardando na fila: as ações estão na "Fila de espera" acima.</div>' : botoes(a, ctx)}</div>`).join('');
     return `<div class="card"><h2>Agenda</h2>
@@ -73,7 +73,8 @@ export function htmlFormMarcar({ encaixe = false, dia, profissionais = [], salas
         <section><h3>Atendimento</h3>
             ${encaixe ? '<input type="hidden" id="ag-tipo" value="encaixe"><p class="ajuda" style="margin:0">A pessoa entra direto na fila de hoje, sem hora marcada, no fim da fila do profissional.</p>' :
             `<label class="eq-campo">Tipo<select id="ag-tipo">${tipos.map((t) => `<option value="${t}" ${remarcando?.tipo === t ? 'selected' : ''}>${esc(ROTULO_TIPO[t])}</option>`).join('')}</select></label>`}
-            <label class="eq-campo">Profissional<select id="ag-prof">${profissionais.map((m) => `<option value="${esc(m.uid)}" data-papeis="${esc((m.papeis || []).join(','))}" data-proc="${esc((m.procedimentosHabilitados || []).length)}" ${remarcando?.profissionalUid === m.uid ? 'selected' : ''}>${esc(m.nome || m.email || m.uid)}</option>`).join('')}</select></label>
+            <label class="eq-campo">Especialidade<select id="ag-esp" aria-describedby="ag-esp-ajuda"></select><small id="ag-esp-ajuda"></small></label>
+            <label class="eq-campo">Profissional habilitado<select id="ag-prof">${profissionais.map((m) => `<option value="${esc(m.uid)}" data-papeis="${esc((m.papeis || []).join(','))}" data-proc="${esc((m.procedimentosHabilitados || []).length)}" ${remarcando?.profissionalUid === m.uid ? 'selected' : ''}>${esc(m.nome || m.email || m.uid)}</option>`).join('')}</select></label>
         </section>
         ${encaixe ? '' : `<section><h3>Quando e onde</h3>
             <div class="eq-duo">

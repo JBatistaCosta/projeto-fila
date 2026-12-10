@@ -32,6 +32,39 @@ export function acoesPossiveis(a, papeis = [], uid = '', membro = null) {
     return Object.entries(TRANSICOES[a.situacao] || {}).filter(([para, quem]) => (quem === 'recepcao' ? recepcao : (meu || (para === 'em_atendimento' && naSala)))).map(([para]) => para);
 }
 
+const semAcentoEsp = (t) => String(t == null ? '' : t).trim().normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLocaleLowerCase('pt-BR').replace(/\s+/g, ' ');
+/** Especialidades da pessoa (lista; aceita o campo antigo `especialidade`). */
+export function especialidadesDoMembro(m = {}) {
+    if (Array.isArray(m.especialidades) && m.especialidades.length) return m.especialidades;
+    return m.especialidade ? [m.especialidade] : [];
+}
+/** A pessoa atende esta especialidade? (ignora acento e maiúscula) */
+export function temEspecialidade(m, esp) {
+    const k = semAcentoEsp(esp);
+    return !!k && especialidadesDoMembro(m).some((e) => semAcentoEsp(e) === k);
+}
+
+export const SEM_ESPECIALIDADE = '__sem';
+/** Especialidades para escolher na marcação: as dos profissionais ativos habilitados para o tipo. `sem` = há profissional habilitado sem especialidade cadastrada. */
+export function especialidadesDisponiveis(membros = [], tipo) {
+    const habil = membros.filter((m) => m.ativo !== false && profissionalPodeAtender(m, tipo));
+    const mapa = new Map();
+    let sem = 0;
+    for (const m of habil) {
+        const lista = especialidadesDoMembro(m);
+        if (!lista.length) { sem++; continue; }
+        for (const e of lista) { const k = semAcentoEsp(e); const x = mapa.get(k) || { chave: k, nome: e, total: 0 }; x.total++; mapa.set(k, x); }
+    }
+    const lista = [...mapa.values()].sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR'));
+    if (sem) lista.push({ chave: SEM_ESPECIALIDADE, nome: 'Sem especialidade definida', total: sem });
+    return lista;
+}
+/** Profissionais habilitados para o tipo e que atendem a especialidade escolhida (`chave` de `especialidadesDisponiveis`). */
+export function profissionaisDaEspecialidade(membros = [], tipo, chave) {
+    return membros.filter((m) => m.ativo !== false && profissionalPodeAtender(m, tipo)
+        && (chave === SEM_ESPECIALIDADE ? !especialidadesDoMembro(m).length : especialidadesDoMembro(m).some((e) => semAcentoEsp(e) === chave)));
+}
+
 /** A pessoa atende nesta sala? (vínculo `salasIds` do membro; espelha o servidor) */
 export function salaVinculada(membro = {}, salaId = '') {
     return !!salaId && Array.isArray(membro.salasIds) && membro.salasIds.includes(salaId);

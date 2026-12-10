@@ -87,3 +87,11 @@ test('quem atende na sala pode chamar o paciente de outro profissional (só em_a
     assert.notEqual(A.motivoNegado({ ...base, para: 'em_atendimento', salaVinculada: true, podeTipo: false }), '');
     assert.notEqual(A.motivoNegado({ ...base, de: 'em_atendimento', para: 'atendido', salaVinculada: true, podeTipo: true }), '');
 });
+
+test('temEspecialidade ignora acento/maiúscula e aceita o campo antigo', () => {
+    const A = require('./clinicaAgenda.js');
+    assert.equal(A.temEspecialidade({ especialidades: ['Clínica médica'] }, 'clinica MEDICA'), true);
+    assert.equal(A.temEspecialidade({ especialidade: 'Cardiologia' }, 'cardiologia'), true);
+    assert.equal(A.temEspecialidade({ especialidades: ['Cardiologia'] }, 'Reumatologia'), false);
+    assert.equal(A.temEspecialidade({}, ''), false);
+});
