@@ -116,6 +116,28 @@ export function recortePosologia(secoes) {
         if (texto) out.push({ title: linhas[i].trim(), text: texto });
         i = j - 1;
     }
+    return out.length ? out : recorteEmLinha(secoes);
+}
+
+// Bula do paciente do BulasMed: muitas vezes o título vem NO MEIO do texto, na mesma linha ("…DAS CRIANÇAS. COMO DEVO USAR ESTE MEDICAMENTO? Deve-se…"
+// ou "Posologia de Climene Uma drágea…") e o banco guardou tudo numa seção só (ex.: "dizeres legais"). Só o título em MAIÚSCULAS
+// (a remissão "vide item Como devo usar este medicamento?" vem em minúsculas e fica de fora) ou "Posologia de/e Modo de Usar de <Nome>".
+const RE_USO_EM_LINHA = /COMO DEVO USAR ESTE MEDICAMENTO\s*\?|Posologia e Modo de Usar de\s+[A-ZÁÉÍÓÚÂÊÔÃÕÇ][\wÀ-ÿ®]*|Posologia de\s+[A-ZÁÉÍÓÚÂÊÔÃÕÇ][\wÀ-ÿ®]*/g;
+const RE_FIM_EM_LINHA = /O QUE DEVO FAZER|QUAIS OS MALES|O QUE ACONTECE SE|ONDE, COMO E POR QUANTO|SUPERDOSE|REAÇÕES ADVERSAS|DIZERES LEGAIS|ADVERTÊNCIAS E PRECAUÇÕES|INTERAÇÕES MEDICAMENTOSAS|(?:Rea[cç][õo]es adversas|Superdose|Superdosagem|Intera[cç][õo]es medicamentosas|Contraindica[cç][õo]es|Precau[cç][õo]es|Advert[eê]ncias|Armazenamento|Dizeres legais)\s+de\s+[A-ZÁÉÍÓÚÂÊÔÃÕÇ]/;
+const MAX_EM_LINHA = 4000;
+export function recorteEmLinha(secoes) {
+    const out = [];
+    for (const sec of secoes) {
+        const t = String(sec.text || '');
+        for (const m of t.matchAll(RE_USO_EM_LINHA)) {
+            const ini = m.index + m[0].length;
+            const resto = t.slice(ini, ini + MAX_EM_LINHA);
+            const f = resto.search(RE_FIM_EM_LINHA);
+            const texto = (f >= 0 ? resto.slice(0, f) : resto).trim();
+            if (texto.length > 15) out.push({ title: m[0].trim(), text: texto });
+        }
+        if (out.length) break;
+    }
     return out;
 }
 
