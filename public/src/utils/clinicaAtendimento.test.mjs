@@ -64,3 +64,19 @@ test('botão Chamar para quem atende na sala (e paridade com o servidor)', () =>
     assert.equal(salaVinculada(membro, 's1'), S.salaVinculada(membro, 's1'));
     assert.deepEqual(acoesPossiveis({ ...a, tipo: 'consulta' }, ['enfermeiro'], 'eu', membro), []);   // enfermeiro não faz consulta
 });
+
+import { ocupacaoSalas, opcoesSalaChamada } from './clinicaAtendimento.js';
+test('lotação: sugere a sala marcada se livre, senão a primeira livre das minhas; ocupada não é escolhável', () => {
+    const sl = [{ id: 's1', nome: 'C1', tipo: 'consultorio' }, { id: 's2', nome: 'C2', tipo: 'consultorio' }, { id: 's3', nome: 'C3', tipo: 'consultorio' }];
+    const membro = { salasIds: ['s1', 's2'] };
+    const lista = [{ id: 'x', situacao: 'em_atendimento', salaId: 's1', pacienteNome: 'Ana' }];
+    assert.deepEqual(Object.keys(ocupacaoSalas(lista)), ['s1']);
+    const r = opcoesSalaChamada({ a: { id: 'a', salaId: 's1' }, membro, salas: sl, agendamentos: lista });
+    assert.equal(r.sugerida, 's2');                                   // marcada (s1) ocupada → primeira livre das minhas
+    assert.deepEqual(r.opcoes.map((o) => [o.id, o.livre, o.minha]), [['s1', false, true], ['s2', true, true], ['s3', true, false]]);
+    assert.equal(opcoesSalaChamada({ a: { id: 'a', salaId: 's3' }, membro, salas: sl, agendamentos: lista }).sugerida, 's3');
+    const cheio = opcoesSalaChamada({ a: { id: 'a' }, membro, salas: [sl[0]], agendamentos: lista });
+    assert.equal(cheio.semSalaLivre, true); assert.equal(cheio.sugerida, '');
+    // o próprio atendimento não bloqueia a sala em que já está (troca de sala)
+    assert.equal(opcoesSalaChamada({ a: { id: 'x', salaId: 's1' }, membro, salas: sl, agendamentos: lista }).sugerida, 's1');
+});

@@ -17,7 +17,7 @@
         .eq-form h3 small, .eq-form label small { text-transform: none; letter-spacing: 0; font-weight: 400; color: #64748b; }
         .eq-campo { display: grid; gap: 3px; font-size: 12px; font-weight: 700; color: #475569; margin-top: 8px; }
         .eq-campo small { font-size: 11px; }
-        .eq-form input:not([type=checkbox]), .eq-form select { width: 100%; box-sizing: border-box; padding: 7px 9px; border: 1px solid #cbd5e1; border-radius: 6px; font-size: 13px; background: #fff; }
+        .eq-form input:not([type=checkbox]):not([type=radio]), .eq-form select { width: 100%; box-sizing: border-box; padding: 7px 9px; border: 1px solid #cbd5e1; border-radius: 6px; font-size: 13px; background: #fff; }
         .eq-grade { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 8px; }
         .eq-grade-proc { grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); }
         .eq-opcao { display: flex; align-items: flex-start; gap: 8px; padding: 8px 10px; border: 1.5px solid #cbd5e1; border-radius: 8px; cursor: pointer; line-height: 1.25; }
@@ -61,7 +61,9 @@
         .at-perfil-unico { margin: 2px 0 8px; font-size: 13px; color: #475569; }
         .at-salas { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-bottom: 10px; font-size: 13px; }
         .at-rot { font-weight: 700; color: #475569; }
-        .at-sala { background: #eff6ff; color: #1e3a8a; border-radius: 999px; padding: 2px 10px; font-weight: 700; font-size: 12px; } .at-sala small { font-weight: 400; color: #475569; }
+        .at-sala { background: #eff6ff; color: #1e3a8a; border-radius: 999px; padding: 2px 10px; font-weight: 700; font-size: 12px; } .at-sala small { font-weight: 400; }
+        .at-livre { color: #15803d; font-weight: 700; } .at-ocupada { color: #b45309; font-weight: 700; }
+        .at-opc-ocupada { opacity: .55; cursor: not-allowed; background: #f8fafc; }
         .at-resumo { display: flex; gap: 16px; flex-wrap: wrap; padding: 10px 12px; background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 10px; margin-bottom: 10px; font-size: 13px; color: #475569; } .at-resumo b { font-size: 18px; color: #0f172a; margin-right: 2px; }
         .at-atual { border: 2px solid #15803d; border-radius: 12px; padding: 12px 14px; background: #f0fdf4; margin-bottom: 8px; }
         .at-atual h3 { margin: 6px 0 2px; font-size: 18px; }

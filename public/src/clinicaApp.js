@@ -7,7 +7,7 @@ import { ligarCamposNumericos } from './ui/padroesCampos.js';
 import { carregarPerfilClinica, carregarClinica, criarClinica, gerenciarMembro, listarSalas, criarSala, atualizarSala, alternarSala, buscarPacientesClinica, duplicadosClinica, salvarPacienteClinica, arquivarPacienteClinica, lerPacienteClinica, registrarAbertura, listarAcessos, lerDadosClinicos, salvarDadosClinicos, listarAgendamentos, marcarAgendamento, mudarSituacaoAgendamento, salvarConfigClinica, listarBloqueios, criarBloqueio, alternarBloqueio } from './services/clinicaService.js';
 import { htmlAbas, abasVisiveis, abaValida } from './ui/AbasClinicaView.js';
 import { htmlAtendimento } from './ui/AtendimentoClinicaView.js';
-import { perfisDisponiveis, perfilValido, atendimentoDoPerfil } from './utils/clinicaAtendimento.js';
+import { perfisDisponiveis, perfilValido, atendimentoDoPerfil, opcoesSalaChamada } from './utils/clinicaAtendimento.js';
 import { ROTULO_PAPEL } from './utils/clinicaEquipe.js';
 import { ordenarFila } from './utils/clinicaAgenda.js';
 import { htmlAgenda, htmlFormMarcar, profissionaisParaTipo } from './ui/AgendaClinicaView.js';
@@ -132,7 +132,7 @@ function atendimentoAtual() {
 }
 function htmlAtendimentoAtual() {
     const { perfil, membro, dados } = atendimentoAtual();
-    return htmlAtendimento({ perfil, papeis: papeisEu(), membro, dados, salasPorId: Object.fromEntries(app.salas.map((x) => [x.id, x])), nomes: nomesEquipe(), uid: app.user.uid, podeClinico: podeLerClinico(papeisEu()) });
+    return htmlAtendimento({ perfil, papeis: papeisEu(), membro, dados, agendamentos: app.dia === hojeISO() ? app.agendamentos : [], salasPorId: Object.fromEntries(app.salas.map((x) => [x.id, x])), nomes: nomesEquipe(), uid: app.user.uid, podeClinico: podeLerClinico(papeisEu()) });
 }
 function ligarAtendimento() {
     const raiz = el('at-raiz'); if (!raiz) return;
@@ -142,6 +142,7 @@ function ligarAtendimento() {
     }));
     raiz.querySelectorAll('[data-situacao]').forEach((b) => b.addEventListener('click', () => mudarSituacao(b.dataset.id, b.dataset.situacao)));
     el('at-chamar-proximo')?.addEventListener('click', (ev) => mudarSituacao(ev.currentTarget.dataset.id, 'em_atendimento'));
+    raiz.querySelectorAll('[data-trocar-sala]').forEach((b) => b.addEventListener('click', () => trocarSala(b.dataset.trocarSala)));
     raiz.querySelectorAll('[data-abrir-paciente]').forEach((b) => b.addEventListener('click', () => abrirFicha(b.dataset.abrirPaciente)));
     raiz.querySelectorAll('[data-clinico-paciente]').forEach((b) => b.addEventListener('click', async () => {
         try { const p = await lerPacienteClinica(app.clinica.id, b.dataset.clinicoPaciente); if (p) abrirClinico(p); } catch (e) { avisarErro('Não foi possível abrir', msgErro(e)); }
@@ -207,15 +208,32 @@ async function mudarSituacao(id, para) {
         if (!ok) return;
     }
     const dados = { situacao: para };
-    if (para === 'em_atendimento' && !a?.salaId && app.salas.some((s) => s.ativa !== false)) {
-        const r = await window.Swal.fire({
-            title: 'Chamar paciente', input: 'select', inputOptions: { '': 'Sem sala definida', ...Object.fromEntries(app.salas.filter((s) => s.ativa !== false).map((s) => [s.id, s.nome])) },
-            inputLabel: 'Em qual sala?', showCancelButton: true, confirmButtonText: 'Chamar', cancelButtonText: 'Voltar',
-        });
-        if (!r.isConfirmed) return;
-        if (r.value) dados.salaId = r.value;
+    if (para === 'em_atendimento' && app.salas.some((s) => s.ativa !== false)) {
+        const sala = await escolherSala(a, 'Chamar paciente', 'Chamar');
+        if (sala === null) return;
+        if (sala) dados.salaId = sala;
     }
     await chamarAgenda(() => mudarSituacaoAgendamento(app.clinica.id, id, dados), para === 'em_atendimento' ? 'Paciente chamado.' : (para === 'chegou' ? 'Presença confirmada: paciente na fila.' : 'Situação atualizada.'));
+}
+/** Pergunta em qual sala atender: mostra quais estão livres agora (a lotação muda); devolve o id, '' (sem sala) ou null (cancelou). */
+const escHtml = (t) => String(t ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+async function escolherSala(a, titulo, botao, atual = '') {
+    const hoje = app.dia === hojeISO() ? app.agendamentos : [];
+    const { opcoes, sugerida, semSalaLivre } = opcoesSalaChamada({ a: a || {}, membro: app.clinica.eu || {}, salas: app.salas, agendamentos: hoje });
+    const linhas = opcoes.map((o) => `<label class="eq-opcao ${o.livre ? '' : 'at-opc-ocupada'}"><input type="radio" name="sala" value="${o.id}" ${o.livre ? '' : 'disabled'} ${o.id === sugerida ? 'checked' : ''}><span><b>${escHtml(o.nome)}</b><small>${o.livre ? (o.minha ? 'livre · sua sala' : 'livre') : 'em uso · ' + escHtml(o.ocupadaPor || 'atendimento')}</small></span></label>`).join('');
+    const r = await window.Swal.fire({
+        title: titulo, confirmButtonText: botao, cancelButtonText: 'Voltar', showCancelButton: true, focusConfirm: true, width: 520,
+        html: `<div class="eq-form"><p class="ajuda" style="margin:0">${a?.pacienteNome ? '<b>' + String(a.pacienteNome).replace(/</g, '&lt;') + '</b> · ' : ''}Em qual sala vai atender agora?${semSalaLivre ? ' <b style="color:#b45309">Nenhuma sala livre no momento.</b>' : ''}</p>
+            <div class="eq-grade">${linhas}<label class="eq-opcao"><input type="radio" name="sala" value="" ${sugerida ? '' : 'checked'}><span><b>Sem sala definida</b><small>não ocupa sala</small></span></label></div></div>`,
+        preConfirm: () => window.Swal.getHtmlContainer().querySelector('input[name="sala"]:checked')?.value ?? '',
+    });
+    return r.isConfirmed ? r.value : null;
+}
+async function trocarSala(id) {
+    const a = app.agendamentos.find((x) => x.id === id); if (!a) return;
+    const sala = await escolherSala(a, 'Trocar de sala', 'Trocar');
+    if (!sala) return;
+    await chamarAgenda(() => mudarSituacaoAgendamento(app.clinica.id, id, { trocarSala: true, salaId: sala }), 'Sala trocada.');
 }
 async function abrirMarcacao({ encaixe = false, remarcando = null }) {
     const membros = app.clinica.membros.filter((m) => m.ativo !== false);

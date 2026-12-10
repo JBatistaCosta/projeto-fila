@@ -4105,7 +4105,22 @@ exports.mudarSituacaoAgendamentoClinica = onCall({ region: 'southamerica-east1',
             tx.update(s.ref, { prioridade }); return;
         }
         const uid = request.auth.uid;
-        const salaVinculada = clinicaAgenda.salaVinculada(membro, a.salaId || salaId);
+        // A sala escolhida na hora (a lotação muda ao longo do dia) precisa existir e estar ativa.
+        if (salaId) {
+            const sala = await tx.get(db.doc(`clinicas/${clinicaId}/salas/${salaId}`));
+            if (!sala.exists || sala.data().ativa === false) throw new HttpsError('failed-precondition', 'Sala inválida ou desativada.');
+        }
+        // Trocar de sala no meio do atendimento: só quem está atendendo (ou o administrador), e a sala nova tem de estar livre.
+        if (request.data?.trocarSala === true) {
+            if (a.situacao !== 'em_atendimento') throw new HttpsError('failed-precondition', 'Só dá para trocar de sala durante o atendimento.');
+            if (!salaId) throw new HttpsError('invalid-argument', 'Escolha a sala.');
+            if (!papeis.includes('admin') && a.profissionalUid !== uid) throw new HttpsError('permission-denied', 'Só quem está atendendo troca a sala.');
+            const doDiaT = await tx.get(col.where('dia', '==', a.dia));
+            if (doDiaT.docs.some((x) => x.id !== id && x.data().situacao === 'em_atendimento' && x.data().salaId === salaId)) throw new HttpsError('failed-precondition', 'Essa sala está em uso agora.');
+            tx.update(s.ref, { salaId, situacoes: FieldValue.arrayUnion({ situacao: 'em_atendimento', uid, em: Timestamp.now(), trocouSala: salaId }) });
+            return;
+        }
+        const salaVinculada = clinicaAgenda.salaVinculada(membro, salaId || a.salaId);
         const negado = clinicaAgenda.motivoNegado({ de: a.situacao, para, papeis, uid, profissionalUid: a.profissionalUid, salaVinculada, podeTipo: clinicaAgenda.profissionalPodeAtender(membro, a.tipo) });
         if (negado) throw new HttpsError('permission-denied', negado);
         const campos = { situacao: para, situacoes: FieldValue.arrayUnion({ situacao: para, uid, em: Timestamp.now() }) };

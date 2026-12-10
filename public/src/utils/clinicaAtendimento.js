@@ -48,3 +48,25 @@ export function modeloAtendimento(a = {}, perfil = '') {
     if (a.tipo === 'procedimento') return 'procedimento';
     return perfil === 'odonto' ? 'consulta_odonto' : 'consulta';
 }
+
+/** Quem está em cada sala agora: { salaId: agendamento em atendimento }. A lotação muda ao longo do dia. */
+export function ocupacaoSalas(agendamentos = []) {
+    const mapa = {};
+    for (const a of agendamentos) if (a.situacao === 'em_atendimento' && a.salaId) mapa[a.salaId] = a;
+    return mapa;
+}
+
+/**
+ * Salas para escolher ao chamar (ou trocar): as minhas vinculadas primeiro, depois as demais ativas.
+ * Cada uma diz se está livre; a sala marcada no agendamento (`a.salaId`) vem sugerida se estiver livre,
+ * senão a primeira livre das minhas. `atual` = sala em que o próprio atendimento já está (não conta como ocupada).
+ */
+export function opcoesSalaChamada({ a = {}, membro = {}, salas = [], agendamentos = [], atual = '' }) {
+    const ocup = ocupacaoSalas(agendamentos.filter((x) => x.id !== a.id));
+    const ativas = salas.filter((s) => s.ativa !== false);
+    const minhas = ativas.filter((s) => salaVinculada(membro, s.id)), outras = ativas.filter((s) => !salaVinculada(membro, s.id));
+    const opcoes = [...minhas, ...outras].map((s) => ({ id: s.id, nome: s.nome, minha: salaVinculada(membro, s.id), livre: !ocup[s.id], ocupadaPor: ocup[s.id]?.pacienteNome || '' }));
+    const livres = opcoes.filter((o) => o.livre);
+    const sugerida = (a.salaId && livres.find((o) => o.id === a.salaId)) || livres.find((o) => o.minha) || livres[0] || null;
+    return { opcoes, sugerida: sugerida?.id || '', semSalaLivre: ativas.length > 0 && !livres.length, atual };
+}

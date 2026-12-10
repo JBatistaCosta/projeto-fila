@@ -357,3 +357,9 @@ Cada PR: docs em `docs/`, linha no `AGENTS.md`, testes (`node --test ...` e regr
 - **Página do atendimento em curso (por tipo):** consulta, consulta odontológica, procedimento e exame, com ficha, "Alergias e medidas" (para quem pode ler) e "Finalizar atendimento". **Ainda não existe:** registro do procedimento, laudo do exame e odontograma (as páginas avisam isso). Dados clínicos continuam só pela Function com log.
 - Publicar: hosting + `functions:gerenciarMembroClinica,mudarSituacaoAgendamentoClinica` (as regras do Firestore não mudaram).
 - Pendência: ninguém testou com login real; as páginas por tipo são o esqueleto onde entrarão procedimento, laudo e odontograma.
+
+## 24. Sala escolhida na hora, conforme a lotação (pedido do João, 09/12/2026)
+- A sala de atendimento depende da lotação do dia: o vínculo em `salasIds` (seção 23) só diz **onde a pessoa costuma atender**; na hora de **Chamar**, abre a janela "Em qual sala vai atender agora?" com as salas livres e as em uso (com o nome de quem está lá). Vem sugerida a sala marcada, se estiver livre; senão a primeira livre das salas da pessoa. Dá para escolher qualquer sala ativa livre (inclusive de fora do vínculo) ou "Sem sala definida".
+- **Trocar de sala** durante o atendimento (botão no cartão do atendimento em curso): só quem atende ou o administrador; a sala nova precisa estar livre; fica no histórico `situacoes` (`trocouSala`).
+- Servidor (`mudarSituacaoAgendamentoClinica`): confere que a sala existe e está ativa, e continua barrando sala em uso (na transação). Lógica: `opcoesSalaChamada` e `ocupacaoSalas` em `utils/clinicaAtendimento.js`. O painel da aba Atendimento mostra "livre"/"ocupada · paciente" em cada sala.
+- Publicar: hosting + `functions:mudarSituacaoAgendamentoClinica`.
