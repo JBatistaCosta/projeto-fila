@@ -14,10 +14,11 @@ const limite = Math.max(1, Number(a.limit) || 5000);
 const admin = require('../functions/node_modules/firebase-admin');
 if (!admin.apps.length) admin.initializeApp({ projectId: 'fila-atendimento-472912', credential: admin.credential.applicationDefault() });
 const db = admin.firestore();
-const { extrairPosologiasDeSecoes, frasesDe, SECAO_POSOLOGIA, TEM_DOSE, TEM_FREQ } = await import('../public/src/utils/posologiaBula.js');
+const { extrairPosologiasDeSecoes, recortePosologia, frasesDe, SECAO_POSOLOGIA, TEM_DOSE, TEM_FREQ } = await import('../public/src/utils/posologiaBula.js');
 
+const pos0 = (secs) => recortePosologia(secs.map((x) => ({ title: String(x?.title || ''), text: String(x?.text || '') })));
 const grupos = new Map();
-const g = (k) => grupos.get(k) || grupos.set(k, { bulas: 0, comAchado: 0, frases: 0, ok: 0, comFaixaIdade: 0, motivos: {}, amostra: [], titulos: {}, comoUsar: 0, semOcorrencia: 0, nSem: 0, exemplos: [] }).get(k);
+const g = (k) => grupos.get(k) || grupos.set(k, { bulas: 0, comAchado: 0, frases: 0, ok: 0, comFaixaIdade: 0, motivos: {}, amostra: [], titulos: {}, comoUsar: 0, semOcorrencia: 0, nSem: 0, exemplos: [], exemplosRec: [] }).get(k);
 let lidas = 0, ultimo = null;
 while (lidas < limite) {
     let q = db.collection('bula_texts').orderBy('__name__').limit(200);
@@ -37,7 +38,12 @@ while (lidas < limite) {
         } else {
             const pos = secs.filter((x) => SECAO_POSOLOGIA.test(String(x?.title || '')));
             const frs = pos.flatMap((x) => frasesDe(x.text));
-            const m = !secs.length ? 'sem_secoes' : !pos.length ? 'sem_secao_posologia' : !frs.length ? 'secao_vazia' : !frs.some((f) => TEM_DOSE.test(f)) ? 'sem_dose' : !frs.some((f) => TEM_DOSE.test(f) && TEM_FREQ.test(f)) ? 'dose_sem_frequencia' : 'outro';
+            const rec = pos0(secs);
+            let m = !secs.length ? 'sem_secoes' : !pos.length ? 'sem_secao_posologia' : !frs.length ? 'secao_vazia' : !frs.some((f) => TEM_DOSE.test(f)) ? 'sem_dose' : !frs.some((f) => TEM_DOSE.test(f) && TEM_FREQ.test(f)) ? 'dose_sem_frequencia' : 'outro';
+            if (m === 'sem_secao_posologia' && rec.length) {
+                m = 'recorte_sem_frase_reconhecida';
+                if (st.exemplosRec.length < 8) st.exemplosRec.push(`${b.name || d.id}: «${rec[0].title}» ${rec[0].text.replace(/\s+/g, ' ').slice(0, 320)}`);
+            }
             st.motivos[m] = (st.motivos[m] || 0) + 1;
             if (m === 'sem_secao_posologia') {
                 st.nSem++;
@@ -65,6 +71,7 @@ for (const [k, s] of grupos) {
     if (!s.nSem) continue;
     linhas.push(`### ${k}: ${s.nSem} bulas`, `- Com a expressão "como devo usar/posologia/modo de usar" em algum ponto do texto: ${s.comoUsar}; sem nenhuma ocorrência: ${s.semOcorrencia}.`, '- Títulos de seção mais comuns:');
     for (const [t, n] of Object.entries(s.titulos).sort((x, y) => y[1] - x[1]).slice(0, 25)) linhas.push(`  - ${t}: ${n}`);
+    linhas.push('- Recorte achado mas sem frase reconhecida (exemplos):'); for (const e of s.exemplosRec) linhas.push(`  - ${e}`);
     linhas.push('- Exemplos de trechos:'); for (const e of s.exemplos) linhas.push(`  - ${e}`);
 }
 linhas.push('', '## Exemplos', '');
