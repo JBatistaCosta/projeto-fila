@@ -11,7 +11,7 @@ import { describeCondition } from './caseLogic.js';
 
 // Bula do profissional: "8. POSOLOGIA E MODO DE USAR"; bula do paciente: "6. COMO DEVO USAR ESTE MEDICAMENTO?"
 export const SECAO_POSOLOGIA = /posologia e modo de usar|como devo usar este medicamento|^\W*posologia\W*$|modo de usar/i;
-export const TEM_DOSE = /\b\d+(?:[.,]\d+)?\s*(?:mg|g|mcg|µg|ml|mL|ui|gotas?|comprimidos?|c[aá]psulas?|ampolas?|colher(?:es)?|aplica[cç][oõ]es|jatos?|cm)\b|\b(?:um|uma|dois|duas|meio|meia)\s+(?:comprimidos?|c[aá]psulas?|gotas?|colher)/i;
+export const TEM_DOSE = /\b\d+(?:[.,]\d+)?\s*(?:mg|g|mcg|µg|ml|mL|ui|gotas?|comprimidos?|c[aá]psulas?|dr[aá]geas?|ampolas?|sach[eê]s?|envelopes?|supositórios?|[oó]vulos?|adesivos?|colher(?:es)?|aplica[cç][oõ]es|jatos?|cm)\b|\b(?:um|uma|dois|duas|meio|meia)\s+(?:comprimidos?|c[aá]psulas?|dr[aá]geas?|ampolas?|sach[eê]s?|envelopes?|supositórios?|[oó]vulos?|adesivos?|gotas?|colher|aplica[cç][aã]o)/i;
 export const TEM_FREQ = /\bvez(?:es)?\b|\bhoras?\b|\bdi[aá]ri|\bpor dia\b|\bao dia\b|\bsemana|\d\s*\/\s*\d+\s*h|\ba cada\b/i;
 
 const N = '(\\d+(?:[.,]\\d+)?)';

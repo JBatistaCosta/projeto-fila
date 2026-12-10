@@ -233,3 +233,7 @@ test('"Posologia de <Nome>" no meio do texto acha a posologia e para no próximo
     const r = extrairPosologiasDeSecoes(secs, { nome: 'Teolong' });
     assert.ok(r.length >= 1);
 });
+test('"Uma drágea diária" e "1 sachê 2 vezes ao dia" contam como dose', () => {
+    const secs = [{ title: 'Posologia e modo de usar', text: 'Uma drágea diária, durante 21 dias, seguidos de um intervalo de 7 dias.\nTomar 1 sachê 2 vezes ao dia.' }];
+    assert.ok(extrairPosologiasDeSecoes(secs, { nome: 'Climene' }).length >= 1);
+});
