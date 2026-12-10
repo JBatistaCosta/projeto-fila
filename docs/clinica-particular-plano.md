@@ -369,3 +369,6 @@ Cada PR: docs em `docs/`, linha no `AGENTS.md`, testes (`node --test ...` e regr
 - **Cadastro:** na aba Equipe a pessoa tem uma lista de `especialidades` (campo de texto separado por vírgula; sem repetição, ignora acento e maiúscula, até 10). O campo antigo `especialidade` continua sendo gravado (a primeira) e lido quando só ele existe.
 - **Servidor:** `marcarAgendamentoClinica` recebe `especialidade` (opcional) e recusa se o profissional não a atende (`temEspecialidade`, espelhada em `utils/clinicaAgenda.js` com teste de paridade); a especialidade fica gravada no agendamento e aparece nos cartões da agenda. A regra de habilitação por tipo não mudou.
 - Publicar: hosting + `functions:gerenciarMembroClinica,marcarAgendamentoClinica`.
+
+## 26. Painel "Salas agora" na agenda (09/12/2026)
+- No dia de hoje, a aba Agenda mostra cada sala ativa como **livre** (verde) ou **ocupada** (âmbar, com paciente e profissional), com o contador "N livres de M". Serve à recepção e ao administrador para decidir onde encaixar o próximo; usa todos os atendimentos do dia (não só os do profissional logado). Só hosting; atualiza junto com a agenda (a cada 30 s). `htmlSalasAgora` em `ui/AgendaClinicaView.js`.
