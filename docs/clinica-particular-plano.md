@@ -363,3 +363,9 @@ Cada PR: docs em `docs/`, linha no `AGENTS.md`, testes (`node --test ...` e regr
 - **Trocar de sala** durante o atendimento (botão no cartão do atendimento em curso): só quem atende ou o administrador; a sala nova precisa estar livre; fica no histórico `situacoes` (`trocouSala`).
 - Servidor (`mudarSituacaoAgendamentoClinica`): confere que a sala existe e está ativa, e continua barrando sala em uso (na transação). Lógica: `opcoesSalaChamada` e `ocupacaoSalas` em `utils/clinicaAtendimento.js`. O painel da aba Atendimento mostra "livre"/"ocupada · paciente" em cada sala.
 - Publicar: hosting + `functions:mudarSituacaoAgendamentoClinica`.
+
+## 25. Marcação por especialidade e depois o profissional habilitado (pedido do João, 09/12/2026)
+- Na marcação (horário ou encaixe) a ordem é: **tipo → especialidade → profissional habilitado**. A lista de especialidades traz só as de quem está habilitado para o tipo escolhido (consulta: médico/dentista; procedimento/exame: também enfermagem habilitada), com o número de profissionais; "Sem especialidade definida" aparece se houver profissional habilitado sem especialidade cadastrada. O profissional só pode ser escolhido depois da especialidade, e aparece com o registro (ex.: CRM 12345).
+- **Cadastro:** na aba Equipe a pessoa tem uma lista de `especialidades` (campo de texto separado por vírgula; sem repetição, ignora acento e maiúscula, até 10). O campo antigo `especialidade` continua sendo gravado (a primeira) e lido quando só ele existe.
+- **Servidor:** `marcarAgendamentoClinica` recebe `especialidade` (opcional) e recusa se o profissional não a atende (`temEspecialidade`, espelhada em `utils/clinicaAgenda.js` com teste de paridade); a especialidade fica gravada no agendamento e aparece nos cartões da agenda. A regra de habilitação por tipo não mudou.
+- Publicar: hosting + `functions:gerenciarMembroClinica,marcarAgendamentoClinica`.

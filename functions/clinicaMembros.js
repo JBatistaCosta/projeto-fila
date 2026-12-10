@@ -50,6 +50,19 @@ function normalizarProcedimentos(papeis, lista) {
 
 // Valida e normaliza os dados de um vínculo. Um membro pode ter VÁRIOS papéis (`papeis`); cada conselho exigido
 // (CRM, CRO, COREN) pede um registro em `registros`. Devolve { ok, membro } ou { ok:false, erro }.
+const semAcentoEsp = (t) => so(t).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLocaleLowerCase('pt-BR').replace(/\s+/g, ' ');
+/** Aceita lista ou texto separado por vírgula/;/linha. Sem repetição (ignora acento e maiúscula), até 10, cada uma até 60 letras. */
+function normalizarEspecialidades(entrada) {
+    const bruto = Array.isArray(entrada) ? entrada : String(entrada == null ? '' : entrada).split(/[,;\n]/);
+    const vistos = new Set(), lista = [];
+    for (const e of bruto.map(so).filter(Boolean)) {
+        const k = semAcentoEsp(e);
+        if (!vistos.has(k)) { vistos.add(k); lista.push(e.slice(0, 60)); }
+    }
+    if (lista.length > 10) return { ok: false, erro: 'No máximo 10 especialidades por pessoa.' };
+    return { ok: true, lista };
+}
+
 function validarMembro(d) {
     const entrada = Array.isArray(d && d.papeis) ? d.papeis : (d && d.papel ? [d.papel] : []);
     const papeis = PAPEIS.filter((p) => entrada.map(so).includes(p));   // ordem fixa, sem repetição
@@ -59,8 +72,11 @@ function validarMembro(d) {
     const proc = normalizarProcedimentos(papeis, d.procedimentosHabilitados);
     if (!proc.ok) return proc;
     const membro = { papeis, ativo: d.ativo !== false, registros: reg.registros, registro: null, procedimentosHabilitados: proc.procedimentos };
-    const esp = so(d.especialidade);
-    if (esp) membro.especialidade = esp.slice(0, 80);
+    // Especialidades (a marcação escolhe a especialidade e depois o profissional). Lista; `especialidade` = a primeira (compatibilidade).
+    const esps = normalizarEspecialidades(d.especialidades != null ? d.especialidades : d.especialidade);
+    if (!esps.ok) return esps;
+    membro.especialidades = esps.lista;
+    membro.especialidade = esps.lista[0] || '';
     // Duração padrão dos atendimentos deste profissional (opcional, 5 a 480 min). Vazio = vale a da clínica.
     const dur = d.duracaoMin === '' || d.duracaoMin == null ? null : Number(d.duracaoMin);
     if (dur != null && (!Number.isInteger(dur) || dur < 5 || dur > 480)) return { ok: false, erro: 'A duração padrão deve ficar entre 5 e 480 minutos.' };
@@ -86,4 +102,4 @@ function podeRegistrarProcedimento(membro, procedimento) {
     return (membro.procedimentosHabilitados || []).includes(procedimento);
 }
 
-module.exports = { PAPEIS, PROCEDIMENTOS, CONSELHO_DO_PAPEL, PAPEIS_COM_PROCEDIMENTO, validarMembro, deixariaSemAdmin, podeRegistrarProcedimento, conselhosExigidos };
+module.exports = { normalizarEspecialidades, PAPEIS, PROCEDIMENTOS, CONSELHO_DO_PAPEL, PAPEIS_COM_PROCEDIMENTO, validarMembro, deixariaSemAdmin, podeRegistrarProcedimento, conselhosExigidos };

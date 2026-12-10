@@ -53,3 +53,14 @@ test('salasIds: lista sem repetição, ids válidos, no máximo 30', () => {
     assert.equal(C.validarMembro({ ...base, salasIds: ['a/b'] }).ok, false);
     assert.equal(C.validarMembro({ ...base, salasIds: Array.from({ length: 31 }, (_, i) => 's' + i) }).ok, false);
 });
+
+test('especialidades: lista ou texto por vírgula, sem repetição, até 10; `especialidade` = primeira', () => {
+    const base = { papeis: ['medico'], registros: [crm] };
+    const m = C.validarMembro({ ...base, especialidades: 'Reumatologia, clínica médica; reumatologia' }).membro;
+    assert.deepEqual(m.especialidades, ['Reumatologia', 'clínica médica']);
+    assert.equal(m.especialidade, 'Reumatologia');
+    assert.deepEqual(C.validarMembro({ ...base, especialidade: 'Cardiologia' }).membro.especialidades, ['Cardiologia']);   // campo antigo
+    const vazio = C.validarMembro(base).membro;
+    assert.deepEqual(vazio.especialidades, []); assert.equal(vazio.especialidade, '');
+    assert.equal(C.validarMembro({ ...base, especialidades: Array.from({ length: 11 }, (_, i) => 'e' + i) }).ok, false);
+});

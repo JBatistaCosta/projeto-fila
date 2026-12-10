@@ -10,7 +10,8 @@ import { htmlAtendimento } from './ui/AtendimentoClinicaView.js';
 import { perfisDisponiveis, perfilValido, atendimentoDoPerfil, opcoesSalaChamada } from './utils/clinicaAtendimento.js';
 import { ROTULO_PAPEL } from './utils/clinicaEquipe.js';
 import { ordenarFila } from './utils/clinicaAgenda.js';
-import { htmlAgenda, htmlFormMarcar, profissionaisParaTipo } from './ui/AgendaClinicaView.js';
+import { htmlAgenda, htmlFormMarcar } from './ui/AgendaClinicaView.js';
+import { especialidadesDisponiveis, profissionaisDaEspecialidade } from './utils/clinicaAgenda.js';
 import { minutosDeHora, somarDias, visiveisPara, hhmm } from './utils/clinicaAgenda.js';
 import { textoAlvo } from './ui/ExpedienteClinicaView.js';
 import { bloqueiosDoDia } from './utils/clinicaExpediente.js';
@@ -247,14 +248,29 @@ async function abrirMarcacao({ encaixe = false, remarcando = null }) {
         didOpen: (d) => {
             ligarCamposNumericos();
             const diaForm = d.querySelector('#ag-form-dia'); if (diaForm) aprimorarCampoData(diaForm, {});
-            const tipo = d.querySelector('#ag-tipo'), prof = d.querySelector('#ag-prof');
+            const tipo = d.querySelector('#ag-tipo'), esp = d.querySelector('#ag-esp'), prof = d.querySelector('#ag-prof'), espAjuda = d.querySelector('#ag-esp-ajuda');
+            // 1º a especialidade (só as de quem está habilitado para o tipo); 2º o profissional dessa especialidade.
             const refazerProfissionais = () => {
                 const atual = prof.value;
-                const lista = profissionaisParaTipo(membros, tipo.value);
-                prof.innerHTML = lista.length ? lista.map((m) => `<option value="${m.uid}">${(m.nome || m.email || m.uid).replace(/</g, '&lt;')}</option>`).join('') : '<option value="">Ninguém habilitado para este tipo</option>';
+                const lista = esp.value ? profissionaisDaEspecialidade(membros, tipo.value, esp.value) : [];
+                prof.disabled = !lista.length;
+                prof.innerHTML = lista.length ? lista.map((m) => `<option value="${m.uid}">${escHtml(m.nome || m.email || m.uid)}${(m.registros || [])[0]?.numero ? ' · ' + escHtml(m.registros[0].conselho + ' ' + m.registros[0].numero) : ''}</option>`).join('') : `<option value="">${esp.value ? 'Ninguém habilitado' : 'Escolha a especialidade primeiro'}</option>`;
                 if (lista.some((m) => m.uid === atual)) prof.value = atual; else if (remarcando && lista.some((m) => m.uid === remarcando.profissionalUid)) prof.value = remarcando.profissionalUid;
             };
-            tipo.addEventListener('change', refazerProfissionais); refazerProfissionais();
+            const refazerEspecialidades = () => {
+                const atual = esp.value;
+                const lista = especialidadesDisponiveis(membros, tipo.value);
+                esp.innerHTML = '<option value="">Escolha a especialidade</option>' + lista.map((x) => `<option value="${escHtml(x.chave)}" data-nome="${escHtml(x.nome)}">${escHtml(x.nome)} (${x.total})</option>`).join('');
+                espAjuda.textContent = lista.length ? 'O número é quantos profissionais atendem.' : 'Ninguém está habilitado para este tipo. Confira a aba Equipe.';
+                const volta = lista.find((x) => x.chave === atual) || (remarcando?.especialidade && lista.find((x) => x.nome === remarcando.especialidade))
+                    || (remarcando && lista.find((x) => profissionaisDaEspecialidade(membros, tipo.value, x.chave).some((m) => m.uid === remarcando.profissionalUid)))
+                    || (lista.length === 1 ? lista[0] : null);
+                if (volta) esp.value = volta.chave;
+                refazerProfissionais();
+            };
+            tipo.addEventListener('change', refazerEspecialidades);
+            esp.addEventListener('change', refazerProfissionais);
+            refazerEspecialidades();
             const busca = d.querySelector('#ag-busca');
             if (busca) {
                 const msg = d.querySelector('#ag-busca-msg'), lista = d.querySelector('#ag-paciente');
@@ -286,8 +302,9 @@ async function abrirMarcacao({ encaixe = false, remarcando = null }) {
             const c = window.Swal.getHtmlContainer(), v = (id) => c.querySelector('#' + id)?.value ?? '';
             const escolhido = c.querySelector('#ag-paciente')?.value || pacienteId;
             if (!escolhido) { window.Swal.showValidationMessage('Escolha o paciente na lista (busque pelo nome e clique nele).'); return false; }
-            if (!v('ag-prof')) { window.Swal.showValidationMessage('Escolha o profissional.'); return false; }
-            const pedido = { tipo: v('ag-tipo'), pacienteId: escolhido, profissionalUid: v('ag-prof'), observacao: v('ag-obs'), dia: encaixe ? hojeISO() : v('ag-form-dia') };
+            if (!v('ag-esp')) { window.Swal.showValidationMessage('Escolha a especialidade.'); return false; }
+            if (!v('ag-prof')) { window.Swal.showValidationMessage('Escolha o profissional habilitado.'); return false; }
+            const pedido = { tipo: v('ag-tipo'), pacienteId: escolhido, profissionalUid: v('ag-prof'), especialidade: v('ag-esp') === '__sem' ? '' : (c.querySelector('#ag-esp')?.selectedOptions?.[0]?.dataset.nome || ''), observacao: v('ag-obs'), dia: encaixe ? hojeISO() : v('ag-form-dia') };
             if (!encaixe) {
                 const min = minutosDeHora(v('ag-hora'));
                 if (Number.isNaN(min)) { window.Swal.showValidationMessage('Informe a hora do atendimento.'); return false; }

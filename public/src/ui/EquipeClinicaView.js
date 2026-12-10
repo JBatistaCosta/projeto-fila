@@ -25,7 +25,7 @@ export function htmlEquipe({ clinica, membros, euUid, souAdmin, pagina = 1 }) {
         return `<div class="hist" style="padding:8px 0;${inativo ? 'opacity:.6' : ''}">
             <b>${esc(m.nome || m.email || m.uid)}</b>${m.uid === euUid ? ' <i>(você)</i>' : ''} · ${esc(rotuloPapeis(m.papeis))}${inativo ? ' · <i>desativado</i>' : ''}
             ${m.email && m.nome ? `<div style="font-size:12px;color:#475569">${esc(m.email)}</div>` : ''}
-            ${reg ? `<div style="font-size:12px;color:#475569">${esc(reg)}${m.especialidade ? ' · ' + esc(m.especialidade) : ''}</div>` : ''}
+            ${reg ? `<div style="font-size:12px;color:#475569">${esc(reg)}${(m.especialidades?.length ? m.especialidades : (m.especialidade ? [m.especialidade] : [])).length ? ' · ' + esc((m.especialidades?.length ? m.especialidades : [m.especialidade]).join(', ')) : ''}</div>` : ''}
             ${proc ? `<div style="font-size:12px;color:#475569">Habilitado(a) para: ${esc(proc)}</div>` : ''}
             ${souAdmin ? `<div class="linhas" style="margin-top:6px">
                 <button class="btn" data-editar="${esc(m.uid)}">Editar</button>
@@ -56,7 +56,7 @@ export function htmlFormMembro(m = {}, { novo = false, salas = [] } = {}) {
                 <input id="r-${c}-numero" data-num="int" inputmode="numeric" placeholder="Número" value="${esc(regs[c]?.numero || '')}" aria-label="Número do ${c}">
                 <select id="r-${c}-uf" aria-label="UF do ${c}"><option value="">UF</option>${UFS.map((u) => `<option ${regs[c]?.uf === u ? 'selected' : ''}>${u}</option>`).join('')}</select>
             </div>`).join('')}
-            <label class="eq-campo">Especialidade <small>(opcional)</small><input id="f-esp" maxlength="80" value="${esc(m.especialidade || '')}"></label>
+            <label class="eq-campo">Especialidades <small>(separe por vírgula; a marcação escolhe a especialidade e depois o profissional)</small><input id="f-esp" maxlength="300" placeholder="Ex.: Reumatologia, Clínica médica" value="${esc((m.especialidades?.length ? m.especialidades : (m.especialidade ? [m.especialidade] : [])).join(', '))}"></label>
             <label class="eq-campo">Duração padrão do atendimento em minutos <small>(opcional; vazio = a da clínica)</small><input id="f-dur" data-num="int" inputmode="numeric" placeholder="Ex.: 30" value="${esc(m.duracaoMin ?? '')}"></label>
         </section>
         ${salas.length ? `<section id="f-bloco-salas"><h3>Salas onde atende <small>(define a fila da aba Atendimento)</small></h3>
@@ -75,7 +75,7 @@ export function lerFormMembro(raiz) {
     const papeis = [...raiz.querySelectorAll('[data-papel]:checked')].map((c) => c.dataset.papel);
     const registros = Object.fromEntries(CONSELHOS.map((c) => [c, { numero: v(`r-${c}-numero`), uf: v(`r-${c}-uf`) }]));
     return {
-        email: v('f-email'), papeis, registros, especialidade: v('f-esp'), duracaoMin: v('f-dur'),
+        email: v('f-email'), papeis, registros, especialidades: v('f-esp'), duracaoMin: v('f-dur'),
         procedimentos: [...raiz.querySelectorAll('[data-proc]:checked')].map((c) => c.dataset.proc),
         salasIds: [...raiz.querySelectorAll('[data-sala]:checked')].map((c) => c.dataset.sala),
     };

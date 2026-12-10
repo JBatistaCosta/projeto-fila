@@ -43,6 +43,17 @@ export function registrosDoMembro(m) {
     return m?.registro && m.registro.numero ? [m.registro] : [];
 }
 
+/** Texto "Reumatologia, Clínica médica" (ou lista) → lista sem repetição (ignora acento e maiúscula), até 60 letras cada. */
+export function listaEspecialidades(entrada) {
+    const bruto = Array.isArray(entrada) ? entrada : String(entrada == null ? '' : entrada).split(/[,;\n]/);
+    const vistos = new Set(), lista = [];
+    for (const e of bruto.map(so).filter(Boolean)) {
+        const k = e.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLocaleLowerCase('pt-BR').replace(/\s+/g, ' ');
+        if (!vistos.has(k)) { vistos.add(k); lista.push(e.slice(0, 60)); }
+    }
+    return lista;
+}
+
 /** Dados do formulário (valores crus) → pedido para a Function.
  *  `f.papeis` = papéis marcados; `f.registros` = { CRM: {numero, uf}, ... } só dos conselhos exigidos. */
 export function montarPedido(f) {
@@ -56,7 +67,7 @@ export function montarPedido(f) {
         papeis,
         registros,
         procedimentosHabilitados: permiteProcedimentos(papeis) ? [...new Set((f.procedimentos || []).filter((p) => PROCEDIMENTOS.includes(p)))] : [],
-        especialidade: so(f.especialidade).slice(0, 80),
+        especialidades: listaEspecialidades(f.especialidades != null ? f.especialidades : f.especialidade),
         duracaoMin: so(f.duracaoMin) === '' ? null : Number(so(f.duracaoMin)),
         salasIds: [...new Set((f.salasIds || []).map(so).filter(Boolean))],
     };
@@ -72,6 +83,7 @@ export function validarPedido(p, { novo = false, email = '' } = {}) {
         if (!r || !r.numero) erros.push(`Informe o número do ${c}.`);
         else if (!UFS.includes(r.uf)) erros.push(`Escolha a UF do ${c}.`);
     }
+    if ((p.especialidades || []).length > 10) erros.push('No máximo 10 especialidades por pessoa.');
     if (p.duracaoMin != null && (!Number.isInteger(p.duracaoMin) || p.duracaoMin < 5 || p.duracaoMin > 480)) erros.push('A duração padrão deve ficar entre 5 e 480 minutos.');
     return erros;
 }

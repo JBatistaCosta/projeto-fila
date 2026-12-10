@@ -60,6 +60,18 @@ function profissionalPodeAtender(membro = {}, tipo) {
     return (membro.procedimentosHabilitados || []).length > 0;
 }
 
+const semAcentoEsp = (t) => String(t == null ? '' : t).trim().normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLocaleLowerCase('pt-BR').replace(/\s+/g, ' ');
+/** Especialidades da pessoa (lista; aceita o campo antigo `especialidade`). */
+function especialidadesDoMembro(m = {}) {
+    if (Array.isArray(m.especialidades) && m.especialidades.length) return m.especialidades;
+    return m.especialidade ? [m.especialidade] : [];
+}
+/** A pessoa atende esta especialidade? (ignora acento e maiúscula) */
+function temEspecialidade(m, esp) {
+    const k = semAcentoEsp(esp);
+    return !!k && especialidadesDoMembro(m).some((e) => semAcentoEsp(e) === k);
+}
+
 /** A pessoa atende nesta sala? (vínculo `salasIds` do membro) */
 function salaVinculada(membro = {}, salaId = '') {
     return !!salaId && Array.isArray(membro.salasIds) && membro.salasIds.includes(salaId);
@@ -137,4 +149,4 @@ function acharBloqueio(bloqueios = [], { dia, inicioMin, duracaoMin, profissiona
         && (b.alvo === 'clinica' || (b.alvo === 'sala' && salaId && b.alvoId === salaId) || (b.alvo === 'profissional' && b.alvoId === profissionalUid))) || null;
 }
 
-module.exports = { salaVinculada, DIAS_SEMANA, ALVOS_BLOQUEIO, normalizarExpediente, temExpediente, dentroDoExpediente, validarBloqueio, acharBloqueio, SITUACOES, ATIVAS, TIPOS, TRANSICOES, PAPEIS_PROFISSIONAL, PAPEIS_RECEPCAO, DURACAO_PADRAO_MIN, validarPedido, acharConflito, profissionalPodeAtender, motivoNegado, ordenarFila, hhmm, diaValido };
+module.exports = { especialidadesDoMembro, temEspecialidade, salaVinculada, DIAS_SEMANA, ALVOS_BLOQUEIO, normalizarExpediente, temExpediente, dentroDoExpediente, validarBloqueio, acharBloqueio, SITUACOES, ATIVAS, TIPOS, TRANSICOES, PAPEIS_PROFISSIONAL, PAPEIS_RECEPCAO, DURACAO_PADRAO_MIN, validarPedido, acharConflito, profissionalPodeAtender, motivoNegado, ordenarFila, hhmm, diaValido };
