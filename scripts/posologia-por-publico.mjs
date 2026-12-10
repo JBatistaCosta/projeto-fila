@@ -17,7 +17,7 @@ const db = admin.firestore();
 const { extrairPosologiasDeSecoes, frasesDe, SECAO_POSOLOGIA, TEM_DOSE, TEM_FREQ } = await import('../public/src/utils/posologiaBula.js');
 
 const grupos = new Map();
-const g = (k) => grupos.get(k) || grupos.set(k, { bulas: 0, comAchado: 0, frases: 0, ok: 0, comFaixaIdade: 0, motivos: {}, amostra: [] }).get(k);
+const g = (k) => grupos.get(k) || grupos.set(k, { bulas: 0, comAchado: 0, frases: 0, ok: 0, comFaixaIdade: 0, motivos: {}, amostra: [], titulos: {}, comoUsar: 0, semOcorrencia: 0, nSem: 0, exemplos: [] }).get(k);
 let lidas = 0, ultimo = null;
 while (lidas < limite) {
     let q = db.collection('bula_texts').orderBy('__name__').limit(200);
@@ -39,6 +39,14 @@ while (lidas < limite) {
             const frs = pos.flatMap((x) => frasesDe(x.text));
             const m = !secs.length ? 'sem_secoes' : !pos.length ? 'sem_secao_posologia' : !frs.length ? 'secao_vazia' : !frs.some((f) => TEM_DOSE.test(f)) ? 'sem_dose' : !frs.some((f) => TEM_DOSE.test(f) && TEM_FREQ.test(f)) ? 'dose_sem_frequencia' : 'outro';
             st.motivos[m] = (st.motivos[m] || 0) + 1;
+            if (m === 'sem_secao_posologia') {
+                st.nSem++;
+                for (const x of secs) { const t = String(x?.title || '').replace(/^\s*\d+[.)\-\s]*/, '').replace(/\s+/g, ' ').trim().toLowerCase().slice(0, 70); if (t) st.titulos[t] = (st.titulos[t] || 0) + 1; }
+                const todo = secs.map((x) => String(x?.text || '')).join('\n');
+                const o = todo.search(/como\s+devo\s+(?:usar|tomar)|posologia|modo\s+de\s+(?:usar|administra)|dose\s+recomendada/i);
+                if (o >= 0) { st.comoUsar++; if (st.exemplos.length < 6) st.exemplos.push(`${b.name || d.id} (${secs.length} seções): …${todo.slice(Math.max(0, o - 60), o + 260).replace(/\s+/g, ' ')}…`); }
+                else st.semOcorrencia++;
+            }
         }
     }
     if (snap.size < 200) break;
@@ -52,6 +60,13 @@ for (const [k, s] of [...grupos].sort((x, y) => y[1].bulas - x[1].bulas)) {
 }
 linhas.push('', '## Por que não achou (bulas sem posologia)', '');
 for (const [k, s] of grupos) linhas.push(`- **${k}**: ${Object.entries(s.motivos).map(([m, n]) => `${m}=${n}`).join(', ') || 'nenhuma'}`);
+linhas.push('', '## Bulas sem seção de posologia: o que há dentro', '');
+for (const [k, s] of grupos) {
+    if (!s.nSem) continue;
+    linhas.push(`### ${k}: ${s.nSem} bulas`, `- Com a expressão "como devo usar/posologia/modo de usar" em algum ponto do texto: ${s.comoUsar}; sem nenhuma ocorrência: ${s.semOcorrencia}.`, '- Títulos de seção mais comuns:');
+    for (const [t, n] of Object.entries(s.titulos).sort((x, y) => y[1] - x[1]).slice(0, 25)) linhas.push(`  - ${t}: ${n}`);
+    linhas.push('- Exemplos de trechos:'); for (const e of s.exemplos) linhas.push(`  - ${e}`);
+}
 linhas.push('', '## Exemplos', '');
 for (const [k, s] of grupos) linhas.push(`- **${k}**: ${s.amostra.join(' · ') || '—'}`);
 writeFileSync(a.saida, linhas.join('\n') + '\n');
