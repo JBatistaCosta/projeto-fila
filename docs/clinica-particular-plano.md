@@ -369,3 +369,9 @@ Cada PR: docs em `docs/`, linha no `AGENTS.md`, testes (`node --test ...` e regr
 - **Cadastro:** na aba Equipe a pessoa tem uma lista de `especialidades` (campo de texto separado por vírgula; sem repetição, ignora acento e maiúscula, até 10). O campo antigo `especialidade` continua sendo gravado (a primeira) e lido quando só ele existe.
 - **Servidor:** `marcarAgendamentoClinica` recebe `especialidade` (opcional) e recusa se o profissional não a atende (`temEspecialidade`, espelhada em `utils/clinicaAgenda.js` com teste de paridade); a especialidade fica gravada no agendamento e aparece nos cartões da agenda. A regra de habilitação por tipo não mudou.
 - Publicar: hosting + `functions:gerenciarMembroClinica,marcarAgendamentoClinica`.
+
+## 28. Painel de TV da sala de espera (10/12/2026)
+- Página `painel-clinica.html` (link na aba Agenda para recepção/admin): em tela cheia mostra **Chamando** (nome + sala; destaque piscando por 1 minuto e sinal sonoro quando alguém é chamado) e **Próximos** (fila na ordem real, com "prioridade"), relógio e nome da clínica. Atualiza a cada 10 s. Só lê; entra com uma conta da equipe (ex.: recepção) deixada aberta na TV.
+- **LGPD:** só **primeiro nome + inicial do último sobrenome** (ex.: "Paulo L."), sala e posição; nunca CPF, contato, tipo de atendimento, especialidade, alergia ou motivo. Som precisa ser ligado uma vez com um toque (regra dos navegadores). Mostra a fila de **hoje**; a regra do Firestore já limita a leitura a membros.
+- `utils/painelClinica.js` (`nomeNoPainel`, `dadosPainel`), `ui/PainelClinicaView.js`, `painelClinicaApp.js`; teste `node --test public/src/utils/painelClinica.test.mjs`. Só hosting.
+- Limite: a TV depende de uma sessão logada; se a conta sair, o painel volta à tela de login.
