@@ -7,12 +7,15 @@ import { ligarCamposNumericos } from './ui/padroesCampos.js';
 import { carregarPerfilClinica, carregarClinica, criarClinica, gerenciarMembro, listarSalas, criarSala, atualizarSala, alternarSala, buscarPacientesClinica, duplicadosClinica, salvarPacienteClinica, arquivarPacienteClinica, lerPacienteClinica, registrarAbertura, listarAcessos, lerDadosClinicos, salvarDadosClinicos, listarAgendamentos, listarAgendamentosPeriodo, marcarAgendamento, mudarSituacaoAgendamento, salvarConfigClinica, listarBloqueios, criarBloqueio, alternarBloqueio } from './services/clinicaService.js';
 import { htmlAbas, abasVisiveis, abaValida } from './ui/AbasClinicaView.js';
 import { htmlAtendimento } from './ui/AtendimentoClinicaView.js';
+import { htmlRelatorio } from './ui/RelatorioClinicaView.js';
+import { resumoPeriodo, inicioPeriodo } from './utils/relatorioClinica.js';
 import { perfisDisponiveis, perfilValido, atendimentoDoPerfil, opcoesSalaChamada } from './utils/clinicaAtendimento.js';
 import { ROTULO_PAPEL } from './utils/clinicaEquipe.js';
 import { ordenarFila } from './utils/clinicaAgenda.js';
 import { htmlAgenda, htmlFormMarcar } from './ui/AgendaClinicaView.js';
 import { htmlAgendaSemana } from './ui/AgendaSemanaView.js';
 import { diasDaSemana } from './utils/clinicaSemana.js';
+import { htmlAgendaImpressao, imprimirHtml } from './utils/agendaImpressao.js';
 import { especialidadesDisponiveis, profissionaisDaEspecialidade } from './utils/clinicaAgenda.js';
 import { minutosDeHora, somarDias, visiveisPara, hhmm } from './utils/clinicaAgenda.js';
 import { textoAlvo } from './ui/ExpedienteClinicaView.js';
@@ -88,11 +91,13 @@ function desenhar() {
         salas: () => htmlSalas({ salas: app.salas, souAdmin, pagina: app.paginaSalas }),
         horarios: () => htmlConfigAgenda({ config: app.clinica.config || {}, souAdmin })
             + htmlBloqueios({ bloqueios: app.bloqueios, salas: Object.fromEntries(app.salas.map((x) => [x.id, x.nome])), nomes: nomesEquipe(), souAdmin, pagina: app.paginaBloq }),
+        relatorios: () => htmlRelatorioAtual(),
         acessos: () => htmlAcessos({ linhas: app.acessos, nomes: nomesAcesso, pagina: app.paginaAcessos }),
     };
     raiz.innerHTML = secoes[app.aba]();
     ligarAgenda();
     ligarAtendimento();
+    ligarRelatorio();
     el('btn-config-agenda')?.addEventListener('click', abrirConfigAgenda);
     el('btn-add-bloq')?.addEventListener('click', abrirBloqueio);
     raiz.querySelectorAll('[data-pag-bloq]').forEach((b) => b.addEventListener('click', () => { app.paginaBloq = Number(b.dataset.pagBloq); desenhar(); }));
@@ -128,9 +133,31 @@ function htmlAgendaAtual() {
             filtroProf: app.filtroProf, rec: papeis.some((p) => ['admin', 'atendente'].includes(p)) });
     }
     const ctx = { papeis: papeisEu(), uid: app.user.uid };
-    return htmlAgenda({ dia: app.dia, agendamentos: visiveisPara(app.agendamentos, ctx.papeis, ctx.uid), nomes: nomesEquipe(), salas: Object.fromEntries(app.salas.map((s) => [s.id, s.nome])), ctx, pagina: app.paginaAgenda,
+    return htmlAgenda({ dia: app.dia, agendamentos: visiveisPara(app.agendamentos, ctx.papeis, ctx.uid), nomes: nomesEquipe(), salas: Object.fromEntries(app.salas.map((s) => [s.id, s.nome])), ctx, pagina: app.paginaAgenda, salasLista: app.salas, todosAgendamentos: app.agendamentos,
         bloqueios: bloqueiosDoDia(app.bloqueios, app.dia).map((b) => `${b.inicioMin === 0 && b.fimMin === 1440 ? 'dia inteiro' : hhmm(b.inicioMin) + '–' + hhmm(b.fimMin)} ${textoAlvo(b, { salas: Object.fromEntries(app.salas.map((x) => [x.id, x.nome])), nomes: nomesEquipe() })}${b.motivo ? ' (' + b.motivo + ')' : ''}`) });
 }
+// ── Relatórios (só administrador): números agregados do período, sem nome de paciente ──
+const relatorio = { dias: 30, ags: null, carregando: false, erro: false, pag: {} };
+function htmlRelatorioAtual() {
+    if (relatorio.erro) return '<div class="card"><div class="aviso">Não foi possível carregar o relatório. Tente de novo em instantes.</div></div>';
+    if (!relatorio.ags) { carregarRelatorio(); return '<div class="card"><h2>Relatórios</h2><p class="ajuda">Carregando…</p></div>'; }
+    const ate = hojeISO(), de = inicioPeriodo(ate, relatorio.dias);
+    return htmlRelatorio({ resumo: resumoPeriodo(relatorio.ags, { nomes: nomesEquipe() }), dias: relatorio.dias, de, ate, paginas: relatorio.pag });
+}
+async function carregarRelatorio() {
+    if (relatorio.carregando) return;
+    relatorio.carregando = true; relatorio.erro = false;
+    const ate = hojeISO();
+    try { relatorio.ags = await listarAgendamentosPeriodo(app.clinica.id, inicioPeriodo(ate, relatorio.dias), ate); }
+    catch (e) { console.warn('[Clínica] relatório:', e); relatorio.erro = true; }
+    relatorio.carregando = false;
+    if (app.aba === 'relatorios') desenhar();
+}
+function ligarRelatorio() {
+    document.querySelectorAll('[data-periodo]').forEach((b) => b.addEventListener('click', () => { relatorio.dias = Number(b.dataset.periodo); relatorio.ags = null; relatorio.pag = {}; desenhar(); }));
+    document.querySelectorAll('[data-pag-rel]').forEach((b) => b.addEventListener('click', () => { const [k, n] = b.dataset.pagRel.split(':'); relatorio.pag[k] = Number(n); desenhar(); }));
+}
+
 // ── Atendimento (perfil + fila por sala) ──
 const chavePerfil = () => `clinica:perfil:${app.clinica.id}:${app.user.uid}`;
 function atendimentoAtual() {
@@ -167,6 +194,14 @@ async function atualizarAgenda(trocouDia = false) {
     const at = el('at-raiz');
     if (at) { at.innerHTML = htmlAtendimentoAtual(); ligarAtendimento(); }
 }
+function imprimirAgendaDoDia() {
+    const lista = visiveisPara(app.agendamentos, papeisEu(), app.user.uid);
+    if (!lista.length) { Toast.show('Não há atendimentos neste dia para imprimir.', 'info'); return; }
+    imprimirHtml(htmlAgendaImpressao({
+        clinicaNome: app.clinica.nome, dia: app.dia, agendamentos: lista, nomes: nomesEquipe(), salas: Object.fromEntries(app.salas.map((s) => [s.id, s.nome])),
+        emitidoPor: nomesEquipe()[app.user.uid] || '', emitidoEm: new Date().toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' }),
+    }));
+}
 function ligarAgenda() {
     const raiz = el('ag-raiz'); if (!raiz) return;
     const campoDia = el('ag-dia');
@@ -178,6 +213,7 @@ function ligarAgenda() {
     raiz.querySelectorAll('[data-ir-dia]').forEach((b) => b.addEventListener('click', () => { app.dia = b.dataset.irDia; app.visao = 'dia'; atualizarAgenda(true); }));
     el('sm-prof')?.addEventListener('change', (ev) => { app.filtroProf = ev.target.value; atualizarAgenda(); });
     el('ag-hoje')?.addEventListener('click', () => { app.dia = hojeISO(); atualizarAgenda(true); });
+    el('ag-imprimir')?.addEventListener('click', imprimirAgendaDoDia);
     el('ag-marcar')?.addEventListener('click', () => abrirMarcacao({}));
     el('ag-encaixe')?.addEventListener('click', () => abrirMarcacao({ encaixe: true }));
     raiz.querySelectorAll('[data-pag-agenda]').forEach((b) => b.addEventListener('click', () => { app.paginaAgenda = Number(b.dataset.pagAgenda); atualizarAgenda(); }));
