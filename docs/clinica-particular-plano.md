@@ -370,6 +370,10 @@ Cada PR: docs em `docs/`, linha no `AGENTS.md`, testes (`node --test ...` e regr
 - **Servidor:** `marcarAgendamentoClinica` recebe `especialidade` (opcional) e recusa se o profissional não a atende (`temEspecialidade`, espelhada em `utils/clinicaAgenda.js` com teste de paridade); a especialidade fica gravada no agendamento e aparece nos cartões da agenda. A regra de habilitação por tipo não mudou.
 - Publicar: hosting + `functions:gerenciarMembroClinica,marcarAgendamentoClinica`.
 
+## 29. Relatórios de gestão (10/12/2026)
+- Aba **Relatórios** (só administrador): período de 7, 30 ou 90 dias; indicadores de **atendimentos, atendidos, taxa de falta** (faltas ÷ atendidos+faltas, alerta a partir de 20%), **cancelados, encaixes** (e % do total) e **espera média** (mediana e % acima de 30 min); gráfico de atendimentos por dia; tabelas por profissional, especialidade e tipo (total, atendidos, faltas e espera média; 10 por página). Remarcados não contam em duplicidade.
+- **LGPD:** só números agregados, nenhum nome de paciente na tela. Espera = da confirmação da presença (`chegouMs`) até ser chamado (`chamadoMs`, gravado desde a aba Atendimento); atendimentos antigos sem os dois horários ficam fora da espera.
+- `utils/relatorioClinica.js` (`resumoPeriodo`), `ui/RelatorioClinicaView.js`, `listarAgendamentosPeriodo` (um filtro só em `dia`, sem índice novo); teste `node --test public/src/utils/relatorioClinica.test.mjs`. Só hosting.
 ## 27. Imprimir a agenda do dia (10/12/2026)
 - Botão **🖨 Imprimir dia** na aba Agenda: gera uma folha A4 com horários marcados e encaixes (horário, paciente, tipo e especialidade, profissional, sala, situação), cancelados riscados, e rodapé com quem emitiu e quando. Quem é só profissional imprime só a própria agenda; recepção e administrador imprimem tudo.
 - LGPD: **não** imprime a observação livre (pode ter dado clínico) nem contato do paciente; o rodapé avisa que o papel tem nomes de pacientes. Impressão por iframe escondido (sem janela nova, sem bloqueio de pop-up). `utils/agendaImpressao.js` + teste `node --test public/src/utils/agendaImpressao.test.mjs`. Só hosting.
