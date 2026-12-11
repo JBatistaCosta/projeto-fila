@@ -370,6 +370,9 @@ Cada PR: docs em `docs/`, linha no `AGENTS.md`, testes (`node --test ...` e regr
 - **Servidor:** `marcarAgendamentoClinica` recebe `especialidade` (opcional) e recusa se o profissional não a atende (`temEspecialidade`, espelhada em `utils/clinicaAgenda.js` com teste de paridade); a especialidade fica gravada no agendamento e aparece nos cartões da agenda. A regra de habilitação por tipo não mudou.
 - Publicar: hosting + `functions:gerenciarMembroClinica,marcarAgendamentoClinica`.
 
+## 27. Imprimir a agenda do dia (10/12/2026)
+- Botão **🖨 Imprimir dia** na aba Agenda: gera uma folha A4 com horários marcados e encaixes (horário, paciente, tipo e especialidade, profissional, sala, situação), cancelados riscados, e rodapé com quem emitiu e quando. Quem é só profissional imprime só a própria agenda; recepção e administrador imprimem tudo.
+- LGPD: **não** imprime a observação livre (pode ter dado clínico) nem contato do paciente; o rodapé avisa que o papel tem nomes de pacientes. Impressão por iframe escondido (sem janela nova, sem bloqueio de pop-up). `utils/agendaImpressao.js` + teste `node --test public/src/utils/agendaImpressao.test.mjs`. Só hosting.
 ## 28. Painel de TV da sala de espera (10/12/2026)
 - Página `painel-clinica.html` (link na aba Agenda para recepção/admin): em tela cheia mostra **Chamando** (nome + sala; destaque piscando por 1 minuto e sinal sonoro quando alguém é chamado) e **Próximos** (fila na ordem real, com "prioridade"), relógio e nome da clínica. Atualiza a cada 10 s. Só lê; entra com uma conta da equipe (ex.: recepção) deixada aberta na TV.
 - **LGPD:** só **primeiro nome + inicial do último sobrenome** (ex.: "Paulo L."), sala e posição; nunca CPF, contato, tipo de atendimento, especialidade, alergia ou motivo. Som precisa ser ligado uma vez com um toque (regra dos navegadores). Mostra a fila de **hoje**; a regra do Firestore já limita a leitura a membros.

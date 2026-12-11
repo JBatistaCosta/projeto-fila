@@ -62,6 +62,7 @@ export function htmlAgenda({ dia, agendamentos = [], nomes = {}, salas = {}, ctx
             <input id="ag-dia" type="date" value="${esc(dia)}">
             <button class="btn" id="ag-amanha" aria-label="Próximo dia">›</button>
             ${ehHoje(dia, hoje) ? '<b style="font-size:12px;color:#15803d">Hoje</b>' : '<button class="btn" id="ag-hoje">Ir para hoje</button>'}
+            <button class="btn" id="ag-imprimir" style="margin-left:auto" title="Imprimir a agenda deste dia (A4)" ${agendamentos.length ? '' : 'disabled'}>🖨 Imprimir dia</button>
         </div>
         ${rec ? `<div class="linhas"><button class="btn prim" id="ag-marcar">+ Marcar horário</button><button class="btn" id="ag-encaixe">+ Colocar na fila (sem marcação)</button></div>` : ''}
         ${rec ? '<p class="ajuda" style="margin:6px 0 0"><a href="painel-clinica.html" target="_blank" rel="noopener">📺 Abrir painel de TV da sala de espera</a> (entre com uma conta da equipe na TV)</p>' : ''}
