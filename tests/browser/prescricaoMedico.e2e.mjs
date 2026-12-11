@@ -99,7 +99,7 @@ const fs_ = (p) => pg.evaluate((p) => [...globalThis.__fs.keys()].filter(k => k.
 
 await pg.goto(`http://localhost:${PORT}/prescricao.html`);
 await pg.locator('nav.abas').waitFor();
-assert.deepEqual(await pg.locator('button.aba').allTextContents(), ['Receita', 'Atestado', 'Exames', 'Calculadoras', 'Envios', 'Pacientes', 'Locais', 'Meu cadastro']);
+assert.deepEqual(await pg.locator('button.aba').allTextContents(), ['Receita', 'Atestado', 'Exames', 'Documentos', 'Calculadoras', 'Envios', 'Pacientes', 'Locais', 'Meu cadastro']);
 assert.ok(await pg.locator('#btn-nova-receita').isDisabled());
 step('abre sem cadastro: 4 abas e "Nova receita" bloqueada');
 
@@ -751,6 +751,32 @@ step('reimprimir reabre a receita emitida (paciente e itens) pronta para imprimi
 
 // Atestado do médico: editor com nome do paciente, período por extenso, histórico ao imprimir, reimprimir e modo teste
 await pg.evaluate(() => { window.__aberturas = []; window.open = (...a) => { window.__aberturas.push(a); return { document: { open() {}, write(h) { window.__ultimoHtml = h; }, close() {} }, focus() {}, print() {}, close() {} }; }; });
+// Documentos personalizados: curva glicêmica e curva pressórica (grade em branco, histórico, reimprimir)
+await aba('Documentos');
+assert.equal(await pg.locator('[data-doc-novo]').count(), 2);
+await pg.click('[data-doc-novo="curva-glicemica"]');
+await pg.fill('#doc-paciente', 'Maria Souza');
+await pg.fill('#doc-dias', '3');
+await pg.click('#btn-doc-imprimir');
+await pg.waitForFunction(() => [...globalThis.__fs.keys()].some(k => k.startsWith('user_profiles/u1/documentos_emitidos/')));
+const htmlGlic = await pg.evaluate(() => window.__ultimoHtml);
+assert.match(htmlGlic, /CURVA GLICÊMICA/); assert.match(htmlGlic, /MARIA SOUZA/); assert.equal((htmlGlic.match(/<tr style="height/g) || []).length, 3);
+step('documentos: curva glicêmica imprime a grade de 3 dias com o paciente e grava no histórico');
+await pg.click('#btn-doc-voltar');
+await pg.click('[data-doc-novo="curva-pressorica"]');
+await pg.fill('#doc-paciente', 'Maria Souza');
+await pg.click('#btn-doc-imprimir');
+await pg.waitForFunction(() => [...globalThis.__fs.keys()].filter(k => k.startsWith('user_profiles/u1/documentos_emitidos/')).length === 2);
+assert.match(await pg.evaluate(() => window.__ultimoHtml), /CURVA PRESSÓRICA/);
+await pg.click('#btn-doc-voltar');
+assert.equal(await pg.locator('details.hist').count(), 2);
+await pg.locator('details.hist > summary').first().click();
+await pg.locator('[data-reimprimir-doc]').first().click();
+await pg.locator('#doc-paciente').waitFor();
+assert.equal(await pg.inputValue('#doc-paciente'), 'Maria Souza');
+step('documentos: curva pressórica emitida, histórico com 2 e reimprimir reabre o formulário');
+await pg.evaluate(() => { window.__ultimoHtml = ''; window.__aberturas = []; });   // o passo do atestado espera uma impressão nova
+
 await aba('Atestado');
 await pg.fill('#at-paciente', 'José da Conceição');
 await pg.click('#btn-novo-atestado');

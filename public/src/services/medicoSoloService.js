@@ -150,6 +150,8 @@ export async function excluirPaciente(uid, id) {
     exames.docs.forEach(d => lote.delete(d.ref));
     const envios = await getDocs(query(enviosRef(uid), where('pacienteId', '==', id)));
     envios.docs.forEach(d => lote.delete(d.ref));
+    const docs = await getDocs(query(documentosRef(uid), where('pacienteId', '==', id)));
+    docs.docs.forEach(d => lote.delete(d.ref));
     lote.delete(doc(pacientesRef(uid), id));
     await lote.commit();
 }
@@ -219,6 +221,18 @@ export async function excluirModeloExame(uid, id) {
 
 const atestadosRef = (uid) => collection(db, 'user_profiles', uid, 'atestados_emitidos');
 const examesRef = (uid) => collection(db, 'user_profiles', uid, 'exames_emitidos');
+const documentosRef = (uid) => collection(db, 'user_profiles', uid, 'documentos_emitidos');
+
+/** Grava um documento personalizado emitido (curva glicêmica, curva pressórica...). */
+export async function registrarDocumento(uid, registro, id) {
+    await setDoc(doc(documentosRef(uid), id), { ...registro, criado_em: serverTimestamp() }, { merge: true });
+}
+
+/** Últimos documentos personalizados emitidos, de qualquer paciente. */
+export async function listarDocumentosRecentes(uid, quantas = 10) {
+    const snap = await getDocs(query(documentosRef(uid), orderBy('emitida_em_ms', 'desc'), limit(quantas)));
+    return snap.docs.map(d => ({ id: d.id, ...d.data() }));
+}
 
 /** Ids dos pacientes que têm receita, atestado ou exame emitido (lê as três coleções; usar só sob demanda). */
 export async function idsPacientesComHistorico(uid) {

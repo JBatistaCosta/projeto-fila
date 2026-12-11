@@ -17,7 +17,7 @@ import { LabExamModal } from './ui/LabExamModal.js';
 import {
     carregarProfissional, salvarProfissional, carregarLocalAtivo, salvarLocalAtivo, listarLocais, salvarLocal, excluirLocal,
     listarPacientes, carregarPaciente, buscarCandidatosPacientes, garantirIndicePacientes, salvarPaciente, excluirPaciente, registrarReceita, listarReceitasDoPaciente, listarReceitasRecentes,
-    enviarImagemLocal, apagarImagem, registrarAtestado, listarAtestadosDoPaciente, listarAtestadosRecentes,
+    enviarImagemLocal, apagarImagem, registrarAtestado, listarAtestadosDoPaciente, listarAtestadosRecentes, registrarDocumento, listarDocumentosRecentes,
     registrarExame, listarExamesDoPaciente, listarExamesRecentes, idsPacientesComHistorico, registrarEnvioDocumento, listarEnviosDoPaciente, listarEnviosRecentes, marcarEnvioRevogado,
 } from './services/medicoSoloService.js';
 import { validarLocal, validarProfissional, localParaConfig, escolherLocal, normalizarLocal, dadosParaReceita } from './utils/locaisMedico.js';
@@ -33,6 +33,10 @@ import { htmlCamposEndereco, htmlCamposContato, ligarCamposEndereco, lerEndereco
 import { ligarMascara } from './ui/MascaraCampo.js';
 import { mascaraCep } from './utils/enderecoMedico.js';
 import { paginar } from './utils/paginacao.js';
+import { acharTipo, valoresPadrao, normalizarValores, validarValores, htmlDocumento, textoDocumento, registroDocumento } from './utils/documentosPersonalizados.js';
+import { htmlListaTipos, htmlFormulario } from './ui/DocumentosView.js';
+import { CertificateView } from './ui/CertificateView.js';
+import { idadeParaTexto } from './utils/idade.js';
 import { normalizarMedida, registrarMedida, removerMedida, imc } from './utils/medidasPaciente.js';
 import { TIPOS_DADO, SITUACOES, sincronizarDadosClinicos, registrarDado, mudarSituacao, removerDado, alergiasEmTexto, normalizarDado } from './utils/dadosClinicos.js';
 import { perguntar, avisarErro } from './ui/dialogos.js';
@@ -58,12 +62,13 @@ const imgForm = () => ({ esquerda: { file: null, remover: false }, direita: { fi
 const LIMITE_HISTORICO = 500;   // receitas carregadas por vez; a tela mostra 10 por página
 const app = {
     user: null, profissional: {}, locais: [], localId: '', editandoId: null,
-    aba: 'receita', imgForm: imgForm(), pacientes: [], busca: '', buscaAplicada: '', revelar: false, verArquivados: false, dup: null, resultados: null, buscando: false, pacienteSel: null, ucEditando: null, historico: [], recentes: [], pag: { pacientes: 1, recentes: 1, historico: 1, atestados: 1, atestadosPac: 1, exames: 1, examesPac: 1, envios: 1, enviosPac: 1, medidas: 1, clinicos: 1, calc: 1, locais: 1, uc: 1, dup: 1 },
+    aba: 'receita', imgForm: imgForm(), pacientes: [], busca: '', buscaAplicada: '', revelar: false, verArquivados: false, dup: null, resultados: null, buscando: false, pacienteSel: null, ucEditando: null, historico: [], recentes: [], pag: { pacientes: 1, recentes: 1, historico: 1, atestados: 1, atestadosPac: 1, docs: 1, exames: 1, examesPac: 1, envios: 1, enviosPac: 1, medidas: 1, clinicos: 1, calc: 1, locais: 1, uc: 1, dup: 1 },
+    docs: [], doc: null,
     atestados: [], atestadosPac: [], exames: [], examesPac: [], enviosPac: [], envios: [], envStatus: {}, envFiltro: 'todos', envBusca: '', envCarregando: false,
     calc: estadoCalcInicial(),   // aba Calculadoras: só na memória, nada é gravado
 };
 window.__prescricao = app;   // alça de depuração e de teste; não é usada pela página
-const ABAS = [['receita', 'Receita'], ['atestado', 'Atestado'], ['exames', 'Exames'], ['calculadoras', 'Calculadoras'], ['envios', 'Envios'], ['pacientes', 'Pacientes'], ['locais', 'Locais'], ['cadastro', 'Meu cadastro']];
+const ABAS = [['receita', 'Receita'], ['atestado', 'Atestado'], ['exames', 'Exames'], ['documentos', 'Documentos'], ['calculadoras', 'Calculadoras'], ['envios', 'Envios'], ['pacientes', 'Pacientes'], ['locais', 'Locais'], ['cadastro', 'Meu cadastro']];
 
 /** O motor de receita lê o profissional de "doctorSettings"; aqui ele vem do perfil do médico (vale em qualquer computador). */
 function sincronizarDoctorSettings(p) {
@@ -233,6 +238,60 @@ function htmlAtestado() {
         <h2 style="margin-top:18px">Últimos atestados</h2>
         ${htmlHistoricoAtestados(app.atestados, true, 'atestados')}
     </section>`;
+}
+
+/** Documentos personalizados emitidos, 10 por página. */
+function htmlHistoricoDocumentos(lista, chave) {
+    if (!lista.length) return '<p class="ajuda">Nenhum documento emitido ainda.</p>';
+    const pg = paginar(lista, app.pag[chave]);
+    return pg.itens.map(r => `
+        <details class="hist">
+            <summary><b>${esc(dataHora(r.emitida_em_ms))}</b> · ${esc(r.titulo || 'Documento')} · ${esc(r.pacienteNome || 'Sem paciente')}
+                ${r.localNome ? `<span>${esc(r.localNome)}</span>` : ''}</summary>
+            <pre>${esc(r.texto || '')}</pre>
+            <div class="linhas" style="margin:6px 0 0"><button class="btn" data-copiar-doc="${esc(r.id)}">Copiar texto</button>
+                <button class="btn prim" data-reimprimir-doc="${esc(r.id)}" title="Abre o formulário com os mesmos valores, para imprimir de novo" ${prontoParaReceita() ? '' : 'disabled'}>🖨 Reimprimir</button></div>
+        </details>`).join('') + navPaginas(chave, pg);
+}
+
+/** Aba Documentos: lista de documentos personalizados (curva glicêmica, curva pressórica...) ou o formulário aberto. */
+function htmlAbaDocumentos() {
+    if (app.doc) return htmlFormulario(app.doc.tipoId, app.doc.valores, { paciente: app.doc.nome, pronto: prontoParaReceita() });
+    return `<section class="card">
+        <h2>Documentos</h2>
+        <p class="ajuda">Formulários personalizados que viram uma folha impressa, com o cabeçalho do seu local de atendimento. Escolha um e preencha. Sem unidade não há QR de verificação: a folha sai para assinatura manuscrita.</p>
+        ${htmlListaTipos()}
+        <h2 style="margin-top:18px">Últimos documentos</h2>
+        ${htmlHistoricoDocumentos(app.docs, 'docs')}
+    </section>`;
+}
+
+/** Folha do documento aberto (HTML pronto para a janela de impressão) ou `null` com aviso. */
+async function folhaDoDocumento() {
+    const d = app.doc;
+    const nome = (el('doc-paciente')?.value || '').trim();
+    if (!nome) { el('doc-paciente')?.focus(); Toast.error('Informe o nome do paciente.'); return null; }
+    const erros = validarValores(d.tipoId, d.valores);
+    if (erros.length) { Toast.error(erros[0]); return null; }
+    if (!prepararEmitente()) { Toast.error('Preencha seus dados profissionais e cadastre um local de atendimento.'); return null; }
+    const c = await acharCadastrado(nome);
+    const nomeImpresso = nomeParaImpressao(nome, modoNomeImpressao(app.profissional));
+    const idade = c?.birthdate ? idadeParaTexto(c.birthdate) : '';
+    const t = acharTipo(d.tipoId);
+    const html = CertificateView.getPrintHTML({
+        patientName: nomeImpresso, text: htmlDocumento(d.tipoId, d.valores, { nome: nomeImpresso, idade }), title: t.titulo, institution: state.config, isHTML: true,
+    }, state.config, state.user);
+    return { html, c, nome, texto: textoDocumento(d.tipoId, d.valores, { nome: nomeImpresso, idade }) };
+}
+
+async function imprimirDocumento() {
+    const f = await folhaDoDocumento();
+    if (!f) return;
+    PrintUtils.openPrintWindow(f.html, null);
+    const registro = registroDocumento({ tipoId: app.doc.tipoId, valores: app.doc.valores, paciente: { id: f.c ? f.c.id : '', name: f.nome }, local: escolherLocal(app.locais, app.localId) });
+    const id = `dc_${registro.emitida_em_ms}_${Math.random().toString(36).slice(2, 8)}`;
+    try { await registrarDocumento(app.user.uid, registro, id); app.docs = [{ id, ...registro }, ...app.docs]; Toast.success('Documento gravado no histórico.'); }
+    catch (e) { console.warn('[Documentos] histórico não gravado:', e); }
 }
 
 /** Pedidos de exames emitidos (laboratório e imagem), 10 por página. */
@@ -784,6 +843,7 @@ function desenhar() {
         receita: htmlReceita,
         atestado: htmlAtestado,
         exames: htmlExames,
+        documentos: htmlAbaDocumentos,
         calculadoras: htmlAbaCalculadoras,
         envios: htmlAbaEnvios,
         pacientes: htmlPacientes,
@@ -799,6 +859,8 @@ async function abrirAba(aba) {
     app.pag.recentes = 1;
     app.pag.atestados = 1;
     app.pag.exames = 1;
+    app.pag.docs = 1;
+    app.doc = null;
     app.pag.envios = 1;
     app.pag.calc = 1;
     app.calc = estadoCalcInicial();   // cada abertura começa limpa: nenhum paciente ou valor anterior fica
@@ -806,6 +868,7 @@ async function abrirAba(aba) {
     try {
         if (aba === 'calculadoras') { app.cfgClinica = await carregarConfigClinica(); app.revisoes = await carregarRevisoes(); if (app.aba === 'calculadoras' && !app.calc.id) desenhar(); }
         if (aba === 'atestado') { app.atestados = await listarAtestadosRecentes(app.user.uid, LIMITE_HISTORICO); if (app.aba === 'atestado') desenhar(); }
+        if (aba === 'documentos') { app.docs = await listarDocumentosRecentes(app.user.uid, LIMITE_HISTORICO); if (app.aba === 'documentos') desenhar(); }
         if (aba === 'exames') { app.exames = await listarExamesRecentes(app.user.uid, LIMITE_HISTORICO); if (app.aba === 'exames') desenhar(); }
         if (aba === 'envios') { await carregarEnvios(); }
         if (aba === 'receita') { app.recentes = await listarReceitasRecentes(app.user.uid, LIMITE_HISTORICO); if (app.aba === 'receita') desenhar(); }
@@ -966,6 +1029,44 @@ function ligar() {
     aprimorarCampoData(el('pc-birth'), { nascimento: true, mostrarIdade: true });
     ligarBuscaPaciente('ex-paciente');
     ligarBuscaPaciente('at-paciente');
+    // Documentos personalizados
+    document.querySelectorAll('[data-doc-novo]').forEach(b => b.addEventListener('click', () => {
+        app.doc = { tipoId: b.dataset.docNovo, valores: valoresPadrao(b.dataset.docNovo), nome: '' };
+        desenhar();
+    }));
+    if (app.doc) {
+        ligarBuscaPaciente('doc-paciente');
+        const lerCampos = () => {
+            const v = { ...app.doc.valores };
+            document.querySelectorAll('[data-doc-campo]').forEach(c => { v[c.dataset.docCampo] = c.type === 'checkbox' ? c.checked : c.value; });
+            const multi = {};
+            document.querySelectorAll('[data-doc-multi]').forEach(c => { (multi[c.dataset.docMulti] ||= []); if (c.checked) multi[c.dataset.docMulti].push(c.value); });
+            app.doc.valores = { ...v, ...multi };
+        };
+        document.querySelectorAll('[data-doc-campo],[data-doc-multi]').forEach(c => c.addEventListener('change', () => {
+            const mudouModelo = c.dataset.docCampo === 'modelo';
+            lerCampos();
+            if (mudouModelo) { app.doc.nome = el('doc-paciente').value; desenhar(); }   // os campos do outro modelo aparecem
+        }));
+        el('btn-doc-voltar')?.addEventListener('click', () => { app.doc = null; desenhar(); });
+        el('btn-doc-imprimir')?.addEventListener('click', () => { lerCampos(); imprimirDocumento(); });
+        el('btn-doc-copiar')?.addEventListener('click', async () => {
+            lerCampos();
+            const f = await folhaDoDocumento();
+            if (!f) return;
+            try { await navigator.clipboard.writeText(f.texto); Toast.success('Documento copiado em texto.'); }
+            catch { Toast.error('Não foi possível copiar. Selecione o texto e copie à mão.'); }
+        });
+    }
+    document.querySelectorAll('[data-copiar-doc]').forEach(b => b.addEventListener('click', async () => {
+        const r = app.docs.find(x => x.id === b.dataset.copiarDoc);
+        try { await navigator.clipboard.writeText(r?.texto || ''); Toast.success('Documento copiado em texto.'); }
+        catch { Toast.error('Não foi possível copiar. Selecione o texto e copie à mão.'); }
+    }));
+    document.querySelectorAll('[data-reimprimir-doc]').forEach(b => b.addEventListener('click', () => {
+        const r = app.docs.find(x => x.id === b.dataset.reimprimirDoc);
+        if (r && acharTipo(r.tipoId)) { app.doc = { tipoId: r.tipoId, valores: normalizarValores(r.tipoId, r.valores), nome: r.pacienteNome || '' }; desenhar(); }
+    }));
     el('btn-novo-atestado')?.addEventListener('click', async () => {
         const nome = el('at-paciente').value.trim();
         novoAtestado({ cadastrado: await acharCadastrado(nome), nome });
@@ -1215,7 +1316,7 @@ function reiniciarInatividade() {
     _tempoInativo = setTimeout(() => {
         tirarAvisoInatividade();
         if (!haAlgoAberto()) return;
-        app.busca = ''; app.buscaAplicada = ''; app.resultados = null; app.dup = null; app.revelar = false; app.pacienteSel = null; app.historico = []; app.atestadosPac = []; app.examesPac = []; app.enviosPac = []; app.envios = []; app.envStatus = {};
+        app.busca = ''; app.buscaAplicada = ''; app.resultados = null; app.dup = null; app.revelar = false; app.pacienteSel = null; app.historico = []; app.atestadosPac = []; app.examesPac = []; app.enviosPac = []; app.envios = []; app.envStatus = {}; app.doc = null; app.docs = [];
         if (app.aba === 'pacientes') { desenhar(); Toast.info('Busca encerrada por inatividade, para proteger os dados dos pacientes.', 6000); }
     }, app.inativoMs);
 }
