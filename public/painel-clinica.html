@@ -1,0 +1,37 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>RegexMed — Painel da clínica</title>
+    <style>
+        * { box-sizing: border-box; } html, body { height: 100%; margin: 0; }
+        body { font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; background: #0b1b3a; color: #fff; display: flex; flex-direction: column; }
+        .pn-topo { display: flex; justify-content: space-between; align-items: center; padding: 18px 36px; background: #0a2a66; }
+        .pn-marca { display: flex; align-items: center; gap: 14px; font-size: clamp(20px, 2.4vw, 34px); }
+        .pn-logo { width: 1.6em; height: 1.6em; border-radius: 12px; background: #1d4ed8; display: grid; place-items: center; }
+        .pn-hora { font-size: clamp(22px, 3vw, 44px); font-variant-numeric: tabular-nums; font-weight: 700; }
+        .pn-corpo { flex: 1; display: grid; grid-template-columns: 1.4fr 1fr; gap: 28px; padding: 28px 36px; min-height: 0; }
+        h2 { margin: 0 0 14px; font-size: clamp(18px, 2vw, 28px); text-transform: uppercase; letter-spacing: .12em; color: #93c5fd; }
+        h2 span { background: #1e3a8a; border-radius: 999px; padding: 2px 14px; margin-left: 8px; letter-spacing: 0; color: #fff; }
+        .pn-chamando, .pn-fila { background: #10264f; border-radius: 22px; padding: 28px; overflow: hidden; }
+        .pn-chamada { display: flex; justify-content: space-between; align-items: center; gap: 20px; padding: 22px 28px; margin-bottom: 14px; border-radius: 16px; background: #15803d; font-size: clamp(34px, 5.5vw, 84px); font-weight: 800; }
+        .pn-sala { font-size: .55em; font-weight: 700; background: rgba(0,0,0,.28); border-radius: 12px; padding: 6px 20px; white-space: nowrap; }
+        .pn-nova { animation: pisca 1s ease-in-out 6; background: #16a34a; }
+        @keyframes pisca { 50% { background: #facc15; color: #0b1b3a; } }
+        ol { list-style: none; margin: 0; padding: 0; } li { display: flex; align-items: center; gap: 16px; font-size: clamp(24px, 3.2vw, 48px); padding: 10px 0; border-bottom: 1px solid #1e3a8a; }
+        .pn-pos { width: 1.6em; height: 1.6em; border-radius: 50%; background: #1e3a8a; display: grid; place-items: center; font-size: .7em; font-weight: 700; flex: none; }
+        li i { font-size: .5em; color: #fbbf24; font-style: normal; border: 2px solid #fbbf24; border-radius: 8px; padding: 0 8px; }
+        .pn-vazio { font-size: clamp(22px, 2.6vw, 38px); color: #93c5fd; margin: 12px 0; } .pn-mais { font-size: clamp(18px, 2vw, 28px); color: #93c5fd; }
+        #pn-msg { padding: 60px; font-size: 28px; text-align: center; } #pn-som { position: fixed; right: 16px; bottom: 16px; background: #1d4ed8; color: #fff; border: 0; border-radius: 12px; padding: 12px 18px; font: inherit; font-size: 16px; cursor: pointer; }
+        .pn-nome { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } body { padding-bottom: 64px; }
+        @media (max-width: 900px) { .pn-chamada { font-size: 34px; } .pn-corpo { grid-template-columns: 1fr; } .pn-topo { padding: 14px 18px; } .pn-corpo { padding: 16px 18px; } }
+        @media (prefers-reduced-motion: reduce) { .pn-nova { animation: none; } }
+    </style>
+</head>
+<body>
+    <div id="pn-raiz"><p id="pn-msg">Carregando painel…</p></div>
+    <button id="pn-som" type="button" hidden>🔔 Ativar som da chamada</button>
+    <script type="module" src="src/painelClinicaApp.js"></script>
+</body>
+</html>

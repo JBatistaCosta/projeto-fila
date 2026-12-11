@@ -64,6 +64,7 @@ export function htmlAgenda({ dia, agendamentos = [], nomes = {}, salas = {}, ctx
             ${ehHoje(dia, hoje) ? '<b style="font-size:12px;color:#15803d">Hoje</b>' : '<button class="btn" id="ag-hoje">Ir para hoje</button>'}
         </div>
         ${rec ? `<div class="linhas"><button class="btn prim" id="ag-marcar">+ Marcar horário</button><button class="btn" id="ag-encaixe">+ Colocar na fila (sem marcação)</button></div>` : ''}
+        ${rec ? '<p class="ajuda" style="margin:6px 0 0"><a href="painel-clinica.html" target="_blank" rel="noopener">📺 Abrir painel de TV da sala de espera</a> (entre com uma conta da equipe na TV)</p>' : ''}
         ${bloqueios.length ? `<div style="margin:8px 0;padding:8px 10px;border:1px solid #fcd34d;background:#fffbeb;border-radius:8px;font-size:12px;color:#92400e"><b>Bloqueado neste dia:</b> ${bloqueios.map(esc).join(' · ')}</div>` : ''}
         ${ehHoje(dia, hoje) ? htmlSalasAgora({ salas: salasLista, agendamentos: todosAgendamentos || agendamentos, nomes }) : ''}
         ${htmlFila({ agendamentos, nomes, ctx, agoraMs })}
