@@ -776,6 +776,37 @@ await pg.locator('#doc-paciente').waitFor();
 assert.equal(await pg.inputValue('#doc-paciente'), 'Maria Souza');
 step('documentos: curva pressórica emitida, histórico com 2 e reimprimir reabre o formulário');
 await pg.evaluate(() => { window.__ultimoHtml = ''; window.__aberturas = []; });   // o passo do atestado espera uma impressão nova
+// Construtor de modelos próprios: criar, validar, usar, imprimir, duplicar, excluir
+await aba('Documentos');
+await pg.click('#btn-modelo-novo');
+await pg.click('#btn-mod-salvar');
+assert.ok((await pg.locator('.aviso').first().textContent()).includes('Dê um nome'));
+await pg.fill('#mod-nome', 'Declaração de comparecimento própria');
+await pg.fill('#mod-titulo', 'declaração de teste');
+await pg.click('#btn-mod-add');
+await pg.fill('[data-mod-rotulo]', 'Motivo da consulta');
+await pg.click('#btn-mod-add');
+await pg.locator('[data-mod-rotulo]').nth(1).fill('Retorno');
+await pg.locator('[data-mod-tipo]').nth(1).selectOption('sim');
+await pg.fill('#mod-corpo', 'Declaro que @{Nome do paciente} esteve em consulta por {{motivo_da_consulta}}. Retorno: {{retorno}}.');
+await pg.click('#btn-mod-salvar');
+await pg.waitForFunction(() => [...globalThis.__fs.keys()].some(k => k.startsWith('user_profiles/u1/modelos_documento/')));
+await pg.locator('[data-modelo-usar]').first().waitFor();
+await pg.click('[data-modelo-usar]');
+await pg.fill('#doc-paciente', 'Carlos Lima');
+await pg.fill('#doc-motivo_da_consulta', 'dor de cabeça');
+await pg.locator('#doc-retorno').evaluate(e => e.click());
+await pg.click('#btn-doc-imprimir');
+await pg.waitForFunction(() => /DECLARAÇÃO DE TESTE/.test(window.__ultimoHtml || ''));
+const htmlMod = await pg.evaluate(() => window.__ultimoHtml);
+assert.match(htmlMod, /CARLOS LIMA esteve em consulta por dor de cabeça\. Retorno: Sim\./);
+await pg.waitForFunction(() => [...globalThis.__fs.values()].some(v => v.tipoId === 'modelo' && v.modelo));
+step('documentos: modelo próprio criado, usado e impresso com os campos preenchidos; histórico guarda cópia do modelo');
+await pg.click('#btn-doc-voltar');
+await pg.click('[data-modelo-duplicar]');
+await pg.waitForFunction(() => [...globalThis.__fs.keys()].filter(k => k.startsWith('user_profiles/u1/modelos_documento/')).length === 2);
+step('documentos: duplicar modelo');
+await pg.evaluate(() => { window.__ultimoHtml = ''; window.__aberturas = []; });
 
 await aba('Atestado');
 await pg.fill('#at-paciente', 'José da Conceição');

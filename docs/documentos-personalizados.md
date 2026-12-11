@@ -11,11 +11,18 @@ Primeira entrega (dezembro/2026). No módulo Prescrição (médico sem unidade) 
 - Botões **Imprimir** e **Copiar texto**; nome do paciente é obrigatório. Cada impressão grava uma linha em `user_profiles/{uid}/documentos_emitidos` (valores do formulário + texto); a lista "Últimos documentos" é paginada (10 por página) e tem **Copiar texto** e **Reimprimir** (reabre o formulário com os mesmos valores).
 - Excluir um paciente apaga também os documentos dele. A tela some o formulário e a lista quando fecha por inatividade (10 minutos).
 
+## Construtor de modelos próprios ("Meus modelos")
+- Na aba Documentos, **+ Novo modelo**: o médico dá um nome, o título impresso, cria os **campos** (texto curto, texto longo, data, número, sim/não, lista de opções) e escreve o **texto** com `{{nome_do_campo}}` (valor do campo) e `@{Nome do paciente}`, `@{Idade}`, `@{CPF}`, `@{CNS}`, `@{Data de hoje}` (dados do paciente). Botões "↧ Inserir no texto" e "Inserir dado do paciente" colocam o código no cursor; **Ver prévia do texto** mostra o resultado.
+- O nome interno do campo nasce do nome (`Motivo da consulta` → `{{motivo_da_consulta}}`) e fica fixo depois de inserido no texto. Salvar valida: nome, título, texto, campos com nome, listas com 2+ opções, `{{campo}}` inexistente e `@{variável}` desconhecida.
+- **Usar** abre o formulário (paciente + campos; data pelo componente `CampoData`); campo vazio sai como linha `__________` para escrever à mão. Imprimir/Copiar texto/histórico/Reimprimir iguais aos das curvas; o histórico guarda uma **cópia do modelo** (`modelo` em `documentos_emitidos`, `tipoId: 'modelo'`), então reimprimir sai igual mesmo se o modelo mudar depois.
+- Editar, duplicar (nome "(cópia)") e excluir (SweetAlert2; o histórico fica). Lista paginada. Modelos em `user_profiles/{uid}/modelos_documento` (**publicar as regras**).
+- Código: `utils/modelosDocumento.js` (+ teste), `ui/DocumentosView.js` (`htmlEditorModelo`, `htmlFormularioModelo`, `htmlLinhasModelos`), `prescricaoApp.js` (`ligarModelosDocumento`, `lerEditorModelo`).
+- Fora desta etapa: exportar/importar modelos em JSON, modelos já prontos, enviar ao paciente, usar na clínica.
+
 ## Decisões e limites
 - **Cada curva é um documento e uma folha própria** (impressão separada, histórico separado).
 - **Só estrutura**: a folha sai em branco. Nenhum valor de referência, meta ou interpretação (conteúdo clínico é decisão do João). O teste `documentosPersonalizados.test.mjs` garante que o HTML não traz esses números.
 - Não há "enviar ao paciente" ainda: o envio digital aceita só receita, atestado, exame e esquema (`functions/envioLinks.js`, `TIPOS`); acrescentar um tipo "documento" exige mexer nas Functions.
-- Sem editor livre de modelos e sem campos personalizados criados pelo médico ainda (próxima etapa, ver abaixo).
 
 ## Código
 - `public/src/utils/documentosPersonalizados.js` (dados dos tipos, validação, grade, HTML, texto e registro; sem Firebase) + teste.
@@ -25,6 +32,6 @@ Primeira entrega (dezembro/2026). No módulo Prescrição (médico sem unidade) 
 - Para criar um tipo novo: acrescentar a entrada em `TIPOS_DOCUMENTO` e a sua grade em `montarGrade`, com testes.
 
 ## Próximas etapas (a combinar com o João)
-1. Construtor de modelos próprios: o médico cria um documento com campos (texto, data, número, sim/não, lista) e variáveis do paciente, salvo em `user_profiles/{uid}/modelos_documento`.
+1. Exportar/importar modelos e modelos iniciais.
 2. Envio ao paciente (link seguro) e documentos do paciente na ficha (aba Pacientes).
 3. Uso na clínica particular.
