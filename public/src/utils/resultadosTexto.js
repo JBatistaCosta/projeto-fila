@@ -1,0 +1,303 @@
+// Leitor de texto corrido de prontuário ("HB 13,2 G/DL | HT 40% | TSH 2,1 ...") para a aba Resultados.
+// Função pura: devolve coletas lidas + avisos + textos ignorados; NADA é gravado (tudo passa por prévia editável).
+// Só reconhece siglas/nomes do catálogo (data/examesResultado.js); o que não reconhece vira "exame livre" com aviso, nunca chute.
+// Comentários interpretativos ("SUGESTIVO DE SEPSE...") nunca viram resultado. Docs: docs/resultados-laboratoriais-plano.md.
+import { EXAMES_RESULTADO, acharExame } from '../data/examesResultado.js';
+import { normalizar } from './buscaExames.js';
+import { lerNumero } from './resultadosLab.js';
+
+const norm = (s) => normalizar(s).replace(/\s+/g, ' ').trim();
+
+// Nomes que aparecem em prontuário e não estão no catálogo como sigla.
+const ALIAS = { 'tipagem sanguinea': 'tipagem', 'tipagem sanguinea abo rh': 'tipagem', 'relacao pao2/fio2': 'pf', 'glicemia de jejum': 'glicemia', 'hemoglobina glicada': 'hba1c', 'hemacias': 'hm', 'leucocitos': 'leuco', 'plaquetas': 'plaq', 'hematocrito': 'ht', 'hemoglobina': 'hb', 'ferro serico': 'ferro', 'tsh ultrassensivel': 'tsh', 'cpk': 'ck', 'ck total': 'ck', 'potassio serico': 'k', 'sodio serico': 'na' };
+// Em contexto de urina (EAS / sumário de urina) os mesmos nomes são do exame de urina.
+const ALIAS_URINA = { 'densidade': 'urina-densidade', 'ph': 'urina-ph', 'leucocitos': 'urina-leuco', 'hemacias': 'urina-hemacias', 'nitrito': 'urina-nitrito', 'proteinas': 'urina-proteina', 'proteina': 'urina-proteina' };
+const SUB_ALIAS = { ttpa: { rel: 'ttpa-rel', relacao: 'ttpa-rel' } };
+const SEM_MILHAR = new Set(['urina-densidade']);   // 1.025 é densidade, não mil e vinte e cinco
+const QUAL = /^(nao reagente|reagente|positivo|positiva|negativo|negativa|nao detectavel|detectavel|ausente|presente|normal|inalterad[oa]|sem alteracoes|indeterminado)\b/;
+
+const INDICE = new Map();
+for (const e of EXAMES_RESULTADO) {
+    INDICE.set(norm(e.nome), e.id);
+    for (const sg of e.siglas) if (!INDICE.has(norm(sg))) INDICE.set(norm(sg), e.id);
+}
+for (const [k, v] of Object.entries(ALIAS)) INDICE.set(k, v);
+
+const UNID = new Map();
+const guardarUnidade = (u) => UNID.set(chaveUnidade(u), u);
+function chaveUnidade(u) { return String(u).toLowerCase().replace(/\s+/g, '').replace(/³/g, '3').replace(/²/g, '2').replace(/µ/g, 'u').replace(/μ/g, 'u'); }
+EXAMES_RESULTADO.forEach((e) => e.unidades.forEach(guardarUnidade));
+['%', 'mmhg', 'mEq/L', 'g/dL', 'mg/dL', 'mg/L', 'U/L', 'mmol/L'].forEach(guardarUnidade);
+Object.entries({ 'p/c': '/campo', 'pc': '/campo', 'mm3': '/mm³', '/mm3': '/mm³', 'mm³': '/mm³', 'seg': 'seg', 's': 'seg' }).forEach(([k, v]) => UNID.set(k, v));
+UNID.set('mmhg', 'mmHg');
+const canonUnidade = (u) => UNID.get(chaveUnidade(u)) || '';
+
+/** Procura o maior prefixo de palavras que seja um exame; devolve { id, resto } ou null. */
+function achar(texto, urina = false) {
+    const palavras = texto.trim().split(/\s+/);
+    for (let k = Math.min(palavras.length, 6); k >= 1; k--) {
+        const chave = norm(palavras.slice(0, k).join(' ').replace(/[:=]+$/, ''));
+        const id = (urina && ALIAS_URINA[chave]) || INDICE.get(chave);
+        if (id) return { id, resto: palavras.slice(k).join(' ') };
+    }
+    return null;
+}
+
+const maiusculaInicial = (t) => { const s = String(t).trim().toLowerCase(); return s.charAt(0).toUpperCase() + s.slice(1); };
+const limparFim = (t) => String(t).trim().replace(/[.;,\s]+$/, '');
+const hojeISO = () => new Date().toLocaleDateString('en-CA', { timeZone: 'America/Sao_Paulo' });
+
+function dataISO(d, m, a, anoPadrao, avisos) {
+    let ano = a ? Number(a) : anoPadrao;
+    if (a && a.length === 2) ano = 2000 + Number(a);
+    const dia = Number(d), mes = Number(m);
+    const dt = new Date(Date.UTC(ano, mes - 1, dia));
+    if (!(mes >= 1 && mes <= 12) || dt.getUTCDate() !== dia) { avisos.push(`Data inválida ignorada: ${d}/${m}${a ? '/' + a : ''}.`); return ''; }
+    if (!a) avisos.push(`Data ${String(dia).padStart(2, '0')}/${String(mes).padStart(2, '0')} sem ano: assumi ${ano}. Confira.`);
+    return `${ano}-${String(mes).padStart(2, '0')}-${String(dia).padStart(2, '0')}`;
+}
+
+const itemBase = (id, nomeLivre = '') => { const e = acharExame(id); return { exameId: e ? e.id : '', nome: e ? e.nome : nomeLivre, valor: null, sinal: '', texto: '', unidade: '', unidadeAssumida: false, tempoH: null, livre: !e, aviso: '' }; };
+
+function aplicarUnidade(it, tipada) {
+    const e = acharExame(it.exameId);
+    const c = tipada ? canonUnidade(tipada) || tipada : '';
+    if (c) { it.unidade = c; return; }
+    if (e?.unidades[0]) { it.unidade = e.unidades[0]; it.unidadeAssumida = true; }
+}
+
+/** Lê "valor [unidade]" de `resto` para dentro do item. Devolve o que sobrou (texto ignorado). */
+function lerValor(it, resto, avisos) {
+    let r = limparFim(resto.replace(/^[:=\s]+/, ''));
+    const e = acharExame(it.exameId);
+    const tipo = e?.tipo || 'livre';
+    if (!r) return null;
+    if (tipo === 'qual' || tipo === 'texto') { it.texto = maiusculaInicial(r); return ''; }
+    // palavra(s) entre o nome e o número ("LACTATO ARTERIAL 3,4"): qualificador do exame, não resultado
+    const q = r.match(/^((?:[A-Za-zÀ-ú]+\s+){1,3})([<>]?=?\s*[+-]?\d[\d.,]*.*)$/);
+    if (q && tipo === 'num' && !QUAL.test(norm(q[1]))) { r = q[2]; it.qualificador = q[1].trim(); }
+    const m = r.match(/^([<>]=?)?\s*([+-]?\d[\d.,]*)/);
+    if (!m) {
+        if (QUAL.test(norm(r)) || tipo === 'livre' || e) { it.texto = maiusculaInicial(r); return ''; }
+        return null;
+    }
+    let tok = limparFim(m[2]);
+    let n;
+    if (SEM_MILHAR.has(it.exameId) && /^\d\.\d{3}$/.test(tok)) n = { valor: Number(tok), sinal: '' };
+    else n = lerNumero(tok);
+    if (!n) { avisos.push(`${it.nome}: não entendi o número "${tok}".`); it.texto = r; return ''; }
+    it.valor = n.valor; it.sinal = m[1] ? (m[1][0]) : n.sinal;
+    const depois = r.slice(m[0].length).trim();
+    const [un, ...sobra] = depois.split(/\s+/);
+    aplicarUnidade(it, un || '');
+    return sobra.join(' ');
+}
+
+/** Itens de uma anotação entre parênteses depois do valor: subexames ("BAST 0% / SEG 79% [7.639]") ou comentário (ignorado). */
+function lerParenteses(conteudo, pai, ctx, saida, ignorados, avisos) {
+    const antes = saida.length, sobras = [];
+    const partesComentario = conteudo.split(/\s[—–]\s/);
+    if (partesComentario.length > 1) sobras.push(partesComentario.slice(1).join(' — ').trim());
+    for (const parte of partesComentario[0].split('/')) {
+        const p = limparFim(parte);
+        if (!p) continue;
+        const ab = p.match(/\[\s*([\d.,]+)\s*\]/);
+        const semAbs = p.replace(/\[[^\]]*\]/, '').trim();
+        const a = achar(semAbs, ctx.urina);
+        const alias = a ? null : (SUB_ALIAS[pai] || {})[norm(semAbs.split(/\s+/)[0])];
+        const id = a ? a.id : alias;
+        const resto = a ? a.resto : semAbs.split(/\s+/).slice(1).join(' ');
+        if (!id || !/\d/.test(resto)) { sobras.push(p); continue; }
+        const it = itemBase(id);
+        const sobra = lerValor(it, resto, avisos);
+        if (it.valor == null && !it.texto) { sobras.push(p); continue; }
+        if (sobra) sobras.push(sobra);
+        saida.push(it);
+        if (ab && acharExame(id)?.unidades.includes('/mm³')) { const abs = itemBase(id); const n = lerNumero(ab[1]); if (n) { abs.valor = n.valor; abs.unidade = '/mm³'; saida.push(abs); } }
+    }
+    // nada foi lido: o parêntese inteiro é comentário (uma só linha na lista de ignorados)
+    if (saida.length === antes) ignorados.push(conteudo.trim());
+    else ignorados.push(...sobras);
+}
+
+/** Um trecho "NOME valor unidade (…)" → itens. */
+function lerSegmento(seg, ctx, saida, ignorados, avisos) {
+    let t = limparFim(seg.replace(/\s+/g, ' ')).replace(/^[-*•\s]+/, '');
+    if (!t) return;
+    // Toxoplasmose IgG REAGENTE / IgM NÃO REAGENTE → dois exames
+    const dupla = t.match(/^(.+?)\s+IG[GM]\s+(.+?)\s*\/\s*IG[GM]\s+(.+)$/i);
+    if (dupla) {
+        const ordem = [...t.matchAll(/IG([GM])/gi)].map((x) => x[1].toUpperCase());
+        lerSegmento(`${dupla[1]} IG${ordem[0]} ${dupla[2]}`, ctx, saida, ignorados, avisos);
+        lerSegmento(`${dupla[1]} IG${ordem[1]} ${dupla[3]}`, ctx, saida, ignorados, avisos);
+        return;
+    }
+    // "em 05/12/2026" no fim do trecho: data só deste resultado
+    let dataItem = '';
+    const em = t.match(/\s+em\s+(\d{1,2})\/(\d{1,2})(?:\/(\d{2,4}))?\s*$/i);
+    if (em) { dataItem = dataISO(em[1], em[2], em[3], ctx.ano, avisos); t = t.slice(0, em.index).trim(); }
+    const antes = saida.length;
+    // série no tempo: NOME (0H) 48 -> (3H) 612
+    const horas = [...t.matchAll(/\(\s*(\d+(?:[.,]\d+)?)\s*h\s*\)\s*([<>]?[+-]?\d[\d.,]*)/gi)];
+    if (horas.length) {
+        const nome = t.slice(0, horas[0].index).trim();
+        const a = achar(nome, ctx.urina);
+        if (!a) { ignorados.push(t); return; }
+        const ultimo = horas[horas.length - 1];
+        const un = t.slice(ultimo.index + ultimo[0].length).trim().split(/\s+/)[0] || '';
+        for (const h of horas) {
+            const it = itemBase(a.id); it.tempoH = Number(h[1].replace(',', '.'));
+            const n = lerNumero(h[2]);
+            if (!n) continue;
+            it.valor = n.valor; it.sinal = n.sinal; aplicarUnidade(it, un);
+            saida.push(it);
+        }
+    } else {
+        // parênteses ANTES do valor são qualificadores ("LDL (CALCULADO) 136")
+        for (;;) {
+            const p = t.match(/\(([^()]*)\)/);
+            if (!p) break;
+            const cabeca = t.slice(0, p.index);
+            const a = achar(cabeca, ctx.urina);
+            const antesDoValor = !/\d/.test(a ? a.resto : cabeca.replace(/^\S+\s*/, '')) && /\d/.test(t.slice(p.index + p[0].length));
+            if (!antesDoValor) break;
+            ignorados.push(p[1].trim());
+            t = (cabeca + t.slice(p.index + p[0].length)).replace(/\s+/g, ' ').trim();
+        }
+        const grupos = [...t.matchAll(/\(([^()]*)\)/g)].map((x) => x[1]);
+        const colchetes = t.match(/\[\s*([\d.,]+)\s*\]/);
+        const principal = t.replace(/\([^()]*\)/g, ' ').replace(/\[[^\]]*\]/g, ' ').replace(/\s+/g, ' ').trim();
+        const a = achar(principal, ctx.urina);
+        let it;
+        let resto;
+        if (a) { it = itemBase(a.id); resto = a.resto; }
+        else {
+            const ps = principal.split(/\s+/);
+            const iNum = ps.findIndex((w) => /^[<>]?[+-]?\d/.test(w));
+            if (iNum > 0) { it = itemBase('', ps.slice(0, iNum).join(' ')); resto = ps.slice(iNum).join(' '); }
+            else if (ps.length >= 2) { it = itemBase('', ps.slice(0, -1).join(' ')); resto = ps[ps.length - 1]; }
+            else { ignorados.push(seg.trim()); return; }
+            it.nome = maiusculaInicial(it.nome);
+            it.aviso = 'Exame não reconhecido: entra como exame livre. Confira.';
+            avisos.push(`"${it.nome}" não está no catálogo: entrou como exame livre.`);
+        }
+        const sobra = lerValor(it, resto, avisos);
+        if (sobra === null || (it.valor == null && !it.texto)) { ignorados.push(seg.trim()); return; }
+        if (sobra) ignorados.push(sobra);
+        if (it.qualificador) { ignorados.push(`${it.qualificador} (de ${it.nome})`); delete it.qualificador; }
+        saida.push(it);
+        if (colchetes && it.exameId && acharExame(it.exameId).unidades.includes('/mm³') && it.unidade !== '/mm³') { const abs = itemBase(it.exameId); const n = lerNumero(colchetes[1]); if (n) { abs.valor = n.valor; abs.unidade = '/mm³'; saida.push(abs); } }
+        for (const g of grupos) lerParenteses(g, it.exameId, ctx, saida, ignorados, avisos);
+    }
+    if (dataItem !== '') saida.slice(antes).forEach((i) => { i.dataPropria = dataItem; });
+}
+
+/** Divide por | e ; fora de parênteses/colchetes; e por vírgula seguida de espaço+letra. */
+function dividir(corpo) {
+    const partes = []; let prof = 0, atual = '';
+    for (let i = 0; i < corpo.length; i++) {
+        const c = corpo[i];
+        if (c === '(' || c === '[') prof++;
+        if (c === ')' || c === ']') prof = Math.max(0, prof - 1);
+        if (!prof && (c === '|' || c === ';')) { partes.push(atual); atual = ''; continue; }
+        if (!prof && c === ',' && /^\s+[A-Za-zÀ-ú]/.test(corpo.slice(i + 1))) { partes.push(atual); atual = ''; continue; }
+        atual += c;
+    }
+    partes.push(atual);
+    return partes.map((p) => p.trim()).filter(Boolean);
+}
+
+const PALAVRA_QUAL = new Set(['reagente', 'positivo', 'positiva', 'negativo', 'negativa', 'presente', 'ausente', 'normal', 'detectavel']);
+
+/** Palavras separadas por espaço, sem partir o que está entre parênteses ou colchetes. */
+function palavras(texto) {
+    const saida = []; let prof = 0, atual = '';
+    for (const c of texto) {
+        if (c === '(' || c === '[') prof++;
+        if (c === ')' || c === ']') prof = Math.max(0, prof - 1);
+        if (!prof && /\s/.test(c)) { if (atual) saida.push(atual); atual = ''; continue; }
+        atual += c;
+    }
+    if (atual) saida.push(atual);
+    return saida;
+}
+
+/** Digitação sem separador ("hb 13,2 tsh 2,1 pcr 29,5 mg/dl"): corta antes de cada exame que vem depois de um resultado. */
+function dividirPorExame(parte, urina) {
+    const ps = palavras(parte);
+    const cortes = [0];
+    let viu = false;
+    for (let i = 0; i < ps.length; i++) {
+        if (i > cortes[cortes.length - 1] && viu) {
+            const a = achar(ps.slice(i).join(' '), urina);
+            if (a) {
+                const usadas = a.resto ? ps.length - palavras(a.resto).length : ps.length;
+                let comValor = false;
+                for (let j = usadas; j < Math.min(ps.length, usadas + 4); j++) {
+                    if (/^[<>]?[+-]?\d/.test(ps[j]) || PALAVRA_QUAL.has(norm(ps[j]))) { comValor = true; break; }
+                    if (achar(ps.slice(j).join(' '), urina)) break;   // outro exame vem antes de qualquer valor: este nome era só uma unidade parecida
+                }
+                if (comValor) { cortes.push(i); viu = false; i = usadas - 1; continue; }
+            }
+        }
+        if (i > cortes[cortes.length - 1] && (/^[<>]?[+-]?\d/.test(ps[i]) || PALAVRA_QUAL.has(norm(ps[i])))) viu = true;
+    }
+    return cortes.map((c, k) => ps.slice(c, cortes[k + 1] ?? ps.length).join(' '));
+}
+
+const RX_DATA_PAREN = /\(\s*(\d{1,2})\/(\d{1,2})(?:\/(\d{2,4}))?\s*(?:[-–]\s*(\d{1,2}:\d{2}))?\s*\)/;
+
+/**
+ * @returns {{ coletas: Array<{data:string, observacao:string, itens:Array}>, avisos: string[], ignorados: string[] }}
+ */
+export function lerTextoResultados(texto, { hoje = hojeISO() } = {}) {
+    const avisos = [], ignorados = [];
+    const limpo = String(texto || '').replace(/&gt;/g, '>').replace(/&lt;/g, '<').replace(/&amp;/g, '&').replace(/-+>|→/g, ' ').replace(/```/g, '\n').replace(/\r/g, '');
+    const completas = [...limpo.matchAll(/\b(\d{1,2})\/(\d{1,2})\/(\d{4})\b/g)].map((m) => Number(m[3]));
+    const ano = completas.length ? Math.max(...completas) : Number(hoje.slice(0, 4));
+    const coletas = new Map();
+    const pegar = (data) => { if (!coletas.has(data)) coletas.set(data, { data, observacao: '', itens: [] }); return coletas.get(data); };
+    let dataAtual = null;
+    let sentinela = false;
+
+    for (const bruto of limpo.split('\n')) {
+        let linha = bruto.trim().replace(/^(\d+[.)]\s+|[-*•]\s+)+/, '');
+        if (!linha) continue;
+        const ctx = { ano, urina: false };
+        let obs = '';
+        let corpo = linha;
+        // cabeça: tudo antes do primeiro ":" que não seja de hora (08:15)
+        const dois = linha.search(/:(?=\s|$)/);
+        const inicioData = linha.match(/^(\d{1,2})\/(\d{1,2})\/(\d{2,4})\s*[-:–]\s*/);
+        if (inicioData) { dataAtual = dataISO(inicioData[1], inicioData[2], inicioData[3], ano, avisos); corpo = linha.slice(inicioData[0].length); }
+        else if (dois >= 0) {
+            const cabeca = linha.slice(0, dois);
+            corpo = linha.slice(dois + 1).trim();
+            const d = cabeca.match(RX_DATA_PAREN);
+            const dCompleta = cabeca.match(/\b(\d{1,2})\/(\d{1,2})\/(\d{4})\b/);
+            if (d) dataAtual = dataISO(d[1], d[2], d[3], ano, avisos);
+            else if (dCompleta) dataAtual = dataISO(dCompleta[1], dCompleta[2], dCompleta[3], ano, avisos);
+            const outros = [...cabeca.matchAll(/\(([^()]*)\)/g)].map((x) => x[1].trim()).filter((x) => x.length > 3 && /[A-Za-zÀ-ú]/.test(x) && !/^\d{1,2}\/\d{1,2}/.test(x));
+            obs = outros.join(' · ');
+            ctx.urina = /\b(eas|urina|sumario)\b/.test(norm(cabeca));
+            if (!corpo) { if (obs && dataAtual !== null) pegar(dataAtual).observacao = [pegar(dataAtual).observacao, obs].filter(Boolean).join(' · '); continue; }
+        } else {
+            // sem ":" e sem número de exame: título de bloco
+            if (!/\d/.test(linha) || !achar(linha.replace(/\(.*$/, '').trim(), false)) { if (!/\d/.test(linha) || !dividir(linha).some((s) => achar(s))) { ignorados.push(linha); continue; } }
+        }
+        const alvo = [];
+        for (const seg of dividir(corpo).flatMap((x) => dividirPorExame(x, ctx.urina))) lerSegmento(seg, ctx, alvo, ignorados, avisos);
+        if (!alvo.length) { if (corpo) ignorados.push(corpo); continue; }
+        if (dataAtual === null && !sentinela) { sentinela = true; avisos.push('O texto não traz a data da coleta: informe a data na prévia.'); }
+        for (const it of alvo) {
+            const dia = it.dataPropria !== undefined ? it.dataPropria : (dataAtual ?? '');
+            delete it.dataPropria;
+            const c = pegar(dia);
+            c.itens.push(it);
+            if (obs && !c.observacao.includes(obs)) c.observacao = [c.observacao, obs].filter(Boolean).join(' · ');
+        }
+    }
+    const lista = [...coletas.values()].filter((c) => c.itens.length).sort((a, b) => (a.data || '9999').localeCompare(b.data || '9999'));
+    if (!lista.length && String(texto || '').trim()) avisos.push('Não encontrei nenhum exame reconhecido neste texto.');
+    return { coletas: lista, avisos: [...new Set(avisos)], ignorados: ignorados.map((x) => x.trim()).filter(Boolean) };
+}

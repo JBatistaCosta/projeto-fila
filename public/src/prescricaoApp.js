@@ -42,7 +42,8 @@ import { TIPOS_DADO, SITUACOES, sincronizarDadosClinicos, registrarDado, mudarSi
 import { perguntar, avisarErro } from './ui/dialogos.js';
 import { htmlAbaResultados, htmlSugestoes } from './ui/ResultadosView.js';
 import { textoColeta, validarColeta, buscarExamesResultado } from './utils/resultadosLab.js';
-import { formVazio, formDeColeta, adicionarItem, adicionarPainel, removerItem, coletaDoForm } from './utils/resultadosForm.js';
+import { formVazio, formDeColeta, adicionarItem, adicionarPainel, removerItem, coletaDoForm, aplicarTextoNoForm, itemDeLeitura } from './utils/resultadosForm.js';
+import { lerTextoResultados } from './utils/resultadosTexto.js';
 import { carregarConfigClinica } from './services/configClinicaService.js';
 import { carregarRevisoes } from './services/revisaoCalculadorasService.js';
 import { ligarCamposNumericos } from './ui/padroesCampos.js';
@@ -981,7 +982,7 @@ async function guardarUsoContinuo(ref) {
 
 
 // ----- Aba Resultados (resultados laboratoriais; docs/resultados-laboratoriais-plano.md) -----
-function resVazio() { return { pacienteId: '', nome: '', paciente: {}, coletas: [], form: null, linhaSel: '', carregando: false }; }
+function resVazio() { return { pacienteId: '', nome: '', paciente: {}, coletas: [], form: null, importar: null, linhaSel: '', carregando: false }; }
 const hojeISOres = () => new Date().toLocaleDateString('en-CA', { timeZone: 'America/Sao_Paulo' });
 
 async function escolherPacienteResultados(p) {
@@ -1008,6 +1009,8 @@ function ligarResultados() {
         vinculadoA: r.pacienteId ? r.nome : null,
     });
     el('btn-res-nova')?.addEventListener('click', () => { app.res.form = formVazio(hojeISOres()); desenhar(); });
+    el('btn-res-importar')?.addEventListener('click', () => { app.res.importar = { texto: '', coletas: null, avisos: [], ignorados: [] }; desenhar(); el('imp-texto')?.focus(); });
+    ligarImportacaoTexto();
     document.querySelectorAll('[data-res-grafico]').forEach(b => b.addEventListener('click', () => { app.res.linhaSel = b.dataset.resGrafico; desenhar(); }));
     document.querySelectorAll('[data-res-copiar]').forEach(b => b.addEventListener('click', async () => {
         const c = app.res.coletas.find(x => x.id === b.dataset.resCopiar);
@@ -1037,6 +1040,19 @@ function ligarResultados() {
         if (['refMin', 'refMax', 'tempoH'].includes(campoF)) { const limpo = inp.value.replace(/[^0-9.,-]/g, ''); if (limpo !== inp.value) inp.value = limpo; }
         it[campoF] = inp.value;
     }));
+    el('res-barra').addEventListener('keydown', (e) => {
+        if (e.key !== 'Enter' || e.shiftKey) return;
+        e.preventDefault();
+        const texto = e.target.value.trim();
+        if (!texto) return;
+        const r = aplicarTextoNoForm(f, texto);
+        if (r.bloqueado) { Toast.info(r.bloqueado, 7000); return; }
+        desenhar();
+        const aviso = el('res-barra-aviso');
+        const partes = [`${r.novos} novo(s), ${r.atualizados} atualizado(s).`, ...r.avisos, ...(r.ignorados.length ? [`Não virou resultado: ${r.ignorados.slice(0, 4).join('; ')}${r.ignorados.length > 4 ? '…' : ''}`] : [])];
+        if (aviso) aviso.textContent = r.novos + r.atualizados ? partes.join(' ') : 'Não reconheci nenhum exame nesse texto.';
+        el('res-barra')?.focus();
+    });
     const sug = el('res-sug');
     const busca = el('res-busca');
     const ligarSug = () => {
@@ -1088,6 +1104,49 @@ function ligarResultados() {
             app.res.form = null; app.pag.resCol = 1; desenhar();
             Toast.success('Coleta salva.');
         } catch (e) { console.warn('[Resultados] coleta não gravada:', e); Toast.error('Não foi possível salvar a coleta.'); }
+    });
+}
+
+
+/** Importar texto: ler → prévia editável → importar (uma coleta por data). Nada é gravado antes de confirmar. */
+function ligarImportacaoTexto() {
+    const imp = app.res.importar;
+    if (!imp) return;
+    el('imp-texto')?.addEventListener('input', (e) => { imp.texto = e.target.value; });
+    el('btn-imp-voltar')?.addEventListener('click', () => { app.res.importar = null; desenhar(); });
+    el('btn-imp-cancelar')?.addEventListener('click', () => { app.res.importar = null; desenhar(); });
+    el('btn-imp-ler')?.addEventListener('click', () => {
+        imp.texto = el('imp-texto').value;
+        const r = lerTextoResultados(imp.texto);
+        imp.coletas = r.coletas.map(c => ({ data: c.data, observacao: c.observacao, incluir: true, itens: c.itens.map(i => ({ ...itemDeLeitura(i), incluir: true })) }));
+        imp.avisos = r.avisos; imp.ignorados = r.ignorados;
+        desenhar();
+    });
+    (imp.coletas || []).forEach((_, ci) => aprimorarCampoData(el(`imp-data-${ci}`)));
+    document.querySelectorAll('[data-imp-c]').forEach(inp => {
+        const ci = Number(inp.dataset.impC), ii = inp.dataset.impI, campoF = inp.dataset.impF;
+        const alvo = () => (ii === undefined ? imp.coletas[ci] : imp.coletas[ci].itens[Number(ii)]);
+        if (campoF === 'incluir') inp.addEventListener('change', () => { alvo().incluir = inp.checked; desenhar(); });
+        else if (campoF === 'data') inp.addEventListener('change', () => { alvo().data = inp.value; desenhar(); });
+        else inp.addEventListener('input', () => { alvo()[campoF] = inp.value; if (campoF === 'unidade') alvo().assumida = false; });
+    });
+    el('btn-imp-confirmar')?.addEventListener('click', async () => {
+        const invalida = primeiraDataInvalida(); if (invalida) return Toast.error(invalida);
+        const hoje = hojeISOres();
+        const prontas = [];
+        for (const c of imp.coletas.filter(x => x.incluir)) {
+            const coleta = coletaDoForm({ data: c.data, laboratorio: '', observacao: c.observacao, origem: 'texto', itens: c.itens.filter(i => i.incluir) });
+            const erros = validarColeta(coleta, hoje);
+            if (erros.length) return Toast.error(`${c.data ? c.data.split('-').reverse().join('/') : 'Coleta sem data'}: ${erros[0]}`);
+            prontas.push(coleta);
+        }
+        if (!prontas.length) return;
+        try {
+            for (const coleta of prontas) await salvarColeta(app.user.uid, app.res.pacienteId, coleta, '');
+            app.res.coletas = await listarColetas(app.user.uid, app.res.pacienteId);
+            app.res.importar = null; app.pag.resCol = 1; desenhar();
+            Toast.success(`${prontas.length} coleta(s) importada(s).`);
+        } catch (e) { console.warn('[Resultados] importação falhou:', e); Toast.error('Não foi possível importar. Nada ou só parte foi gravado: confira a lista de coletas.'); }
     });
 }
 
