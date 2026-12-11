@@ -228,6 +228,25 @@ export async function registrarDocumento(uid, registro, id) {
     await setDoc(doc(documentosRef(uid), id), { ...registro, criado_em: serverTimestamp() }, { merge: true });
 }
 
+// --- Modelos de documento criados pelo médico (user_profiles/{uid}/modelos_documento) ---
+const modelosDocumentoRef = (uid) => collection(db, 'user_profiles', uid, 'modelos_documento');
+
+export async function listarModelosDocumento(uid) {
+    const snap = await getDocs(modelosDocumentoRef(uid));
+    return snap.docs.map(d => ({ id: d.id, ...d.data() })).sort((a, b) => String(a.nome || '').localeCompare(String(b.nome || ''), 'pt-BR'));
+}
+
+/** Grava um modelo novo (devolve o id) ou, com `id`, substitui o existente. */
+export async function salvarModeloDocumento(uid, modelo, id = null) {
+    if (id) { await setDoc(doc(db, 'user_profiles', uid, 'modelos_documento', id), { ...modelo, atualizado_em: serverTimestamp() }, { merge: true }); return id; }
+    const r = await addDoc(modelosDocumentoRef(uid), { ...modelo, criado_em: serverTimestamp() });
+    return r.id;
+}
+
+export async function excluirModeloDocumento(uid, id) {
+    await deleteDoc(doc(db, 'user_profiles', uid, 'modelos_documento', id));
+}
+
 /** Últimos documentos personalizados emitidos, de qualquer paciente. */
 export async function listarDocumentosRecentes(uid, quantas = 10) {
     const snap = await getDocs(query(documentosRef(uid), orderBy('emitida_em_ms', 'desc'), limit(quantas)));
