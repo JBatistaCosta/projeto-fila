@@ -1,0 +1,54 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { htmlAbaResultados, htmlTabela, htmlGrafico, htmlFormulario, htmlSugestoes } from './ResultadosView.js';
+import { montarTabela } from '../utils/resultadosLab.js';
+import { formVazio, adicionarPainel } from '../utils/resultadosForm.js';
+
+const coletas = Array.from({ length: 8 }, (_, i) => ({ id: `c${i}`, data: `2026-0${i + 1}-10`, criado_em_ms: i, itens: [{ exameId: 'hb', valor: 10 + i, unidade: 'g/dL', refMin: 12, refMax: 16 }, { exameId: 'hiv', texto: 'não reagente' }] }));
+
+test('sem paciente só mostra a busca', () => {
+    const h = htmlAbaResultados({ nome: '', pacienteId: '', coletas: [] });
+    assert.match(h, /id="res-paciente"/);
+    assert.ok(!h.includes('btn-res-nova'));
+});
+
+test('tabela: 6 colunas por página, abre na mais recente, marca fora da referência com texto', () => {
+    const t = montarTabela(coletas);
+    const h = htmlTabela(t, {});
+    assert.equal((h.match(/<th style="text-align:right/g) || []).length, 6);
+    assert.match(h, /10\/08\/2026/);
+    assert.ok(!h.includes('10/01/2026'));
+    assert.match(h, /data-pag="resCol:2"/);
+    assert.match(h, /aria-label="acima da referência"/);
+    const h1 = htmlTabela(t, { col: 2 });
+    assert.match(h1, /10\/01\/2026/);
+    assert.match(h1, /aria-label="abaixo da referência"/);
+});
+
+test('tabela vazia', () => {
+    assert.match(htmlTabela(montarTabela([])), /Nenhuma coleta/);
+});
+
+test('gráfico só com 2 pontos numéricos', () => {
+    const t = montarTabela(coletas);
+    assert.match(htmlGrafico(t, 'hb||g/dL'), /<svg/);
+    assert.match(htmlGrafico(t, 'hiv||'), /ao menos 2 coletas/);
+});
+
+test('formulário lista painéis e itens; sugestões com exame livre', () => {
+    const f = formVazio('2026-12-11');
+    adicionarPainel(f, 'tireoide');
+    const h = htmlFormulario(f);
+    assert.match(h, /data-res-painel="obstetricia"/);
+    assert.match(h, /data-res-f="valorTxt"/);
+    assert.match(h, /TSH/);
+    assert.match(htmlSugestoes('tsh'), /data-res-add="tsh"/);
+    assert.match(htmlSugestoes('xyzabc'), /como exame livre/);
+});
+
+test('aba com paciente mostra coletas paginadas (10 por página)', () => {
+    const muitas = Array.from({ length: 12 }, (_, i) => ({ id: `m${i}`, data: '2026-01-01', itens: [{ exameId: 'hb', valor: 1 }] }));
+    const h = htmlAbaResultados({ nome: 'Ana', pacienteId: 'p1', coletas: muitas, pag: {} });
+    assert.match(h, /data-pag="resColetas:2"/);
+    assert.equal((h.match(/data-res-editar=/g) || []).length, 10);
+});

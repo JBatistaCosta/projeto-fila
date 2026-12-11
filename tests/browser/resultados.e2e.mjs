@@ -1,0 +1,190 @@
+// Teste de navegador da aba Resultados (resultados laboratoriais). Banco em memória, sem rede. Como rodar: ver posologyBlocks.e2e.mjs
+// Firebase é trocado por um banco em memória (sem rede). Como rodar: ver posologyBlocks.e2e.mjs
+// (PW_CHROMIUM=... node tests/browser/prescricaoMedico.e2e.mjs).
+import http from 'node:http';
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import assert from 'node:assert/strict';
+
+const root = fileURLToPath(new URL('../../public', import.meta.url));
+const types = { '.js': 'text/javascript', '.css': 'text/css', '.html': 'text/html', '.json': 'application/json' };
+const PORT = 8772;
+
+const FIRESTORE = `
+const db = (globalThis.__fs ||= new Map());
+let n = 0;
+const noop = () => ({});
+export const getFirestore = noop;
+export const serverTimestamp = () => ({ __ts: true });
+export const collection = (_d, ...seg) => ({ kind: 'col', path: seg.join('/') });
+export const doc = (a, ...seg) => (a.kind === 'col' ? { kind: 'doc', path: a.path + '/' + (seg[0] || 'auto' + (++n)) } : { kind: 'doc', path: seg.join('/') });
+const snap = (path) => ({ id: path.split('/').pop(), ref: { kind: 'doc', path }, exists: () => db.has(path), data: () => ({ ...db.get(path) }) });
+export const getDoc = async (r) => snap(r.path);
+export const setDoc = async (r, data, o) => { db.set(r.path, o && o.merge ? { ...(db.get(r.path) || {}), ...data } : { ...data }); };
+export const addDoc = async (c, data) => { const p = c.path + '/auto' + (++n); db.set(p, { ...data }); return { id: p.split('/').pop(), path: p }; };
+export const deleteDoc = async (r) => { db.delete(r.path); };
+export const where = (f, op, v) => ({ k: 'where', f, op, v });
+export const orderBy = (f, d) => ({ k: 'order', f, d });
+export const limit = (v) => ({ k: 'limit', v });
+export const query = (c, ...cons) => ({ kind: 'q', col: c, cons });
+export const getDocs = async (q) => {
+  const col = q.kind === 'q' ? q.col : q; const cons = q.kind === 'q' ? q.cons : [];
+  let rows = [...db.keys()].filter(p => p.startsWith(col.path + '/') && !p.slice(col.path.length + 1).includes('/')).map(snap);
+  for (const c of cons) if (c.k === 'where') rows = rows.filter(r => { const x = r.data()[c.f]; return c.op === '>=' ? x >= c.v : c.op === '<' ? x < c.v : c.op === 'array-contains' ? (x || []).includes(c.v) : c.op === 'array-contains-any' ? (x || []).some(k => c.v.includes(k)) : x === c.v; });
+  const o = cons.find(c => c.k === 'order'); if (o) rows.sort((a, b) => (a.data()[o.f] - b.data()[o.f]) * (o.d === 'desc' ? -1 : 1));
+  const l = cons.find(c => c.k === 'limit'); if (l) rows = rows.slice(0, l.v);
+  return { docs: rows, empty: !rows.length, size: rows.length, forEach: (f) => rows.forEach(f) };
+};
+export const writeBatch = () => { const ops = []; return { delete: (r) => ops.push(() => db.delete(r.path)), set: (r, data, o) => ops.push(() => db.set(r.path, o && o.merge ? { ...(db.get(r.path) || {}), ...data } : { ...data })), commit: async () => ops.forEach(f => f()) }; };
+export const Timestamp = { now: () => ({}), fromDate: () => ({}) };
+export const [addDocX, arrayRemove, arrayUnion, collectionGroup, deleteField, endAt, endBefore, getCountFromServer, increment, limitToLast, onSnapshot, runTransaction, startAfter, startAt, updateDoc] = Array(15).fill(noop);
+`;
+const AUTH = `
+export const getAuth = () => ({});
+export const onAuthStateChanged = (_a, cb) => { setTimeout(() => cb({ uid: 'u1', displayName: 'Dr. Teste', email: 't@exemplo.com' }), 0); return () => {}; };
+export const signOut = async () => {};
+export const [GoogleAuthProvider, browserLocalPersistence, confirmPasswordReset, createUserWithEmailAndPassword, deleteUser, sendPasswordResetEmail, setPersistence, signInAnonymously, signInWithCustomToken, signInWithEmailAndPassword, signInWithPopup, updatePassword, verifyPasswordResetCode] = Array(13).fill(() => ({}));
+`;
+const STUBS = {
+  'firebase-firestore': FIRESTORE,
+  'firebase-auth': AUTH,
+  'firebase-app': 'export const initializeApp = () => ({});',
+  'firebase-storage': `
+const st = (globalThis.__st ||= new Map());
+export const getStorage = () => ({});
+export const ref = (_s, path) => ({ path });
+export const uploadBytes = async (r, blob) => { st.set(r.path, blob); return { ref: r }; };
+export const getDownloadURL = async (r) => 'https://stub.local/' + r.path;
+export const deleteObject = async (r) => { st.delete(r.path); };
+export const uploadString = async () => ({});
+`,
+  'firebase-functions': 'export const getFunctions = () => ({}); export const httpsCallable = () => async () => ({ data: {} });',
+};
+
+const srv = http.createServer((req, res) => {
+  const f = path.join(root, decodeURIComponent(req.url.split('?')[0]));
+  if (!f.startsWith(root) || !fs.existsSync(f) || fs.statSync(f).isDirectory()) { res.statusCode = 404; return res.end('nf'); }
+  res.setHeader('content-type', types[path.extname(f)] || 'application/octet-stream'); res.end(fs.readFileSync(f));
+});
+await new Promise(r => srv.listen(PORT, r));
+const { chromium } = await import('playwright-core');
+const browser = await chromium.launch({ executablePath: process.env.PW_CHROMIUM || undefined, args: ['--no-sandbox'] });
+const ctx = await browser.newContext({ viewport: { width: 1100, height: 900 } });
+const pg = await ctx.newPage();
+await pg.route('https://www.gstatic.com/firebasejs/**', (route) => {
+  const nome = route.request().url().match(/(firebase-[a-z]+)\.js/)[1];
+  route.fulfill({ contentType: 'text/javascript', body: STUBS[nome] || '' });
+});
+// mathjs (fórmulas da posologia) vem de CDN: aqui entra um substituto mínimo, que não calcula nada
+await pg.route(/mathjs/, (route) => route.fulfill({ contentType: 'text/javascript', body: 'export const create = () => ({ evaluate: () => 0, import() {}, parse: () => ({ compile: () => ({ evaluate: () => 0 }) }) }); export const all = {};' }));
+await pg.route(/^https:\/\/(cdn\.jsdelivr\.net\/npm\/(?!mathjs)|cdnjs\.cloudflare\.com|fonts\.)/, (route) => route.abort());
+// SweetAlert2 (avisos de erro) também vem de CDN: substituto que só registra a chamada
+await pg.route(/sweetalert2/, (route) => route.fulfill({ contentType: 'text/javascript', body: `window.Swal = { fire: async (o) => { (window.__swal ||= []).push(o); if (!o.showCancelButton) return { isConfirmed: true }; return { isConfirmed: await window.__swalDecide((o.title || '') + ' | ' + String(o.html || o.text || '').replace(/<[^>]+>/g, '')), value: window.__swalValor }; } };` }));
+// Quill (editor do atestado) também vem de CDN: substituto mínimo, só com o que o editor usa
+await pg.route(/quill\.js/, (route) => route.fulfill({ contentType: 'text/javascript', body: `window.Quill = class { constructor(el) { this.root = document.createElement('div'); el.appendChild(this.root); }
+  on() {} getText() { return this.root.textContent + '\\n'; } setText(t) { this.root.textContent = t; } insertText(i, t) { this.root.textContent += t; } getSelection() { return null; } getModule() { return {}; } focus() {}
+  static import() { throw new Error('sem parchment'); } static register() {} };` }));
+const errors = []; pg.on('pageerror', e => errors.push(e.message));
+globalThis.__recusar = 0; globalThis.__perguntou = 0;   // o teste pode pedir para recusar a próxima pergunta do navegador
+pg.on('dialog', d => { globalThis.__perguntou++; if (globalThis.__recusar > 0) { globalThis.__recusar--; return d.dismiss(); } return d.accept(); });
+globalThis.__ultimaPergunta = ''; globalThis.__responder = null;   // as perguntas agora são do SweetAlert2: o teste decide a resposta aqui
+await pg.exposeFunction('__swalDecide', (msg) => { globalThis.__ultimaPergunta = msg; globalThis.__perguntou++; if (globalThis.__responder) return globalThis.__responder(msg); if (globalThis.__recusar > 0) { globalThis.__recusar--; return false; } return true; });
+pg.setDefaultTimeout(6000);
+let n = 0; const step = (t) => console.log(`ok ${++n} - ${t}`);
+const aba = (nome) => pg.locator('button.aba', { hasText: nome }).click();
+const fs_ = (p) => pg.evaluate((p) => [...globalThis.__fs.keys()].filter(k => k.startsWith(p)), p);
+
+await pg.goto(`http://localhost:${PORT}/prescricao.html`);
+await pg.locator('nav.abas').waitFor();
+assert.ok((await pg.locator('button.aba').allTextContents()).includes('Resultados'));
+step('aba Resultados existe');
+
+// cadastra um paciente pela aba Pacientes
+await aba('Pacientes'); await pg.click('#btn-novo-pac');
+await pg.fill('#pc-name', 'Ana Souza'); await pg.fill('#pc-birth', '1985-03-20'); await pg.selectOption('#pc-gender', 'Feminino');
+await pg.click('#btn-salvar-pac'); await pg.locator('#btn-resultados-pac').waitFor();
+step('ficha do paciente tem o botão "Resultados de exames"');
+
+// pela ficha: abre a aba já com o paciente
+await pg.click('#btn-resultados-pac');
+await pg.locator('#btn-res-nova').waitFor();
+assert.equal(await pg.inputValue('#res-paciente'), 'Ana Souza');
+assert.match(await pg.textContent('body'), /Nenhuma coleta registrada/);
+step('abre a aba Resultados com o paciente escolhido');
+
+// nova coleta: painel + exame por busca + qualitativo
+await pg.click('#btn-res-nova');
+await pg.locator('#res-data').waitFor({ state: 'attached' });
+await pg.screenshot({ path: process.env.CAPTURA3 || '/tmp/resultados-form-vazio.png', fullPage: true });
+await pg.evaluate(() => { const d = document.getElementById('res-data'); d.value = '2026-12-09'; d.dispatchEvent(new Event('change', { bubbles: true })); });
+await pg.click('[data-res-painel="tireoide"]');
+await pg.fill('[data-res-i="0"][data-res-f="valorTxt"]', 'abc2,84x');
+assert.equal(await pg.inputValue('[data-res-i="0"][data-res-f="valorTxt"]'), '2,84');   // só aceita número
+await pg.fill('[data-res-i="1"][data-res-f="valorTxt"]', '1,15');
+await pg.fill('#res-busca', 'hb');
+await pg.press('#res-busca', 'Enter');
+await pg.fill('[data-res-i="2"][data-res-f="valorTxt"]', '13,5');
+await pg.locator('summary', { hasText: 'referência do laboratório' }).last().click();
+await pg.fill('[data-res-i="2"][data-res-f="refMin"]', '12'); await pg.fill('[data-res-i="2"][data-res-f="refMax"]', '16');
+await pg.fill('#res-busca', 'hiv'); await pg.press('#res-busca', 'Enter');
+await pg.fill('[data-res-i="3"][data-res-f="valorTxt"]', 'não reagente');
+await pg.screenshot({ path: process.env.CAPTURA4 || '/tmp/resultados-form.png', fullPage: true });
+await pg.click('#btn-res-salvar');
+await pg.locator('table.tab-res').waitFor();
+let docs = await fs_('user_profiles/u1/pacientes/');
+assert.equal(docs.filter(k => k.includes('/coletas/')).length, 1);
+const col = await pg.evaluate(() => [...globalThis.__fs.entries()].find(([k]) => k.includes('/coletas/'))[1]);
+assert.equal(col.data, '2026-12-09'); assert.equal(col.itens.length, 4);
+assert.deepEqual(col.itens.map(i => i.exameId), ['tsh', 't4l', 'hb', 'hiv']);
+assert.equal(col.itens[2].valor, 13.5); assert.equal(col.itens[2].refFonte, 'laboratorio');
+step('coleta salva com painel, busca por sigla, referência do laboratório e qualitativo');
+
+// segunda coleta com Hb baixa
+await pg.click('#btn-res-nova');
+await pg.evaluate(() => { const d = document.getElementById('res-data'); d.value = '2026-12-11'; d.dispatchEvent(new Event('change', { bubbles: true })); });
+await pg.fill('#res-busca', 'hb'); await pg.press('#res-busca', 'Enter');
+await pg.fill('[data-res-i="0"][data-res-f="valorTxt"]', '10,8');
+await pg.locator('summary', { hasText: 'referência do laboratório' }).first().click();
+await pg.fill('[data-res-i="0"][data-res-f="refMin"]', '12'); await pg.fill('[data-res-i="0"][data-res-f="refMax"]', '16');
+await pg.click('#btn-res-salvar');
+await pg.locator('table.tab-res').waitFor();
+const cabecas = await pg.locator('table.tab-res thead th').allTextContents();
+assert.deepEqual(cabecas.slice(2), ['09/12/2026', '11/12/2026']);
+const linhaHb = pg.locator('table.tab-res tbody tr', { hasText: 'Hemoglobina' });
+assert.match(await linhaHb.textContent(), /13,5.*10,8 ↓/);
+assert.match(await linhaHb.locator('td').last().getAttribute('title'), /abaixo da referência/);
+step('tabela com uma coluna por data e alerta informativo ↓ com texto');
+
+// gráfico
+await pg.click('[data-res-grafico="hb||g/dL"]');
+await pg.locator('svg[aria-label*="Hemoglobina"]').waitFor();
+step('gráfico da evolução aparece');
+await pg.screenshot({ path: process.env.CAPTURA || '/tmp/resultados-tabela.png', fullPage: true });
+
+// editar, copiar texto, data futura recusada
+await pg.locator('[data-res-editar]').first().click();
+await pg.evaluate(() => { const d = document.getElementById('res-data'); d.value = '2099-01-01'; d.dispatchEvent(new Event('change', { bubbles: true })); });
+await pg.click('#btn-res-salvar');
+await pg.waitForTimeout(200);
+assert.ok(await pg.locator('#btn-res-salvar').count());   // continua no formulário
+step('data futura não salva');
+await pg.click('#btn-res-cancelar');
+await pg.locator('table.tab-res').waitFor();
+
+// trocar de aba apaga o paciente da tela (privacidade)
+await aba('Receita'); await aba('Resultados');
+assert.equal(await pg.inputValue('#res-paciente'), '');
+assert.equal(await pg.locator('table.tab-res').count(), 0);
+step('trocar de aba limpa o paciente da tela');
+
+// busca de paciente na própria aba
+await pg.fill('#res-paciente', 'Ana');
+await pg.locator('.ac-lista .ac-item, .ac-lista [role="option"], .ac-lista button, .ac-lista div', { hasText: 'Ana Souza' }).first().click();
+await pg.locator('table.tab-res').waitFor();
+step('escolher o paciente na aba carrega a evolução');
+
+assert.deepEqual(errors, []);
+await pg.screenshot({ path: process.env.CAPTURA2 || '/tmp/resultados-final.png', fullPage: true });
+await browser.close(); srv.close();
+console.log('resultados.e2e: tudo certo');

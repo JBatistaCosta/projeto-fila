@@ -1,6 +1,6 @@
 # Resultados laboratoriais do paciente: plano (dezembro/2026)
 
-Estado: **só plano, sem código.** Decisões do João em 2026-12-11. Todo conteúdo clínico (painéis, referências internas) nasce "a conferir"; só o João marca "revisado".
+Estado: **entrega 1 (etapas 1 e 2) implementada em 2026-12-11**, aguardando teste do João com banco real; ver a seção "Entrega 1: o que foi feito". Decisões do João em 2026-12-11. Todo conteúdo clínico (painéis, referências internas) nasce "a conferir"; só o João marca "revisado".
 
 ## O que é
 Nova aba **Resultados** no módulo do médico (`prescricao.html`) e também um bloco na ficha do paciente (aba Pacientes), com os mesmos componentes. O médico registra os resultados de cada **coleta** (data) e acompanha a evolução.
@@ -65,3 +65,17 @@ Reumatologia, pediatria, cardiologia, endocrinologia, pneumologia, gastroenterol
 ## Pendências com o João
 - Revisar a lista de exames de cada painel de especialidade.
 - Quem preenche e revisa a tabela de referência interna, e a fonte.
+
+## Entrega 1: o que foi feito (2026-12-11)
+- **Aba Resultados** no módulo do médico (`prescricao.html`, `prescricaoApp.js`: `ligarResultados`, `escolherPacienteResultados`). Paciente escolhido com `ui/PacienteLookup.js`; botão "Resultados de exames" também na ficha do paciente (aba Pacientes). Fecha por inatividade (10 min) e ao trocar de aba: nada do paciente fica na tela.
+- **Dados**: `user_profiles/{uid}/pacientes/{pid}/coletas/{id}` (`services/medicoSoloService.js`: `listarColetas`, `salvarColeta`, `excluirColeta`; excluir o paciente apaga as coletas). Regra em `firestore.rules` (só o dono; `data` e `itens` obrigatórios, até 150 itens). **Publicar hosting + regras.** A regra não tem teste no emulador (sem Java aqui): conferir à mão ao publicar.
+- **Catálogo próprio de exames** `data/examesResultado.js` (nome, siglas, unidades usuais; sem valores de referência; "a conferir") e **painéis** `data/paineisLab.js`: básicos (hemograma, glicemia/HbA1c, lipídeos, renal e eletrólitos, hepático, tireoide, urina, vitaminas e ferro, gasometria) e de especialidade (reumato, pediatria, cardio ×2, endócrino ×2, pneumo, gastro ×3, obstetrícia ×2). Exame fora do catálogo entra como "exame livre".
+- **Motor** `utils/resultadosLab.js` (leitura de número com vírgula/milhar/`<`/`>`, validação, busca por sigla, referência, classificação, tabela, texto para prontuário) e **formulário** `utils/resultadosForm.js`. Referência do laboratório vence a interna; **`data/referenciasLab.js` está vazio** (nada inventado); teste garante que continua vazio até o João revisar.
+- **Tela** `ui/ResultadosView.js`: tabela comparativa (6 datas por página, a página 1 tem as mais recentes; 20 exames por página), alerta informativo "↑/↓" com texto e dica, gráfico SVG por exame (`utils/graficoResultados.js`, faixa de referência sombreada, mínimo 2 coletas), lista de coletas (10 por página; copiar texto, editar, excluir com SweetAlert2).
+- **Entrada**: painéis, busca por nome/sigla (Enter acrescenta o 1º), exame repetido em outro horário (⧉, campo "tempo (h)", ex.: troponina 0 h e 3 h), referência do laboratório opcional por exame, unidade livre com sugestões.
+- **Testes**: `node --test public/src/utils/resultadosLab.test.mjs public/src/utils/resultadosForm.test.mjs public/src/utils/graficoResultados.test.mjs public/src/ui/ResultadosView.test.mjs`; navegador `tests/browser/resultados.e2e.mjs` (`PW_CHROMIUM=... node tests/browser/resultados.e2e.mjs`).
+
+### Ainda não feito (próximas etapas)
+- Etapa 3: **texto corrido de prontuário** (`resultadosTexto.js`, ver análise dos 8 exemplos acima), com prévia editável.
+- Entrega 2: impressão da tabela, exportar CSV, "pedir de novo" no pedido de exames, ligação com calculadoras.
+- Referências internas (tabela revisada pelo João), listas dos painéis de especialidade revisadas, coluna da tabela com "Próxima ›" que na verdade vai para coletas mais antigas (rótulo a melhorar).

@@ -1,0 +1,208 @@
+// Resultados laboratoriais do paciente: coletas (data + itens), referência, alerta informativo e tabela de evolução.
+// Funções puras (sem Firebase nem tela); testes em resultadosLab.test.mjs. Docs: docs/resultados-laboratoriais-plano.md.
+// Regras: a referência do laboratório vence a interna; nenhum valor de referência é inventado; o alerta só informa (nunca conduta).
+import { EXAMES_RESULTADO, acharExame } from '../data/examesResultado.js';
+import { PAINEIS, acharPainel } from '../data/paineisLab.js';
+import { REFERENCIAS_INTERNAS } from '../data/referenciasLab.js';
+import { normalizar } from './buscaExames.js';
+
+export const ESTADOS = { abaixo: 'abaixo da referência', acima: 'acima da referência', dentro: 'dentro da referência', indeterminado: 'sem como comparar com a referência', sem_ref: 'sem referência', qualitativo: '' };
+
+/** "1.234,5" → 1234.5; "<0,1" → {valor:0.1, sinal:'<'}; texto que não é número → null. */
+export function lerNumero(txt) {
+    let t = String(txt ?? '').trim().replace(/\s+/g, '');
+    if (!t) return null;
+    let sinal = '';
+    const m = t.match(/^(<=|>=|<|>)/);
+    if (m) { sinal = m[1] === '<=' ? '<' : m[1] === '>=' ? '>' : m[1]; t = t.slice(m[1].length); }
+    if (!/^[+-]?(\d{1,3}(\.\d{3})+|\d+)(,\d+)?$|^[+-]?\d+(\.\d+)?$/.test(t)) return null;
+    // ponto como milhar só quando seguido de exatamente 3 dígitos e há vários grupos; "12.5" (sem vírgula) vale como decimal
+    let n;
+    if (t.includes(',')) n = Number(t.replace(/\./g, '').replace(',', '.'));
+    else if (/^[+-]?\d{1,3}(\.\d{3})+$/.test(t)) n = Number(t.replace(/\./g, ''));
+    else n = Number(t);
+    return Number.isFinite(n) ? { valor: n, sinal } : null;
+}
+
+const numOuNull = (v) => { if (v === '' || v == null) return null; const n = typeof v === 'number' ? v : (lerNumero(v)?.valor ?? null); return Number.isFinite(n) ? n : null; };
+const textoCurto = (v, max = 120) => String(v ?? '').trim().slice(0, max);
+
+/** Item de uma coleta, só com os campos conhecidos (sem undefined, para o Firestore). */
+export function normalizarItem(it = {}) {
+    const ex = acharExame(it.exameId);
+    const sinal = it.sinal === '<' || it.sinal === '>' ? it.sinal : '';
+    return {
+        exameId: ex ? ex.id : '',
+        nome: textoCurto(it.nome || ex?.nome || '', 80),
+        valor: numOuNull(it.valor),
+        sinal,
+        texto: textoCurto(it.texto, 120),
+        unidade: textoCurto(it.unidade, 24),
+        tempoH: it.tempoH === '' || it.tempoH == null ? null : (Number.isFinite(Number(it.tempoH)) ? Number(it.tempoH) : null),
+        refMin: numOuNull(it.refMin),
+        refMax: numOuNull(it.refMax),
+        refTexto: textoCurto(it.refTexto, 80),
+        refFonte: it.refFonte === 'laboratorio' || it.refFonte === 'interna' ? it.refFonte : '',
+    };
+}
+
+export const itemVazio = (it) => it.valor == null && !it.texto;
+
+/** Coleta normalizada. Itens sem valor nem texto são descartados. */
+export function normalizarColeta(c = {}) {
+    return {
+        data: /^\d{4}-\d{2}-\d{2}$/.test(String(c.data || '')) ? c.data : '',
+        laboratorio: textoCurto(c.laboratorio, 80),
+        observacao: textoCurto(c.observacao, 600),
+        origem: c.origem === 'texto' ? 'texto' : 'manual',
+        itens: (Array.isArray(c.itens) ? c.itens : []).map(normalizarItem).filter((i) => !itemVazio(i) && i.nome),
+    };
+}
+
+/** Lista de erros (vazia = pode salvar). Não confere faixa clínica: só forma. */
+export function validarColeta(c, hoje = new Date().toLocaleDateString('en-CA', { timeZone: 'America/Sao_Paulo' })) {
+    const erros = [];
+    if (!c.data) erros.push('Informe a data da coleta.');
+    else if (c.data > hoje) erros.push('A data da coleta não pode ser futura.');
+    if (!c.itens.length) erros.push('Preencha ao menos um resultado.');
+    c.itens.forEach((i) => {
+        if (i.refMin != null && i.refMax != null && i.refMin > i.refMax) erros.push(`${i.nome}: a referência mínima é maior que a máxima.`);
+        const ex = acharExame(i.exameId);
+        if (ex?.tipo === 'num' && i.valor == null && i.texto) erros.push(`${i.nome}: este exame pede um número.`);
+    });
+    return erros;
+}
+
+// ----- Busca de exames e painéis -----
+const dedupe = (a) => [...new Set(a)];
+/** Busca por nome, sigla ou grupo; sigla exata vem primeiro. */
+export function buscarExamesResultado(termo, limite = 12, lista = EXAMES_RESULTADO) {
+    const t = normalizar(termo).trim();
+    if (!t) return [];
+    const pts = lista.map((e) => {
+        const nome = normalizar(e.nome), siglas = e.siglas.map(normalizar);
+        let p = 0;
+        if (siglas.includes(t)) p = 100;
+        else if (siglas.some((s) => s.startsWith(t))) p = 80;
+        else if (nome.startsWith(t)) p = 70;
+        else if (nome.includes(t)) p = 50;
+        else if (siglas.some((s) => s.includes(t))) p = 40;
+        else if (normalizar(e.grupo).includes(t)) p = 10;
+        return { e, p };
+    }).filter((x) => x.p > 0);
+    return pts.sort((a, b) => b.p - a.p || a.e.nome.localeCompare(b.e.nome, 'pt-BR')).slice(0, limite).map((x) => x.e);
+}
+
+/** Itens vazios (só nome, unidade sugerida) de um painel, na ordem do painel. */
+export function itensDoPainel(painelId) {
+    const p = acharPainel(painelId);
+    if (!p) return [];
+    return p.exames.map((id) => acharExame(id)).filter(Boolean).map((e) => itemNovo(e.id));
+}
+
+/** Item em branco de um exame do catálogo (unidade sugerida = a primeira). */
+export function itemNovo(exameId) {
+    const e = acharExame(exameId);
+    return normalizarItem({ exameId, nome: e?.nome || '', unidade: e?.unidades[0] || '' });
+}
+
+// ----- Referência e alerta -----
+const idadeEmAnos = (nasc, ref) => {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(nasc || '')) return null;
+    const [y, m, d] = nasc.split('-').map(Number), r = new Date(`${ref}T12:00:00`);
+    let a = r.getFullYear() - y;
+    if (r.getMonth() + 1 < m || (r.getMonth() + 1 === m && r.getDate() < d)) a -= 1;
+    return a >= 0 ? a : null;
+};
+
+/** Referência interna que serve ao exame/unidade/sexo/idade (a primeira linha que casa); `null` se não houver. */
+export function referenciaInterna(exameId, unidade, { sexo = '', idadeAnos = null } = {}, tabela = REFERENCIAS_INTERNAS) {
+    return tabela.find((r) => r.exameId === exameId && r.unidade === unidade
+        && (!r.sexo || r.sexo === sexo)
+        && (idadeAnos == null || ((r.idadeMinAnos == null || idadeAnos >= r.idadeMinAnos) && (r.idadeMaxAnos == null || idadeAnos <= r.idadeMaxAnos)))) || null;
+}
+
+/** Referência usada para um item: a do laboratório (se o item trouxe) senão a interna. */
+export function referenciaDoItem(item, { sexo = '', nascimento = '', dataColeta = '', tabela = REFERENCIAS_INTERNAS } = {}) {
+    if (item.refMin != null || item.refMax != null || item.refTexto) return { min: item.refMin, max: item.refMax, texto: item.refTexto, fonte: 'laboratorio' };
+    const r = referenciaInterna(item.exameId, item.unidade, { sexo, idadeAnos: dataColeta ? idadeEmAnos(nascimento, dataColeta) : null }, tabela);
+    return r ? { min: r.min ?? null, max: r.max ?? null, texto: '', fonte: 'interna' } : null;
+}
+
+/** 'abaixo' | 'acima' | 'dentro' | 'indeterminado' | 'sem_ref' | 'qualitativo'. Só informa. */
+export function classificar(item, ref) {
+    if (item.valor == null) return 'qualitativo';
+    if (!ref || (ref.min == null && ref.max == null)) return 'sem_ref';
+    const v = item.valor;
+    if (item.sinal === '<') { if (ref.min != null && v <= ref.min) return 'abaixo'; return ref.max != null && v <= ref.max && (ref.min == null || ref.min <= 0) ? 'dentro' : 'indeterminado'; }
+    if (item.sinal === '>') { if (ref.max != null && v >= ref.max) return 'acima'; return 'indeterminado'; }
+    if (ref.min != null && v < ref.min) return 'abaixo';
+    if (ref.max != null && v > ref.max) return 'acima';
+    return 'dentro';
+}
+
+export const textoReferencia = (ref) => {
+    if (!ref) return '';
+    if (ref.texto) return ref.texto;
+    if (ref.min != null && ref.max != null) return `${fmt(ref.min)} a ${fmt(ref.max)}`;
+    if (ref.min != null) return `≥ ${fmt(ref.min)}`;
+    if (ref.max != null) return `≤ ${fmt(ref.max)}`;
+    return '';
+};
+
+export const fmt = (n) => (n == null ? '' : Number(n).toLocaleString('pt-BR', { maximumFractionDigits: 3 }));
+export const textoValor = (it) => (it.valor != null ? `${it.sinal || ''}${fmt(it.valor)}` : it.texto);
+export const dataBR = (iso) => (/^\d{4}-\d{2}-\d{2}$/.test(iso || '') ? iso.split('-').reverse().join('/') : '');
+
+// ----- Tabela de evolução -----
+/**
+ * Uma linha por exame (+ unidade, pois a mesma sigla pode vir em unidades diferentes) e uma coluna por data de coleta (mais antiga → mais recente).
+ * Duas coletas no mesmo dia viram colunas separadas (ordem de criação). Exame com tempo (0 h, 3 h...) vira linha própria "Nome (3 h)".
+ */
+export function montarTabela(coletas, paciente = {}) {
+    const cols = [...coletas].sort((a, b) => (a.data || '').localeCompare(b.data || '') || (a.criado_em_ms || 0) - (b.criado_em_ms || 0));
+    const linhas = new Map();
+    cols.forEach((c, ci) => (c.itens || []).forEach((raw) => {
+        const it = normalizarItem(raw);
+        const nome = it.tempoH != null ? `${it.nome} (${fmt(it.tempoH)} h)` : it.nome;
+        const chave = `${it.exameId || it.nome}|${it.tempoH ?? ''}|${it.unidade}`;
+        if (!linhas.has(chave)) linhas.set(chave, { chave, exameId: it.exameId, nome, unidade: it.unidade, ordem: ordemDoExame(it.exameId), celulas: new Array(cols.length).fill(null) });
+        const ref = referenciaDoItem(it, { ...paciente, dataColeta: c.data });
+        linhas.get(chave).celulas[ci] = { valor: it.valor, sinal: it.sinal, texto: textoValor(it), estado: classificar(it, ref), refTexto: textoReferencia(ref), refFonte: ref?.fonte || '', coletaId: c.id || '' };
+    }));
+    const lista = [...linhas.values()].sort((a, b) => a.ordem - b.ordem || a.nome.localeCompare(b.nome, 'pt-BR'));
+    return { datas: cols.map((c) => c.data), coletas: cols, linhas: lista };
+}
+
+const ordemDoExame = (id) => { const i = EXAMES_RESULTADO.findIndex((e) => e.id === id); return i < 0 ? 9999 : i; };
+
+/** Pontos numéricos de uma linha da tabela para o gráfico (ignora qualitativos e sinais < >). */
+export function pontosDaLinha(tabela, linha) {
+    const pontos = [];
+    linha.celulas.forEach((c, i) => { if (c && c.valor != null && !c.sinal) pontos.push({ data: tabela.datas[i], valor: c.valor, estado: c.estado }); });
+    return pontos;
+}
+
+/** Faixa de referência para o gráfico: a da coleta mais recente que tem referência numérica. */
+export function faixaDaLinha(tabela, linha, paciente = {}) {
+    for (let i = linha.celulas.length - 1; i >= 0; i--) {
+        const it = (tabela.coletas[i].itens || []).map(normalizarItem).find((x) => (x.exameId || x.nome) === (linha.exameId || linha.nome.replace(/ \(.*\)$/, '')) && x.unidade === linha.unidade);
+        if (!it) continue;
+        const ref = referenciaDoItem(it, { ...paciente, dataColeta: tabela.coletas[i].data });
+        if (ref && (ref.min != null || ref.max != null)) return { min: ref.min, max: ref.max, fonte: ref.fonte };
+    }
+    return null;
+}
+
+/** Texto para prontuário de uma coleta (lista simples). */
+export function textoColeta(c, paciente = {}) {
+    const linhas = (c.itens || []).map(normalizarItem).map((it) => {
+        const ref = referenciaDoItem(it, { ...paciente, dataColeta: c.data });
+        const est = classificar(it, ref);
+        const rt = textoReferencia(ref);
+        return `${it.nome}${it.tempoH != null ? ` (${fmt(it.tempoH)} h)` : ''}: ${textoValor(it)}${it.unidade ? ' ' + it.unidade : ''}${rt ? ` (ref. ${rt}${ref.fonte === 'interna' ? ', interna' : ''})` : ''}${ESTADOS[est] && (est === 'abaixo' || est === 'acima') ? ` — ${ESTADOS[est]}` : ''}`;
+    });
+    return [`Resultados de exames — coleta em ${dataBR(c.data)}${c.laboratorio ? ` (${c.laboratorio})` : ''}`, ...linhas, ...(c.observacao ? [`Obs.: ${c.observacao}`] : [])].join('\n');
+}
+
+export { EXAMES_RESULTADO, PAINEIS, acharExame, acharPainel, dedupe };
