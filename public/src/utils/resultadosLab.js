@@ -68,10 +68,13 @@ export function validarColeta(c, hoje = new Date().toLocaleDateString('en-CA', {
     c.itens.forEach((i) => {
         if (i.refMin != null && i.refMax != null && i.refMin > i.refMax) erros.push(`${i.nome}: a referência mínima é maior que a máxima.`);
         const ex = acharExame(i.exameId);
-        if (ex?.tipo === 'num' && i.valor == null && i.texto) erros.push(`${i.nome}: este exame pede um número.`);
+        if (ex?.tipo === 'num' && i.valor == null && i.texto && !ACEITA_TEXTO.has(ex.id)) erros.push(`${i.nome}: este exame pede um número.`);
     });
     return erros;
 }
+
+/** Exames numéricos em que um texto também é resultado válido (ex.: urina com "incontáveis"). */
+export const ACEITA_TEXTO = new Set(['urina-leuco', 'urina-hemacias']);
 
 // ----- Busca de exames e painéis -----
 const dedupe = (a) => [...new Set(a)];

@@ -172,6 +172,58 @@ step('data futura não salva');
 await pg.click('#btn-res-cancelar');
 await pg.locator('table.tab-res').waitFor();
 
+// barra de digitação rápida: texto vira cartões
+await pg.click('#btn-res-nova');
+await pg.locator('#res-barra').fill('(06/12/2026): hb 11,0 tsh 3,1 pcr 29,5 mg/dl ttpa 28 seg inr 1,1');
+await pg.press('#res-barra', 'Enter');
+await pg.waitForTimeout(150);
+assert.equal(await pg.inputValue('#res-data'), '2026-12-06');   // data única do texto vira a data do formulário
+const nomes = await pg.locator('#res-itens b').allTextContents();
+assert.deepEqual(nomes.map(x => x.trim()), ['Hemoglobina', 'TSH', 'Proteína C reativa (PCR)', 'TTPA', 'INR']);
+assert.equal(await pg.inputValue('[data-res-i="2"][data-res-f="unidade"]'), 'mg/dL');
+assert.equal(await pg.inputValue('[data-res-i="3"][data-res-f="unidade"]'), 'seg');
+assert.ok(await pg.locator('text=unidade sugerida').count());
+assert.match(await pg.textContent('#res-barra-aviso'), /5 novo/);
+await pg.screenshot({ path: process.env.CAPTURA5 || '/tmp/resultados-barra.png', fullPage: true });
+await pg.click('#btn-res-salvar');
+await pg.locator('table.tab-res').waitFor();
+assert.ok((await pg.locator('table.tab-res thead th').allTextContents()).includes('06/12/2026'));
+step('barra de digitação: texto vira cartões (unidades, data do texto, unidade sugerida) e salva');
+
+// importar texto com vários dias: prévia editável, comentário não vira resultado
+await pg.click('#btn-res-importar');
+await pg.fill('#imp-texto', `* LAB D1 (05/12/2026): HB 12,0 | HT 36% | LEUC 4.100 (LINF 52%) | NS1 REAGENTE.
+* LAB D3 (07/12/2026): HB 15,2 | HT 45,8% (HEMOCONCENTRAÇÃO &gt; 10%) | PLAQ 68.000 | CISTATINA C 0,9 MG/L.`);
+await pg.click('#btn-imp-ler');
+await pg.locator('#btn-imp-confirmar').waitFor();
+assert.equal(await pg.locator('[data-imp-f="incluir"][data-imp-i="0"]').count(), 2);
+assert.match(await pg.textContent('body'), /Texto que não virou resultado \(1\)/);
+assert.match(await pg.textContent('body'), /\(livre\)/);
+await pg.screenshot({ path: process.env.CAPTURA6 || '/tmp/resultados-importar.png', fullPage: true });
+const antes = (await fs_('user_profiles/u1/pacientes/')).filter(k => k.includes('/coletas/')).length;
+await pg.fill('[data-imp-c="1"][data-imp-i="0"][data-imp-f="valorTxt"]', '15,5');   // corrige na prévia
+await pg.click('#btn-imp-confirmar');
+await pg.locator('table.tab-res').waitFor();
+const depois = await pg.evaluate(() => [...globalThis.__fs.entries()].filter(([k]) => k.includes('/coletas/')).map(([, v]) => v));
+assert.equal(depois.length, antes + 2);
+const d3 = depois.find(c => c.data === '2026-12-07');
+assert.equal(d3.origem, 'texto'); assert.equal(d3.itens.find(i => i.exameId === 'hb').valor, 15.5);
+assert.ok(!d3.itens.some(i => /hemoconcentra/i.test(i.nome + i.texto)));
+step('importar texto: 2 coletas, correção na prévia valeu, comentário não virou resultado');
+
+// grupos com chaves e parênteses na barra: EAS { ... }, Leucograma ( ... )
+await pg.click('#btn-res-nova');
+await pg.locator('#res-barra').fill('(08/12/2026): EAS { densidade 1.020, ph 6,0, glicose negativo, cetonas ausentes } Leucograma (leuc 9.800 seg 70 linf 20)');
+await pg.press('#res-barra', 'Enter');
+await pg.waitForTimeout(150);
+const nomesG = (await pg.locator('#res-itens b').allTextContents()).map(x => x.trim());
+assert.deepEqual(nomesG, ['Urina: densidade', 'Urina: pH', 'Urina: glicose', 'Urina: corpos cetônicos', 'Leucócitos', 'Segmentados', 'Linfócitos']);
+assert.equal(await pg.inputValue('[data-res-i="0"][data-res-f="valorTxt"]'), '1,02');
+await pg.screenshot({ path: process.env.CAPTURA7 || '/tmp/resultados-grupos.png', fullPage: true });
+await pg.click('#btn-res-cancelar');
+await pg.locator('table.tab-res').waitFor();
+step('grupos com chaves e parênteses: EAS { } vira exames da urina; Leucograma ( ) vira leucócitos e diferencial');
+
 // trocar de aba apaga o paciente da tela (privacidade)
 await aba('Receita'); await aba('Resultados');
 assert.equal(await pg.inputValue('#res-paciente'), '');

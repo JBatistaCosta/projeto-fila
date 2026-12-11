@@ -66,9 +66,10 @@ function linhaItem(it, i) {
     const unids = it.unidades?.length > 1 ? `<input data-res-i="${i}" data-res-f="unidade" list="res-un-${i}" value="${esc(it.unidade)}" size="9" aria-label="Unidade de ${esc(it.nome)}"><datalist id="res-un-${i}">${it.unidades.map((u) => `<option value="${esc(u)}">`).join('')}</datalist>`
         : `<input data-res-i="${i}" data-res-f="unidade" value="${esc(it.unidade)}" size="9" aria-label="Unidade de ${esc(it.nome)}">`;
     return `<div class="local" style="display:block;padding:6px 0"><div class="linhas" style="align-items:center;gap:8px">
-        <b style="min-width:170px">${esc(it.nome)}</b>
+        <b style="min-width:170px">${esc(it.nome)}${it.tipo === 'livre' ? ' <span class="ajuda" title="Fora do catálogo: entra como exame livre">(livre)</span>' : ''}</b>
         <input data-res-i="${i}" data-res-f="valorTxt" ${qual ? `list="res-q-${i}"` : 'inputmode="decimal"'} value="${esc(it.valorTxt)}" size="${qual ? 18 : 9}" placeholder="${qual ? 'resultado' : 'valor'}" aria-label="Resultado de ${esc(it.nome)}">
         ${qual ? `<datalist id="res-q-${i}">${SUGESTOES_QUAL.map((s) => `<option value="${s}">`).join('')}</datalist>` : unids}
+        ${it.assumida ? '<span title="O texto não trazia a unidade: usei a mais comum deste exame. Confira." style="font-size:12px;color:#b45309">⚠ unidade sugerida</span>' : ''}
         <details style="font-size:12px"><summary>referência do laboratório${it.refMin || it.refMax || it.refTexto ? ' ✓' : ''}${it.tempoH ? ' · tempo ✓' : ''}</summary>
             <div class="linhas" style="gap:6px;margin-top:4px">mín <input data-res-i="${i}" data-res-f="refMin" inputmode="decimal" size="6" value="${esc(it.refMin)}"> máx <input data-res-i="${i}" data-res-f="refMax" inputmode="decimal" size="6" value="${esc(it.refMax)}"> ou texto <input data-res-i="${i}" data-res-f="refTexto" size="14" maxlength="80" value="${esc(it.refTexto)}">
             tempo (h) <input data-res-i="${i}" data-res-f="tempoH" inputmode="decimal" size="4" value="${esc(it.tempoH)}" title="Para repetir o mesmo exame na mesma coleta (ex.: troponina 0 h e 3 h)"></div></details>
@@ -85,6 +86,35 @@ export function htmlSugestoes(termo) {
         <button class="btn" data-res-livre="${esc(t)}">+ "${esc(t)}" como exame livre</button></div>`;
 }
 
+/** Prévia da importação de texto: uma caixa por coleta lida, tudo editável; nada é gravado antes de "Importar". */
+export function htmlImportar(imp, existentes = []) {
+    const datasExistentes = new Set(existentes.map((c) => c.data));
+    const topo = `<section class="card"><div class="linhas"><button class="btn" id="btn-imp-voltar">← Voltar</button><h2 style="margin:0">Importar texto de resultados</h2></div>
+        <p class="ajuda">Cole o texto como está no prontuário (vários dias e vários blocos de uma vez). O app mostra o que entendeu; você corrige e só então importa. Nada é enviado a serviço externo.</p>
+        <label class="campo">Texto<textarea id="imp-texto" rows="8" maxlength="30000" style="display:block;width:100%;box-sizing:border-box;margin-top:3px;padding:7px 9px;border:1px solid #cbd5e1;border-radius:6px;font-size:13px;font-family:monospace">${esc(imp.texto)}</textarea></label>
+        <div class="linhas"><button class="btn prim" id="btn-imp-ler">Ler texto</button></div></section>`;
+    if (!imp.coletas) return topo;
+    if (!imp.coletas.length) return `${topo}<section class="card"><p class="aviso">Não encontrei nenhum exame reconhecido neste texto.${imp.avisos.length ? ' ' + esc(imp.avisos.join(' ')) : ''}</p></section>`;
+    const total = imp.coletas.filter((c) => c.incluir).length;
+    return `${topo}<section class="card"><h2>Prévia: confira antes de importar</h2>
+        ${imp.avisos.length ? `<div class="aviso">${imp.avisos.map(esc).join('<br>')}</div>` : ''}
+        ${imp.coletas.map((c, ci) => `<div class="local" style="display:block;margin-top:10px">
+            <div class="linhas" style="align-items:center"><label style="font-weight:600"><input type="checkbox" class="sw" data-imp-c="${ci}" data-imp-f="incluir" ${c.incluir ? 'checked' : ''}> Coleta</label>
+                <input type="date" id="imp-data-${ci}" data-imp-c="${ci}" data-imp-f="data" value="${esc(c.data)}">
+                ${!c.data ? '<span style="color:#b91c1c;font-size:12px">sem data: informe</span>' : ''}${datasExistentes.has(c.data) ? '<span style="color:#b45309;font-size:12px">⚠ já existe uma coleta nesta data (vai ficar uma segunda coluna)</span>' : ''}
+                <span class="ajuda">${c.itens.filter((i) => i.incluir).length} de ${c.itens.length} resultado(s)</span></div>
+            ${c.observacao ? `<div class="ajuda">Observação: ${esc(c.observacao)}</div>` : ''}
+            ${c.itens.map((it, ii) => `<div class="linhas res-itens" style="gap:8px;margin-top:4px;align-items:center">
+                <input type="checkbox" data-imp-c="${ci}" data-imp-i="${ii}" data-imp-f="incluir" ${it.incluir ? 'checked' : ''} aria-label="Importar ${esc(it.nome)}">
+                <b style="min-width:170px">${esc(it.nome)}${it.tipo === 'livre' ? ' <span class="ajuda">(livre)</span>' : ''}</b>
+                <input data-imp-c="${ci}" data-imp-i="${ii}" data-imp-f="valorTxt" value="${esc(it.valorTxt)}" size="${it.tipo === 'qual' || it.tipo === 'texto' || it.tipo === 'livre' ? 16 : 9}" aria-label="Resultado de ${esc(it.nome)}">
+                <input data-imp-c="${ci}" data-imp-i="${ii}" data-imp-f="unidade" value="${esc(it.unidade)}" size="9" aria-label="Unidade de ${esc(it.nome)}">
+                ${it.tempoH !== '' ? `<span class="ajuda">${esc(it.tempoH)} h</span>` : ''}${it.assumida ? '<span style="font-size:12px;color:#b45309" title="O texto não trazia a unidade: usei a mais comum deste exame.">⚠ unidade sugerida</span>' : ''}</div>`).join('')}</div>`).join('')}
+        ${imp.ignorados.length ? `<details style="margin-top:10px"><summary>Texto que não virou resultado (${imp.ignorados.length})</summary><ul style="font-size:12px;color:#475569">${imp.ignorados.map((x) => `<li>${esc(x)}</li>`).join('')}</ul><p class="ajuda">Comentários e interpretações do texto não são importados como resultado.</p></details>` : ''}
+        <div class="linhas" style="margin-top:12px"><button class="btn prim" id="btn-imp-confirmar" ${total ? '' : 'disabled'}>Importar ${total} coleta(s)</button><button class="btn" id="btn-imp-cancelar">Cancelar</button></div>
+    </section>`;
+}
+
 export function htmlFormulario(form) {
     const grupos = [...new Set(PAINEIS.map((p) => p.grupo))];
     return `<section class="card">
@@ -96,6 +126,8 @@ export function htmlFormulario(form) {
         <details ${form.itens.length ? '' : 'open'}><summary><b>Painéis prontos</b> (acrescentam vários exames de uma vez)</summary>
             ${grupos.map((g) => `<div style="margin:6px 0"><span class="ajuda" style="display:block">${esc(g)}</span><div class="linhas" style="gap:6px">${PAINEIS.filter((p) => p.grupo === g).map((p) => `<button class="btn" data-res-painel="${esc(p.id)}">${esc(p.nome)}</button>`).join('')}</div></div>`).join('')}
             <p class="ajuda">As listas dos painéis são sugestões "a conferir": só dizem quais campos abrir. Exames em branco são descartados ao salvar.</p></details>
+        <label class="campo" style="margin-top:12px">Barra de digitação rápida (cole ou digite o texto do laudo; Enter transforma em cartões)<textarea id="res-barra" rows="2" maxlength="6000" placeholder="hb 13,2 ht 40 leuc 9.670 tsh 2,1 pcr 29,5 mg/dl" style="display:block;width:100%;box-sizing:border-box;margin-top:3px;padding:7px 9px;border:1px solid #cbd5e1;border-radius:6px;font-size:13px;font-family:monospace"></textarea></label>
+        <div id="res-barra-aviso" class="ajuda" role="status"></div>
         <label class="campo" style="margin-top:12px">Acrescentar exame (nome ou sigla: TSH, Hb, creatinina…)<input id="res-busca" class="busca" autocomplete="off" placeholder="Digite e aperte Enter ou escolha"></label><div id="res-sug">${htmlSugestoes('')}</div>
         <div id="res-itens" class="res-itens" style="margin-top:8px">${form.itens.length ? form.itens.map(linhaItem).join('') : '<p class="ajuda">Nenhum exame ainda. Use um painel ou a busca acima.</p>'}</div>
         <label class="campo" style="margin-top:12px">Observação da coleta (opcional)<textarea id="res-obs" rows="2" maxlength="600" style="display:block;width:100%;box-sizing:border-box;margin-top:3px;padding:7px 9px;border:1px solid #cbd5e1;border-radius:6px;font-size:13px">${esc(form.observacao)}</textarea></label>
@@ -109,8 +141,9 @@ export function htmlAbaResultados(est) {
     const cab = `<section class="card"><h2>Resultados laboratoriais</h2>
         <p class="ajuda">Registre os resultados de cada coleta e acompanhe a evolução. Os dados ficam só na sua conta, e nada é enviado a serviços externos.</p>
         <div class="campo"><label for="res-paciente">Paciente</label><div class="ac-wrap"><input id="res-paciente" class="busca" autocomplete="off" placeholder="Digite o nome; aparecem os parecidos" value="${esc(est.nome || '')}"></div></div>
-        ${est.pacienteId ? `<div class="linhas"><button class="btn prim" id="btn-res-nova">+ Nova coleta</button></div>` : ''}</section>`;
+        ${est.pacienteId && !est.form && !est.importar ? `<div class="linhas"><button class="btn prim" id="btn-res-nova">+ Nova coleta</button><button class="btn" id="btn-res-importar" title="Cola o texto do prontuário e transforma em coletas">Importar texto</button></div>` : ''}</section>`;
     if (!est.pacienteId) return cab;
+    if (est.importar) return cab + htmlImportar(est.importar, est.coletas);
     if (est.form) return cab + htmlFormulario(est.form);
     if (est.carregando) return `${cab}<section class="card"><p class="ajuda">Carregando…</p></section>`;
     const tabela = montarTabela(est.coletas, est.paciente || {});

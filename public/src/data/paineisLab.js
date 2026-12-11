@@ -12,7 +12,7 @@ export const PAINEIS = [
     P('renal-eletrolitos', 'Função renal e eletrólitos', 'Básicos', 'ureia creatinina tfg na k cl ca mg fosforo'),
     P('hepatico', 'Função hepática', 'Básicos', 'tgo tgp fa ggt bt bd bi albumina inr'),
     P('tireoide', 'Tireoide', 'Básicos', 'tsh t4l'),
-    P('urina', 'Urina tipo 1', 'Básicos', 'urina-densidade urina-ph urina-leuco urina-hemacias urina-nitrito urina-proteina eas'),
+    P('urina', 'Urina tipo 1 (EAS)', 'Básicos', 'urina-aspecto urina-cor urina-densidade urina-ph urina-proteina urina-glicose urina-cetonas urina-bilirrubina urina-urobilinogenio urina-sangue urina-nitrito urina-leuco urina-hemacias urina-celulas urina-cilindros urina-cristais urina-bacterias urina-muco'),
     P('vitaminas-ferro', 'Vitaminas e ferro', 'Básicos', 'ferro ferritina sat-transf b12 folato vitd'),
     P('gasometria', 'Gasometria', 'Básicos', 'ph pco2 po2 hco3 be sato2 pf lactato'),
     // Especialidades
