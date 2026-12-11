@@ -13,6 +13,8 @@ import { perfisDisponiveis, perfilValido, atendimentoDoPerfil, opcoesSalaChamada
 import { ROTULO_PAPEL } from './utils/clinicaEquipe.js';
 import { ordenarFila } from './utils/clinicaAgenda.js';
 import { htmlAgenda, htmlFormMarcar } from './ui/AgendaClinicaView.js';
+import { htmlAgendaSemana } from './ui/AgendaSemanaView.js';
+import { diasDaSemana } from './utils/clinicaSemana.js';
 import { htmlAgendaImpressao, imprimirHtml } from './utils/agendaImpressao.js';
 import { especialidadesDisponiveis, profissionaisDaEspecialidade } from './utils/clinicaAgenda.js';
 import { minutosDeHora, somarDias, visiveisPara, hhmm } from './utils/clinicaAgenda.js';
@@ -32,7 +34,7 @@ import { normalizarSala, validarSala } from './utils/clinicaSalas.js';
 
 function hojeISO() { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; }
 const el = (id) => document.getElementById(id);
-const app = { user: null, perfil: null, clinica: null, pagina: 1, salas: [], paginaSalas: 1, termo: '', resultado: null, truncado: false, erroBusca: '', paginaPac: 1, acessos: [], paginaAcessos: 1, dia: hojeISO(), agendamentos: [], paginaAgenda: 1, bloqueios: [], paginaBloq: 1, aba: (location.hash || '').slice(1) };
+const app = { user: null, perfil: null, clinica: null, pagina: 1, salas: [], paginaSalas: 1, termo: '', resultado: null, truncado: false, erroBusca: '', paginaPac: 1, acessos: [], paginaAcessos: 1, dia: hojeISO(), agendamentos: [], paginaAgenda: 1, bloqueios: [], paginaBloq: 1, visao: 'dia', agSemana: [], filtroProf: '', aba: (location.hash || '').slice(1) };
 ligarCamposNumericos();
 
 const msgErro = (e) => (e && e.message ? String(e.message).replace(/^.*?:\s*/, '') : 'Não foi possível concluir. Tente de novo.');
@@ -124,6 +126,12 @@ function desenhar() {
 const nomesEquipe = () => Object.fromEntries(app.clinica.membros.map((m) => [m.uid, m.nome || m.email || m.uid]));
 const papeisEu = () => app.clinica.eu?.papeis || [];
 function htmlAgendaAtual() {
+    if (app.visao === 'semana') {
+        const papeis = papeisEu();
+        return htmlAgendaSemana({ dia: app.dia, agendamentos: visiveisPara(app.agSemana, papeis, app.user.uid), nomes: nomesEquipe(), expediente: app.clinica.config?.expediente || {},
+            profissionais: papeis.some((p) => ['admin', 'atendente'].includes(p)) ? app.clinica.membros.filter((m) => m.ativo !== false && (m.papeis || []).some((p) => ['medico', 'odonto', 'enfermeiro', 'tecnico_enf'].includes(p))) : [],
+            filtroProf: app.filtroProf, rec: papeis.some((p) => ['admin', 'atendente'].includes(p)) });
+    }
     const ctx = { papeis: papeisEu(), uid: app.user.uid };
     return htmlAgenda({ dia: app.dia, agendamentos: visiveisPara(app.agendamentos, ctx.papeis, ctx.uid), nomes: nomesEquipe(), salas: Object.fromEntries(app.salas.map((s) => [s.id, s.nome])), ctx, pagina: app.paginaAgenda, salasLista: app.salas, todosAgendamentos: app.agendamentos,
         bloqueios: bloqueiosDoDia(app.bloqueios, app.dia).map((b) => `${b.inicioMin === 0 && b.fimMin === 1440 ? 'dia inteiro' : hhmm(b.inicioMin) + '–' + hhmm(b.fimMin)} ${textoAlvo(b, { salas: Object.fromEntries(app.salas.map((x) => [x.id, x.nome])), nomes: nomesEquipe() })}${b.motivo ? ' (' + b.motivo + ')' : ''}`) });
@@ -180,6 +188,7 @@ async function atualizarAgenda(trocouDia = false) {
     if (!app.clinica) return;
     if (trocouDia) app.paginaAgenda = 1;
     try { app.agendamentos = await listarAgendamentos(app.clinica.id, app.dia); } catch (e) { console.warn('[Clínica] agenda:', e); }
+    if (app.visao === 'semana') { const sem = diasDaSemana(app.dia); try { app.agSemana = await listarAgendamentosPeriodo(app.clinica.id, sem[0], sem[6]); } catch (e) { console.warn('[Clínica] semana:', e); } }
     const raiz = el('ag-raiz');
     if (raiz) { raiz.innerHTML = htmlAgendaAtual(); ligarAgenda(); }
     const at = el('at-raiz');
@@ -197,8 +206,12 @@ function ligarAgenda() {
     const raiz = el('ag-raiz'); if (!raiz) return;
     const campoDia = el('ag-dia');
     if (campoDia) { aprimorarCampoData(campoDia, {}); campoDia.addEventListener('change', () => { if (campoDia.value) { app.dia = campoDia.value; atualizarAgenda(true); } }); }
-    el('ag-ontem')?.addEventListener('click', () => { app.dia = somarDias(app.dia, -1); atualizarAgenda(true); });
-    el('ag-amanha')?.addEventListener('click', () => { app.dia = somarDias(app.dia, 1); atualizarAgenda(true); });
+    const passo = app.visao === 'semana' ? 7 : 1;
+    el('ag-ontem')?.addEventListener('click', () => { app.dia = somarDias(app.dia, -passo); atualizarAgenda(true); });
+    el('ag-amanha')?.addEventListener('click', () => { app.dia = somarDias(app.dia, passo); atualizarAgenda(true); });
+    raiz.querySelectorAll('[data-visao]').forEach((b) => b.addEventListener('click', () => { if (app.visao !== b.dataset.visao) { app.visao = b.dataset.visao; atualizarAgenda(true); } }));
+    raiz.querySelectorAll('[data-ir-dia]').forEach((b) => b.addEventListener('click', () => { app.dia = b.dataset.irDia; app.visao = 'dia'; atualizarAgenda(true); }));
+    el('sm-prof')?.addEventListener('change', (ev) => { app.filtroProf = ev.target.value; atualizarAgenda(); });
     el('ag-hoje')?.addEventListener('click', () => { app.dia = hojeISO(); atualizarAgenda(true); });
     el('ag-imprimir')?.addEventListener('click', imprimirAgendaDoDia);
     el('ag-marcar')?.addEventListener('click', () => abrirMarcacao({}));

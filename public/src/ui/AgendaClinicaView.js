@@ -3,6 +3,7 @@
 import { escapeHtml as esc } from '../utils/escapeHtml.js';
 import { paginar } from '../utils/paginacao.js';
 import { textoUltimoLembrete } from '../utils/clinicaLembrete.js';
+import { htmlAlternarVisao } from './AgendaSemanaView.js';
 import { ocupacaoSalas } from '../utils/clinicaAtendimento.js';
 import { ROTULO_TIPO, ROTULO_SITUACAO, COR_SITUACAO, ROTULO_ACAO, TIPOS, hhmm, ordenarFila, doDiaComHorario, acoesPossiveis, diaBR, ehHoje, profissionalPodeAtender } from '../utils/clinicaAgenda.js';
 
@@ -58,6 +59,7 @@ export function htmlAgenda({ dia, agendamentos = [], nomes = {}, salas = {}, ctx
         ${a.situacao === 'chegou' ? '<div style="font-size:12px;color:#b45309">Aguardando na fila: as ações estão na "Fila de espera" acima.</div>' : botoes(a, ctx)}</div>`).join('');
     return `<div class="card"><h2>Agenda</h2>
         <div class="linhas" style="align-items:center">
+            ${htmlAlternarVisao('dia')}
             <button class="btn" id="ag-ontem" aria-label="Dia anterior">‹</button>
             <input id="ag-dia" type="date" value="${esc(dia)}">
             <button class="btn" id="ag-amanha" aria-label="Próximo dia">›</button>
