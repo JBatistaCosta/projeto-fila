@@ -53,6 +53,7 @@ export function normalizarColeta(c = {}) {
     return {
         data: /^\d{4}-\d{2}-\d{2}$/.test(String(c.data || '')) ? c.data : '',
         laboratorio: textoCurto(c.laboratorio, 80),
+        identificacao: textoCurto(c.identificacao, 60),
         observacao: textoCurto(c.observacao, 600),
         origem: c.origem === 'texto' ? 'texto' : 'manual',
         itens: (Array.isArray(c.itens) ? c.itens : []).map(normalizarItem).filter((i) => !itemVazio(i) && i.nome),
@@ -205,7 +206,7 @@ export function textoColeta(c, paciente = {}) {
         const rt = textoReferencia(ref);
         return `${it.nome}${it.tempoH != null ? ` (${fmt(it.tempoH)} h)` : ''}: ${textoValor(it)}${it.unidade ? ' ' + it.unidade : ''}${rt ? ` (ref. ${rt}${ref.fonte === 'interna' ? ', interna' : ''})` : ''}${ESTADOS[est] && (est === 'abaixo' || est === 'acima') ? ` — ${ESTADOS[est]}` : ''}`;
     });
-    return [`Resultados de exames — coleta em ${dataBR(c.data)}${c.laboratorio ? ` (${c.laboratorio})` : ''}`, ...linhas, ...(c.observacao ? [`Obs.: ${c.observacao}`] : [])].join('\n');
+    return [`Resultados de exames — coleta em ${dataBR(c.data)}${c.laboratorio ? ` (${c.laboratorio})` : ''}${c.identificacao ? ` — ID da coleta: ${c.identificacao}` : ''}`, ...linhas, ...(c.observacao ? [`Obs.: ${c.observacao}`] : [])].join('\n');
 }
 
 export { EXAMES_RESULTADO, PAINEIS, acharExame, acharPainel, dedupe };

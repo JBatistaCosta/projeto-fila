@@ -55,7 +55,7 @@ export function htmlColetas(coletas, pagina = 1) {
     if (!coletas.length) return '';
     const ord = [...coletas].sort((a, b) => (b.data || '').localeCompare(a.data || '') || (b.criado_em_ms || 0) - (a.criado_em_ms || 0));
     const pg = paginar(ord, pagina);
-    return `<h2 style="margin-top:18px">Coletas</h2>${pg.itens.map((c) => `<div class="local"><div><b>${esc(dataBR(c.data))}</b>${c.laboratorio ? ` · ${esc(c.laboratorio)}` : ''}
+    return `<h2 style="margin-top:18px">Coletas</h2>${pg.itens.map((c) => `<div class="local"><div><b>${esc(dataBR(c.data))}</b>${c.laboratorio ? ` · ${esc(c.laboratorio)}` : ''}${c.identificacao ? ` · ID ${esc(c.identificacao)}` : ''}
         <span>${(c.itens || []).length} resultado(s)${c.origem === 'texto' ? ' · importada de texto' : ''}${c.observacao ? ` · ${esc(c.observacao)}` : ''}</span></div>
         <div class="linhas"><button class="btn" data-res-copiar="${esc(c.id)}">Copiar texto</button><button class="btn" data-res-editar="${esc(c.id)}">Editar</button><button class="btn" data-res-excluir="${esc(c.id)}">Excluir</button></div></div>`).join('')}${nav('resColetas', pg)}`;
 }
@@ -122,12 +122,13 @@ export function htmlFormulario(form) {
         <div class="grade" style="margin-top:10px">
             <label class="campo">Data da coleta<input type="date" id="res-data" value="${esc(form.data)}"></label>
             <label class="campo">Laboratório (opcional)<input id="res-lab" maxlength="80" value="${esc(form.laboratorio)}"></label>
+            <label class="campo">Identificação da coleta (opcional)<input id="res-ident" maxlength="60" placeholder="nº do pedido, protocolo ou amostra" value="${esc(form.identificacao)}"></label>
         </div>
         <details ${form.itens.length ? '' : 'open'}><summary><b>Painéis prontos</b> (acrescentam vários exames de uma vez)</summary>
             ${grupos.map((g) => `<div style="margin:6px 0"><span class="ajuda" style="display:block">${esc(g)}</span><div class="linhas" style="gap:6px">${PAINEIS.filter((p) => p.grupo === g).map((p) => `<button class="btn" data-res-painel="${esc(p.id)}">${esc(p.nome)}</button>`).join('')}</div></div>`).join('')}
             <p class="ajuda">As listas dos painéis são sugestões "a conferir": só dizem quais campos abrir. Exames em branco são descartados ao salvar.</p></details>
         <label class="campo" style="margin-top:12px">Barra de digitação rápida (cole ou digite o texto do laudo; Enter transforma em cartões)<textarea id="res-barra" rows="2" maxlength="6000" placeholder="hb 13,2 ht 40 leuc 9.670 tsh 2,1 pcr 29,5 mg/dl" style="display:block;width:100%;box-sizing:border-box;margin-top:3px;padding:7px 9px;border:1px solid #cbd5e1;border-radius:6px;font-size:13px;font-family:monospace"></textarea></label>
-        <div id="res-barra-aviso" class="ajuda" role="status"></div>
+        <div id="res-barra-aviso" role="status">${htmlPreviaBarra(form.barra)}</div>
         <label class="campo" style="margin-top:12px">Acrescentar exame (nome ou sigla: TSH, Hb, creatinina…)<input id="res-busca" class="busca" autocomplete="off" placeholder="Digite e aperte Enter ou escolha"></label><div id="res-sug">${htmlSugestoes('')}</div>
         <div id="res-itens" class="res-itens" style="margin-top:8px">${form.itens.length ? form.itens.map(linhaItem).join('') : '<p class="ajuda">Nenhum exame ainda. Use um painel ou a busca acima.</p>'}</div>
         <label class="campo" style="margin-top:12px">Observação da coleta (opcional)<textarea id="res-obs" rows="2" maxlength="600" style="display:block;width:100%;box-sizing:border-box;margin-top:3px;padding:7px 9px;border:1px solid #cbd5e1;border-radius:6px;font-size:13px">${esc(form.observacao)}</textarea></label>
@@ -137,6 +138,18 @@ export function htmlFormulario(form) {
 }
 
 /** Aba inteira. `est`: { nome, pacienteId, coletas, form, linhaSel, pag:{col,lin,coletas}, paciente:{sexo,nascimento} }. */
+/** Prévia embaixo da barra: o que foi lido (novo/atualizado) e o que NÃO foi identificado. */
+export function htmlPreviaBarra(b) {
+    if (!b) return '';
+    const lidos = b.lidos || [], nao = b.ignorados || [];
+    if (!lidos.length && !nao.length && !(b.avisos || []).length) return '<p class="ajuda">Não reconheci nenhum exame nesse texto.</p>';
+    const linha = (l) => `<li><b>${esc(l.nome)}</b>: ${esc(l.valor)}${l.unidade ? ` ${esc(l.unidade)}` : ''} <span class="ajuda">(${l.estado}${l.livre ? ', exame fora do catálogo' : ''}${l.assumida ? ', unidade sugerida' : ''})</span></li>`;
+    return `<div class="local" style="margin:6px 0;padding:8px 10px">
+        <b>Prévia do que foi lido (${lidos.length})</b>${lidos.length ? `<ul style="margin:4px 0 6px 18px;padding:0">${lidos.map(linha).join('')}</ul>` : '<p class="ajuda">Nada virou cartão.</p>'}
+        ${nao.length ? `<b style="color:#b45309">Não identificado (${nao.length})</b><ul style="margin:4px 0 0 18px;padding:0;color:#b45309">${nao.map((n) => `<li>${esc(n)}</li>`).join('')}</ul><p class="ajuda">Esses trechos NÃO foram para os cartões. Confira o texto e digite à mão se for exame.</p>` : '<p class="ajuda">Tudo o que havia no texto foi identificado.</p>'}
+        ${(b.avisos || []).length ? `<p class="ajuda">${b.avisos.map(esc).join(' ')}</p>` : ''}</div>`;
+}
+
 export function htmlAbaResultados(est) {
     const cab = `<section class="card"><h2>Resultados laboratoriais</h2>
         <p class="ajuda">Registre os resultados de cada coleta e acompanhe a evolução. Os dados ficam só na sua conta, e nada é enviado a serviços externos.</p>

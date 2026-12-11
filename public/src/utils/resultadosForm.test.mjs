@@ -28,7 +28,10 @@ test('coletaDoForm: número com vírgula, sinal, qualitativo, referência do lab
     adicionarItem(f, { exameId: 'hiv' }); f.itens[2].valorTxt = 'não reagente';
     adicionarItem(f, { exameId: 'troponina' }); f.itens[3].valorTxt = '612'; f.itens[3].tempoH = '3';
     adicionarItem(f, { exameId: 'ht' });   // vazio: descartado
+    f.identificacao = '  Amostra 77 ';
     const c = coletaDoForm(f);
+    assert.equal(c.identificacao, 'Amostra 77');
+    assert.equal(formDeColeta(c).identificacao, 'Amostra 77');
     assert.equal(c.itens.length, 4);
     assert.deepEqual([c.itens[0].valor, c.itens[0].refMin, c.itens[0].refFonte], [13.2, 12, 'laboratorio']);
     assert.deepEqual([c.itens[1].valor, c.itens[1].sinal], [0.5, '<']);
@@ -50,4 +53,12 @@ test('formDeColeta é o inverso (ida e volta)', () => {
     const c = coletaDoForm(f);
     const volta = coletaDoForm(formDeColeta({ ...c, id: 'x' }));
     assert.deepEqual(volta, c);
+});
+
+test('barra: devolve o que foi lido e o que não foi identificado', async () => {
+    const { aplicarTextoNoForm } = await import('./resultadosForm.js');
+    const f = formVazio('2026-12-11');
+    const r = aplicarTextoNoForm(f, 'hb 12,3 ht 43 3,1');
+    assert.deepEqual(r.lidos.map((l) => [l.nome, l.estado]), [['Hemoglobina', 'novo'], ['Hematócrito', 'novo']]);
+    assert.ok(r.ignorados.length >= 1);
 });

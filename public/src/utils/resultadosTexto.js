@@ -67,9 +67,12 @@ const itemBase = (id, nomeLivre = '') => { const e = acharExame(id); return { ex
 
 function aplicarUnidade(it, tipada) {
     const e = acharExame(it.exameId);
-    const c = tipada ? canonUnidade(tipada) || tipada : '';
-    if (c) { it.unidade = c; return; }
+    const canon = tipada ? canonUnidade(tipada) : '';
+    // palavra desconhecida só vale como unidade em exame livre e se parecer unidade (tem letra, não é número)
+    const c = canon || (tipada && !e && /[A-Za-zµ%]/.test(tipada) && !/^[<>]?[+-]?\d[\d.,]*$/.test(tipada) ? tipada : '');
+    if (c) { it.unidade = c; return true; }
     if (e?.unidades[0]) { it.unidade = e.unidades[0]; it.unidadeAssumida = true; }
+    return false;
 }
 
 /** Lê "valor [unidade]" de `resto` para dentro do item. Devolve o que sobrou (texto ignorado). */
@@ -95,8 +98,8 @@ function lerValor(it, resto, avisos) {
     it.valor = n.valor; it.sinal = m[1] ? (m[1][0]) : n.sinal;
     const depois = r.slice(m[0].length).trim();
     const [un, ...sobra] = depois.split(/\s+/);
-    aplicarUnidade(it, un || '');
-    return sobra.join(' ');
+    const usou = aplicarUnidade(it, un || '');
+    return (usou ? sobra : (un ? [un, ...sobra] : sobra)).join(' ');
 }
 
 /** Itens de uma anotação entre parênteses depois do valor: subexames ("BAST 0% / SEG 79% [7.639]") ou comentário (ignorado). */
