@@ -46,7 +46,22 @@ Impressão e "Copiar texto" da tabela (nome do paciente obrigatório, como as ou
 3. Texto corrido (`resultadosTexto.js` + prévia) com fixtures reais anonimizadas do João.
 4. Entrega 2.
 
+## Painéis de especialidade (João, 2026-12-11)
+Reumatologia, pediatria, cardiologia, endocrinologia, pneumologia, gastroenterologia e obstetrícia (além dos básicos). Conteúdo de cada painel = só a lista de exames (sem referência e sem conduta); lista proposta pela thread e revisada pelo João antes de entrar.
+
+## O que os 8 exemplos de texto do João mostram (calibração do leitor)
+- Tudo em **maiúsculas**; cabeçalho com data e às vezes hora: `LAB (11/12/2026 - 08:15):`, `EXAMES (04/12/2026)`, `LAB D3 (11/12)` (sem ano: usar o ano do texto/atual, com aviso).
+- Separadores variados: `|`, `;`, vírgula, linha com `-` ou `*`. Vários blocos no mesmo texto: coleta de data diferente = coleta diferente (D1 e D3 viram duas coletas).
+- Siglas curtas e mistas: HB, HT, LEUC, PLAQ, UR, CR, TGO, TGP, BT/BD/BI, FA, GGT, CAI, NA+, K+, HCO3-, BE, RAC, TFG. Precisam de tabela de sinônimos (`buscaExames.js` já tem parte); sigla desconhecida vira aviso, nunca chute.
+- Unidade **muitas vezes ausente** (`HB 8,4`, `UR 88`): usar a unidade usual do exame só como sugestão marcada "unidade assumida", conferida na prévia.
+- Valores: vírgula decimal, ponto de milhar (`18.450/MM³`), `%`, `<`/`>`, e qualitativos (`REAGENTE`, `NÃO REAGENTE`, `NEGATIVO`, `O POSITIVO`, `IGG REAGENTE / IGM NÃO REAGENTE` = dois exames).
+- Itens **dentro de itens**: `LEUCÓCITOS 9.670 (BAST 0% / SEG 79% [7.639] / LINF 12,3% [1.189])` (diferencial em % e valor absoluto entre colchetes), `BT 5,8 (BD 4,6 / BI 1,2)`, `GASO (VM - FIO2 45%): PH ... | P/F 204`. O leitor lê o principal e os subitens; o contexto `VM - FIO2 45%` vai como observação da coleta.
+- **Série na mesma linha**: `TROPONINA (0H) 48 -> (3H) 612` = dois resultados da mesma coleta com tempo em horas (campo `tempo`), não duas datas. Também `TTPA 28 SEG (REL 0,98)` (tempo e relação).
+- **Comentários interpretativos** (`SUGESTIVO DE SEPSE...`, `ANEMIA NORMOCÍTICA`, `HEMOCONCENTRAÇÃO > 10%`) **não viram resultado** e não viram alerta nosso: aparecem na prévia como "texto ignorado", com opção de guardar como observação da coleta.
+- Resíduos de HTML como `-&gt;` precisam ser normalizados; títulos de bloco (`GASOMETRIA ARTERIAL (AA)`, `EAS`) agrupam exames, mas não são exames.
+- Cálculos que o texto já traz (TFG CKD-EPI, relação P/F, LDL calculado) entram como resultado digitado, sem recalcular.
+- Os 8 textos viram **fixtures de teste** (sem dados de paciente, como vieram).
+
 ## Pendências com o João
-- Lista de painéis de especialidade.
-- 3 a 5 exemplos reais de texto de prontuário (sem nome de paciente) para calibrar o leitor.
+- Revisar a lista de exames de cada painel de especialidade.
 - Quem preenche e revisa a tabela de referência interna, e a fonte.
