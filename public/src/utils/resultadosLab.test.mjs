@@ -116,11 +116,12 @@ test('unidades diferentes do mesmo exame não se misturam', () => {
 });
 
 test('textoColeta e textoReferencia', () => {
-    const c = { data: '2026-12-11', laboratorio: 'Lab X', observacao: 'jejum', itens: [{ exameId: 'hb', valor: 10, unidade: 'g/dL', refMin: 12, refMax: 16 }, { exameId: 'hiv', texto: 'não reagente' }] };
+    const c = { data: '2026-12-11', laboratorio: 'Lab X', identificacao: 'P-123', observacao: 'jejum', itens: [{ exameId: 'hb', valor: 10, unidade: 'g/dL', refMin: 12, refMax: 16 }, { exameId: 'hiv', texto: 'não reagente' }] };
     const t = textoColeta(c);
     assert.match(t, /coleta em 11\/12\/2026 \(Lab X\)/);
     assert.match(t, /Hemoglobina: 10 g\/dL \(ref\. 12 a 16\) — abaixo da referência/);
     assert.match(t, /Anti-HIV 1\/2: não reagente/);
+    assert.match(t, /ID da coleta: P-123/);
     assert.match(t, /Obs\.: jejum/);
     assert.equal(textoReferencia({ min: 5, max: null, texto: '' }), '≥ 5');
 });

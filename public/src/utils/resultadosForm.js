@@ -9,14 +9,14 @@ const itemForm = (exameId, nome = '') => {
     return { exameId: ex ? ex.id : '', nome: ex ? ex.nome : nome, tipo: ex ? ex.tipo : 'livre', valorTxt: '', unidade: ex?.unidades[0] || '', unidades: ex ? ex.unidades : [], tempoH: '', refMin: '', refMax: '', refTexto: '' };
 };
 
-export const formVazio = (hoje) => ({ id: '', data: hoje, laboratorio: '', observacao: '', origem: 'manual', itens: [] });
+export const formVazio = (hoje) => ({ id: '', data: hoje, laboratorio: '', identificacao: '', observacao: '', origem: 'manual', itens: [] });
 
 const numTxt = (n) => (n == null ? '' : String(n).replace('.', ','));
 
 /** Formulário preenchido a partir de uma coleta já gravada (editar). */
 export function formDeColeta(c) {
     return {
-        id: c.id || '', data: c.data || '', laboratorio: c.laboratorio || '', observacao: c.observacao || '', origem: c.origem === 'texto' ? 'texto' : 'manual',
+        id: c.id || '', data: c.data || '', laboratorio: c.laboratorio || '', identificacao: c.identificacao || '', observacao: c.observacao || '', origem: c.origem === 'texto' ? 'texto' : 'manual',
         itens: (c.itens || []).map((i) => ({
             ...itemForm(i.exameId, i.nome),
             nome: i.nome || itemForm(i.exameId).nome,
@@ -59,7 +59,7 @@ export function coletaDoForm(form) {
             refFonte: (i.refMin !== '' || i.refMax !== '' || i.refTexto) ? 'laboratorio' : '',
         };
     });
-    return normalizarColeta({ data: form.data, laboratorio: form.laboratorio, observacao: form.observacao, origem: form.origem, itens });
+    return normalizarColeta({ data: form.data, laboratorio: form.laboratorio, identificacao: form.identificacao, observacao: form.observacao, origem: form.origem, itens });
 }
 
 /** Item do formulário a partir de um item lido do texto (utils/resultadosTexto.js). */

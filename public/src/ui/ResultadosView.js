@@ -55,7 +55,7 @@ export function htmlColetas(coletas, pagina = 1) {
     if (!coletas.length) return '';
     const ord = [...coletas].sort((a, b) => (b.data || '').localeCompare(a.data || '') || (b.criado_em_ms || 0) - (a.criado_em_ms || 0));
     const pg = paginar(ord, pagina);
-    return `<h2 style="margin-top:18px">Coletas</h2>${pg.itens.map((c) => `<div class="local"><div><b>${esc(dataBR(c.data))}</b>${c.laboratorio ? ` · ${esc(c.laboratorio)}` : ''}
+    return `<h2 style="margin-top:18px">Coletas</h2>${pg.itens.map((c) => `<div class="local"><div><b>${esc(dataBR(c.data))}</b>${c.laboratorio ? ` · ${esc(c.laboratorio)}` : ''}${c.identificacao ? ` · ID ${esc(c.identificacao)}` : ''}
         <span>${(c.itens || []).length} resultado(s)${c.origem === 'texto' ? ' · importada de texto' : ''}${c.observacao ? ` · ${esc(c.observacao)}` : ''}</span></div>
         <div class="linhas"><button class="btn" data-res-copiar="${esc(c.id)}">Copiar texto</button><button class="btn" data-res-editar="${esc(c.id)}">Editar</button><button class="btn" data-res-excluir="${esc(c.id)}">Excluir</button></div></div>`).join('')}${nav('resColetas', pg)}`;
 }
@@ -122,6 +122,7 @@ export function htmlFormulario(form) {
         <div class="grade" style="margin-top:10px">
             <label class="campo">Data da coleta<input type="date" id="res-data" value="${esc(form.data)}"></label>
             <label class="campo">Laboratório (opcional)<input id="res-lab" maxlength="80" value="${esc(form.laboratorio)}"></label>
+            <label class="campo">Identificação da coleta (opcional)<input id="res-ident" maxlength="60" placeholder="nº do pedido, protocolo ou amostra" value="${esc(form.identificacao)}"></label>
         </div>
         <details ${form.itens.length ? '' : 'open'}><summary><b>Painéis prontos</b> (acrescentam vários exames de uma vez)</summary>
             ${grupos.map((g) => `<div style="margin:6px 0"><span class="ajuda" style="display:block">${esc(g)}</span><div class="linhas" style="gap:6px">${PAINEIS.filter((p) => p.grupo === g).map((p) => `<button class="btn" data-res-painel="${esc(p.id)}">${esc(p.nome)}</button>`).join('')}</div></div>`).join('')}

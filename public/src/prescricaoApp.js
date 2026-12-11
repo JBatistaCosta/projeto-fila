@@ -1032,6 +1032,7 @@ function ligarResultados() {
     aprimorarCampoData(el('res-data'));
     el('res-data').addEventListener('change', (e) => { f.data = e.target.value; });
     el('res-lab').addEventListener('input', (e) => { f.laboratorio = e.target.value; });
+    el('res-ident').addEventListener('input', (e) => { f.identificacao = e.target.value; });
     el('res-obs').addEventListener('input', (e) => { f.observacao = e.target.value; });
     document.querySelectorAll('[data-res-i]').forEach(inp => inp.addEventListener('input', () => {
         const it = f.itens[Number(inp.dataset.resI)], campoF = inp.dataset.resF;
