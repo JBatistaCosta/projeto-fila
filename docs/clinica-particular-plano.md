@@ -375,3 +375,5 @@ Cada PR: docs em `docs/`, linha no `AGENTS.md`, testes (`node --test ...` e regr
 - **LGPD:** só **primeiro nome + inicial do último sobrenome** (ex.: "Paulo L."), sala e posição; nunca CPF, contato, tipo de atendimento, especialidade, alergia ou motivo. Som precisa ser ligado uma vez com um toque (regra dos navegadores). Mostra a fila de **hoje**; a regra do Firestore já limita a leitura a membros.
 - `utils/painelClinica.js` (`nomeNoPainel`, `dadosPainel`), `ui/PainelClinicaView.js`, `painelClinicaApp.js`; teste `node --test public/src/utils/painelClinica.test.mjs`. Só hosting.
 - Limite: a TV depende de uma sessão logada; se a conta sair, o painel volta à tela de login.
+## 26. Painel "Salas agora" na agenda (09/12/2026)
+- No dia de hoje, a aba Agenda mostra cada sala ativa como **livre** (verde) ou **ocupada** (âmbar, com paciente e profissional), com o contador "N livres de M". Serve à recepção e ao administrador para decidir onde encaixar o próximo; usa todos os atendimentos do dia (não só os do profissional logado). Só hosting; atualiza junto com a agenda (a cada 30 s). `htmlSalasAgora` em `ui/AgendaClinicaView.js`.
