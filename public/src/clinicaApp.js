@@ -13,6 +13,7 @@ import { perfisDisponiveis, perfilValido, atendimentoDoPerfil, opcoesSalaChamada
 import { ROTULO_PAPEL } from './utils/clinicaEquipe.js';
 import { ordenarFila } from './utils/clinicaAgenda.js';
 import { htmlAgenda, htmlFormMarcar } from './ui/AgendaClinicaView.js';
+import { htmlAgendaImpressao, imprimirHtml } from './utils/agendaImpressao.js';
 import { especialidadesDisponiveis, profissionaisDaEspecialidade } from './utils/clinicaAgenda.js';
 import { minutosDeHora, somarDias, visiveisPara, hhmm } from './utils/clinicaAgenda.js';
 import { textoAlvo } from './ui/ExpedienteClinicaView.js';
@@ -124,7 +125,7 @@ const nomesEquipe = () => Object.fromEntries(app.clinica.membros.map((m) => [m.u
 const papeisEu = () => app.clinica.eu?.papeis || [];
 function htmlAgendaAtual() {
     const ctx = { papeis: papeisEu(), uid: app.user.uid };
-    return htmlAgenda({ dia: app.dia, agendamentos: visiveisPara(app.agendamentos, ctx.papeis, ctx.uid), nomes: nomesEquipe(), salas: Object.fromEntries(app.salas.map((s) => [s.id, s.nome])), ctx, pagina: app.paginaAgenda,
+    return htmlAgenda({ dia: app.dia, agendamentos: visiveisPara(app.agendamentos, ctx.papeis, ctx.uid), nomes: nomesEquipe(), salas: Object.fromEntries(app.salas.map((s) => [s.id, s.nome])), ctx, pagina: app.paginaAgenda, salasLista: app.salas, todosAgendamentos: app.agendamentos,
         bloqueios: bloqueiosDoDia(app.bloqueios, app.dia).map((b) => `${b.inicioMin === 0 && b.fimMin === 1440 ? 'dia inteiro' : hhmm(b.inicioMin) + '–' + hhmm(b.fimMin)} ${textoAlvo(b, { salas: Object.fromEntries(app.salas.map((x) => [x.id, x.nome])), nomes: nomesEquipe() })}${b.motivo ? ' (' + b.motivo + ')' : ''}`) });
 }
 // ── Relatórios (só administrador): números agregados do período, sem nome de paciente ──
@@ -184,6 +185,14 @@ async function atualizarAgenda(trocouDia = false) {
     const at = el('at-raiz');
     if (at) { at.innerHTML = htmlAtendimentoAtual(); ligarAtendimento(); }
 }
+function imprimirAgendaDoDia() {
+    const lista = visiveisPara(app.agendamentos, papeisEu(), app.user.uid);
+    if (!lista.length) { Toast.show('Não há atendimentos neste dia para imprimir.', 'info'); return; }
+    imprimirHtml(htmlAgendaImpressao({
+        clinicaNome: app.clinica.nome, dia: app.dia, agendamentos: lista, nomes: nomesEquipe(), salas: Object.fromEntries(app.salas.map((s) => [s.id, s.nome])),
+        emitidoPor: nomesEquipe()[app.user.uid] || '', emitidoEm: new Date().toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' }),
+    }));
+}
 function ligarAgenda() {
     const raiz = el('ag-raiz'); if (!raiz) return;
     const campoDia = el('ag-dia');
@@ -191,6 +200,7 @@ function ligarAgenda() {
     el('ag-ontem')?.addEventListener('click', () => { app.dia = somarDias(app.dia, -1); atualizarAgenda(true); });
     el('ag-amanha')?.addEventListener('click', () => { app.dia = somarDias(app.dia, 1); atualizarAgenda(true); });
     el('ag-hoje')?.addEventListener('click', () => { app.dia = hojeISO(); atualizarAgenda(true); });
+    el('ag-imprimir')?.addEventListener('click', imprimirAgendaDoDia);
     el('ag-marcar')?.addEventListener('click', () => abrirMarcacao({}));
     el('ag-encaixe')?.addEventListener('click', () => abrirMarcacao({ encaixe: true }));
     raiz.querySelectorAll('[data-pag-agenda]').forEach((b) => b.addEventListener('click', () => { app.paginaAgenda = Number(b.dataset.pagAgenda); atualizarAgenda(); }));

@@ -54,3 +54,12 @@ test('avisa os bloqueios do dia', () => {
     assert.match(h, /Bloqueado neste dia/); assert.match(h, /Sala &lt;1&gt;/);
     assert.ok(!htmlAgenda({ dia: '2026-12-10', agendamentos: [], ctx: rec }).includes('Bloqueado neste dia'));
 });
+
+import { htmlSalasAgora } from './AgendaClinicaView.js';
+test('painel Salas agora: livres/ocupadas, escapa nomes, ignora desativadas', () => {
+    const h = htmlSalasAgora({ salas: [{ id: 's1', nome: 'C<1>' }, { id: 's2', nome: 'C2' }, { id: 's3', nome: 'Velha', ativa: false }],
+        agendamentos: [{ situacao: 'em_atendimento', salaId: 's1', pacienteNome: 'Ana', profissionalUid: 'p' }], nomes: { p: 'Dr. X' } });
+    assert.match(h, /1 livre de 2/); assert.match(h, /sa-ocupada/); assert.match(h, /Dr\. X/);
+    assert.ok(!h.includes('C<1>') && !h.includes('Velha'));
+    assert.equal(htmlSalasAgora({ salas: [] }), '');
+});
