@@ -18,7 +18,7 @@ import {
     carregarProfissional, salvarProfissional, carregarLocalAtivo, salvarLocalAtivo, listarLocais, salvarLocal, excluirLocal,
     listarPacientes, carregarPaciente, buscarCandidatosPacientes, garantirIndicePacientes, salvarPaciente, excluirPaciente, registrarReceita, listarReceitasDoPaciente, listarReceitasRecentes,
     enviarImagemLocal, apagarImagem, registrarAtestado, listarAtestadosDoPaciente, listarAtestadosRecentes, registrarDocumento, listarDocumentosRecentes,
-    registrarExame, listarExamesDoPaciente, listarExamesRecentes, idsPacientesComHistorico, registrarEnvioDocumento, listarEnviosDoPaciente, listarEnviosRecentes, marcarEnvioRevogado,
+    listarColetas, salvarColeta, excluirColeta, registrarExame, listarExamesDoPaciente, listarExamesRecentes, idsPacientesComHistorico, registrarEnvioDocumento, listarEnviosDoPaciente, listarEnviosRecentes, marcarEnvioRevogado,
 } from './services/medicoSoloService.js';
 import { validarLocal, validarProfissional, localParaConfig, escolherLocal, normalizarLocal, dadosParaReceita } from './utils/locaisMedico.js';
 import { validarImagem, reduzirImagem } from './utils/imagemLogo.js';
@@ -40,6 +40,9 @@ import { idadeParaTexto } from './utils/idade.js';
 import { normalizarMedida, registrarMedida, removerMedida, imc } from './utils/medidasPaciente.js';
 import { TIPOS_DADO, SITUACOES, sincronizarDadosClinicos, registrarDado, mudarSituacao, removerDado, alergiasEmTexto, normalizarDado } from './utils/dadosClinicos.js';
 import { perguntar, avisarErro } from './ui/dialogos.js';
+import { htmlAbaResultados, htmlSugestoes } from './ui/ResultadosView.js';
+import { textoColeta, validarColeta, buscarExamesResultado } from './utils/resultadosLab.js';
+import { formVazio, formDeColeta, adicionarItem, adicionarPainel, removerItem, coletaDoForm } from './utils/resultadosForm.js';
 import { carregarConfigClinica } from './services/configClinicaService.js';
 import { carregarRevisoes } from './services/revisaoCalculadorasService.js';
 import { ligarCamposNumericos } from './ui/padroesCampos.js';
@@ -62,13 +65,14 @@ const imgForm = () => ({ esquerda: { file: null, remover: false }, direita: { fi
 const LIMITE_HISTORICO = 500;   // receitas carregadas por vez; a tela mostra 10 por página
 const app = {
     user: null, profissional: {}, locais: [], localId: '', editandoId: null,
-    aba: 'receita', imgForm: imgForm(), pacientes: [], busca: '', buscaAplicada: '', revelar: false, verArquivados: false, dup: null, resultados: null, buscando: false, pacienteSel: null, ucEditando: null, historico: [], recentes: [], pag: { pacientes: 1, recentes: 1, historico: 1, atestados: 1, atestadosPac: 1, docs: 1, exames: 1, examesPac: 1, envios: 1, enviosPac: 1, medidas: 1, clinicos: 1, calc: 1, locais: 1, uc: 1, dup: 1 },
+    aba: 'receita', imgForm: imgForm(), pacientes: [], busca: '', buscaAplicada: '', revelar: false, verArquivados: false, dup: null, resultados: null, buscando: false, pacienteSel: null, ucEditando: null, historico: [], recentes: [], pag: { pacientes: 1, recentes: 1, historico: 1, atestados: 1, atestadosPac: 1, docs: 1, exames: 1, examesPac: 1, envios: 1, enviosPac: 1, medidas: 1, clinicos: 1, resCol: 1, resLin: 1, resColetas: 1, calc: 1, locais: 1, uc: 1, dup: 1 },
     docs: [], doc: null,
+    res: resVazio(),   // aba Resultados: só na memória; fecha por inatividade e ao trocar de aba
     atestados: [], atestadosPac: [], exames: [], examesPac: [], enviosPac: [], envios: [], envStatus: {}, envFiltro: 'todos', envBusca: '', envCarregando: false,
     calc: estadoCalcInicial(),   // aba Calculadoras: só na memória, nada é gravado
 };
 window.__prescricao = app;   // alça de depuração e de teste; não é usada pela página
-const ABAS = [['receita', 'Receita'], ['atestado', 'Atestado'], ['exames', 'Exames'], ['documentos', 'Documentos'], ['calculadoras', 'Calculadoras'], ['envios', 'Envios'], ['pacientes', 'Pacientes'], ['locais', 'Locais'], ['cadastro', 'Meu cadastro']];
+const ABAS = [['receita', 'Receita'], ['atestado', 'Atestado'], ['exames', 'Exames'], ['resultados', 'Resultados'], ['documentos', 'Documentos'], ['calculadoras', 'Calculadoras'], ['envios', 'Envios'], ['pacientes', 'Pacientes'], ['locais', 'Locais'], ['cadastro', 'Meu cadastro']];
 
 /** O motor de receita lê o profissional de "doctorSettings"; aqui ele vem do perfil do médico (vale em qualquer computador). */
 function sincronizarDoctorSettings(p) {
@@ -816,7 +820,7 @@ function htmlPacientes() {
         </div>
         <div class="linhas">
             <button class="btn prim" id="btn-salvar-pac">Salvar paciente</button>
-            ${app.pacienteSel === 'novo' ? '' : `<button class="btn prim" id="btn-receita-pac" ${prontoParaReceita() ? '' : 'disabled'}>Nova receita para este paciente</button>`}
+            ${app.pacienteSel === 'novo' ? '' : `<button class="btn prim" id="btn-receita-pac" ${prontoParaReceita() ? '' : 'disabled'}>Nova receita para este paciente</button><button class="btn" id="btn-resultados-pac">Resultados de exames</button>`}
             ${app.pacienteSel === 'novo' ? '' : '<button class="btn" id="btn-exportar-pac" title="Baixa um arquivo com a ficha e o histórico deste paciente">⬇ Exportar dados</button>'}
             ${app.pacienteSel === 'novo' ? '' : (sel.arquivado
                 ? '<button class="btn" id="btn-arquivar-pac" data-arq="0">Reativar</button><button class="btn perigo" id="btn-excluir-pac">Excluir de vez</button>'
@@ -844,6 +848,7 @@ function desenhar() {
         atestado: htmlAtestado,
         exames: htmlExames,
         documentos: htmlAbaDocumentos,
+        resultados: () => htmlAbaResultados({ ...app.res, pag: { col: app.pag.resCol, lin: app.pag.resLin, coletas: app.pag.resColetas } }),
         calculadoras: htmlAbaCalculadoras,
         envios: htmlAbaEnvios,
         pacientes: htmlPacientes,
@@ -861,6 +866,8 @@ async function abrirAba(aba) {
     app.pag.exames = 1;
     app.pag.docs = 1;
     app.doc = null;
+    app.res = resVazio();
+    app.pag.resCol = 1; app.pag.resLin = 1; app.pag.resColetas = 1;
     app.pag.envios = 1;
     app.pag.calc = 1;
     app.calc = estadoCalcInicial();   // cada abertura começa limpa: nenhum paciente ou valor anterior fica
@@ -972,6 +979,118 @@ async function guardarUsoContinuo(ref) {
     Toast.success(trocar ? 'Posologia atualizada para a nova.' : 'Mantida a posologia da lista.');
 }
 
+
+// ----- Aba Resultados (resultados laboratoriais; docs/resultados-laboratoriais-plano.md) -----
+function resVazio() { return { pacienteId: '', nome: '', paciente: {}, coletas: [], form: null, linhaSel: '', carregando: false }; }
+const hojeISOres = () => new Date().toLocaleDateString('en-CA', { timeZone: 'America/Sao_Paulo' });
+
+async function escolherPacienteResultados(p) {
+    app.res = { ...resVazio(), pacienteId: p.id, nome: p.name, paciente: { sexo: p.gender || '', nascimento: p.birthdate || '' }, carregando: true };
+    app.pag.resCol = 1; app.pag.resLin = 1; app.pag.resColetas = 1;
+    desenhar();
+    const id = p.id;
+    try { const coletas = await listarColetas(app.user.uid, id); if (app.res.pacienteId === id) { app.res.coletas = coletas; app.res.carregando = false; desenhar(); } }
+    catch (e) { console.warn('[Resultados] coletas não carregadas:', e); if (app.res.pacienteId === id) { app.res.carregando = false; desenhar(); } Toast.error('Não foi possível carregar os resultados deste paciente.'); }
+}
+
+function ligarResultados() {
+    const campo = el('res-paciente');
+    if (!campo) return;
+    const r = app.res;
+    ligarBuscaPacienteNoCampo({
+        input: campo,
+        buscar: (t) => (app.user ? buscarParaLista(t) : []),
+        aoEscolher: (p) => { escolherPacienteResultados(p); },
+        aoSoltar: () => { if (!app.res.pacienteId) return; app.res = resVazio(); desenhar(); el('res-paciente')?.focus(); },
+        aoCadastrar: cadastrarPacienteRapido,
+        revelado: () => app.revelar,
+        definirRevelado: (v) => { app.revelar = v; },
+        vinculadoA: r.pacienteId ? r.nome : null,
+    });
+    el('btn-res-nova')?.addEventListener('click', () => { app.res.form = formVazio(hojeISOres()); desenhar(); });
+    document.querySelectorAll('[data-res-grafico]').forEach(b => b.addEventListener('click', () => { app.res.linhaSel = b.dataset.resGrafico; desenhar(); }));
+    document.querySelectorAll('[data-res-copiar]').forEach(b => b.addEventListener('click', async () => {
+        const c = app.res.coletas.find(x => x.id === b.dataset.resCopiar);
+        try { await navigator.clipboard.writeText(textoColeta(c, app.res.paciente)); Toast.success('Resultados copiados em texto.'); }
+        catch { Toast.error('Não foi possível copiar. Selecione o texto e copie à mão.'); }
+    }));
+    document.querySelectorAll('[data-res-editar]').forEach(b => b.addEventListener('click', () => {
+        const c = app.res.coletas.find(x => x.id === b.dataset.resEditar);
+        if (c) { app.res.form = formDeColeta(c); desenhar(); }
+    }));
+    document.querySelectorAll('[data-res-excluir]').forEach(b => b.addEventListener('click', async () => {
+        const c = app.res.coletas.find(x => x.id === b.dataset.resExcluir);
+        if (!c || !(await perguntar('Excluir esta coleta?', `Os resultados de ${c.data.split('-').reverse().join('/')} saem do histórico. Não dá para desfazer.`, { confirmar: 'Excluir', perigo: true }))) return;
+        try { await excluirColeta(app.user.uid, app.res.pacienteId, c.id); app.res.coletas = app.res.coletas.filter(x => x.id !== c.id); desenhar(); Toast.success('Coleta excluída.'); }
+        catch (e) { console.warn('[Resultados] exclusão falhou:', e); Toast.error('Não foi possível excluir a coleta.'); }
+    }));
+    const f = app.res.form;
+    if (!f) return;
+    aprimorarCampoData(el('res-data'));
+    el('res-data').addEventListener('change', (e) => { f.data = e.target.value; });
+    el('res-lab').addEventListener('input', (e) => { f.laboratorio = e.target.value; });
+    el('res-obs').addEventListener('input', (e) => { f.observacao = e.target.value; });
+    document.querySelectorAll('[data-res-i]').forEach(inp => inp.addEventListener('input', () => {
+        const it = f.itens[Number(inp.dataset.resI)], campoF = inp.dataset.resF;
+        if (!it) return;
+        if (campoF === 'valorTxt' && it.tipo !== 'qual' && it.tipo !== 'texto' && it.tipo !== 'livre') { const limpo = inp.value.replace(/[^0-9.,<>]/g, ''); if (limpo !== inp.value) inp.value = limpo; }
+        if (['refMin', 'refMax', 'tempoH'].includes(campoF)) { const limpo = inp.value.replace(/[^0-9.,-]/g, ''); if (limpo !== inp.value) inp.value = limpo; }
+        it[campoF] = inp.value;
+    }));
+    const sug = el('res-sug');
+    const busca = el('res-busca');
+    const ligarSug = () => {
+        sug.querySelectorAll('[data-res-add]').forEach(b => b.addEventListener('click', () => acrescentar({ exameId: b.dataset.resAdd })));
+        sug.querySelectorAll('[data-res-livre]').forEach(b => b.addEventListener('click', () => acrescentar({ nome: b.dataset.resLivre })));
+    };
+    function acrescentar(o) {
+        if (!adicionarItem(f, o)) Toast.info('Esse exame já está na coleta. Use ⧉ para repetir em outro horário.');
+        desenhar();
+        const ult = [...document.querySelectorAll('[data-res-f="valorTxt"]')].pop();
+        (o.exameId && f.itens.length ? document.querySelector(`[data-res-i="${f.itens.findIndex(i => i.exameId === o.exameId)}"][data-res-f="valorTxt"]`) : ult)?.focus();
+    }
+    busca.addEventListener('input', () => { sug.innerHTML = htmlSugestoes(busca.value); ligarSug(); });
+    busca.addEventListener('keydown', (e) => {
+        if (e.key !== 'Enter') return;
+        e.preventDefault();
+        const t = busca.value.trim();
+        if (!t) return;
+        const [primeiro] = buscarExamesResultado(t, 1);
+        acrescentar(primeiro ? { exameId: primeiro.id } : { nome: t });
+    });
+    document.querySelectorAll('[data-res-painel]').forEach(b => b.addEventListener('click', () => {
+        const n = adicionarPainel(f, b.dataset.resPainel);
+        if (!n) Toast.info('Todos os exames deste painel já estão na coleta.');
+        desenhar();
+    }));
+    document.querySelectorAll('[data-res-rem]').forEach(b => b.addEventListener('click', () => { removerItem(f, Number(b.dataset.resRem)); desenhar(); }));
+    document.querySelectorAll('[data-res-dup]').forEach(b => b.addEventListener('click', () => {
+        const i = Number(b.dataset.resDup), o = f.itens[i];
+        if (!o) return;
+        adicionarItem(f, o.exameId ? { exameId: o.exameId } : { nome: o.nome }, true);
+        const novo = f.itens.pop(); novo.unidade = o.unidade; f.itens.splice(i + 1, 0, novo);
+        desenhar();
+    }));
+    const fechar = async () => {
+        if (f.itens.some(i => i.valorTxt) && !(await perguntar('Descartar esta coleta?', 'Os resultados digitados e ainda não salvos serão perdidos.', { confirmar: 'Descartar', perigo: true }))) return;
+        app.res.form = null; desenhar();
+    };
+    el('btn-res-voltar').addEventListener('click', fechar);
+    el('btn-res-cancelar').addEventListener('click', fechar);
+    el('btn-res-salvar').addEventListener('click', async () => {
+        const invalida = primeiraDataInvalida(); if (invalida) return Toast.error(invalida);
+        const coleta = coletaDoForm(f);
+        const erros = validarColeta(coleta, hojeISOres());
+        if (erros.length) return Toast.error(erros[0]);
+        try {
+            await salvarColeta(app.user.uid, app.res.pacienteId, coleta, f.id);
+            app.res.coletas = await listarColetas(app.user.uid, app.res.pacienteId);
+            app.res.form = null; app.pag.resCol = 1; desenhar();
+            Toast.success('Coleta salva.');
+        } catch (e) { console.warn('[Resultados] coleta não gravada:', e); Toast.error('Não foi possível salvar a coleta.'); }
+    });
+}
+
 function ligar() {
     ligarCamposNumericos();
     ligarCalculadoras();
@@ -1029,6 +1148,7 @@ function ligar() {
     aprimorarCampoData(el('pc-birth'), { nascimento: true, mostrarIdade: true });
     ligarBuscaPaciente('ex-paciente');
     ligarBuscaPaciente('at-paciente');
+    ligarResultados();
     // Documentos personalizados
     document.querySelectorAll('[data-doc-novo]').forEach(b => b.addEventListener('click', () => {
         app.doc = { tipoId: b.dataset.docNovo, valores: valoresPadrao(b.dataset.docNovo), nome: '' };
@@ -1182,6 +1302,12 @@ function ligar() {
         const p = app.pacientes.find(x => x.id === app.pacienteSel);
         if (p) novaReceita(p);
     });
+    el('btn-resultados-pac')?.addEventListener('click', async () => {
+        const p = app.pacientes.find(x => x.id === app.pacienteSel);
+        if (!p) return;
+        await abrirAba('resultados');
+        await escolherPacienteResultados(p);
+    });
     el('btn-nova-receita')?.addEventListener('click', () => novaReceita());
     el('btn-salvar-prof')?.addEventListener('click', async () => {
         const dados = { name: el('p-name').value, crm: el('p-crm').value, uf: el('p-uf').value, councilCustomAcronym: el('p-council').value, cpf: el('p-cpf').value, email: el('p-email').value, telefone_contato: el('p-tel').value, nomeImpressao: el('p-nome-impressao').value };
@@ -1299,13 +1425,13 @@ app.inativoMs = 10 * 60 * 1000;
 app.avisoInativoMs = 60 * 1000;   // quanto tempo antes de fechar o aviso aparece (o teste de navegador encurta os dois)
 let _tempoInativo = null;
 let _tempoAviso = null;
-const haAlgoAberto = () => !!(app.buscaAplicada || app.busca || app.pacienteSel);
+const haAlgoAberto = () => !!(app.buscaAplicada || app.busca || app.pacienteSel || app.res.pacienteId);
 function tirarAvisoInatividade() { document.getElementById('aviso-inatividade')?.remove(); }
 function reiniciarInatividade() {
     clearTimeout(_tempoInativo); clearTimeout(_tempoAviso);
     tirarAvisoInatividade();
     _tempoAviso = setTimeout(() => {
-        if (!haAlgoAberto() || app.aba !== 'pacientes') return;
+        if (!haAlgoAberto() || (app.aba !== 'pacientes' && app.aba !== 'resultados')) return;
         const caixa = document.createElement('div');
         caixa.id = 'aviso-inatividade';
         caixa.setAttribute('role', 'alert');
@@ -1316,7 +1442,8 @@ function reiniciarInatividade() {
     _tempoInativo = setTimeout(() => {
         tirarAvisoInatividade();
         if (!haAlgoAberto()) return;
-        app.busca = ''; app.buscaAplicada = ''; app.resultados = null; app.dup = null; app.revelar = false; app.pacienteSel = null; app.historico = []; app.atestadosPac = []; app.examesPac = []; app.enviosPac = []; app.envios = []; app.envStatus = {}; app.doc = null; app.docs = [];
+        app.busca = ''; app.buscaAplicada = ''; app.resultados = null; app.dup = null; app.revelar = false; app.pacienteSel = null; app.historico = []; app.atestadosPac = []; app.examesPac = []; app.enviosPac = []; app.envios = []; app.envStatus = {}; app.doc = null; app.docs = []; app.res = resVazio();
+        if (app.aba === 'resultados') { desenhar(); Toast.info('Tela encerrada por inatividade, para proteger os dados dos pacientes.', 6000); }
         if (app.aba === 'pacientes') { desenhar(); Toast.info('Busca encerrada por inatividade, para proteger os dados dos pacientes.', 6000); }
     }, app.inativoMs);
 }

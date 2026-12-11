@@ -50,6 +50,13 @@ service cloud.firestore {
       // Pacientes e histórico de receitas do médico (módulo Prescrição): só o próprio médico
       match /pacientes/{pacienteId} {
         allow read, write: if request.auth != null && request.auth.uid == userId;
+        // Resultados laboratoriais do paciente (aba Resultados): coletas com data e itens; só o próprio médico
+        match /coletas/{coletaId} {
+          allow read, delete: if request.auth != null && request.auth.uid == userId;
+          allow create, update: if request.auth != null && request.auth.uid == userId
+            && request.resource.data.data is string && request.resource.data.data.size() == 10
+            && request.resource.data.itens is list && request.resource.data.itens.size() > 0 && request.resource.data.itens.size() <= 150;
+        }
       }
       match /receitas_emitidas/{receitaId} {
         allow read, write: if request.auth != null && request.auth.uid == userId;
