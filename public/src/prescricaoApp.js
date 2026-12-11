@@ -1048,10 +1048,8 @@ function ligarResultados() {
         if (!texto) return;
         const r = aplicarTextoNoForm(f, texto);
         if (r.bloqueado) { Toast.info(r.bloqueado, 7000); return; }
+        f.barra = { lidos: r.lidos, ignorados: r.ignorados, avisos: r.avisos };
         desenhar();
-        const aviso = el('res-barra-aviso');
-        const partes = [`${r.novos} novo(s), ${r.atualizados} atualizado(s).`, ...r.avisos, ...(r.ignorados.length ? [`Não virou resultado: ${r.ignorados.slice(0, 4).join('; ')}${r.ignorados.length > 4 ? '…' : ''}`] : [])];
-        if (aviso) aviso.textContent = r.novos + r.atualizados ? partes.join(' ') : 'Não reconheci nenhum exame nesse texto.';
         el('res-barra')?.focus();
     });
     const sug = el('res-sug');

@@ -52,3 +52,10 @@ test('aba com paciente mostra coletas paginadas (10 por página)', () => {
     assert.match(h, /data-pag="resColetas:2"/);
     assert.equal((h.match(/data-res-editar=/g) || []).length, 10);
 });
+
+test('prévia da barra mostra lidos e não identificados', async () => {
+    const { htmlPreviaBarra } = await import('./ResultadosView.js');
+    const h = htmlPreviaBarra({ lidos: [{ nome: 'Hemoglobina', valor: '12,3', unidade: 'g/dL', estado: 'novo' }], ignorados: ['3,1'], avisos: [] });
+    assert.match(h, /Hemoglobina/); assert.match(h, /Não identificado \(1\)/); assert.match(h, /3,1/);
+    assert.match(htmlPreviaBarra({ lidos: [], ignorados: [] }), /Não reconheci/);
+});

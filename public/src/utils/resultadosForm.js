@@ -76,13 +76,14 @@ export function itemDeLeitura(it) {
 /** Põe os itens lidos no formulário: o mesmo exame (e mesmo tempo/unidade) é atualizado; os outros entram no fim. */
 export function aplicarLeitura(form, itensLidos) {
     let novos = 0, atualizados = 0;
+    const lista = [];
     for (const lido of itensLidos) {
         const it = itemDeLeitura(lido);
         const i = form.itens.findIndex((x) => (it.exameId ? x.exameId === it.exameId : x.nome === it.nome) && x.tempoH === it.tempoH && (!x.unidade || !it.unidade || x.unidade === it.unidade));
-        if (i >= 0) { form.itens[i] = { ...form.itens[i], ...it, refMin: form.itens[i].refMin, refMax: form.itens[i].refMax, refTexto: form.itens[i].refTexto }; atualizados++; }
-        else { form.itens.push(it); novos++; }
+        if (i >= 0) { form.itens[i] = { ...form.itens[i], ...it, refMin: form.itens[i].refMin, refMax: form.itens[i].refMax, refTexto: form.itens[i].refTexto }; atualizados++; lista.push({ it, estado: 'atualizado' }); }
+        else { form.itens.push(it); novos++; lista.push({ it, estado: 'novo' }); }
     }
-    return { novos, atualizados };
+    return { novos, atualizados, lista };
 }
 
 /**
@@ -92,14 +93,15 @@ export function aplicarLeitura(form, itensLidos) {
 export function aplicarTextoNoForm(form, texto) {
     const r = lerTextoResultados(texto, { hoje: form.data || undefined });
     const datadas = r.coletas.filter((c) => c.data);
-    if (new Set(datadas.map((c) => c.data)).size > 1) return { novos: 0, atualizados: 0, avisos: r.avisos, ignorados: r.ignorados, bloqueado: 'O texto tem mais de uma data de coleta. Use "Importar texto" na tela do paciente para criar uma coleta por data.' };
+    if (new Set(datadas.map((c) => c.data)).size > 1) return { novos: 0, atualizados: 0, lidos: [], avisos: r.avisos, ignorados: r.ignorados, bloqueado: 'O texto tem mais de uma data de coleta. Use "Importar texto" na tela do paciente para criar uma coleta por data.' };
     const itens = r.coletas.flatMap((c) => c.itens);
     if (datadas.length === 1 && !form.itens.some((i) => i.valorTxt) && datadas[0].data !== form.data) form.data = datadas[0].data;
     const semDataForaDoForm = datadas.length === 1 && datadas[0].data !== form.data;
     const res = aplicarLeitura(form, semDataForaDoForm ? [] : itens);
     const obs = r.coletas.map((c) => c.observacao).filter(Boolean).join(' · ');
     if (obs && !form.observacao.includes(obs)) form.observacao = [form.observacao, obs].filter(Boolean).join(' · ');
-    return { ...res, avisos: r.avisos.filter((a) => !/não traz a data/.test(a)), ignorados: r.ignorados, bloqueado: semDataForaDoForm ? 'O texto traz outra data de coleta. Mude a data do formulário ou use "Importar texto".' : '' };
+    const lidos = res.lista.map(({ it, estado }) => ({ nome: it.nome, valor: it.valorTxt, unidade: it.unidade, estado, livre: it.tipo === 'livre' || !it.exameId, assumida: !!it.assumida }));
+    return { ...res, lidos, avisos: r.avisos.filter((a) => !/não traz a data/.test(a)), ignorados: r.ignorados, bloqueado: semDataForaDoForm ? 'O texto traz outra data de coleta. Mude a data do formulário ou use "Importar texto".' : '' };
 }
 
 export { fmt, itemNovo };

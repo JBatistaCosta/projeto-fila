@@ -94,3 +94,6 @@ Reumatologia, pediatria, cardiologia, endocrinologia, pneumologia, gastroenterol
 
 ## Identificação da coleta
 Campo opcional `identificacao` (até 60 caracteres) em cada coleta: nº do pedido, protocolo ou amostra do laboratório. Fica no formulário (`#res-ident`), na lista de coletas ("ID …") e no "Copiar texto" ("ID da coleta: …"). Não muda a regra do Firestore. O leitor de texto corrido não preenche esse campo (digitar à mão).
+
+## Prévia da barra de digitação
+Depois do Enter, abaixo da barra aparece a prévia: lista do que foi lido (novo/atualizado, exame fora do catálogo, unidade sugerida) e a lista COMPLETA do que **não foi identificado** (esses trechos não viram cartão). Palavra desconhecida depois do número não vira mais unidade em exame do catálogo (ex.: "ht 43 3,1" → o "3,1" aparece como não identificado).

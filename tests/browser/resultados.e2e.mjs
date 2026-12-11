@@ -183,7 +183,7 @@ assert.deepEqual(nomes.map(x => x.trim()), ['Hemoglobina', 'TSH', 'Proteína C r
 assert.equal(await pg.inputValue('[data-res-i="2"][data-res-f="unidade"]'), 'mg/dL');
 assert.equal(await pg.inputValue('[data-res-i="3"][data-res-f="unidade"]'), 'seg');
 assert.ok(await pg.locator('text=unidade sugerida').count());
-assert.match(await pg.textContent('#res-barra-aviso'), /5 novo/);
+assert.match(await pg.textContent('#res-barra-aviso'), /Prévia do que foi lido \(5\)/);
 await pg.screenshot({ path: process.env.CAPTURA5 || '/tmp/resultados-barra.png', fullPage: true });
 await pg.click('#btn-res-salvar');
 await pg.locator('table.tab-res').waitFor();
