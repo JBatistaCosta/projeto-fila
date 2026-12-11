@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { lerTextoResultados } from './resultadosTexto.js';
+import { lerTextoResultados, separarGrupos } from './resultadosTexto.js';
 import { formVazio, aplicarTextoNoForm, coletaDoForm } from './resultadosForm.js';
 import { validarColeta } from './resultadosLab.js';
 
@@ -43,9 +43,8 @@ test('sepse: valores, unidade, diferencial, urina e exame desconhecido como livr
     assert.equal(achar(c, 'urina-leuco').texto, 'Incontáveis');
     assert.deepEqual([achar(c, 'urina-hemacias').valor, achar(c, 'urina-hemacias').unidade], [18, '/campo']);
     assert.equal(achar(c, 'urina-nitrito').texto, 'Positivo');
-    const livre = c.itens.find((i) => i.livre);
-    assert.deepEqual([livre.nome, livre.texto], ['Bacteriúria', 'Intensa']);
-    assert.ok(r.avisos.some((a) => /Bacteriúria.*exame livre/.test(a)));
+    assert.equal(achar(c, 'urina-bacterias').texto, 'Intensa');   // bacteriúria = bactérias na urina (catálogo do EAS)
+    assert.ok(!c.itens.some((i) => i.livre));
 });
 
 test('dor torácica: série troponina 0 h/3 h, TTPA com relação, comentário ignorado', () => {
@@ -185,4 +184,39 @@ test('digitação sem separador não corta unidade parecida com exame (seg) nem 
     assert.deepEqual(c.itens.map((i) => i.exameId), ['ttpa', 'inr', 'vdrl', 'hiv']);
     assert.equal(c.itens[0].unidade, 'seg');
     assert.equal(c.itens[3].texto, 'Não reagente');
+});
+
+test('EAS completo: no contexto de urina glicose/sangue/cetonas são da urina; fora dele, glicose é glicemia', () => {
+    const c = ler('(10/12/2026): EAS: aspecto límpido | cor amarelo citrino | densidade 1.020 | ph 6,0 | proteínas negativo | glicose negativo | cetonas ausentes | bilirrubina negativo | urobilinogênio normal | sangue negativo | nitrito negativo | leucócitos 3 /campo | hemácias 1 /campo | células epiteliais raras | cilindros ausentes | cristais ausentes | bactérias raras | muco ausente').coletas[0];
+    assert.deepEqual(c.itens.filter((i) => !i.exameId.startsWith('urina-')), []);
+    assert.equal(achar(c, 'urina-glicose').texto, 'Negativo');
+    assert.equal(achar(c, 'urina-celulas').texto, 'Raras');
+    assert.equal(achar(c, 'urina-densidade').valor, 1.02);
+    assert.equal(c.itens.length, 18);
+    const fora = ler('(10/12/2026): glicose 90 mg/dL').coletas[0];
+    assert.equal(fora.itens[0].exameId, 'glicemia');
+});
+
+test('grupos com chaves: EAS { ... } dá contexto de urina e o resto da linha segue normal', () => {
+    const r = ler('(10/12/2026): HB 11,0 | EAS { densidade 1.025, ph 5,5, glicose negativo, leucócitos 12 /campo } | PCR 29 mg/dL');
+    const c = r.coletas[0];
+    assert.equal(r.coletas.length, 1);
+    assert.deepEqual(c.itens.map((i) => i.exameId), ['hb', 'urina-densidade', 'urina-ph', 'urina-glicose', 'urina-leuco', 'pcr']);
+    assert.equal(achar(c, 'urina-densidade').valor, 1.025);
+    assert.deepEqual(r.ignorados, []);
+});
+
+test('grupos com parênteses (só nomes de grupo) e cabeçalho "(...):" não é grupo', () => {
+    const c = ler('(10/12/2026): Leucograma (leuc 9.800 seg 70 linf 20 mono 6 eos 3 baso 1) Coagulograma { tp 12 seg inr 1,1 ttpa 30 seg }').coletas[0];
+    assert.deepEqual(c.itens.map((i) => i.exameId), ['leuco', 'seg', 'linf', 'mono', 'eos', 'baso', 'tp', 'inr', 'ttpa']);
+    const g = ler('GASOMETRIA ARTERIAL (AA): PH 7,28 | PCO2 29').coletas[0];
+    assert.deepEqual(g.itens.map((i) => i.exameId), ['ph', 'pco2']);
+    assert.deepEqual(separarGrupos('LAB (11/12/2026): HB 10'), ['LAB (11/12/2026): HB 10']);
+});
+
+test('grupo com rótulo livre entre chaves e eritrograma em parênteses', () => {
+    const c = ler('(10/12/2026) Eritrograma (hm 4,5 hb 13 ht 40 vcm 88)').coletas[0];
+    assert.deepEqual(c.itens.map((i) => i.exameId), ['hm', 'hb', 'ht', 'vcm']);
+    const d = ler('(10/12/2026): Sumário de urina { dens 1.010 }').coletas[0];
+    assert.equal(d.itens[0].exameId, 'urina-densidade');
 });

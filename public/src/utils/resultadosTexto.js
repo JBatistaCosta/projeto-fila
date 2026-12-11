@@ -11,7 +11,12 @@ const norm = (s) => normalizar(s).replace(/\s+/g, ' ').trim();
 // Nomes que aparecem em prontuário e não estão no catálogo como sigla.
 const ALIAS = { 'tipagem sanguinea': 'tipagem', 'tipagem sanguinea abo rh': 'tipagem', 'relacao pao2/fio2': 'pf', 'glicemia de jejum': 'glicemia', 'hemoglobina glicada': 'hba1c', 'hemacias': 'hm', 'leucocitos': 'leuco', 'plaquetas': 'plaq', 'hematocrito': 'ht', 'hemoglobina': 'hb', 'ferro serico': 'ferro', 'tsh ultrassensivel': 'tsh', 'cpk': 'ck', 'ck total': 'ck', 'potassio serico': 'k', 'sodio serico': 'na' };
 // Em contexto de urina (EAS / sumário de urina) os mesmos nomes são do exame de urina.
-const ALIAS_URINA = { 'densidade': 'urina-densidade', 'ph': 'urina-ph', 'leucocitos': 'urina-leuco', 'hemacias': 'urina-hemacias', 'nitrito': 'urina-nitrito', 'proteinas': 'urina-proteina', 'proteina': 'urina-proteina' };
+const ALIAS_URINA = {
+    'aspecto': 'urina-aspecto', 'cor': 'urina-cor', 'dens': 'urina-densidade', 'leuc': 'urina-leuco', 'hem': 'urina-hemacias', 'prot': 'urina-proteina', 'densidade': 'urina-densidade', 'ph': 'urina-ph', 'proteinas': 'urina-proteina', 'proteina': 'urina-proteina',
+    'glicose': 'urina-glicose', 'cetonas': 'urina-cetonas', 'corpos cetonicos': 'urina-cetonas', 'bilirrubina': 'urina-bilirrubina', 'urobilinogenio': 'urina-urobilinogenio',
+    'sangue': 'urina-sangue', 'hemoglobina': 'urina-sangue', 'nitrito': 'urina-nitrito', 'nitritos': 'urina-nitrito', 'leucocitos': 'urina-leuco', 'piocitos': 'urina-leuco', 'hemacias': 'urina-hemacias',
+    'celulas epiteliais': 'urina-celulas', 'celulas': 'urina-celulas', 'cilindros': 'urina-cilindros', 'cristais': 'urina-cristais', 'bacterias': 'urina-bacterias', 'muco': 'urina-muco', 'filamentos de muco': 'urina-muco',
+};
 const SUB_ALIAS = { ttpa: { rel: 'ttpa-rel', relacao: 'ttpa-rel' } };
 const SEM_MILHAR = new Set(['urina-densidade']);   // 1.025 é densidade, não mil e vinte e cinco
 const QUAL = /^(nao reagente|reagente|positivo|positiva|negativo|negativa|nao detectavel|detectavel|ausente|presente|normal|inalterad[oa]|sem alteracoes|indeterminado)\b/;
@@ -22,6 +27,7 @@ for (const e of EXAMES_RESULTADO) {
     for (const sg of e.siglas) if (!INDICE.has(norm(sg))) INDICE.set(norm(sg), e.id);
 }
 for (const [k, v] of Object.entries(ALIAS)) INDICE.set(k, v);
+INDICE.set('bacteriuria', 'urina-bacterias');
 
 const UNID = new Map();
 const guardarUnidade = (u) => UNID.set(chaveUnidade(u), u);
@@ -245,6 +251,62 @@ function dividirPorExame(parte, urina) {
     return cortes.map((c, k) => ps.slice(c, cortes[k + 1] ?? ps.length).join(' '));
 }
 
+// ----- Grupos: EAS { ... }, Leucograma ( ... ), Coagulograma { ... } -----
+const NOMES_GRUPO = '(?:eas|sum[aá]rio\\s+de\\s+urina|urina\\s+tipo\\s+1|urina\\s+1|urina|urin[aá]lise|leucograma|eritrograma|hemograma(?:\\s+completo)?|coagulograma|plaquetograma|gasometria(?:\\s+arterial|\\s+venosa)?|perfil\\s+lip[ií]dico|lipidograma|fun[cç][aã]o\\s+(?:renal|hep[aá]tica)|eletr[oó]litos)';
+
+function fechamento(t, abre) {
+    let p = 0;
+    for (let k = abre; k < t.length; k++) {
+        if ('({['.includes(t[k])) p++;
+        else if (')}]'.includes(t[k])) { p--; if (p === 0) return k; }
+    }
+    return -1;
+}
+const tiraSeparadores = (t) => t.replace(/^[\s|;,]+/, '').replace(/[\s|;,]+$/, '');
+
+/**
+ * Transforma "EAS { densidade 1.025, ph 5,5 }" (qualquer rótulo com chaves) e "EAS ( ... )" (só nomes de grupo conhecidos, quando não é cabeçalho "(...):")
+ * em linhas "ROTULO: conteúdo", para o resto do leitor tratar como um bloco com contexto (ex.: urina).
+ */
+export function separarGrupos(linha) {
+    const saida = [];
+    let resto = linha, desde = 0;
+    for (;;) {
+        const rx = new RegExp(`(\\{)|\\b(${NOMES_GRUPO})\\s*(\\()`, 'ig');
+        rx.lastIndex = desde;
+        const m = rx.exec(resto);
+        if (!m) break;
+        const abre = m[1] ? m.index : m.index + m[0].length - 1;
+        const fecha = fechamento(resto, abre);
+        if (fecha < 0 || (!m[1] && /^\s*:/.test(resto.slice(fecha + 1)))) { desde = m.index + m[0].length; continue; }   // sem fechamento, ou "(...):" é cabeçalho
+        let rotuloIni;
+        let rotulo;
+        if (m[1]) {
+            const antes = resto.slice(0, abre);
+            rotuloIni = Math.max(antes.lastIndexOf('|'), antes.lastIndexOf(';'), antes.lastIndexOf(':'), antes.lastIndexOf('\n')) + 1;
+            rotulo = antes.slice(rotuloIni).trim().replace(/[:\s]+$/, '');
+        } else { rotuloIni = m.index; rotulo = m[2].trim(); }
+        const antesTxt = tiraSeparadores(resto.slice(0, rotuloIni));
+        if (antesTxt) saida.push(antesTxt);
+        saida.push(`${rotulo || 'Grupo'}: ${resto.slice(abre + 1, fecha).trim()}`);
+        resto = tiraSeparadores(resto.slice(fecha + 1));
+        desde = 0;
+    }
+    if (tiraSeparadores(resto)) saida.push(tiraSeparadores(resto));
+    return (saida.length ? saida : [linha]).flatMap(cortarRotulosInternos);
+}
+
+/** "LAB (10/12/2026): EAS: aspecto ..." → cabeçalho + linha "EAS: aspecto ...": rótulo de grupo conhecido no meio da linha começa um bloco. */
+function cortarRotulosInternos(linha) {
+    const rx = new RegExp(`([|;:])\\s*(${NOMES_GRUPO})\\s*:(?=\\s)`, 'ig');
+    const m = rx.exec(linha);
+    if (!m) return [linha];
+    const corte = m[1] === ':' ? m.index + 1 : m.index;
+    const antes = tiraSeparadores(linha.slice(0, corte)) + (m[1] === ':' ? ':' : '');
+    const inicio = m.index + m[0].search(/[^|;:\s]/);
+    return [antes, ...cortarRotulosInternos(linha.slice(inicio))].filter((x) => x && x !== ':');
+}
+
 const RX_DATA_PAREN = /\(\s*(\d{1,2})\/(\d{1,2})(?:\/(\d{2,4}))?\s*(?:[-–]\s*(\d{1,2}:\d{2}))?\s*\)/;
 
 /**
@@ -260,7 +322,7 @@ export function lerTextoResultados(texto, { hoje = hojeISO() } = {}) {
     let dataAtual = null;
     let sentinela = false;
 
-    for (const bruto of limpo.split('\n')) {
+    for (const bruto of limpo.split('\n').flatMap(separarGrupos)) {
         let linha = bruto.trim().replace(/^(\d+[.)]\s+|[-*•]\s+)+/, '');
         if (!linha) continue;
         const ctx = { ano, urina: false };
@@ -281,6 +343,10 @@ export function lerTextoResultados(texto, { hoje = hojeISO() } = {}) {
             obs = outros.join(' · ');
             ctx.urina = /\b(eas|urina|sumario)\b/.test(norm(cabeca));
             if (!corpo) { if (obs && dataAtual !== null) pegar(dataAtual).observacao = [pegar(dataAtual).observacao, obs].filter(Boolean).join(' · '); continue; }
+        } else if (new RegExp(`^${RX_DATA_PAREN.source}$`).test(linha)) {
+            const d = linha.match(RX_DATA_PAREN);   // linha só com a data: "(10/12/2026)"
+            dataAtual = dataISO(d[1], d[2], d[3], ano, avisos);
+            continue;
         } else {
             // sem ":" e sem número de exame: título de bloco
             if (!/\d/.test(linha) || !achar(linha.replace(/\(.*$/, '').trim(), false)) { if (!/\d/.test(linha) || !dividir(linha).some((s) => achar(s))) { ignorados.push(linha); continue; } }
