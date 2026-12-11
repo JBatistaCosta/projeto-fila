@@ -3,6 +3,7 @@
 import { escapeHtml as esc } from '../utils/escapeHtml.js';
 import { paginar } from '../utils/paginacao.js';
 import { textoUltimoLembrete } from '../utils/clinicaLembrete.js';
+import { ocupacaoSalas } from '../utils/clinicaAtendimento.js';
 import { ROTULO_TIPO, ROTULO_SITUACAO, COR_SITUACAO, ROTULO_ACAO, TIPOS, hhmm, ordenarFila, doDiaComHorario, acoesPossiveis, diaBR, ehHoje, profissionalPodeAtender } from '../utils/clinicaAgenda.js';
 
 const nav = (pg) => (pg.paginas > 1 ? `<div class="linhas">
@@ -35,8 +36,18 @@ export function htmlFila({ agendamentos, nomes, ctx, agoraMs = Date.now() }) {
     return `<h3 class="ag-sub">Fila de espera <span class="ag-cont">${fila.length}</span></h3>${itens || '<p class="ag-vazio">Ninguém na fila agora. A pessoa entra na fila quando chega (botão "Confirmar presença") ou como encaixe.</p>'}`;
 }
 
+/** Painel "Salas agora" (só no dia de hoje): cada sala ativa livre ou ocupada, com paciente e profissional. */
+export function htmlSalasAgora({ salas = [], agendamentos = [], nomes = {} }) {
+    const ativas = salas.filter((s) => s.ativa !== false);
+    if (!ativas.length) return '';
+    const ocup = ocupacaoSalas(agendamentos);
+    const livres = ativas.filter((s) => !ocup[s.id]).length;
+    return `<h3 class="ag-sub">Salas agora <span class="ag-cont">${livres} livre${livres === 1 ? '' : 's'} de ${ativas.length}</span></h3>
+        <div class="sa-grade">${ativas.map((s) => { const a = ocup[s.id]; return `<div class="sa-sala ${a ? 'sa-ocupada' : 'sa-livre'}"><b>${esc(s.nome)}</b>${a ? `<span>${esc(a.pacienteNome || 'Paciente')}</span><small>${esc(nomes[a.profissionalUid] || '')}</small>` : '<span>Livre</span>'}</div>`; }).join('')}</div>`;
+}
+
 /** Cartão da agenda: navegação por dia, fila e horários marcados (10 por página). */
-export function htmlAgenda({ dia, agendamentos = [], nomes = {}, salas = {}, ctx, pagina = 1, agoraMs = Date.now(), hoje = new Date(), bloqueios = [] }) {
+export function htmlAgenda({ dia, agendamentos = [], nomes = {}, salas = {}, ctx, pagina = 1, agoraMs = Date.now(), hoje = new Date(), bloqueios = [], salasLista = [], todosAgendamentos = null }) {
     const rec = ctx.papeis.some((p) => ['admin', 'atendente'].includes(p));
     const marcados = doDiaComHorario(agendamentos);
     const pg = paginar(marcados, pagina);
@@ -54,6 +65,7 @@ export function htmlAgenda({ dia, agendamentos = [], nomes = {}, salas = {}, ctx
         </div>
         ${rec ? `<div class="linhas"><button class="btn prim" id="ag-marcar">+ Marcar horário</button><button class="btn" id="ag-encaixe">+ Colocar na fila (sem marcação)</button></div>` : ''}
         ${bloqueios.length ? `<div style="margin:8px 0;padding:8px 10px;border:1px solid #fcd34d;background:#fffbeb;border-radius:8px;font-size:12px;color:#92400e"><b>Bloqueado neste dia:</b> ${bloqueios.map(esc).join(' · ')}</div>` : ''}
+        ${ehHoje(dia, hoje) ? htmlSalasAgora({ salas: salasLista, agendamentos: todosAgendamentos || agendamentos, nomes }) : ''}
         ${htmlFila({ agendamentos, nomes, ctx, agoraMs })}
         <h3 class="ag-sub">Horários de ${esc(diaBR(dia))} <span class="ag-cont">${marcados.length}</span></h3>
         ${linhas || '<p class="ag-vazio">Nenhum horário marcado neste dia.</p>'}${nav(pg)}</div>`;
