@@ -17,13 +17,13 @@ test('valoresPadrao devolve cópia (mexer não altera o padrão)', () => {
 
 test('normalizarValores limita números e ignora opções desconhecidas', () => {
     const v = normalizarValores('curva-pressorica', { dias: 99, periodos: ['noite', 'xx', 'manha'], medidas: 0, fc: 'sim' });
-    assert.equal(v.dias, 7); assert.equal(v.medidas, 2); assert.equal(v.fc, false);
+    assert.equal(v.dias, 7); assert.equal(v.medidas, 3); assert.equal(v.fc, false);
     assert.deepEqual(v.periodos, ['manha', 'noite']);   // na ordem do tipo
     assert.equal(normalizarValores('curva-glicemica', { modelo: 'outro' }).modelo, 'diario');
 });
 
 test('validação: precisa de momento (glicemia) e de período (pressão)', () => {
-    assert.equal(validarValores('curva-glicemica', { modelo: 'diario', momentos: [] }).length, 1);
+    assert.equal(validarValores('curva-glicemica', { modelo: 'diario', momentos: [], outros: '' }).length, 1);
     assert.equal(validarValores('curva-glicemica', { modelo: 'tolerancia', tempos: 'abc' }).length, 1);
     assert.equal(validarValores('curva-pressorica', { periodos: [] }).length, 1);
 });
@@ -65,4 +65,16 @@ test('campos condicionais só aparecem no modelo certo', () => {
     const dias = t.campos.find((c) => c.id === 'dias'), tempos = t.campos.find((c) => c.id === 'tempos');
     assert.equal(campoVisivel(dias, { modelo: 'diario' }), true); assert.equal(campoVisivel(dias, { modelo: 'tolerancia' }), false);
     assert.equal(campoVisivel(tempos, { modelo: 'tolerancia' }), true);
+});
+
+test('glicemia: 1 h ou 2 h após a refeição e horários extras escolhidos pelo médico', () => {
+    const base = { modelo: 'diario', dias: 2, momentos: ['jejum', 'pos-cafe', 'pos-jantar'], outros: '15h, 22h' };
+    assert.deepEqual(montarGrade('curva-glicemica', { ...base, apos: '1' }).colunas.map((c) => c.rotulo), ['Jejum', '1 h após o café', '1 h após o jantar', '15h', '22h']);
+    assert.equal(montarGrade('curva-glicemica', { ...base, apos: '2' }).colunas[1].rotulo, '2 h após o café');
+    assert.equal(validarValores('curva-glicemica', { modelo: 'diario', momentos: [], outros: '15h' }).length, 0);
+});
+
+test('pressão: padrão de 3 medidas por período, uma folha por documento', () => {
+    assert.equal(valoresPadrao('curva-pressorica').medidas, 3);
+    assert.equal(montarGrade('curva-pressorica', { periodos: ['manha'], medidas: 3 }).colunas.length, 4);
 });

@@ -10,14 +10,14 @@ const ate = (v, [min, max], padrao) => {
     return Number.isFinite(n) && n >= min && n <= max ? n : padrao;
 };
 
-/** Momentos sugeridos da curva glicêmica diária (o médico marca os que quer). */
+/** Momentos sugeridos da curva glicêmica diária (o médico marca os que quer). "Após" vira "1 h" ou "2 h" conforme o campo `apos`. */
 export const MOMENTOS_GLICEMIA = [
     { id: 'jejum', rotulo: 'Jejum' },
-    { id: 'pos-cafe', rotulo: '2 h após o café' },
+    { id: 'pos-cafe', rotulo: 'Após o café' },
     { id: 'pre-almoco', rotulo: 'Antes do almoço' },
-    { id: 'pos-almoco', rotulo: '2 h após o almoço' },
+    { id: 'pos-almoco', rotulo: 'Após o almoço' },
     { id: 'pre-jantar', rotulo: 'Antes do jantar' },
-    { id: 'pos-jantar', rotulo: '2 h após o jantar' },
+    { id: 'pos-jantar', rotulo: 'Após o jantar' },
     { id: 'deitar', rotulo: 'Ao deitar' },
     { id: 'madrugada', rotulo: 'Madrugada (3 h)' },
 ];
@@ -39,6 +39,8 @@ export const TIPOS_DOCUMENTO = [
             { id: 'modelo', rotulo: 'Modelo', tipo: 'selecao', padrao: 'diario', opcoes: [['diario', 'Diária (glicemia capilar, por dia)'], ['tolerancia', 'Teste de tolerância (tempos em minutos)']] },
             { id: 'dias', rotulo: 'Quantos dias (modelo diária)', tipo: 'numero', padrao: 7, min: 1, max: 31, so: { modelo: 'diario' } },
             { id: 'momentos', rotulo: 'Momentos da medida (modelo diária)', tipo: 'multi', padrao: ['jejum', 'pos-cafe', 'pre-almoco', 'pos-almoco', 'pre-jantar', 'pos-jantar'], opcoes: MOMENTOS_GLICEMIA.map((m) => [m.id, m.rotulo]), so: { modelo: 'diario' } },
+            { id: 'apos', rotulo: 'Medida depois da refeição: quanto tempo após', tipo: 'selecao', padrao: '2', opcoes: [['1', '1 hora após'], ['2', '2 horas após']], so: { modelo: 'diario' } },
+            { id: 'outros', rotulo: 'Outros horários (opcional, separados por vírgula; ex.: 15h, 22h)', tipo: 'texto', padrao: '', so: { modelo: 'diario' } },
             { id: 'tempos', rotulo: 'Tempos em minutos, separados por vírgula (teste de tolerância)', tipo: 'texto', padrao: '0, 60, 120', so: { modelo: 'tolerancia' } },
             { id: 'carga', rotulo: 'Carga de glicose (teste de tolerância; você define)', tipo: 'texto', padrao: '', so: { modelo: 'tolerancia' } },
             { id: 'orientacao', rotulo: 'Orientações ao paciente (opcional)', tipo: 'longo', padrao: '' },
@@ -52,7 +54,7 @@ export const TIPOS_DOCUMENTO = [
         campos: [
             { id: 'dias', rotulo: 'Quantos dias', tipo: 'numero', padrao: 7, min: 1, max: 31 },
             { id: 'periodos', rotulo: 'Períodos do dia', tipo: 'multi', padrao: ['manha', 'noite'], opcoes: PERIODOS_PA.map((p) => [p.id, p.rotulo]) },
-            { id: 'medidas', rotulo: 'Medidas por período', tipo: 'numero', padrao: 2, min: 1, max: 3 },
+            { id: 'medidas', rotulo: 'Medidas por período', tipo: 'numero', padrao: 3, min: 1, max: 3 },
             { id: 'fc', rotulo: 'Incluir frequência cardíaca (FC)', tipo: 'sim', padrao: false },
             { id: 'orientacao', rotulo: 'Orientações ao paciente (opcional)', tipo: 'longo', padrao: '' },
         ],
@@ -92,7 +94,7 @@ export function validarValores(tipoId, brutos = {}) {
     const v = normalizarValores(tipoId, brutos);
     const erros = [];
     if (tipoId === 'curva-glicemica') {
-        if (v.modelo === 'diario' && !v.momentos.length) erros.push('Marque ao menos um momento da medida.');
+        if (v.modelo === 'diario' && !v.momentos.length && !String(v.outros || '').trim()) erros.push('Marque ao menos um momento da medida ou digite um horário.');
         if (v.modelo === 'tolerancia' && !temposDe(v.tempos).length) erros.push('Informe ao menos um tempo em minutos (ex.: 0, 60, 120).');
     }
     if (tipoId === 'curva-pressorica' && !v.periodos.length) erros.push('Marque ao menos um período do dia.');
@@ -117,7 +119,10 @@ export function montarGrade(tipoId, valores) {
         if (v.modelo === 'tolerancia') {
             return { colunas: temposDe(v.tempos).map((t) => ({ grupo: '', rotulo: t === 0 ? 'Jejum (0 min)' : `${t} min` })), linhas: 1, primeira: 'Data', unidade: 'Glicemia em mg/dL' };
         }
-        return { colunas: v.momentos.map((m) => ({ grupo: '', rotulo: rotuloDe(MOMENTOS_GLICEMIA, m) })), linhas: v.dias, primeira: 'Dia / data', unidade: 'Glicemia em mg/dL' };
+        const depois = (r) => (/^Após/.test(r) ? `${v.apos} h ${r.charAt(0).toLowerCase()}${r.slice(1)}` : r);
+        const outros = String(v.outros || '').split(/[,;]+/).map((x) => x.trim()).filter(Boolean).slice(0, 6);
+        const colunas = [...v.momentos.map((m) => ({ grupo: '', rotulo: depois(rotuloDe(MOMENTOS_GLICEMIA, m)) })), ...outros.map((r) => ({ grupo: '', rotulo: r.slice(0, 30) }))];
+        return { colunas, linhas: v.dias, primeira: 'Dia / data', unidade: 'Glicemia em mg/dL' };
     }
     if (tipoId === 'curva-pressorica') {
         const colunas = [];
