@@ -128,7 +128,8 @@ await pg.fill('[data-res-i="2"][data-res-f="valorTxt"]', '13,5');
 await pg.locator('summary', { hasText: 'referência do laboratório' }).last().click();
 await pg.fill('[data-res-i="2"][data-res-f="refMin"]', '12'); await pg.fill('[data-res-i="2"][data-res-f="refMax"]', '16');
 await pg.fill('#res-busca', 'hiv'); await pg.press('#res-busca', 'Enter');
-await pg.fill('[data-res-i="3"][data-res-f="valorTxt"]', 'não reagente');
+await pg.click('[data-res-resp="3"][data-v="Não reagente"]');   // resposta por clique
+assert.equal(await pg.inputValue('[data-res-i="3"][data-res-f="valorTxt"]'), 'Não reagente');
 await pg.screenshot({ path: process.env.CAPTURA4 || '/tmp/resultados-form.png', fullPage: true });
 await pg.click('#btn-res-salvar');
 await pg.locator('table.tab-res').waitFor();
@@ -137,6 +138,7 @@ assert.equal(docs.filter(k => k.includes('/coletas/')).length, 1);
 const col = await pg.evaluate(() => [...globalThis.__fs.entries()].find(([k]) => k.includes('/coletas/'))[1]);
 assert.equal(col.data, '2026-12-09'); assert.equal(col.itens.length, 4);
 assert.deepEqual(col.itens.map(i => i.exameId), ['tsh', 't4l', 'hb', 'hiv']);
+assert.equal(col.itens[3].texto, 'Não reagente');
 assert.equal(col.itens[2].valor, 13.5); assert.equal(col.itens[2].refFonte, 'laboratorio');
 step('coleta salva com painel, busca por sigla, referência do laboratório e qualitativo');
 
