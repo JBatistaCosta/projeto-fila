@@ -40,6 +40,7 @@ import { idadeParaTexto } from './utils/idade.js';
 import { normalizarMedida, registrarMedida, removerMedida, imc } from './utils/medidasPaciente.js';
 import { TIPOS_DADO, SITUACOES, sincronizarDadosClinicos, registrarDado, mudarSituacao, removerDado, alergiasEmTexto, normalizarDado } from './utils/dadosClinicos.js';
 import { perguntar, avisarErro } from './ui/dialogos.js';
+import { comporResposta } from './data/respostasResultado.js';
 import { htmlAbaResultados, htmlSugestoes } from './ui/ResultadosView.js';
 import { textoColeta, validarColeta, buscarExamesResultado } from './utils/resultadosLab.js';
 import { formVazio, formDeColeta, adicionarItem, adicionarPainel, removerItem, coletaDoForm, aplicarTextoNoForm, itemDeLeitura } from './utils/resultadosForm.js';
@@ -1040,6 +1041,14 @@ function ligarResultados() {
         if (campoF === 'valorTxt' && it.tipo !== 'qual' && it.tipo !== 'texto' && it.tipo !== 'livre') { const limpo = inp.value.replace(/[^0-9.,<>]/g, ''); if (limpo !== inp.value) inp.value = limpo; }
         if (['refMin', 'refMax', 'tempoH'].includes(campoF)) { const limpo = inp.value.replace(/[^0-9.,-]/g, ''); if (limpo !== inp.value) inp.value = limpo; }
         it[campoF] = inp.value;
+    }));
+    document.querySelectorAll('[data-res-tit],[data-res-pad]').forEach(b => b.addEventListener('click', () => {
+        const i = b.dataset.resTit ?? b.dataset.resPad;
+        const it = f.itens[Number(i)];
+        if (!it) return;
+        it.valorTxt = comporResposta(it.valorTxt, b.dataset.resTit !== undefined ? { titulo: b.dataset.v } : { padrao: b.dataset.v });
+        desenhar();
+        document.querySelector(`[data-res-i="${i}"][data-res-f="valorTxt"]`)?.focus();
     }));
     // Enter no resultado vai para o resultado do exame logo abaixo (o último vai para a busca de exame)
     document.querySelectorAll('[data-res-f="valorTxt"]').forEach(inp => inp.addEventListener('keydown', (e) => {

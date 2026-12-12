@@ -125,3 +125,9 @@ test('textoColeta e textoReferencia', () => {
     assert.match(t, /Obs\.: jejum/);
     assert.equal(textoReferencia({ min: 5, max: null, texto: '' }), '≥ 5');
 });
+
+test('complemento do item aparece no texto da coleta', () => {
+    const c = { data: '2026-12-11', itens: [{ exameId: 'fan', texto: 'Reagente 1/160, padrão nuclear homogêneo', complemento: 'células em mitose coradas' }] };
+    assert.match(textoColeta(c), /FAN \(anticorpo antinuclear\): Reagente 1\/160, padrão nuclear homogêneo \(células em mitose coradas\)/);
+    assert.equal(normalizarItem({ exameId: 'fan', texto: 'x', complemento: 'a'.repeat(300) }).complemento.length, 200);
+});

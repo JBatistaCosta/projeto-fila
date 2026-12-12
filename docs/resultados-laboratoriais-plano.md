@@ -103,3 +103,6 @@ Exames qualitativos/texto têm uma lista de respostas em `data/respostasResultad
 
 ## Enter avança para o próximo resultado
 No formulário da coleta, Enter no campo de resultado leva ao resultado do exame logo abaixo (o último vai para a busca de exame). Tab continua pelos campos da mesma linha.
+
+## Titulação, padrão e complemento (FAN e parecidos)
+Exames com `TITULACAO_POR_EXAME` (`data/respostasResultado.js`: FAN, ANCA, VDRL, Coombs indireto) ganham botões de **titulação** (1/40…) e, no FAN/ANCA, de **padrão** (nuclear homogêneo, pontilhado fino…); `comporResposta` monta o texto ("Reagente 1/160, padrão nuclear pontilhado fino"; clicar de novo tira). Campo livre **complemento** (até 200 caracteres, por exame, com sugestões): vai no "Copiar texto" entre parênteses e como dica (+) na tabela. Listas só de vocabulário, "a conferir" (padrões do consenso brasileiro de FAN: conferir com o João).
