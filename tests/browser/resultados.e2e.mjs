@@ -128,6 +128,8 @@ await pg.fill('[data-res-i="2"][data-res-f="valorTxt"]', '13,5');
 await pg.locator('summary', { hasText: 'referência do laboratório' }).last().click();
 await pg.fill('[data-res-i="2"][data-res-f="refMin"]', '12'); await pg.fill('[data-res-i="2"][data-res-f="refMax"]', '16');
 await pg.fill('#res-busca', 'hiv'); await pg.press('#res-busca', 'Enter');
+await pg.focus('[data-res-i="0"][data-res-f="valorTxt"]'); await pg.keyboard.press('Enter');
+assert.equal(await pg.evaluate(() => document.activeElement.dataset.resI + document.activeElement.dataset.resF), '1valorTxt');   // Enter desce para o exame de baixo
 await pg.click('[data-res-resp="3"][data-v="Não reagente"]');   // resposta por clique
 assert.equal(await pg.inputValue('[data-res-i="3"][data-res-f="valorTxt"]'), 'Não reagente');
 await pg.screenshot({ path: process.env.CAPTURA4 || '/tmp/resultados-form.png', fullPage: true });

@@ -100,3 +100,6 @@ Depois do Enter, abaixo da barra aparece a prévia: lista do que foi lido (novo/
 
 ## Respostas possíveis por exame
 Exames qualitativos/texto têm uma lista de respostas em `data/respostasResultado.js` (`respostasDoExame`): botões de um clique sob o campo, mais sugestões ao digitar; o médico pode digitar outra resposta. Ex.: tipagem (A/B/AB/O + / −), urina (cruzes, aspecto, cor, quantidades), sorologias (Reagente/Não reagente/Indeterminado). Só vocabulário, "a conferir"; exame sem lista própria usa Reagente/Não reagente/Positivo/Negativo/Indeterminado.
+
+## Enter avança para o próximo resultado
+No formulário da coleta, Enter no campo de resultado leva ao resultado do exame logo abaixo (o último vai para a busca de exame). Tab continua pelos campos da mesma linha.

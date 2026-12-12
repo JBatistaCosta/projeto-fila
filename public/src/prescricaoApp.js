@@ -1041,6 +1041,14 @@ function ligarResultados() {
         if (['refMin', 'refMax', 'tempoH'].includes(campoF)) { const limpo = inp.value.replace(/[^0-9.,-]/g, ''); if (limpo !== inp.value) inp.value = limpo; }
         it[campoF] = inp.value;
     }));
+    // Enter no resultado vai para o resultado do exame logo abaixo (o último vai para a busca de exame)
+    document.querySelectorAll('[data-res-f="valorTxt"]').forEach(inp => inp.addEventListener('keydown', (e) => {
+        if (e.key !== 'Enter' || e.shiftKey || e.isComposing) return;
+        e.preventDefault();
+        const prox = document.querySelector(`[data-res-i="${Number(inp.dataset.resI) + 1}"][data-res-f="valorTxt"]`);
+        const alvo = prox || el('res-busca');
+        if (alvo) { alvo.focus(); if (alvo.select) alvo.select(); }
+    }));
     document.querySelectorAll('[data-res-resp]').forEach(b => b.addEventListener('click', () => {
         const it = f.itens[Number(b.dataset.resResp)];
         if (!it) return;
