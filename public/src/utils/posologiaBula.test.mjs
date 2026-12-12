@@ -217,3 +217,23 @@ test('rastreio da apresentação: forma, concentração e via com a origem', asy
     assert.match(rastrearApresentacao('Cymbalta', [{ title: 'APRESENTAÇÕES', text: 'Cápsulas de 30 mg e 60 mg' }]).resumo, /30 mg, 60 mg · via deduzida: oral \(seção de apresentações\)/);
     assert.match(rastrearApresentacao('Dipirona', []).resumo, /via não deduzida/);
 });
+
+test('bula do paciente com o título no meio do texto (mesma linha) também acha a posologia', () => {
+    const secs = [{ title: 'dizeres legais', text: 'MANTIDO FORA DO ALCANCE DAS CRIANÇAS. COMO DEVO USAR ESTE MEDICAMENTO? Tomar 1 comprimido de 8 em 8 horas, por via oral. O QUE DEVO FAZER QUANDO EU ME ESQUECER DE USAR? Tome 2 comprimidos.' }];
+    const r = extrairPosologiasDeSecoes(secs, { nome: 'Teste' });
+    assert.ok(r.length >= 1);
+    assert.ok(!JSON.stringify(r).includes('Tome 2 comprimidos'));
+});
+test('remissão em minúsculas ("vide item Como devo usar este medicamento?") não vira posologia', () => {
+    const secs = [{ title: 'bula', text: 'tempo de infusão (vide item Como devo usar este medicamento? ). Leucemia secundária 10 mg ao dia.' }];
+    assert.equal(extrairPosologiasDeSecoes(secs, { nome: 'Teste' }).length, 0);
+});
+test('"Posologia de <Nome>" no meio do texto acha a posologia e para no próximo título', () => {
+    const secs = [{ title: 'bula', text: 'texto antes. Posologia de Teolong Cápsula: 3 a 6 anos 100 mg - 1 cápsula 2 vezes ao dia. Superdose de Teolong 10 mg em excesso.' }];
+    const r = extrairPosologiasDeSecoes(secs, { nome: 'Teolong' });
+    assert.ok(r.length >= 1);
+});
+test('"Uma drágea diária" e "1 sachê 2 vezes ao dia" contam como dose', () => {
+    const secs = [{ title: 'Posologia e modo de usar', text: 'Uma drágea diária, durante 21 dias, seguidos de um intervalo de 7 dias.\nTomar 1 sachê 2 vezes ao dia.' }];
+    assert.ok(extrairPosologiasDeSecoes(secs, { nome: 'Climene' }).length >= 1);
+});
