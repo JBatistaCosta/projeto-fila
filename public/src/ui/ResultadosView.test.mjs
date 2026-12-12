@@ -59,3 +59,11 @@ test('prévia da barra mostra lidos e não identificados', async () => {
     assert.match(h, /Hemoglobina/); assert.match(h, /Não identificado \(1\)/); assert.match(h, /3,1/);
     assert.match(htmlPreviaBarra({ lidos: [], ignorados: [] }), /Não reconheci/);
 });
+
+test('respostas possíveis: tipagem tem os 8 tipos e todo exame qualitativo do catálogo tem lista', async () => {
+    const { respostasDoExame } = await import('../data/respostasResultado.js');
+    const { EXAMES_RESULTADO } = await import('../data/examesResultado.js');
+    assert.equal(respostasDoExame('tipagem').length, 8);
+    assert.ok(respostasDoExame('urina-proteina').includes('+++'));
+    for (const e of EXAMES_RESULTADO.filter((x) => x.tipo === 'qual' || x.tipo === 'texto')) assert.ok(respostasDoExame(e.id).length >= 2, e.id);
+});

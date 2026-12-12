@@ -97,3 +97,6 @@ Campo opcional `identificacao` (até 60 caracteres) em cada coleta: nº do pedid
 
 ## Prévia da barra de digitação
 Depois do Enter, abaixo da barra aparece a prévia: lista do que foi lido (novo/atualizado, exame fora do catálogo, unidade sugerida) e a lista COMPLETA do que **não foi identificado** (esses trechos não viram cartão). Palavra desconhecida depois do número não vira mais unidade em exame do catálogo (ex.: "ht 43 3,1" → o "3,1" aparece como não identificado).
+
+## Respostas possíveis por exame
+Exames qualitativos/texto têm uma lista de respostas em `data/respostasResultado.js` (`respostasDoExame`): botões de um clique sob o campo, mais sugestões ao digitar; o médico pode digitar outra resposta. Ex.: tipagem (A/B/AB/O + / −), urina (cruzes, aspecto, cor, quantidades), sorologias (Reagente/Não reagente/Indeterminado). Só vocabulário, "a conferir"; exame sem lista própria usa Reagente/Não reagente/Positivo/Negativo/Indeterminado.
