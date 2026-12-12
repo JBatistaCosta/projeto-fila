@@ -32,3 +32,36 @@ export function respostasDoExame(exameId) {
     const e = acharExame(exameId);
     return RESPOSTAS_POR_EXAME[exameId] || (e ? PADRAO : PADRAO);
 }
+
+// Titulação (diluição) e padrão para exames de imunofluorescência/aglutinação. Só vocabulário, "a conferir".
+const TIT_FAN = ['1/40', '1/80', '1/160', '1/320', '1/640', '1/1280', '1/2560', '1/5120'];
+const TIT_BAIXA = ['1/1', '1/2', '1/4', '1/8', '1/16', '1/32', '1/64', '1/128', '1/256'];
+export const TITULACAO_POR_EXAME = {
+    fan: {
+        titulos: TIT_FAN,
+        complementos: ['padrão misto', 'cromossomos metafásicos corados', 'células em mitose coradas', 'reação também no citoplasma', 'sem outros padrões associados', 'título final a confirmar'],
+        padroes: ['nuclear homogêneo', 'nuclear pontilhado fino', 'nuclear pontilhado grosso', 'nuclear pontilhado centromérico', 'nuclear pontilhado pleomórfico (PCNA)', 'nuclear nucleolar', 'membrana nuclear', 'citoplasmático pontilhado fino', 'citoplasmático reticular (mitocondrial)', 'citoplasmático fibrilar', 'aparelho mitótico (fuso)'],
+    },
+    anca: { titulos: ['1/20', '1/40', '1/80', '1/160', '1/320'], padroes: [] },
+    vdrl: { titulos: TIT_BAIXA, padroes: [] },
+    'coombs-ind': { titulos: TIT_BAIXA, padroes: [] },
+};
+export const titulacaoDoExame = (exameId) => TITULACAO_POR_EXAME[exameId] || null;
+
+const BASE_RE = /^(não reagente|reagente|indeterminado|positivo|negativo)/i;
+/** Lê "Reagente 1/160, padrão nuclear homogêneo" em partes. */
+export function partesResposta(texto) {
+    const t = String(texto || '').trim();
+    const base = (t.match(BASE_RE) || [''])[0];
+    const titulo = (t.match(/(\d+\/\d+)/) || ['', ''])[1];
+    const padrao = (t.match(/padr[aã]o\s+(.+)$/i) || ['', ''])[1].trim();
+    return { base, titulo, padrao };
+}
+/** Compõe a resposta; clicar de novo no mesmo título/padrão tira. Título ou padrão sem base assume "Reagente". */
+export function comporResposta(atual, { titulo, padrao } = {}) {
+    const p = partesResposta(atual);
+    if (titulo !== undefined) p.titulo = p.titulo === titulo ? '' : titulo;
+    if (padrao !== undefined) p.padrao = p.padrao === padrao ? '' : padrao;
+    if (!p.base && (p.titulo || p.padrao)) p.base = 'Reagente';
+    return [[p.base, p.titulo].filter(Boolean).join(' '), p.padrao ? `padrão ${p.padrao}` : ''].filter(Boolean).join(', ');
+}

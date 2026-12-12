@@ -67,3 +67,15 @@ test('respostas possíveis: tipagem tem os 8 tipos e todo exame qualitativo do c
     assert.ok(respostasDoExame('urina-proteina').includes('+++'));
     for (const e of EXAMES_RESULTADO.filter((x) => x.tipo === 'qual' || x.tipo === 'texto')) assert.ok(respostasDoExame(e.id).length >= 2, e.id);
 });
+
+test('titulação e padrão: compõe o texto do FAN', async () => {
+    const { comporResposta, partesResposta, titulacaoDoExame } = await import('../data/respostasResultado.js');
+    assert.ok(titulacaoDoExame('fan').padroes.length >= 8);
+    let t = comporResposta('', { titulo: '1/160' });
+    assert.equal(t, 'Reagente 1/160');
+    t = comporResposta(t, { padrao: 'nuclear pontilhado fino' });
+    assert.equal(t, 'Reagente 1/160, padrão nuclear pontilhado fino');
+    assert.deepEqual(partesResposta(t), { base: 'Reagente', titulo: '1/160', padrao: 'nuclear pontilhado fino' });
+    assert.equal(comporResposta(t, { titulo: '1/160' }), 'Reagente, padrão nuclear pontilhado fino');   // clicar de novo tira
+    assert.equal(comporResposta('Não reagente', {}), 'Não reagente');
+});

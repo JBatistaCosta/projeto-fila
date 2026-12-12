@@ -6,7 +6,7 @@ import { lerTextoResultados } from './resultadosTexto.js';
 
 const itemForm = (exameId, nome = '') => {
     const ex = acharExame(exameId);
-    return { exameId: ex ? ex.id : '', nome: ex ? ex.nome : nome, tipo: ex ? ex.tipo : 'livre', valorTxt: '', unidade: ex?.unidades[0] || '', unidades: ex ? ex.unidades : [], tempoH: '', refMin: '', refMax: '', refTexto: '' };
+    return { exameId: ex ? ex.id : '', nome: ex ? ex.nome : nome, tipo: ex ? ex.tipo : 'livre', valorTxt: '', unidade: ex?.unidades[0] || '', unidades: ex ? ex.unidades : [], tempoH: '', refMin: '', refMax: '', refTexto: '', complemento: '' };
 };
 
 export const formVazio = (hoje) => ({ id: '', data: hoje, laboratorio: '', identificacao: '', observacao: '', origem: 'manual', itens: [] });
@@ -22,7 +22,7 @@ export function formDeColeta(c) {
             nome: i.nome || itemForm(i.exameId).nome,
             valorTxt: i.valor != null ? `${i.sinal || ''}${numTxt(i.valor)}` : (i.texto || ''),
             unidade: i.unidade || '', tempoH: i.tempoH == null ? '' : numTxt(i.tempoH),
-            refMin: numTxt(i.refMin), refMax: numTxt(i.refMax), refTexto: i.refTexto || '',
+            refMin: numTxt(i.refMin), refMax: numTxt(i.refMax), refTexto: i.refTexto || '', complemento: i.complemento || '',
         })),
     };
 }
@@ -54,7 +54,7 @@ export function coletaDoForm(form) {
         const num = i.tipo === 'qual' || i.tipo === 'texto' ? null : lerNumero(t);
         return {
             exameId: i.exameId, nome: i.nome, unidade: i.unidade, tempoH: i.tempoH === '' ? null : lerNumero(i.tempoH)?.valor ?? null,
-            valor: num ? num.valor : null, sinal: num ? num.sinal : '', texto: num ? '' : t,
+            valor: num ? num.valor : null, sinal: num ? num.sinal : '', texto: num ? '' : t, complemento: String(i.complemento || '').trim(),
             refMin: lerNumero(i.refMin)?.valor ?? null, refMax: lerNumero(i.refMax)?.valor ?? null, refTexto: i.refTexto,
             refFonte: (i.refMin !== '' || i.refMax !== '' || i.refTexto) ? 'laboratorio' : '',
         };

@@ -37,6 +37,7 @@ export function normalizarItem(it = {}) {
         valor: numOuNull(it.valor),
         sinal,
         texto: textoCurto(it.texto, 120),
+        complemento: textoCurto(it.complemento, 200),
         unidade: textoCurto(it.unidade, 24),
         tempoH: it.tempoH === '' || it.tempoH == null ? null : (Number.isFinite(Number(it.tempoH)) ? Number(it.tempoH) : null),
         refMin: numOuNull(it.refMin),
@@ -172,7 +173,7 @@ export function montarTabela(coletas, paciente = {}) {
         const chave = `${it.exameId || it.nome}|${it.tempoH ?? ''}|${it.unidade}`;
         if (!linhas.has(chave)) linhas.set(chave, { chave, exameId: it.exameId, nome, unidade: it.unidade, ordem: ordemDoExame(it.exameId), celulas: new Array(cols.length).fill(null) });
         const ref = referenciaDoItem(it, { ...paciente, dataColeta: c.data });
-        linhas.get(chave).celulas[ci] = { valor: it.valor, sinal: it.sinal, texto: textoValor(it), estado: classificar(it, ref), refTexto: textoReferencia(ref), refFonte: ref?.fonte || '', coletaId: c.id || '' };
+        linhas.get(chave).celulas[ci] = { valor: it.valor, sinal: it.sinal, texto: textoValor(it), complemento: it.complemento || '', estado: classificar(it, ref), refTexto: textoReferencia(ref), refFonte: ref?.fonte || '', coletaId: c.id || '' };
     }));
     const lista = [...linhas.values()].sort((a, b) => a.ordem - b.ordem || a.nome.localeCompare(b.nome, 'pt-BR'));
     return { datas: cols.map((c) => c.data), coletas: cols, linhas: lista };
@@ -204,7 +205,7 @@ export function textoColeta(c, paciente = {}) {
         const ref = referenciaDoItem(it, { ...paciente, dataColeta: c.data });
         const est = classificar(it, ref);
         const rt = textoReferencia(ref);
-        return `${it.nome}${it.tempoH != null ? ` (${fmt(it.tempoH)} h)` : ''}: ${textoValor(it)}${it.unidade ? ' ' + it.unidade : ''}${rt ? ` (ref. ${rt}${ref.fonte === 'interna' ? ', interna' : ''})` : ''}${ESTADOS[est] && (est === 'abaixo' || est === 'acima') ? ` — ${ESTADOS[est]}` : ''}`;
+        return `${it.nome}${it.tempoH != null ? ` (${fmt(it.tempoH)} h)` : ''}: ${textoValor(it)}${it.complemento ? ` (${it.complemento})` : ''}${it.unidade ? ' ' + it.unidade : ''}${rt ? ` (ref. ${rt}${ref.fonte === 'interna' ? ', interna' : ''})` : ''}${ESTADOS[est] && (est === 'abaixo' || est === 'acima') ? ` — ${ESTADOS[est]}` : ''}`;
     });
     return [`Resultados de exames — coleta em ${dataBR(c.data)}${c.laboratorio ? ` (${c.laboratorio})` : ''}${c.identificacao ? ` — ID da coleta: ${c.identificacao}` : ''}`, ...linhas, ...(c.observacao ? [`Obs.: ${c.observacao}`] : [])].join('\n');
 }

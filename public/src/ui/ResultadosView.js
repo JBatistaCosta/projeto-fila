@@ -7,7 +7,7 @@ import { montarTabela, pontosDaLinha, faixaDaLinha, textoReferencia, dataBR, EST
 import { svgResultados } from '../utils/graficoResultados.js';
 import { PAINEIS } from '../data/paineisLab.js';
 import { acharExame } from '../data/examesResultado.js';
-import { respostasDoExame } from '../data/respostasResultado.js';
+import { respostasDoExame, titulacaoDoExame, partesResposta } from '../data/respostasResultado.js';
 
 export const COLUNAS_POR_PAGINA = 6;
 export const LINHAS_POR_PAGINA = 20;
@@ -22,8 +22,8 @@ const MARCA = { acima: ['↑', '#b91c1c', 'acima da referência'], abaixo: ['↓
 function celula(c) {
     if (!c) return '<td style="text-align:center;color:#94a3b8">—</td>';
     const m = MARCA[c.estado];
-    const titulo = [c.refTexto ? `Referência${c.refFonte === 'interna' ? ' interna (a conferir)' : ' do laboratório'}: ${c.refTexto}` : 'Sem referência', ESTADOS[c.estado] && m ? ESTADOS[c.estado] : ''].filter(Boolean).join(' — ');
-    return `<td style="text-align:right;white-space:nowrap${m ? `;color:${m[1]};font-weight:600` : ''}" title="${esc(titulo)}">${esc(c.texto)}${m ? ` <span aria-label="${m[2]}">${m[0]}</span>` : ''}${c.refFonte === 'interna' ? ' <sup title="referência interna, a conferir">i</sup>' : ''}</td>`;
+    const titulo = [c.refTexto ? `Referência${c.refFonte === 'interna' ? ' interna (a conferir)' : ' do laboratório'}: ${c.refTexto}` : 'Sem referência', ESTADOS[c.estado] && m ? ESTADOS[c.estado] : '', c.complemento ? `Complemento: ${c.complemento}` : ''].filter(Boolean).join(' — ');
+    return `<td style="text-align:right;white-space:nowrap${m ? `;color:${m[1]};font-weight:600` : ''}" title="${esc(titulo)}">${esc(c.texto)}${c.complemento ? ' <sup title="tem complemento (passe o mouse)">+</sup>' : ''}${m ? ` <span aria-label="${m[2]}">${m[0]}</span>` : ''}${c.refFonte === 'interna' ? ' <sup title="referência interna, a conferir">i</sup>' : ''}</td>`;
 }
 
 /** Tabela comparativa: uma coluna por data (6 por página; a página 1 tem as mais recentes) e 20 exames por página. */
@@ -60,6 +60,14 @@ export function htmlColetas(coletas, pagina = 1) {
         <div class="linhas"><button class="btn" data-res-copiar="${esc(c.id)}">Copiar texto</button><button class="btn" data-res-editar="${esc(c.id)}">Editar</button><button class="btn" data-res-excluir="${esc(c.id)}">Excluir</button></div></div>`).join('')}${nav('resColetas', pg)}`;
 }
 
+function htmlTitulacao(it, i) {
+    const t = titulacaoDoExame(it.exameId), at = partesResposta(it.valorTxt);
+    const chips = (lista, attr, atual) => lista.map((v) => `<button type="button" class="btn${atual === v ? ' prim' : ''}" ${attr}="${i}" data-v="${esc(v)}" style="padding:1px 8px;font-size:12px">${esc(v)}</button>`).join('');
+    return `<div class="linhas" style="gap:4px;flex-basis:100%;margin-left:178px;align-items:center"><span class="ajuda">Titulação:</span>${chips(t.titulos, 'data-res-tit', at.titulo)}</div>
+        ${t.padroes.length ? `<div class="linhas" style="gap:4px;flex-basis:100%;margin-left:178px;align-items:center"><span class="ajuda">Padrão:</span>${chips(t.padroes, 'data-res-pad', at.padrao)}</div>` : ''}
+        <div class="linhas" style="gap:6px;flex-basis:100%;margin-left:178px;align-items:center"><span class="ajuda">Complemento:</span><input id="res-comp-${i}" data-res-i="${i}" data-res-f="complemento" list="res-compl-${i}" maxlength="200" size="48" value="${esc(it.complemento)}" placeholder="ex.: células em mitose coradas, título final, observação do laudo"><datalist id="res-compl-${i}">${(t.complementos || []).map((x) => `<option value="${esc(x)}">`).join('')}</datalist></div>`;
+}
+
 function linhaItem(it, i) {
     const ex = acharExame(it.exameId);
     const qual = it.tipo === 'qual' || it.tipo === 'texto';
@@ -67,10 +75,11 @@ function linhaItem(it, i) {
         : `<input data-res-i="${i}" data-res-f="unidade" value="${esc(it.unidade)}" size="9" aria-label="Unidade de ${esc(it.nome)}">`;
     return `<div class="local" style="display:block;padding:6px 0"><div class="linhas" style="align-items:center;gap:8px">
         <b style="min-width:170px">${esc(it.nome)}${it.tipo === 'livre' ? ' <span class="ajuda" title="Fora do catálogo: entra como exame livre">(livre)</span>' : ''}</b>
-        <input data-res-i="${i}" data-res-f="valorTxt" ${qual ? `list="res-q-${i}"` : 'inputmode="decimal"'} value="${esc(it.valorTxt)}" size="${qual ? 18 : 9}" placeholder="${qual ? 'resultado' : 'valor'}" aria-label="Resultado de ${esc(it.nome)}">
+        <input data-res-i="${i}" data-res-f="valorTxt" ${qual ? `list="res-q-${i}"` : 'inputmode="decimal"'} value="${esc(it.valorTxt)}" size="${qual ? (titulacaoDoExame(it.exameId) ? 44 : 18) : 9}" placeholder="${qual ? 'resultado' : 'valor'}" aria-label="Resultado de ${esc(it.nome)}">
         ${qual ? `<datalist id="res-q-${i}">${respostasDoExame(it.exameId).map((s) => `<option value="${esc(s)}">`).join('')}</datalist>` : unids}
         ${it.assumida ? '<span title="O texto não trazia a unidade: usei a mais comum deste exame. Confira." style="font-size:12px;color:#b45309">⚠ unidade sugerida</span>' : ''}
         ${qual ? `<div class="linhas" style="gap:4px;flex-basis:100%;margin-left:178px" aria-label="Respostas possíveis de ${esc(it.nome)}">${respostasDoExame(it.exameId).map((r) => `<button type="button" class="btn${it.valorTxt === r ? ' prim' : ''}" data-res-resp="${i}" data-v="${esc(r)}" style="padding:1px 8px;font-size:12px">${esc(r)}</button>`).join('')}</div>` : ''}
+        ${qual && titulacaoDoExame(it.exameId) ? htmlTitulacao(it, i) : ''}
         <details style="font-size:12px"><summary>referência do laboratório${it.refMin || it.refMax || it.refTexto ? ' ✓' : ''}${it.tempoH ? ' · tempo ✓' : ''}</summary>
             <div class="linhas" style="gap:6px;margin-top:4px">mín <input data-res-i="${i}" data-res-f="refMin" inputmode="decimal" size="6" value="${esc(it.refMin)}"> máx <input data-res-i="${i}" data-res-f="refMax" inputmode="decimal" size="6" value="${esc(it.refMax)}"> ou texto <input data-res-i="${i}" data-res-f="refTexto" size="14" maxlength="80" value="${esc(it.refTexto)}">
             tempo (h) <input data-res-i="${i}" data-res-f="tempoH" inputmode="decimal" size="4" value="${esc(it.tempoH)}" title="Para repetir o mesmo exame na mesma coleta (ex.: troponina 0 h e 3 h)"></div></details>
