@@ -143,3 +143,10 @@ O catálogo de Resultados tem 136 exames escolhidos à mão; o TUSS de laborató
 - Título "(TGO/AST)" vira a sigla; "V.C.M" vira VCM; "Típicos" some; nome quebrado que termina em sigla (… TSH) usa a sigla; μUI vira microUI.
 - **Conferência do nome:** se o nome que consta no PDF (`nomeDoPaciente`) não bate com o paciente escolhido (`mesmoPaciente`), a prévia mostra um aviso. O nome do PDF não é guardado.
 - Limites: PDF escaneado (sem OCR); alguns exames de nome desconhecido entram como exame livre ou ficam em "não reconhecidos"; leucograma com "típicos/atípicos" repete "Linfócitos" (conferir na prévia).
+
+### Nomes e sinônimos dos exames (leitor de texto e PDF)
+- Por que "não reconhecia": o leitor só achava nome ou sigla **idêntica** à do catálogo (ex.: "Proteína C reativa (PCR)" só respondia a "pcr"). Agora também vale: o nome sem o parêntese, o que está dentro do parêntese e as variações de `data/examesSinonimos.js` (≈ 600 nomes: "transaminase oxalacética", "AST", "gama glutamil transferase", "hormônio tireoestimulante", "glicose em jejum", "creatinofosfoquinase"…). Nome ambíguo não entra (ex.: "neutrófilos" continua = segmentados).
+- Palavras de enfeite são ignoradas ("dosagem de", "sérico", "quantitativo", "no sangue").
+- Erro de uma letra em nome longo (≥ 7 letras, ex.: "Hemoblobina") é aceito **com aviso** "Nome parecido: li como …" e só quando há um único candidato.
+- Leucograma "interno": novos exames Blastos, Promielócitos, Mielócitos, Metamielócitos, Linfócitos atípicos, Células atípicas, Plasmócitos e Neutrófilos totais (só nome/unidade `%|/mm³`, TUSS do hemograma, sem referência). "Linfócitos típicos" = Linfócitos.
+- Para ensinar um nome novo: acrescentar em `SINONIMOS` (id do catálogo → lista de nomes sem acento, minúsculos) e rodar `resultadosSinonimos.test.mjs`. Nome que continua desconhecido entra como exame livre com aviso.

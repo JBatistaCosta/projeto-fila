@@ -3,7 +3,8 @@
 // Só reconhece siglas/nomes do catálogo (data/examesResultado.js); o que não reconhece vira "exame livre" com aviso, nunca chute.
 // Comentários interpretativos ("SUGESTIVO DE SEPSE...") nunca viram resultado. Docs: docs/resultados-laboratoriais-plano.md.
 import { EXAMES_RESULTADO, acharExame } from '../data/examesResultado.js';
-import { normalizar } from './buscaExames.js';
+import { normalizar, distancia } from './buscaExames.js';
+import { SINONIMOS } from '../data/examesSinonimos.js';
 import { lerNumero } from './resultadosLab.js';
 
 const norm = (s) => normalizar(s).replace(/\s+/g, ' ').trim();
@@ -26,6 +27,12 @@ for (const e of EXAMES_RESULTADO) {
     INDICE.set(norm(e.nome), e.id);
     for (const sg of e.siglas) if (!INDICE.has(norm(sg))) INDICE.set(norm(sg), e.id);
 }
+// nome sem o parêntese ("proteina c reativa") e o conteúdo do parêntese ("pcr"), mais as variações de nome de data/examesSinonimos.js
+for (const e of EXAMES_RESULTADO) {
+    const m = /^(.*?)\s*\(([^)]*)\)\s*$/.exec(e.nome);
+    if (m) for (const k of [norm(m[1]), norm(m[2])]) if (k && !INDICE.has(k)) INDICE.set(k, e.id);
+}
+for (const [id, nomes] of Object.entries(SINONIMOS)) if (acharExame(id)) for (const n of nomes) { const k = norm(n); if (k && !INDICE.has(k)) INDICE.set(k, id); }
 for (const [k, v] of Object.entries(ALIAS)) INDICE.set(k, v);
 INDICE.set('bacteriuria', 'urina-bacterias');
 
@@ -45,6 +52,19 @@ function achar(texto, urina = false) {
         const chave = norm(palavras.slice(0, k).join(' ').replace(/[:=]+$/, ''));
         const id = (urina && ALIAS_URINA[chave]) || INDICE.get(chave);
         if (id) return { id, resto: palavras.slice(k).join(' ') };
+    }
+    // palavras de enfeite que laudos acrescentam ("DOSAGEM DE", "sérico", "quantitativo"…)
+    const limpo = palavras.filter((w) => !/^(?:dosagem|de|do|da|dos|das|serico|serica|soro|quantitativ[ao]|no|sangue|plasma|plasmatic[ao]|exame|pesquisa)$/.test(norm(w)));
+    if (limpo.length && limpo.length < palavras.length) {
+        const r = achar(limpo.join(' '), urina);
+        if (r) return r;
+    }
+    // erro de digitação de uma letra em nome longo ("Hemoblobina"): aceita com aviso
+    const p0 = norm(palavras[0].replace(/[:=]+$/, ''));
+    if (!urina && p0.length >= 7) {
+        const cand = [...INDICE.keys()].filter((k) => !k.includes(' ') && Math.abs(k.length - p0.length) <= 1 && distancia(p0, k, 1) <= 1);
+        const ids = [...new Set(cand.map((k) => INDICE.get(k)))];
+        if (ids.length === 1) return { id: ids[0], resto: palavras.slice(1).join(' '), aprox: true };
     }
     return null;
 }
@@ -179,7 +199,7 @@ function lerSegmento(seg, ctx, saida, ignorados, avisos) {
         const a = achar(principal, ctx.urina);
         let it;
         let resto;
-        if (a) { it = itemBase(a.id); resto = a.resto; }
+        if (a) { it = itemBase(a.id); resto = a.resto; if (a.aprox) it.aviso = `Nome parecido: li como "${it.nome}". Confira.`; }
         else {
             const ps = principal.split(/\s+/);
             const iNum = ps.findIndex((w) => /^[<>]?[+-]?\d/.test(w));
