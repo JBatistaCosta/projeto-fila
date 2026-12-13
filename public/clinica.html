@@ -71,6 +71,14 @@
         .rl-num { text-align: right !important; font-variant-numeric: tabular-nums; } .rl-num small { color: #64748b; }
         .rl-barra { display: block; height: 4px; border-radius: 2px; background: #e2e8f0; margin-top: 3px; } .rl-barra i { display: block; height: 100%; border-radius: 2px; background: #1d4ed8; }
         .rl-serie { display: flex; align-items: flex-end; gap: 3px; height: 90px; padding: 6px 0; border-bottom: 1px solid #cbd5e1; } .rl-serie span { flex: 1; height: 100%; display: flex; align-items: flex-end; } .rl-serie i { display: block; width: 100%; background: #1d4ed8; border-radius: 3px 3px 0 0; min-height: 3px; }
+        .cx-formas { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 10px; }
+        .cx-forma { display: grid; gap: 2px; padding: 10px 12px; border: 1px solid #e2e8f0; border-radius: 10px; background: #fff; } .cx-forma span { font-size: 12px; font-weight: 700; color: #475569; } .cx-forma span small { color: #64748b; font-weight: 400; } .cx-forma b { font-size: 18px; font-variant-numeric: tabular-nums; }
+        .cx-item { display: grid; grid-template-columns: 96px 1fr auto auto; gap: 10px 14px; align-items: center; border: 1px solid #e2e8f0; border-left: 4px solid #16a34a; border-radius: 10px; padding: 10px 12px; margin-bottom: 8px; background: #fff; }
+        .cx-num { font-weight: 700; font-size: 13px; font-variant-numeric: tabular-nums; } .cx-num small { display: block; font-weight: 400; color: #64748b; }
+        .cx-meio { display: grid; gap: 1px; min-width: 0; } .cx-meio span, .cx-meio small { color: #475569; font-size: 12px; overflow-wrap: anywhere; }
+        .cx-valor { font-size: 17px; font-weight: 700; text-align: right; font-variant-numeric: tabular-nums; } .cx-acoes { display: flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end; }
+        .cx-cancelado { border-left-color: #b91c1c; background: #fef2f2; } .cx-cancelado .cx-valor { text-decoration: line-through; color: #94a3b8; } .cx-tag { color: #b91c1c; }
+        @media (max-width: 640px) { .cx-item { grid-template-columns: 1fr auto; } .cx-meio { grid-column: 1 / -1; order: 3; } .cx-acoes { grid-column: 1 / -1; order: 4; justify-content: flex-start; } }
         .rl-serie-leg { display: flex; justify-content: space-between; font-size: 11px; color: #64748b; margin-top: 2px; }
         .sa-grade { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; margin-bottom: 4px; }
         .sa-sala { display: grid; gap: 1px; padding: 8px 10px; border-radius: 10px; border: 1px solid #e2e8f0; border-top: 4px solid #94a3b8; background: #fff; font-size: 12px; }

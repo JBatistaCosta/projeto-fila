@@ -152,8 +152,32 @@ export async function excluirPaciente(uid, id) {
     envios.docs.forEach(d => lote.delete(d.ref));
     const docs = await getDocs(query(documentosRef(uid), where('pacienteId', '==', id)));
     docs.docs.forEach(d => lote.delete(d.ref));
+    const coletas = await getDocs(coletasRef(uid, id));
+    coletas.docs.forEach(d => lote.delete(d.ref));
     lote.delete(doc(pacientesRef(uid), id));
     await lote.commit();
+}
+
+// --- Resultados laboratoriais (user_profiles/{uid}/pacientes/{pid}/coletas) ---
+const coletasRef = (uid, pacienteId) => collection(db, 'user_profiles', uid, 'pacientes', pacienteId, 'coletas');
+
+/** Coletas de um paciente (mais antigas primeiro). */
+export async function listarColetas(uid, pacienteId) {
+    const snap = await getDocs(coletasRef(uid, pacienteId));
+    return snap.docs.map(d => ({ id: d.id, ...d.data() })).sort((a, b) => (a.data || '').localeCompare(b.data || '') || (a.criado_em_ms || 0) - (b.criado_em_ms || 0));
+}
+
+/** Grava (cria ou substitui) uma coleta já normalizada (utils/resultadosLab.js). Devolve o id. */
+export async function salvarColeta(uid, pacienteId, coleta, id = '') {
+    const agora = Date.now();
+    const docId = id || `co_${agora}_${Math.random().toString(36).slice(2, 8)}`;
+    const dados = { ...coleta, atualizado_em_ms: agora, ...(id ? {} : { criado_em_ms: agora }) };
+    await setDoc(doc(coletasRef(uid, pacienteId), docId), dados, { merge: true });
+    return docId;
+}
+
+export async function excluirColeta(uid, pacienteId, id) {
+    await deleteDoc(doc(coletasRef(uid, pacienteId), id));
 }
 
 /** Grava (ou atualiza) um registro do histórico. O id fixo faz reimprimir a mesma receita não duplicar. */

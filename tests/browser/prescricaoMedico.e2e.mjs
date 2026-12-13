@@ -99,7 +99,7 @@ const fs_ = (p) => pg.evaluate((p) => [...globalThis.__fs.keys()].filter(k => k.
 
 await pg.goto(`http://localhost:${PORT}/prescricao.html`);
 await pg.locator('nav.abas').waitFor();
-assert.deepEqual(await pg.locator('button.aba').allTextContents(), ['Receita', 'Atestado', 'Exames', 'Documentos', 'Calculadoras', 'Envios', 'Pacientes', 'Locais', 'Meu cadastro']);
+assert.deepEqual(await pg.locator('button.aba').allTextContents(), ['Receita', 'Atestado', 'Exames', 'Resultados', 'Documentos', 'Calculadoras', 'Envios', 'Pacientes', 'Locais', 'Meu cadastro']);
 assert.ok(await pg.locator('#btn-nova-receita').isDisabled());
 step('abre sem cadastro: 4 abas e "Nova receita" bloqueada');
 

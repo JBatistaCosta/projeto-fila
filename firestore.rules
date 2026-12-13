@@ -50,6 +50,13 @@ service cloud.firestore {
       // Pacientes e histórico de receitas do médico (módulo Prescrição): só o próprio médico
       match /pacientes/{pacienteId} {
         allow read, write: if request.auth != null && request.auth.uid == userId;
+        // Resultados laboratoriais do paciente (aba Resultados): coletas com data e itens; só o próprio médico
+        match /coletas/{coletaId} {
+          allow read, delete: if request.auth != null && request.auth.uid == userId;
+          allow create, update: if request.auth != null && request.auth.uid == userId
+            && request.resource.data.data is string && request.resource.data.data.size() == 10
+            && request.resource.data.itens is list && request.resource.data.itens.size() > 0 && request.resource.data.itens.size() <= 150;
+        }
       }
       match /receitas_emitidas/{receitaId} {
         allow read, write: if request.auth != null && request.auth.uid == userId;
@@ -537,6 +544,26 @@ service cloud.firestore {
         d.atualizadoPor == request.auth.uid;
     }
 
+    // Recibo (etapa 5, caixa simples): valores em centavos, numeração sequencial pelo contador `financeiro/contador` (transação no cliente).
+    function reciboValido(d) {
+      return d.keys().hasOnly(['numero', 'dia', 'valorCentavos', 'forma', 'pacienteId', 'pacienteNome', 'pagadorNome', 'pagadorCpf', 'descricao',
+                               'agendamentoId', 'profissionalUid', 'profissionalNome', 'notaFiscal', 'situacao', 'criadoPor', 'criadoEm']) &&
+        d.numero is int && d.numero >= 1 &&
+        d.dia is string && d.dia.size() == 10 &&
+        d.valorCentavos is int && d.valorCentavos >= 1 && d.valorCentavos <= 100000000 &&
+        d.forma in ['dinheiro', 'pix', 'cartao_credito', 'cartao_debito', 'transferencia', 'outro'] &&
+        d.pacienteId is string && d.pacienteId.size() <= 60 &&
+        d.pacienteNome is string && d.pacienteNome.size() > 0 && d.pacienteNome.size() <= 120 &&
+        (!('pagadorNome' in d) || (d.pagadorNome is string && d.pagadorNome.size() <= 120)) &&
+        (!('pagadorCpf' in d) || (d.pagadorCpf is string && d.pagadorCpf.size() <= 14)) &&
+        d.descricao is string && d.descricao.size() > 0 && d.descricao.size() <= 120 &&
+        (!('notaFiscal' in d) || (d.notaFiscal is string && d.notaFiscal.size() >= 1 && d.notaFiscal.size() <= 30)) &&
+        (!('agendamentoId' in d) || (d.agendamentoId is string && d.agendamentoId.size() <= 60)) &&
+        (!('profissionalUid' in d) || (d.profissionalUid is string && d.profissionalUid.size() <= 60)) &&
+        (!('profissionalNome' in d) || (d.profissionalNome is string && d.profissionalNome.size() <= 120)) &&
+        d.situacao == 'emitido' && d.criadoPor == request.auth.uid;
+    }
+
     match /clinicas/{c} {
       allow read: if isSuperAdmin() || ehMembroClinica(c);
       allow create, delete: if false;
@@ -579,6 +606,32 @@ service cloud.firestore {
       match /bloqueios/{blId} {
         allow read: if ehMembroClinica(c);
         allow create, update: if papelClinica(c, ['admin']) && bloqueioValido(request.resource.data);
+        allow delete: if false;
+      }
+
+      // Caixa simples (etapa 5): só admin e atendente leem e emitem. Recibo nunca é editado nem apagado:
+      // só o admin cancela (situacao -> cancelado, com motivo). O número vem do contador, que sobe de 1 em 1 na mesma transação.
+      match /financeiro/{doc} {
+        allow read: if papelClinica(c, ['admin', 'atendente']);
+        allow create: if papelClinica(c, ['admin', 'atendente']) && doc == 'contador' &&
+          request.resource.data.keys().hasOnly(['recibos']) && request.resource.data.recibos == 1;
+        allow update: if papelClinica(c, ['admin', 'atendente']) && doc == 'contador' &&
+          request.resource.data.keys().hasOnly(['recibos']) && request.resource.data.recibos == resource.data.recibos + 1;
+        allow delete: if false;
+      }
+      match /recibos/{reciboId} {
+        allow read: if papelClinica(c, ['admin', 'atendente']);
+        allow create: if papelClinica(c, ['admin', 'atendente']) && reciboValido(request.resource.data) &&
+          request.resource.data.numero == getAfter(/databases/$(database)/documents/clinicas/$(c)/financeiro/contador).data.recibos;
+        allow update: if papelClinica(c, ['admin']) && resource.data.situacao == 'emitido' &&
+          request.resource.data.situacao == 'cancelado' &&
+          request.resource.data.diff(resource.data).affectedKeys().hasOnly(['situacao', 'motivoCancelamento', 'canceladoPor', 'canceladoEm']) &&
+          request.resource.data.motivoCancelamento is string && request.resource.data.motivoCancelamento.size() >= 3 && request.resource.data.motivoCancelamento.size() <= 200 &&
+          request.resource.data.canceladoPor == request.auth.uid;
+        // Registro fiscal: admin ou atendente anotam o nº da nota fiscal UMA vez (depois não muda), só em recibo emitido.
+        allow update: if papelClinica(c, ['admin', 'atendente']) && resource.data.situacao == 'emitido' && !('notaFiscal' in resource.data) &&
+          request.resource.data.diff(resource.data).affectedKeys().hasOnly(['notaFiscal']) &&
+          request.resource.data.notaFiscal is string && request.resource.data.notaFiscal.size() >= 1 && request.resource.data.notaFiscal.size() <= 30;
         allow delete: if false;
       }
 

@@ -134,3 +134,35 @@ export async function listarBloqueios(clinicaId) {
 }
 export const criarBloqueio = (clinicaId, uid, b) => addDoc(collection(db, 'clinicas', clinicaId, 'bloqueios'), { ...b, criadoPor: uid, criadoEm: serverTimestamp(), atualizadoEm: serverTimestamp() });
 export const alternarBloqueio = (clinicaId, id, ativo) => updateDoc(doc(db, 'clinicas', clinicaId, 'bloqueios', id), { ativo, atualizadoEm: serverTimestamp() });
+
+// ── Caixa simples (etapa 5): recibos. A regra do Firestore só deixa admin/atendente emitirem; o número vem do contador na MESMA transação. ──
+import { runTransaction, updateDoc as atualizarDoc } from 'https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js';
+import { montarRecibo } from '../utils/clinicaFinanceiro.js';
+
+/** Emite o recibo com o próximo número (transação: dois recibos nunca saem com o mesmo número). Devolve { id, ...recibo }. */
+export async function emitirRecibo(clinicaId, uid, entrada, dia) {
+    const contadorRef = doc(db, 'clinicas', clinicaId, 'financeiro', 'contador');
+    const reciboRef = doc(collection(db, 'clinicas', clinicaId, 'recibos'));
+    return runTransaction(db, async (tx) => {
+        const c = await tx.get(contadorRef);
+        const numero = (c.exists() ? Number(c.data().recibos) || 0 : 0) + 1;
+        const d = montarRecibo(entrada, { numero, uid, dia, agora: serverTimestamp() });
+        tx.set(contadorRef, { recibos: numero });
+        tx.set(reciboRef, d);
+        return { id: reciboRef.id, ...d, criadoEm: null };
+    });
+}
+
+/** Recibos de um período (dias ISO, inclusive). Consulta por um campo só: não precisa de índice. */
+export async function listarRecibos(clinicaId, de, ate) {
+    const q = query(collection(db, 'clinicas', clinicaId, 'recibos'), where('dia', '>=', de), where('dia', '<=', ate));
+    return (await getDocs(q)).docs.map((d) => ({ id: d.id, ...d.data() }));
+}
+
+/** Anota o nº da nota fiscal (admin ou atendente, uma vez só; as regras impedem mudar depois). O sistema não emite nota. */
+export const anotarNotaFiscal = (clinicaId, id, numero) =>
+    atualizarDoc(doc(db, 'clinicas', clinicaId, 'recibos', id), { notaFiscal: String(numero).trim().slice(0, 30) });
+
+/** Cancela (só administrador): o recibo fica no caixa como cancelado, com o motivo. Nada é apagado. */
+export const cancelarRecibo = (clinicaId, uid, id, motivo) =>
+    atualizarDoc(doc(db, 'clinicas', clinicaId, 'recibos', id), { situacao: 'cancelado', motivoCancelamento: String(motivo).trim().slice(0, 200), canceladoPor: uid, canceladoEm: serverTimestamp() });

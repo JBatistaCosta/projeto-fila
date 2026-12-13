@@ -17,3 +17,9 @@ test('aba inválida ou proibida volta para a Agenda', () => {
     assert.equal(abaValida('acessos', { souAdmin: false }), 'agenda'); assert.equal(abaValida('acessos', { souAdmin: true }), 'acessos');
     assert.equal(abaValida('xx', {}), 'agenda'); assert.equal(abaValida('salas', {}), 'salas');
 });
+test('Caixa só para admin e atendente (financeiro)', () => {
+    assert.ok(!abasVisiveis({}).some((a) => a.id === 'caixa'));
+    assert.ok(abasVisiveis({ souFinanceiro: true }).some((a) => a.id === 'caixa'));
+    assert.ok(!abasVisiveis({ souAdmin: true }).some((a) => a.id === 'caixa'), 'superadmin sem vínculo não lê o caixa');
+    assert.equal(abaValida('caixa', {}), 'agenda'); assert.equal(abaValida('caixa', { souFinanceiro: true }), 'caixa');
+});

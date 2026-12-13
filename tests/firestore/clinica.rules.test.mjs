@@ -178,3 +178,59 @@ test('bloqueios: equipe lê; só admin grava, com campos válidos; ninguém apag
     await assertSucceeds(updateDoc(ref('dono', 'b1'), { ativo: false }));
     await assertFails(deleteDoc(ref('dono', 'b1')));
 });
+
+test('caixa: admin e atendente emitem recibo com o contador subindo de 1 em 1; só admin cancela; nada apaga', async () => {
+    await seed();
+    const { writeBatch } = await import('firebase/firestore');
+    const r = { numero: 1, dia: '2026-12-13', valorCentavos: 15000, forma: 'pix', pacienteId: 'p1', pacienteNome: 'Ana', descricao: 'Consulta', situacao: 'emitido', criadoPor: 'rec' };
+    const cont = (u) => doc(as(u), 'clinicas', 'c1', 'financeiro', 'contador');
+    const rec = (u, id) => doc(as(u), 'clinicas', 'c1', 'recibos', id);
+    const emitir = (u, dados, numeroContador, existe) => { const db = as(u), b = writeBatch(db);
+        b.set(doc(db, 'clinicas', 'c1', 'financeiro', 'contador'), { recibos: numeroContador });
+        b.set(doc(db, 'clinicas', 'c1', 'recibos', dados.id || 'r' + dados.numero), (({ id, ...x }) => x)(dados)); return b.commit(); };
+
+    // médico (sem papel financeiro) não emite nem lê
+    await assertFails(emitir('med', { ...r, criadoPor: 'med' }, 1));
+    // atendente emite o nº 1
+    await assertSucceeds(emitir('rec', r, 1));
+    // repetir o nº 1 falha (contador não sobe de 1 em 1)
+    await assertFails(emitir('rec', { ...r, id: 'dup' }, 1));
+    // pular número falha; sem subir o contador falha
+    await assertFails(emitir('rec', { ...r, numero: 3 }, 3));
+    await assertFails(emitir('rec', { ...r, numero: 2 }, 1));
+    // recibo com número diferente do contador falha
+    await assertFails(emitir('rec', { ...r, numero: 5 }, 2));
+    // nº 2 certo, por outra pessoa; valor 0, forma inválida, campo extra e criadoPor alheio falham
+    await assertSucceeds(emitir('dono', { ...r, numero: 2, criadoPor: 'dono' }, 2));
+    await assertFails(emitir('rec', { ...r, numero: 3, valorCentavos: 0 }, 3));
+    await assertFails(emitir('rec', { ...r, numero: 3, forma: 'cheque' }, 3));
+    await assertFails(emitir('rec', { ...r, numero: 3, extra: 1 }, 3));
+    await assertFails(emitir('rec', { ...r, numero: 3, criadoPor: 'dono' }, 3));
+    // recibo sozinho (sem mexer no contador) falha
+    await assertFails(setDoc(rec('rec', 'solto'), { ...r, numero: 3 }));
+    // leitura: admin e atendente sim; médico e ex-membro não
+    await assertSucceeds(getDoc(rec('rec', 'r1')));
+    await assertSucceeds(getDoc(rec('dono', 'r1')));
+    await assertSucceeds(getDoc(cont('rec')));
+    await assertFails(getDoc(rec('med', 'r1')));
+    await assertFails(getDoc(rec('ex', 'r1')));
+    await assertFails(getDocs(collection(as('outro'), 'clinicas', 'c1', 'recibos')));
+    // registro fiscal: atendente/admin anotam o nº da nota UMA vez; médico não; não mexe em outro campo; nota na criação vale
+    await assertSucceeds(updateDoc(rec('rec', 'r2'), { notaFiscal: 'NFS-e 123' }));
+    await assertFails(updateDoc(rec('rec', 'r2'), { notaFiscal: 'outra' }));
+    await assertFails(updateDoc(rec('med', 'r1'), { notaFiscal: '77' }));
+    await assertFails(updateDoc(rec('rec', 'r1'), { notaFiscal: '77', valorCentavos: 1 }));
+    await assertFails(updateDoc(rec('rec', 'r1'), { notaFiscal: '' }));
+    await assertFails(updateDoc(rec('rec', 'r1'), { notaFiscal: 'x'.repeat(31) }));
+    await assertSucceeds(emitir('rec', { ...r, numero: 3, notaFiscal: '9001' }, 3));
+    // edição: atendente não altera nem cancela; admin só cancela, com motivo, e uma vez
+    await assertFails(updateDoc(rec('rec', 'r1'), { valorCentavos: 1 }));
+    await assertFails(updateDoc(rec('rec', 'r1'), { situacao: 'cancelado', motivoCancelamento: 'Erro', canceladoPor: 'rec' }));
+    await assertFails(updateDoc(rec('dono', 'r1'), { valorCentavos: 1 }));
+    await assertFails(updateDoc(rec('dono', 'r1'), { situacao: 'cancelado', motivoCancelamento: 'x', canceladoPor: 'dono' }));
+    await assertFails(updateDoc(rec('dono', 'r1'), { situacao: 'cancelado', motivoCancelamento: 'Erro de valor', canceladoPor: 'rec' }));
+    await assertSucceeds(updateDoc(rec('dono', 'r1'), { situacao: 'cancelado', motivoCancelamento: 'Erro de valor', canceladoPor: 'dono' }));
+    await assertFails(updateDoc(rec('dono', 'r1'), { situacao: 'cancelado', motivoCancelamento: 'De novo', canceladoPor: 'dono' }));
+    await assertFails(deleteDoc(rec('dono', 'r1')));
+    await assertFails(deleteDoc(cont('dono')));
+});
