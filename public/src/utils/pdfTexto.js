@@ -29,7 +29,7 @@ export function textoDaPagina(items) {
  * ArrayBuffer/Uint8Array do PDF → texto (páginas separadas por \f).
  * Lança Error('PDF sem texto…') se o PDF for imagem escaneada.
  */
-export async function pdfParaTexto(buffer, pdfjs) {
+export async function pdfParaTexto(buffer, pdfjs, { paginaParaTexto = textoDaPagina } = {}) {
     const lib = pdfjs || await carregarPdfjs();
     const data = buffer instanceof Uint8Array ? buffer : new Uint8Array(buffer);
     const doc = await lib.getDocument({ data, useSystemFonts: true }).promise;
@@ -38,7 +38,7 @@ export async function pdfParaTexto(buffer, pdfjs) {
         for (let p = 1; p <= doc.numPages; p++) {
             const pagina = await doc.getPage(p);
             const conteudo = await pagina.getTextContent();
-            texto += textoDaPagina(conteudo.items) + '\n\f\n';
+            texto += paginaParaTexto(conteudo.items) + '\n\f\n';
         }
     } finally {
         await doc.destroy?.();
