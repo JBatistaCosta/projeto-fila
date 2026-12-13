@@ -26,7 +26,7 @@ export const EXAMES_APELIDOS = [
     { escrito: 'ttpa', falas: ['te te pe a'] },
     { escrito: 'ddimero', falas: ['de dimero', 'dimero de'] },
     { escrito: 'glicemia', falas: ['acucar no sangue'] },
-    { escrito: 'hba1c', falas: ['hemoglobina glicosada', 'aga be a um ce', 'a um ce', 'hemoglobina glicosada', 'h b a 1 c', 'h b a um c', 'hb a 1 c', 'hb a um c', 'hba 1 c', 'hba um c', 'hemoglobina a um c', 'hemoglobina a 1 c', 'a um c', 'a 1 c'] },
+    { escrito: 'hba1c', falas: ['hemoglobina glicosada', 'aga be a um ce', 'a um ce', 'hemoglobina glicosada', 'h b a 1 c', 'h b a um c', 'hb a 1 c', 'hb a um c', 'hba 1 c', 'hba um c', 'hemoglobina a um c', 'hemoglobina a 1 c', 'a um c', 'a 1 c', 'hb ce', 'hbc', 'aga be ce', 'hb a ce'] },
     { escrito: 'tfg', falas: ['te efe ge', 'clearance de creatinina'] },
     { escrito: 'au', falas: ['urato'] },
     { escrito: 'pth', falas: ['pe te aga'] },

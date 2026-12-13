@@ -138,3 +138,12 @@ test('siglas soletradas letra por letra e nomes do EAS/FAN/HbA1c (pedido do Joã
     assert.equal(normalizarDitado('hemoglobina a 1 c'), 'hba1c');
     assert.equal(normalizarDitado('vitamina d 32'), 'vitamina d 32');   // "d" sozinha não é sigla soletrada
 });
+
+test('fala corrida: "por" que some ("seis vírgula cinco cento"), "mil" que some ("sete quatrocentos")', () => {
+    assert.equal(normalizarDitado('hba1c seis vírgula cinco cento'), 'hba1c 6,5%');
+    assert.equal(normalizarDitado('glicose cento e dez'), 'glicose 110');   // "cento" de verdade não vira %
+    assert.equal(normalizarDitado('leucócitos sete quatrocentos'), 'leucocitos 7400');
+    assert.equal(normalizarDitado('plaquetas duzentos e cinquenta mil'), 'plaquetas 250000');
+    assert.equal(normalizarDitado('hemácias quatro vírgula cinco'), 'hemacias 4,5');
+    assert.equal(normalizarDitado('creatinina zero vírgula nove miligramas decilitro'), 'creatinina 0,9 mg/dl');
+});
