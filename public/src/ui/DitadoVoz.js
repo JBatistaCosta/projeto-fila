@@ -28,7 +28,7 @@ export const ditadoDisponivel = () => !!(navigator.mediaDevices?.getUserMedia &&
 /**
  * @param {{botao:HTMLElement, barra:HTMLTextAreaElement, estado:HTMLElement, aoAplicar:()=>void, aoErro:(msg:string)=>void}} o
  */
-export function ligarDitado({ botao, barra, estado, aoAplicar, aoErro }) {
+export function ligarDitado({ botao, barra, estado, aoAplicar, aoErro, apelidos = () => [] }) {
     pararDitado();   // tela redesenhada: a sessão antiga apontava para elementos que já não existem
     if (!botao) return;
     if (!ditadoDisponivel()) { botao.disabled = true; botao.title = 'Este navegador não permite ditado local.'; return; }
@@ -46,7 +46,7 @@ export function ligarDitado({ botao, barra, estado, aoAplicar, aoErro }) {
             stream = await navigator.mediaDevices.getUserMedia({ video: false, audio: { echoCancellation: true, noiseSuppression: true, channelCount: 1 } });
             const AC = window.AudioContext || window.webkitAudioContext;
             ctx = new AC();
-            recG = new modelo.KaldiRecognizer(ctx.sampleRate, gramaticaDitado());   // só o vocabulário de exames
+            recG = new modelo.KaldiRecognizer(ctx.sampleRate, gramaticaDitado(apelidos()));   // só o vocabulário de exames
             recF = new modelo.KaldiRecognizer(ctx.sampleRate);                      // português livre
             recG.setWords(true); recF.setWords(true);                              // confiança de cada palavra, usada para juntar os dois
             // Os dois fecham a frase quase juntos: guarda o resultado de cada um e junta o par (se o outro não vier em 2 s, usa o que chegou).
@@ -55,7 +55,7 @@ export function ligarDitado({ botao, barra, estado, aoAplicar, aoErro }) {
             const emitir = (g, f) => {
                 const bruto = mesclarFala(g, f);
                 if (!bruto.trim()) return;
-                const { texto, comando } = comandoDeVoz(normalizarDitado(bruto));
+                const { texto, comando } = comandoDeVoz(normalizarDitado(bruto, apelidos()));
                 if (comando === 'limpar') { barra.value = ''; msg('Barra limpa.'); return; }
                 if (texto) barra.value = `${barra.value.trim()} ${texto}`.trim();
                 msg('');
@@ -65,7 +65,7 @@ export function ligarDitado({ botao, barra, estado, aoAplicar, aoErro }) {
             const palavras = (m) => (m.result?.result || []).map((x) => ({ w: x.word, c: x.conf }));
             recG.on('result', (m) => { filaG.push(palavras(m)); juntar(); });
             recF.on('result', (m) => { filaF.push(palavras(m)); juntar(); });
-            recF.on('partialresult', (m) => { const p = m.result?.partial || ''; if (p) msg(`Ouvindo: ${normalizarDitado(p)}`); });
+            recF.on('partialresult', (m) => { const p = m.result?.partial || ''; if (p) msg(`Ouvindo: ${normalizarDitado(p, apelidos())}`); });
             no = ctx.createScriptProcessor(4096, 1, 1);
             no.onaudioprocess = (ev) => { try { recG.acceptWaveform(ev.inputBuffer); recF.acceptWaveform(ev.inputBuffer); } catch (e) { console.warn('[Ditado] áudio:', e); } };
             fonte = ctx.createMediaStreamSource(stream);

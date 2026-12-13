@@ -192,6 +192,13 @@ await pg.locator('table.tab-res').waitFor();
 // barra de digitação rápida: texto vira cartões
 await pg.click('#btn-res-nova');
 assert.equal(await pg.locator('#btn-res-ditar').count(), 1, 'botão Ditar na barra');
+await pg.locator('summary', { hasText: 'Apelidos do ditado' }).click();
+await pg.fill('#apl-fala', 'tireoide'); await pg.fill('#apl-escrito', 'tsh t4 livre'); await pg.click('#btn-apl-add');
+assert.ok((await pg.locator('details', { hasText: 'Apelidos do ditado' }).first().textContent()).includes('tireoide'), 'apelido listado');
+assert.equal(await pg.evaluate(() => JSON.parse(localStorage.getItem('res_apelidos_voz'))[0].escrito), 'tsh t4 livre');
+await pg.locator('summary', { hasText: 'Apelidos do ditado' }).click();
+await pg.click('[data-apl-del]');
+assert.equal(await pg.evaluate(() => JSON.parse(localStorage.getItem('res_apelidos_voz')).length), 0, 'apelido removido');
 await pg.locator('#res-barra').fill('(06/12/2026): hb 11,0 tsh 3,1 pcr 29,5 mg/dl ttpa 28 seg inr 1,1');
 await pg.press('#res-barra', 'Enter');
 await pg.waitForTimeout(150);
