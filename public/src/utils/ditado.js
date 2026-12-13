@@ -76,6 +76,20 @@ export function ajustarSigla(sig) {
     return cand.length === 1 ? cand[0] : sig;
 }
 
+// Sigla soletrada letra por letra ("h b a 1 c", "t g o", "H.B.A.1.c"): sequência de tokens de 1 letra (ou 1 dígito no meio) vira uma palavra e passa por `ajustarSigla`.
+// Vale com 3+ tokens, ou 2 letras que não sejam a/e/o (que também são palavras comuns); dígito sozinho nunca abre nem fecha a sequência.
+function juntarSoltas(t) {
+    const saida = [];
+    for (let i = 0; i < t.length;) {
+        let j = i; while (j < t.length && /^([a-z]|\d)$/.test(t[j])) j++;
+        while (j > i && /^\d$/.test(t[j - 1])) j--;
+        const run = t.slice(i, j), letras = run.filter((x) => /[a-z]/.test(x));
+        if (/^[a-z]$/.test(t[i] || '') && letras.length >= 2 && (run.length >= 3 || !letras.some((x) => 'aeo'.includes(x)))) { saida.push(ajustarSigla(run.join(''))); i = j; continue; }
+        saida.push(t[i]); i += 1;
+    }
+    return saida;
+}
+
 function juntarLetras(t) {
     const saida = [];
     for (let i = 0; i < t.length;) {
@@ -107,9 +121,9 @@ const UNIDADES = [
  */
 export function normalizarDitado(fala, apelidos = []) {
     let txt = semAcento(String(fala || '').toLowerCase()).replace(/[.,;:!?]/g, ' ').replace(/\s+/g, ' ').trim();
-    txt = aplicarApelidos(txt, [...apelidos, ...APELIDOS_PADRAO]);   // os do médico primeiro (valem sobre os padrão): "tireoide" → "tsh t4 livre"
+    txt = aplicarApelidos(txt, [...apelidos, ...APELIDOS_PADRAO], 2000);   // os do médico primeiro (valem sobre os padrão): "tireoide" → "tsh t4 livre"
     for (const [de, para] of UNIDADES) txt = txt.replace(new RegExp(`\\b${de}\\b`, 'g'), para);
-    const t = consertarNumeros(juntarLetras(txt.split(' ').filter(Boolean)).map((w) => (w === 'três' ? 'tres' : w)));
+    const t = consertarNumeros(juntarLetras(juntarSoltas(txt.split(' ').filter(Boolean))).map((w) => (w === 'três' ? 'tres' : w)));
     const saida = [];
     for (let i = 0; i < t.length;) {
         const a = lerInteiro(t, i);

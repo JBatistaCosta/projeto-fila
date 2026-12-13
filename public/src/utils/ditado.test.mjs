@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { lerTextoResultados } from './resultadosTexto.js';
 import { normalizarDitado, comandoDeVoz, mesclarFala, gramaticaDitado, gramaticaSiglas, inserirSiglas, ajustarSigla } from './ditado.js';
 
 test('números por extenso viram dígitos', () => {
@@ -75,7 +76,7 @@ test('siglas por letra: sinônimos do modelo, letra perdida e HbA1c', () => {
 });
 
 test('apelidos padrão e os do médico (que valem primeiro)', () => {
-    assert.equal(normalizarDitado('hemoglobina delicada seis vírgula cinco por cento'), 'hemoglobina glicada 6,5%');
+    assert.equal(normalizarDitado('hemoglobina delicada seis vírgula cinco por cento'), 'hba1c 6,5%');
     assert.equal(normalizarDitado('retina quarenta e cinco'), 'ferritina 45');
     assert.equal(normalizarDitado('retina quarenta e cinco', [{ fala: 'retina', escrito: 'tsh' }]), 'tsh 45');
     assert.equal(normalizarDitado('a gata bê'), 'hb');
@@ -96,13 +97,44 @@ test('inserirSiglas: sequência de letras do reconhecedor de letras entra no lug
 });
 
 test('atalhos padrão: nome por extenso vira a sigla (TGO, GGT… que o modelo não consegue soletrar)', () => {
-    assert.equal(normalizarDitado('transaminase oxalacética vinte e dois'), 'tgo 22');
-    assert.equal(normalizarDitado('gama glutamil transferase dezoito'), 'ggt 18');
-    assert.equal(normalizarDitado('hormônio tireoestimulante dois vírgula cinco'), 'tsh 2,5');
-    assert.equal(normalizarDitado('proteína c reativa zero vírgula quatro'), 'pcr 0,4');
+    const lido = (fala) => lerTextoResultados(normalizarDitado(fala), { hoje: '2026-01-01' }).coletas.flatMap((c) => c.itens.map((i) => `${i.exameId}=${i.valor}`)).join(' ');
+    assert.equal(lido('transaminase oxalacética vinte e dois'), 'tgo=22');
+    assert.equal(lido('gama glutamil transferase dezoito'), 'ggt=18');
+    assert.equal(lido('hormônio tireoestimulante dois vírgula cinco'), 'tsh=2.5');
+    assert.equal(lido('proteína c reativa zero vírgula quatro'), 'pcr=0.4');
+    assert.equal(lido('te gue o vinte e dois'), 'tgo=22');
+    assert.equal(lido('hemoglobina delicada seis vírgula cinco por cento'), 'hba1c=6.5');
 });
 
 test('GGT também por "gama GT"', () => {
-    assert.equal(normalizarDitado('gama gt dezoito'), 'ggt 18');
-    assert.equal(normalizarDitado('gama gê tê dezoito'), 'ggt 18');
+    const lido = (fala) => lerTextoResultados(normalizarDitado(fala), { hoje: '2026-01-01' }).coletas.flatMap((c) => c.itens.map((i) => `${i.exameId}=${i.valor}`)).join(' ');
+    assert.equal(lido('gama gt dezoito'), 'ggt=18');
+    assert.equal(lido('gama gê tê dezoito'), 'ggt=18');
+});
+
+test('apelidos padrão por exame: vários por exame, sem repetir fala e sem quebrar o que o leitor já entende', async () => {
+    const { EXAMES_APELIDOS, APELIDOS_PADRAO } = await import('../data/apelidosPadraoVoz.js');
+    assert.ok(EXAMES_APELIDOS.filter((e) => e.falas.length > 1).length >= 20, 'muitos exames têm mais de um apelido');
+    const falas = APELIDOS_PADRAO.map((a) => a.fala);
+    assert.equal(new Set(falas).size, falas.length);
+    assert.ok(falas.every((f) => f === f.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()));
+    const lido = (fala) => lerTextoResultados(normalizarDitado(fala), { hoje: '2026-01-01' }).coletas.flatMap((c) => c.itens.map((i) => `${i.exameId}=${i.valor}`)).join(' ');
+    assert.equal(lido('colesterol ldl cem'), 'ldl=100');
+    assert.equal(lido('ele de ele cem'), 'ldl=100');
+    assert.equal(lido('quarenta e dois'), '');   // "e dois" nunca vira estradiol
+});
+
+test('siglas soletradas letra por letra e nomes do EAS/FAN/HbA1c (pedido do João)', () => {
+    const lido = (fala) => lerTextoResultados(normalizarDitado(fala), { hoje: '2026-01-01' }).coletas.flatMap((c) => c.itens.map((i) => `${i.exameId}=${i.valor ?? i.texto}`)).join(' ');
+    assert.equal(lido('H.B.A.1.c sete vírgula um'), 'hba1c=7.1');
+    assert.equal(lido('h b a um c sete vírgula um'), 'hba1c=7.1');
+    assert.equal(lido('hemoglobina glicosilada seis vírgula cinco'), 'hba1c=6.5');
+    assert.equal(lido('tê gê ó vinte e dois'), 'tgo=22');
+    assert.equal(lido('t g o vinte e dois'), 'tgo=22');
+    assert.equal(lido('T.G.P. trinta'), 'tgp=30');
+    assert.equal(normalizarDitado('fã reagente'), 'fan reagente');
+    assert.equal(normalizarDitado('fam reagente'), 'fan reagente');
+    for (const nome of ['urianalise', 'uroanalise', 'e a esse', 'E.A.S.', 'e a s']) assert.equal(normalizarDitado(nome), 'eas', nome);
+    assert.equal(normalizarDitado('hemoglobina a 1 c'), 'hba1c');
+    assert.equal(normalizarDitado('vitamina d 32'), 'vitamina d 32');   // "d" sozinha não é sigla soletrada
 });
