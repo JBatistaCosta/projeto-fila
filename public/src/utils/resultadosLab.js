@@ -120,18 +120,41 @@ const idadeEmAnos = (nasc, ref) => {
     return a >= 0 ? a : null;
 };
 
-/** Referência interna que serve ao exame/unidade/sexo/idade (a primeira linha que casa); `null` se não houver. */
-export function referenciaInterna(exameId, unidade, { sexo = '', idadeAnos = null } = {}, tabela = REFERENCIAS_INTERNAS) {
-    return tabela.find((r) => r.exameId === exameId && r.unidade === unidade
+/** Linha serve se for revisada (ou "a conferir" com o modo de teste ligado). */
+const linhaUsavel = (r, incluirAConferir) => r.status === 'revisado' || (incluirAConferir && r.status === 'a_conferir');
+
+/** Referência interna que serve ao exame/unidade/sexo/idade (a primeira linha que casa); `null` se não houver.
+ *  Linha com faixa de idade só casa quando a idade é conhecida (sem nascimento, não chuta a faixa). */
+export function referenciaInterna(exameId, unidade, { sexo = '', idadeAnos = null, incluirAConferir = false } = {}, tabela = REFERENCIAS_INTERNAS) {
+    return tabela.find((r) => r.exameId === exameId && r.unidade === unidade && linhaUsavel(r, incluirAConferir)
         && (!r.sexo || r.sexo === sexo)
-        && (idadeAnos == null || ((r.idadeMinAnos == null || idadeAnos >= r.idadeMinAnos) && (r.idadeMaxAnos == null || idadeAnos <= r.idadeMaxAnos)))) || null;
+        && (idadeAnos == null ? (r.idadeMinAnos == null && r.idadeMaxAnos == null) : ((r.idadeMinAnos == null || idadeAnos >= r.idadeMinAnos) && (r.idadeMaxAnos == null || idadeAnos <= r.idadeMaxAnos)))) || null;
 }
 
 /** Referência usada para um item: a do laboratório (se o item trouxe) senão a interna. */
-export function referenciaDoItem(item, { sexo = '', nascimento = '', dataColeta = '', tabela = REFERENCIAS_INTERNAS } = {}) {
+export function referenciaDoItem(item, { sexo = '', nascimento = '', dataColeta = '', incluirAConferir = false, tabela = REFERENCIAS_INTERNAS } = {}) {
     if (item.refMin != null || item.refMax != null || item.refTexto) return { min: item.refMin, max: item.refMax, texto: item.refTexto, fonte: 'laboratorio' };
-    const r = referenciaInterna(item.exameId, item.unidade, { sexo, idadeAnos: dataColeta ? idadeEmAnos(nascimento, dataColeta) : null }, tabela);
-    return r ? { min: r.min ?? null, max: r.max ?? null, texto: '', fonte: 'interna' } : null;
+    const r = referenciaInterna(item.exameId, item.unidade, { sexo, idadeAnos: dataColeta ? idadeEmAnos(nascimento, dataColeta) : null, incluirAConferir }, tabela);
+    return r ? { min: r.min ?? null, max: r.max ?? null, texto: '', fonte: 'interna', aConferir: r.status !== 'revisado' } : null;
+}
+
+/** Confere a tabela de referências internas: campos, faixa, fonte conhecida e trecho. Devolve a lista de problemas. */
+export function validarReferencias(tabela = REFERENCIAS_INTERNAS, fontes = {}) {
+    const erros = [];
+    tabela.forEach((r, i) => {
+        const rot = `#${i + 1} ${r.exameId}`;
+        const ex = acharExame(r.exameId);
+        if (!ex) erros.push(`${rot}: exame fora do catálogo`);
+        else if (!ex.unidades.includes(r.unidade)) erros.push(`${rot}: unidade "${r.unidade}" não é do exame`);
+        if (r.min == null && r.max == null) erros.push(`${rot}: sem mínimo nem máximo`);
+        if (r.min != null && r.max != null && r.min > r.max) erros.push(`${rot}: mínimo maior que o máximo`);
+        if (r.sexo && !['Masculino', 'Feminino'].includes(r.sexo)) erros.push(`${rot}: sexo inválido`);
+        if (r.idadeMinAnos != null && r.idadeMaxAnos != null && r.idadeMinAnos > r.idadeMaxAnos) erros.push(`${rot}: faixa de idade invertida`);
+        if (!fontes[r.fonteId]) erros.push(`${rot}: fonte "${r.fonteId}" não cadastrada`);
+        if (!r.trecho) erros.push(`${rot}: sem trecho da fonte`);
+        if (!['a_conferir', 'revisado'].includes(r.status)) erros.push(`${rot}: status inválido`);
+    });
+    return erros;
 }
 
 /** 'abaixo' | 'acima' | 'dentro' | 'indeterminado' | 'sem_ref' | 'qualitativo'. Só informa. */

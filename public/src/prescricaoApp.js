@@ -67,7 +67,7 @@ const imgForm = () => ({ esquerda: { file: null, remover: false }, direita: { fi
 const LIMITE_HISTORICO = 500;   // receitas carregadas por vez; a tela mostra 10 por página
 const app = {
     user: null, profissional: {}, locais: [], localId: '', editandoId: null,
-    aba: 'receita', imgForm: imgForm(), pacientes: [], busca: '', buscaAplicada: '', revelar: false, verArquivados: false, dup: null, resultados: null, buscando: false, pacienteSel: null, ucEditando: null, historico: [], recentes: [], pag: { pacientes: 1, recentes: 1, historico: 1, atestados: 1, atestadosPac: 1, docs: 1, exames: 1, examesPac: 1, envios: 1, enviosPac: 1, medidas: 1, clinicos: 1, resCol: 1, resLin: 1, resColetas: 1, calc: 1, locais: 1, uc: 1, dup: 1 },
+    aba: 'receita', imgForm: imgForm(), pacientes: [], busca: '', buscaAplicada: '', revelar: false, verArquivados: false, dup: null, resultados: null, buscando: false, pacienteSel: null, ucEditando: null, historico: [], recentes: [], pag: { pacientes: 1, recentes: 1, historico: 1, atestados: 1, atestadosPac: 1, docs: 1, exames: 1, examesPac: 1, envios: 1, enviosPac: 1, medidas: 1, clinicos: 1, resCol: 1, resLin: 1, resColetas: 1, resRef: 1, calc: 1, locais: 1, uc: 1, dup: 1 },
     docs: [], doc: null,
     res: resVazio(),   // aba Resultados: só na memória; fecha por inatividade e ao trocar de aba
     atestados: [], atestadosPac: [], exames: [], examesPac: [], enviosPac: [], envios: [], envStatus: {}, envFiltro: 'todos', envBusca: '', envCarregando: false,
@@ -850,7 +850,7 @@ function desenhar() {
         atestado: htmlAtestado,
         exames: htmlExames,
         documentos: htmlAbaDocumentos,
-        resultados: () => htmlAbaResultados({ ...app.res, pag: { col: app.pag.resCol, lin: app.pag.resLin, coletas: app.pag.resColetas } }),
+        resultados: () => htmlAbaResultados({ ...app.res, pag: { col: app.pag.resCol, lin: app.pag.resLin, coletas: app.pag.resColetas, ref: app.pag.resRef } }),
         calculadoras: htmlAbaCalculadoras,
         envios: htmlAbaEnvios,
         pacientes: htmlPacientes,
@@ -983,11 +983,12 @@ async function guardarUsoContinuo(ref) {
 
 
 // ----- Aba Resultados (resultados laboratoriais; docs/resultados-laboratoriais-plano.md) -----
+const lerTesteReferencias = () => { try { return localStorage.getItem('res_ref_teste') === '1'; } catch { return false; } };
 function resVazio() { return { pacienteId: '', nome: '', paciente: {}, coletas: [], form: null, importar: null, linhaSel: '', carregando: false }; }
 const hojeISOres = () => new Date().toLocaleDateString('en-CA', { timeZone: 'America/Sao_Paulo' });
 
 async function escolherPacienteResultados(p) {
-    app.res = { ...resVazio(), pacienteId: p.id, nome: p.name, paciente: { sexo: p.gender || '', nascimento: p.birthdate || '' }, carregando: true };
+    app.res = { ...resVazio(), pacienteId: p.id, nome: p.name, paciente: { sexo: p.gender || '', nascimento: p.birthdate || '', incluirAConferir: lerTesteReferencias() }, carregando: true };
     app.pag.resCol = 1; app.pag.resLin = 1; app.pag.resColetas = 1;
     desenhar();
     const id = p.id;
@@ -1008,6 +1009,11 @@ function ligarResultados() {
         revelado: () => app.revelar,
         definirRevelado: (v) => { app.revelar = v; },
         vinculadoA: r.pacienteId ? r.nome : null,
+    });
+    el('res-ref-teste')?.addEventListener('change', (e) => {
+        try { localStorage.setItem('res_ref_teste', e.target.checked ? '1' : '0'); } catch { /* sem armazenamento: vale só nesta tela */ }
+        app.res.paciente = { ...app.res.paciente, incluirAConferir: e.target.checked };
+        desenhar();
     });
     el('btn-res-nova')?.addEventListener('click', () => { app.res.form = formVazio(hojeISOres()); desenhar(); });
     el('btn-res-importar')?.addEventListener('click', () => { app.res.importar = { texto: '', coletas: null, avisos: [], ignorados: [] }; desenhar(); el('imp-texto')?.focus(); });

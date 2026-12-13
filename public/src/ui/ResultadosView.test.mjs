@@ -79,3 +79,10 @@ test('titulação e padrão: compõe o texto do FAN', async () => {
     assert.equal(comporResposta(t, { titulo: '1/160' }), 'Reagente, padrão nuclear pontilhado fino');   // clicar de novo tira
     assert.equal(comporResposta('Não reagente', {}), 'Não reagente');
 });
+
+test('quadro de referências internas mostra fonte, situação e a chave de teste', async () => {
+    const { htmlReferencias } = await import('./ResultadosView.js');
+    const h = htmlReferencias({ paciente: { incluirAConferir: false }, pag: {} });
+    assert.match(h, /Referências internas/); assert.match(h, /Rosenfeld/); assert.match(h, /a conferir/); assert.match(h, /res-ref-teste/);
+    assert.match(h, /Abrir a fonte/); assert.match(h, /data-pag="ref:2"/);
+});
