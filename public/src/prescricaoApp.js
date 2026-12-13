@@ -45,7 +45,7 @@ import { buscarTussLab, nomeTuss } from './data/examesResultadoTuss.js';
 import { htmlAbaResultados, htmlSugestoes } from './ui/ResultadosView.js';
 import { ligarDitado, pararDitado } from './ui/DitadoVoz.js';
 import { pdfParaTexto } from './utils/pdfTexto.js';
-import { prepararTextoLaudo, textoDaPaginaComEspacos } from './utils/resultadosPdf.js';
+import { prepararTextoLaudo, textoDaPaginaComEspacos, mesmoPaciente } from './utils/resultadosPdf.js';
 import { carregarApelidos, salvarApelidos, validarApelidos, semAcentoVoz } from './utils/apelidosVoz.js';
 import { textoColeta, validarColeta, buscarExamesResultado, textoIdadeCompleta } from './utils/resultadosLab.js';
 import { formVazio, formDeColeta, adicionarItem, adicionarPainel, removerItem, coletaDoForm, aplicarTextoNoForm, itemDeLeitura } from './utils/resultadosForm.js';
@@ -1203,9 +1203,10 @@ function ligarImportacaoTexto() {
         Toast.info('Lendo o PDF…', 3000);
         try {
             const bruto = await pdfParaTexto(await arq.arrayBuffer(), null, { paginaParaTexto: textoDaPaginaComEspacos });
-            const { texto, data } = prepararTextoLaudo(bruto);
+            const { texto, data, paciente: nomePdf } = prepararTextoLaudo(bruto);
             const avisos = [`Texto lido do PDF "${arq.name}". Confira cada valor na prévia: o arquivo não é enviado e não há IA.`];
             if (texto.length > 30000) avisos.push('O PDF é longo: só os primeiros 30.000 caracteres foram lidos.');
+            if (mesmoPaciente(nomePdf, app.res.nome) === false) avisos.push('ATENÇÃO: o nome que consta no PDF não parece ser o do paciente escolhido nesta aba. Confira antes de salvar (o nome do PDF não é guardado).');
             if (!data) avisos.push('Não achei "Data da coleta" no PDF: informe a data de cada coleta abaixo.');
             imp.texto = texto.slice(0, 30000);
             lerImportacao(avisos);
