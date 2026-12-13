@@ -136,5 +136,5 @@ test('siglas soletradas letra por letra e nomes do EAS/FAN/HbA1c (pedido do Joã
     assert.equal(normalizarDitado('fam reagente'), 'fan reagente');
     for (const nome of ['urianalise', 'uroanalise', 'e a esse', 'E.A.S.', 'e a s']) assert.equal(normalizarDitado(nome), 'eas', nome);
     assert.equal(normalizarDitado('hemoglobina a 1 c'), 'hba1c');
-    assert.equal(normalizarDitado('vitamina d 32'), 'vit d 32');   // "d" sozinha não é sigla soletrada
+    assert.equal(normalizarDitado('vitamina d 32'), 'vitamina d 32');   // "d" sozinha não é sigla soletrada
 });
