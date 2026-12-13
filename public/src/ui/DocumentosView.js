@@ -95,3 +95,10 @@ export function htmlFormularioModelo(modelo, valores, { paciente = '', pronto = 
         </div>
     </section>`;
 }
+
+/** Lista de modelos de exemplo, com botão para copiar para os modelos do médico. `jaTem`: nomes que ele já tem. */
+export function htmlModelosIniciais(modelos, jaTem = new Set()) {
+    return `<div class="locais">${modelos.map((m, i) => `
+        <div class="local"><div><b>${esc(m.nome)}</b><span>${esc(m.titulo)} · ${m.campos.length} campo(s)</span></div>
+            <button class="btn prim" data-modelo-inicial="${i}" ${jaTem.has(m.nome) ? 'disabled title="Você já tem um modelo com este nome"' : ''}>${jaTem.has(m.nome) ? 'Já adicionado' : 'Adicionar aos meus modelos'}</button></div>`).join('')}</div>`;
+}

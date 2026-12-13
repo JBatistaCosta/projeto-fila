@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { htmlListaTipos, htmlFormulario } from './DocumentosView.js';
-import { htmlLinhasModelos, htmlEditorModelo, htmlFormularioModelo } from './DocumentosView.js';
+import { htmlModelosIniciais, htmlLinhasModelos, htmlEditorModelo, htmlFormularioModelo } from './DocumentosView.js';
 import { valoresPadrao } from '../utils/documentosPersonalizados.js';
 
 test('a lista mostra os dois documentos com botão Novo', () => {
@@ -29,4 +29,10 @@ test('modelos próprios: lista, editor e formulário', () => {
     assert.match(ed, /data-mod-opcoes/); assert.match(ed, /Erro um/); assert.match(ed, /data-mod-inserir="0"/);
     const f = htmlFormularioModelo({ nome: 'M', titulo: 'T', campos: [{ rotulo: 'Data', tipo: 'data' }, { rotulo: 'Turno', tipo: 'lista', opcoes: ['A', 'B'] }, { rotulo: 'Ok', tipo: 'sim' }], corpo: '{{data}}' }, {});
     assert.match(f, /type="date" id="doc-data"/); assert.match(f, /<option value="A"/); assert.match(f, /class="sw"/);
+});
+
+test('exemplos: botão adiciona, e some quando o nome já existe', () => {
+    const l = [{ nome: 'A', titulo: 'T', campos: [] }, { nome: 'B <x>', titulo: 'T', campos: [{}] }];
+    const h = htmlModelosIniciais(l, new Set(['A']));
+    assert.match(h, /data-modelo-inicial="1"/); assert.match(h, /Já adicionado/); assert.doesNotMatch(h, /<x>/);
 });

@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { MODELOS_INICIAIS } from '../data/modelosDocumentoIniciais.js';
 import { idDeRotulo, normalizarModelo, validarModelo, camposCitados, htmlModelo, textoModelo, normalizarValoresModelo, valoresIniciais, duplicarModelo } from './modelosDocumento.js';
 
 const base = {
@@ -45,4 +46,15 @@ test('texto simples e valores limpos', () => {
 
 test('duplicar muda o nome e mantém o resto', () => {
     const d = duplicarModelo(base); assert.equal(d.nome, 'Declaração simples (cópia)'); assert.equal(d.campos.length, 4);
+});
+
+test('modelos de exemplo: todos válidos, nomes únicos e sem números clínicos', () => {
+    assert.ok(MODELOS_INICIAIS.length >= 3);
+    assert.equal(new Set(MODELOS_INICIAIS.map((m) => m.nome)).size, MODELOS_INICIAIS.length);
+    for (const m of MODELOS_INICIAIS) {
+        assert.deepEqual(validarModelo(m), [], m.nome);
+        assert.doesNotMatch(m.corpo, /\d+\s*(mg|mmHg|mg\/dL|ml)/i, m.nome);
+        const h = htmlModelo(m, valoresIniciais(m), { nome: 'ANA' });
+        assert.ok(h.includes('ANA') || !m.corpo.includes('@{Nome do paciente}'));
+    }
 });

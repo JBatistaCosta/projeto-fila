@@ -17,7 +17,8 @@ Primeira entrega (dezembro/2026). No módulo Prescrição (médico sem unidade) 
 - **Usar** abre o formulário (paciente + campos; data pelo componente `CampoData`); campo vazio sai como linha `__________` para escrever à mão. Imprimir/Copiar texto/histórico/Reimprimir iguais aos das curvas; o histórico guarda uma **cópia do modelo** (`modelo` em `documentos_emitidos`, `tipoId: 'modelo'`), então reimprimir sai igual mesmo se o modelo mudar depois.
 - Editar, duplicar (nome "(cópia)") e excluir (SweetAlert2; o histórico fica). Lista paginada. Modelos em `user_profiles/{uid}/modelos_documento` (**publicar as regras**).
 - Código: `utils/modelosDocumento.js` (+ teste), `ui/DocumentosView.js` (`htmlEditorModelo`, `htmlFormularioModelo`, `htmlLinhasModelos`), `prescricaoApp.js` (`ligarModelosDocumento`, `lerEditorModelo`).
-- Fora desta etapa: exportar/importar modelos em JSON, modelos já prontos, enviar ao paciente, usar na clínica.
+- **Modelos de exemplo** (botão "Modelos de exemplo"): `data/modelosDocumentoIniciais.js` traz 4 modelos só administrativos (declaração de comparecimento, declaração de acompanhante, recebimento de documentos, orientações em texto livre), sem texto clínico. "Adicionar aos meus modelos" copia para a lista do médico (não duplica o nome). A redação é ponto de partida, **a conferir pelo João**.
+- Fora desta etapa: exportar/importar modelos em JSON, enviar ao paciente, usar na clínica.
 
 ## Decisões e limites
 - **Cada curva é um documento e uma folha própria** (impressão separada, histórico separado).
@@ -32,6 +33,6 @@ Primeira entrega (dezembro/2026). No módulo Prescrição (médico sem unidade) 
 - Para criar um tipo novo: acrescentar a entrada em `TIPOS_DOCUMENTO` e a sua grade em `montarGrade`, com testes.
 
 ## Próximas etapas (a combinar com o João)
-1. Exportar/importar modelos e modelos iniciais.
+1. Exportar/importar modelos (e mais modelos de exemplo, se o João pedir).
 2. Envio ao paciente (link seguro) e documentos do paciente na ficha (aba Pacientes).
 3. Uso na clínica particular.
