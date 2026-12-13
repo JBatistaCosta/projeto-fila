@@ -4,7 +4,7 @@
 // Só linhas 'revisado' (ou 'a_conferir' quando o médico liga o modo de teste) entram nos alertas. Nenhum valor é inventado:
 // cada número vem de fonte aberta lida e fica documentado em docs/resultados-referencias-internas.md.
 const PNS = 'rosenfeld-2019';
-const L = (exameId, unidade, sexo, ini, fim, min, max, trecho) => ({ exameId, unidade, sexo, idadeMinAnos: ini, idadeMaxAnos: fim, min, max, tipo: 'referencia', fonteId: PNS, trecho, status: 'a_conferir' });
+const L = (exameId, unidade, sexo, ini, fim, min, max, trecho, fonteId = PNS, tipo = 'referencia') => ({ exameId, unidade, sexo, idadeMinAnos: ini, idadeMaxAnos: fim, min, max, tipo, fonteId, trecho, status: 'a_conferir' });
 
 export const REFERENCIAS_INTERNAS = [
     // hemácias
@@ -72,4 +72,11 @@ export const REFERENCIAS_INTERNAS = [
     L('plaq', '/mm³', 'Masculino', 60, null, 128926, 283915, 'PNS, homens 60 anos ou mais, limites inferior e superior'),
     L('plaq', '/mm³', 'Feminino', 18, 59, 137881, 344744, 'PNS, mulheres 18-59 anos, limites inferior e superior'),
     L('plaq', '/mm³', 'Feminino', 60, null, 126639, 331474, 'PNS, mulheres 60 anos ou mais, limites inferior e superior'),
+    // creatinina (PNS, Jaffé)
+    L('creatinina', 'mg/dL', 'Masculino', 18, 59, 0.7, 1.2, 'PNS, homens 18-59 anos, Tabela 2', 'szwarcwald-2019'),
+    L('creatinina', 'mg/dL', 'Masculino', 60, null, 0.7, 1.3, 'PNS, homens 60 anos ou mais, Tabela 2', 'szwarcwald-2019'),
+    L('creatinina', 'mg/dL', 'Feminino', 18, 59, 0.5, 1.0, 'PNS, mulheres 18-59 anos, Tabela 3', 'szwarcwald-2019'),
+    L('creatinina', 'mg/dL', 'Feminino', 60, null, 0.5, 1.1, 'PNS, mulheres 60 anos ou mais, Tabela 3', 'szwarcwald-2019'),
+    // relação albumina/creatinina urinária: limite de decisão (categoria A1 do KDIGO: abaixo de 30 mg/g)
+    L('rac', 'mg/g', '', 18, null, null, 29.99, 'KDIGO 2024, Tabela 3, p. S137: A1 = ACR abaixo de 30 mg/g (A2 30-300; A3 acima de 300)', 'kdigo-2024', 'limite'),
 ];

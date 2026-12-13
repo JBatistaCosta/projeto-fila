@@ -174,7 +174,7 @@ export function htmlReferencias(est = {}, tabela = REFERENCIAS_INTERNAS, fontes 
         <tbody>${pg.itens.map((r) => {
             const ex = acharExame(r.exameId);
             const quem = [r.sexo || 'ambos os sexos', r.idadeMinAnos != null || r.idadeMaxAnos != null ? `${r.idadeMinAnos ?? 0}${r.idadeMaxAnos != null ? ` a ${r.idadeMaxAnos}` : '+'} anos` : ''].filter(Boolean).join(', ');
-            return `<tr><td>${esc(ex?.nome || r.exameId)}</td><td>${esc(quem)}</td><td style="text-align:right">${esc(textoReferencia({ min: r.min, max: r.max }))} ${esc(r.unidade)}</td><td title="${esc(r.trecho)}">${esc(fontes[r.fonteId]?.citacao?.split('.')[0] || r.fonteId)}</td><td>${r.status === 'revisado' ? 'revisado' : 'a conferir'}</td></tr>`;
+            return `<tr><td>${esc(ex?.nome || r.exameId)}</td><td>${esc(quem)}</td><td style="text-align:right">${esc(textoReferencia({ min: r.min, max: r.max }))} ${esc(r.unidade)}</td><td title="${esc(r.trecho)}">${esc(fontes[r.fonteId]?.curta || r.fonteId)}</td><td>${r.tipo === 'limite' ? 'limite de diretriz, ' : ''}${r.status === 'revisado' ? 'revisado' : 'a conferir'}</td></tr>`;
         }).join('')}</tbody></table>${nav('ref', pg)}
         ${usadas.map((id) => `<p class="ajuda"><b>${esc(fontes[id].citacao)}</b> ${esc(fontes[id].metodo)}. <a href="${esc(fontes[id].url)}" target="_blank" rel="noopener noreferrer">Abrir a fonte</a> (DOI ${esc(fontes[id].doi)}). ${esc(fontes[id].observacao)}</p>`).join('')}</details>`;
 }

@@ -152,6 +152,7 @@ export function validarReferencias(tabela = REFERENCIAS_INTERNAS, fontes = {}) {
         if (r.idadeMinAnos != null && r.idadeMaxAnos != null && r.idadeMinAnos > r.idadeMaxAnos) erros.push(`${rot}: faixa de idade invertida`);
         if (!fontes[r.fonteId]) erros.push(`${rot}: fonte "${r.fonteId}" não cadastrada`);
         if (!r.trecho) erros.push(`${rot}: sem trecho da fonte`);
+        if (!['referencia', 'limite'].includes(r.tipo)) erros.push(`${rot}: tipo inválido`);
         if (!['a_conferir', 'revisado'].includes(r.status)) erros.push(`${rot}: status inválido`);
     });
     return erros;

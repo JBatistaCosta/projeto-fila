@@ -30,7 +30,7 @@ test('referências internas: tabela válida, toda linha com fonte, trecho e stat
     assert.deepEqual(validarReferencias(REFERENCIAS_INTERNAS, FONTES_REFERENCIA), []);
     assert.ok(REFERENCIAS_INTERNAS.length > 0);
     assert.ok(REFERENCIAS_INTERNAS.every((r) => r.status === 'a_conferir'));   // só o João marca "revisado"
-    for (const f of Object.values(FONTES_REFERENCIA)) assert.ok(f.url && f.citacao && f.metodo && f.leitura);
+    for (const f of Object.values(FONTES_REFERENCIA)) assert.ok(f.url && f.citacao && f.metodo && f.leitura && f.curta);
 });
 
 test('validarReferencias acusa fonte ausente, faixa invertida e unidade errada', () => {
@@ -153,4 +153,17 @@ test('complemento do item aparece no texto da coleta', () => {
     const c = { data: '2026-12-11', itens: [{ exameId: 'fan', texto: 'Reagente 1/160, padrão nuclear homogêneo', complemento: 'células em mitose coradas' }] };
     assert.match(textoColeta(c), /FAN \(anticorpo antinuclear\): Reagente 1\/160, padrão nuclear homogêneo \(células em mitose coradas\)/);
     assert.equal(normalizarItem({ exameId: 'fan', texto: 'x', complemento: 'a'.repeat(300) }).complemento.length, 200);
+});
+
+test('creatinina por sexo e idade e RAC (limite KDIGO) com o modo de teste', () => {
+    const it = normalizarItem({ exameId: 'creatinina', valor: 1.5, unidade: 'mg/dL' });
+    const mulher = { sexo: 'Feminino', nascimento: '1990-01-01', dataColeta: '2026-12-11', incluirAConferir: true };
+    const r = referenciaDoItem(it, mulher);
+    assert.deepEqual([r.min, r.max], [0.5, 1.0]);
+    assert.equal(classificar(it, r), 'acima');
+    const rac = normalizarItem({ exameId: 'rac', valor: 45, unidade: 'mg/g' });
+    assert.equal(classificar(rac, referenciaDoItem(rac, mulher)), 'acima');
+    const rac2 = normalizarItem({ exameId: 'rac', valor: 12, unidade: 'mg/g' });
+    assert.equal(classificar(rac2, referenciaDoItem(rac2, mulher)), 'dentro');
+    assert.equal(referenciaDoItem(rac, { ...mulher, incluirAConferir: false }), null);
 });
