@@ -43,6 +43,7 @@ import { perguntar, avisarErro } from './ui/dialogos.js';
 import { comporResposta } from './data/respostasResultado.js';
 import { buscarTussLab, nomeTuss } from './data/examesResultadoTuss.js';
 import { htmlAbaResultados, htmlSugestoes } from './ui/ResultadosView.js';
+import { ligarDitado, pararDitado } from './ui/DitadoVoz.js';
 import { textoColeta, validarColeta, buscarExamesResultado, textoIdadeCompleta } from './utils/resultadosLab.js';
 import { formVazio, formDeColeta, adicionarItem, adicionarPainel, removerItem, coletaDoForm, aplicarTextoNoForm, itemDeLeitura } from './utils/resultadosForm.js';
 import { lerTextoResultados } from './utils/resultadosTexto.js';
@@ -846,6 +847,7 @@ function htmlPacientes() {
 const prontoParaReceita = () => validarProfissional(app.profissional).length === 0 && !!escolherLocal(app.locais, app.localId);
 
 function desenhar() {
+    pararDitado();   // qualquer redesenho troca a tela: o microfone nunca fica aberto sem a barra na tela
     const corpo = {
         receita: htmlReceita,
         atestado: htmlAtestado,
@@ -1094,17 +1096,22 @@ function ligarResultados() {
         if (campo) campo.value = b.dataset.v;
         b.parentElement.querySelectorAll('[data-res-resp]').forEach(x => x.classList.toggle('prim', x === b));
     }));
-    el('res-barra').addEventListener('keydown', (e) => {
-        if (e.key !== 'Enter' || e.shiftKey) return;
-        e.preventDefault();
-        const texto = e.target.value.trim();
+    const aplicarBarra = () => {
+        const texto = el('res-barra').value.trim();
         if (!texto) return;
         const r = aplicarTextoNoForm(f, texto);
         if (r.bloqueado) { Toast.info(r.bloqueado, 7000); return; }
         f.barra = { lidos: r.lidos, ignorados: r.ignorados, avisos: r.avisos };
+        pararDitado();   // a tela é redesenhada: o microfone fecha (o médico toca em Ditar para continuar)
         desenhar();
         el('res-barra')?.focus();
+    };
+    el('res-barra').addEventListener('keydown', (e) => {
+        if (e.key !== 'Enter' || e.shiftKey) return;
+        e.preventDefault();
+        aplicarBarra();
     });
+    ligarDitado({ botao: el('btn-res-ditar'), barra: el('res-barra'), estado: el('res-ditado-estado'), aoAplicar: aplicarBarra, aoErro: (m) => Toast.error(m, 7000) });
     const sug = el('res-sug');
     const busca = el('res-busca');
     const ligarSug = () => {

@@ -191,6 +191,7 @@ await pg.locator('table.tab-res').waitFor();
 
 // barra de digitação rápida: texto vira cartões
 await pg.click('#btn-res-nova');
+assert.equal(await pg.locator('#btn-res-ditar').count(), 1, 'botão Ditar na barra');
 await pg.locator('#res-barra').fill('(06/12/2026): hb 11,0 tsh 3,1 pcr 29,5 mg/dl ttpa 28 seg inr 1,1');
 await pg.press('#res-barra', 'Enter');
 await pg.waitForTimeout(150);
