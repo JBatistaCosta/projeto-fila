@@ -7,6 +7,8 @@ import { montarTabela, pontosDaLinha, faixaDaLinha, textoReferencia, dataBR, EST
 import { svgResultados } from '../utils/graficoResultados.js';
 import { PAINEIS } from '../data/paineisLab.js';
 import { acharExame } from '../data/examesResultado.js';
+import { REFERENCIAS_INTERNAS } from '../data/referenciasLab.js';
+import { FONTES_REFERENCIA } from '../data/referenciasFontes.js';
 import { respostasDoExame, titulacaoDoExame, partesResposta } from '../data/respostasResultado.js';
 
 export const COLUNAS_POR_PAGINA = 6;
@@ -160,6 +162,23 @@ export function htmlPreviaBarra(b) {
         ${(b.avisos || []).length ? `<p class="ajuda">${b.avisos.map(esc).join(' ')}</p>` : ''}</div>`;
 }
 
+/** Quadro "Referências internas": o que existe, de onde veio, e a chave de teste (só vale neste navegador). */
+export function htmlReferencias(est = {}, tabela = REFERENCIAS_INTERNAS, fontes = FONTES_REFERENCIA) {
+    const pg = paginar(tabela, est.pag?.ref || 1, 8);
+    const usadas = Object.keys(fontes).filter((id) => tabela.some((r) => r.fonteId === id));
+    const aConferir = tabela.filter((r) => r.status !== 'revisado').length;
+    return `<details style="margin-top:14px" ${(est.pag?.ref || 1) > 1 || est.paciente?.incluirAConferir ? 'open' : ''}><summary><b>Referências internas</b> (${tabela.length} linhas, ${aConferir} a conferir)</summary>
+        <p class="ajuda">Usadas só quando o laboratório não informou a referência. Linhas "a conferir" ficam desligadas até você revisar. Os alertas só informam, não são conduta, e a faixa depende do método do laboratório.</p>
+        <label class="campo" style="flex-direction:row;align-items:center;gap:8px"><input type="checkbox" class="sw" id="res-ref-teste" ${est.paciente?.incluirAConferir ? 'checked' : ''}> Usar também as linhas "a conferir" (modo de teste, só neste navegador)</label>
+        <table class="tab-ref" style="width:100%;border-collapse:collapse;font-size:12px"><thead><tr><th style="text-align:left">Exame</th><th style="text-align:left">Quem</th><th style="text-align:right">Faixa</th><th style="text-align:left">Fonte</th><th style="text-align:left">Situação</th></tr></thead>
+        <tbody>${pg.itens.map((r) => {
+            const ex = acharExame(r.exameId);
+            const quem = [r.sexo || 'ambos os sexos', r.idadeMinAnos != null || r.idadeMaxAnos != null ? `${r.idadeMinAnos ?? 0}${r.idadeMaxAnos != null ? ` a ${r.idadeMaxAnos}` : '+'} anos` : ''].filter(Boolean).join(', ');
+            return `<tr><td>${esc(ex?.nome || r.exameId)}</td><td>${esc(quem)}</td><td style="text-align:right">${esc(textoReferencia({ min: r.min, max: r.max }))} ${esc(r.unidade)}</td><td title="${esc(r.trecho)}">${esc(fontes[r.fonteId]?.citacao?.split('.')[0] || r.fonteId)}</td><td>${r.status === 'revisado' ? 'revisado' : 'a conferir'}</td></tr>`;
+        }).join('')}</tbody></table>${nav('ref', pg)}
+        ${usadas.map((id) => `<p class="ajuda"><b>${esc(fontes[id].citacao)}</b> ${esc(fontes[id].metodo)}. <a href="${esc(fontes[id].url)}" target="_blank" rel="noopener noreferrer">Abrir a fonte</a> (DOI ${esc(fontes[id].doi)}). ${esc(fontes[id].observacao)}</p>`).join('')}</details>`;
+}
+
 export function htmlAbaResultados(est) {
     const cab = `<section class="card"><h2>Resultados laboratoriais</h2>
         <p class="ajuda">Registre os resultados de cada coleta e acompanhe a evolução. Os dados ficam só na sua conta, e nada é enviado a serviços externos.</p>
@@ -170,7 +189,7 @@ export function htmlAbaResultados(est) {
     if (est.form) return cab + htmlFormulario(est.form);
     if (est.carregando) return `${cab}<section class="card"><p class="ajuda">Carregando…</p></section>`;
     const tabela = montarTabela(est.coletas, est.paciente || {});
-    return `${cab}<section class="card"><h2>Evolução</h2>${htmlTabela(tabela, est.pag || {})}${est.linhaSel ? htmlGrafico(tabela, est.linhaSel, est.paciente || {}) : (tabela.linhas.length ? '<p class="ajuda">Clique no nome de um exame para ver o gráfico.</p>' : '')}${htmlColetas(est.coletas, est.pag?.coletas)}</section>`;
+    return `${cab}<section class="card"><h2>Evolução</h2>${htmlTabela(tabela, est.pag || {})}${est.linhaSel ? htmlGrafico(tabela, est.linhaSel, est.paciente || {}) : (tabela.linhas.length ? '<p class="ajuda">Clique no nome de um exame para ver o gráfico.</p>' : '')}${htmlColetas(est.coletas, est.pag?.coletas)}${htmlReferencias(est)}</section>`;
 }
 
 export { fmt, textoReferencia };
