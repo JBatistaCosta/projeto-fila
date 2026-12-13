@@ -17,8 +17,8 @@ import { LabExamModal } from './ui/LabExamModal.js';
 import {
     carregarProfissional, salvarProfissional, carregarLocalAtivo, salvarLocalAtivo, listarLocais, salvarLocal, excluirLocal,
     listarPacientes, carregarPaciente, buscarCandidatosPacientes, garantirIndicePacientes, salvarPaciente, excluirPaciente, registrarReceita, listarReceitasDoPaciente, listarReceitasRecentes,
-    enviarImagemLocal, apagarImagem, registrarAtestado, listarAtestadosDoPaciente, listarAtestadosRecentes,
-    registrarExame, listarExamesDoPaciente, listarExamesRecentes, idsPacientesComHistorico, registrarEnvioDocumento, listarEnviosDoPaciente, listarEnviosRecentes, marcarEnvioRevogado,
+    enviarImagemLocal, apagarImagem, registrarAtestado, listarAtestadosDoPaciente, listarAtestadosRecentes, registrarDocumento, listarDocumentosRecentes,
+    listarColetas, salvarColeta, excluirColeta, registrarExame, listarExamesDoPaciente, listarExamesRecentes, idsPacientesComHistorico, registrarEnvioDocumento, listarEnviosDoPaciente, listarEnviosRecentes, marcarEnvioRevogado,
 } from './services/medicoSoloService.js';
 import { validarLocal, validarProfissional, localParaConfig, escolherLocal, normalizarLocal, dadosParaReceita } from './utils/locaisMedico.js';
 import { validarImagem, reduzirImagem } from './utils/imagemLogo.js';
@@ -33,9 +33,18 @@ import { htmlCamposEndereco, htmlCamposContato, ligarCamposEndereco, lerEndereco
 import { ligarMascara } from './ui/MascaraCampo.js';
 import { mascaraCep } from './utils/enderecoMedico.js';
 import { paginar } from './utils/paginacao.js';
+import { acharTipo, valoresPadrao, normalizarValores, validarValores, htmlDocumento, textoDocumento, registroDocumento } from './utils/documentosPersonalizados.js';
+import { htmlListaTipos, htmlFormulario } from './ui/DocumentosView.js';
+import { CertificateView } from './ui/CertificateView.js';
+import { idadeParaTexto } from './utils/idade.js';
 import { normalizarMedida, registrarMedida, removerMedida, imc } from './utils/medidasPaciente.js';
 import { TIPOS_DADO, SITUACOES, sincronizarDadosClinicos, registrarDado, mudarSituacao, removerDado, alergiasEmTexto, normalizarDado } from './utils/dadosClinicos.js';
 import { perguntar, avisarErro } from './ui/dialogos.js';
+import { comporResposta } from './data/respostasResultado.js';
+import { htmlAbaResultados, htmlSugestoes } from './ui/ResultadosView.js';
+import { textoColeta, validarColeta, buscarExamesResultado } from './utils/resultadosLab.js';
+import { formVazio, formDeColeta, adicionarItem, adicionarPainel, removerItem, coletaDoForm, aplicarTextoNoForm, itemDeLeitura } from './utils/resultadosForm.js';
+import { lerTextoResultados } from './utils/resultadosTexto.js';
 import { carregarConfigClinica } from './services/configClinicaService.js';
 import { carregarRevisoes } from './services/revisaoCalculadorasService.js';
 import { ligarCamposNumericos } from './ui/padroesCampos.js';
@@ -58,12 +67,14 @@ const imgForm = () => ({ esquerda: { file: null, remover: false }, direita: { fi
 const LIMITE_HISTORICO = 500;   // receitas carregadas por vez; a tela mostra 10 por página
 const app = {
     user: null, profissional: {}, locais: [], localId: '', editandoId: null,
-    aba: 'receita', imgForm: imgForm(), pacientes: [], busca: '', buscaAplicada: '', revelar: false, verArquivados: false, dup: null, resultados: null, buscando: false, pacienteSel: null, ucEditando: null, historico: [], recentes: [], pag: { pacientes: 1, recentes: 1, historico: 1, atestados: 1, atestadosPac: 1, exames: 1, examesPac: 1, envios: 1, enviosPac: 1, medidas: 1, clinicos: 1, calc: 1, locais: 1, uc: 1, dup: 1 },
+    aba: 'receita', imgForm: imgForm(), pacientes: [], busca: '', buscaAplicada: '', revelar: false, verArquivados: false, dup: null, resultados: null, buscando: false, pacienteSel: null, ucEditando: null, historico: [], recentes: [], pag: { pacientes: 1, recentes: 1, historico: 1, atestados: 1, atestadosPac: 1, docs: 1, exames: 1, examesPac: 1, envios: 1, enviosPac: 1, medidas: 1, clinicos: 1, resCol: 1, resLin: 1, resColetas: 1, resRef: 1, calc: 1, locais: 1, uc: 1, dup: 1 },
+    docs: [], doc: null,
+    res: resVazio(),   // aba Resultados: só na memória; fecha por inatividade e ao trocar de aba
     atestados: [], atestadosPac: [], exames: [], examesPac: [], enviosPac: [], envios: [], envStatus: {}, envFiltro: 'todos', envBusca: '', envCarregando: false,
     calc: estadoCalcInicial(),   // aba Calculadoras: só na memória, nada é gravado
 };
 window.__prescricao = app;   // alça de depuração e de teste; não é usada pela página
-const ABAS = [['receita', 'Receita'], ['atestado', 'Atestado'], ['exames', 'Exames'], ['calculadoras', 'Calculadoras'], ['envios', 'Envios'], ['pacientes', 'Pacientes'], ['locais', 'Locais'], ['cadastro', 'Meu cadastro']];
+const ABAS = [['receita', 'Receita'], ['atestado', 'Atestado'], ['exames', 'Exames'], ['resultados', 'Resultados'], ['documentos', 'Documentos'], ['calculadoras', 'Calculadoras'], ['envios', 'Envios'], ['pacientes', 'Pacientes'], ['locais', 'Locais'], ['cadastro', 'Meu cadastro']];
 
 /** O motor de receita lê o profissional de "doctorSettings"; aqui ele vem do perfil do médico (vale em qualquer computador). */
 function sincronizarDoctorSettings(p) {
@@ -233,6 +244,60 @@ function htmlAtestado() {
         <h2 style="margin-top:18px">Últimos atestados</h2>
         ${htmlHistoricoAtestados(app.atestados, true, 'atestados')}
     </section>`;
+}
+
+/** Documentos personalizados emitidos, 10 por página. */
+function htmlHistoricoDocumentos(lista, chave) {
+    if (!lista.length) return '<p class="ajuda">Nenhum documento emitido ainda.</p>';
+    const pg = paginar(lista, app.pag[chave]);
+    return pg.itens.map(r => `
+        <details class="hist">
+            <summary><b>${esc(dataHora(r.emitida_em_ms))}</b> · ${esc(r.titulo || 'Documento')} · ${esc(r.pacienteNome || 'Sem paciente')}
+                ${r.localNome ? `<span>${esc(r.localNome)}</span>` : ''}</summary>
+            <pre>${esc(r.texto || '')}</pre>
+            <div class="linhas" style="margin:6px 0 0"><button class="btn" data-copiar-doc="${esc(r.id)}">Copiar texto</button>
+                <button class="btn prim" data-reimprimir-doc="${esc(r.id)}" title="Abre o formulário com os mesmos valores, para imprimir de novo" ${prontoParaReceita() ? '' : 'disabled'}>🖨 Reimprimir</button></div>
+        </details>`).join('') + navPaginas(chave, pg);
+}
+
+/** Aba Documentos: lista de documentos personalizados (curva glicêmica, curva pressórica...) ou o formulário aberto. */
+function htmlAbaDocumentos() {
+    if (app.doc) return htmlFormulario(app.doc.tipoId, app.doc.valores, { paciente: app.doc.nome, pronto: prontoParaReceita() });
+    return `<section class="card">
+        <h2>Documentos</h2>
+        <p class="ajuda">Formulários personalizados que viram uma folha impressa, com o cabeçalho do seu local de atendimento. Escolha um e preencha. Sem unidade não há QR de verificação: a folha sai para assinatura manuscrita.</p>
+        ${htmlListaTipos()}
+        <h2 style="margin-top:18px">Últimos documentos</h2>
+        ${htmlHistoricoDocumentos(app.docs, 'docs')}
+    </section>`;
+}
+
+/** Folha do documento aberto (HTML pronto para a janela de impressão) ou `null` com aviso. */
+async function folhaDoDocumento() {
+    const d = app.doc;
+    const nome = (el('doc-paciente')?.value || '').trim();
+    if (!nome) { el('doc-paciente')?.focus(); Toast.error('Informe o nome do paciente.'); return null; }
+    const erros = validarValores(d.tipoId, d.valores);
+    if (erros.length) { Toast.error(erros[0]); return null; }
+    if (!prepararEmitente()) { Toast.error('Preencha seus dados profissionais e cadastre um local de atendimento.'); return null; }
+    const c = await acharCadastrado(nome);
+    const nomeImpresso = nomeParaImpressao(nome, modoNomeImpressao(app.profissional));
+    const idade = c?.birthdate ? idadeParaTexto(c.birthdate) : '';
+    const t = acharTipo(d.tipoId);
+    const html = CertificateView.getPrintHTML({
+        patientName: nomeImpresso, text: htmlDocumento(d.tipoId, d.valores, { nome: nomeImpresso, idade }), title: t.titulo, institution: state.config, isHTML: true,
+    }, state.config, state.user);
+    return { html, c, nome, texto: textoDocumento(d.tipoId, d.valores, { nome: nomeImpresso, idade }) };
+}
+
+async function imprimirDocumento() {
+    const f = await folhaDoDocumento();
+    if (!f) return;
+    PrintUtils.openPrintWindow(f.html, null);
+    const registro = registroDocumento({ tipoId: app.doc.tipoId, valores: app.doc.valores, paciente: { id: f.c ? f.c.id : '', name: f.nome }, local: escolherLocal(app.locais, app.localId) });
+    const id = `dc_${registro.emitida_em_ms}_${Math.random().toString(36).slice(2, 8)}`;
+    try { await registrarDocumento(app.user.uid, registro, id); app.docs = [{ id, ...registro }, ...app.docs]; Toast.success('Documento gravado no histórico.'); }
+    catch (e) { console.warn('[Documentos] histórico não gravado:', e); }
 }
 
 /** Pedidos de exames emitidos (laboratório e imagem), 10 por página. */
@@ -757,7 +822,7 @@ function htmlPacientes() {
         </div>
         <div class="linhas">
             <button class="btn prim" id="btn-salvar-pac">Salvar paciente</button>
-            ${app.pacienteSel === 'novo' ? '' : `<button class="btn prim" id="btn-receita-pac" ${prontoParaReceita() ? '' : 'disabled'}>Nova receita para este paciente</button>`}
+            ${app.pacienteSel === 'novo' ? '' : `<button class="btn prim" id="btn-receita-pac" ${prontoParaReceita() ? '' : 'disabled'}>Nova receita para este paciente</button><button class="btn" id="btn-resultados-pac">Resultados de exames</button>`}
             ${app.pacienteSel === 'novo' ? '' : '<button class="btn" id="btn-exportar-pac" title="Baixa um arquivo com a ficha e o histórico deste paciente">⬇ Exportar dados</button>'}
             ${app.pacienteSel === 'novo' ? '' : (sel.arquivado
                 ? '<button class="btn" id="btn-arquivar-pac" data-arq="0">Reativar</button><button class="btn perigo" id="btn-excluir-pac">Excluir de vez</button>'
@@ -784,6 +849,8 @@ function desenhar() {
         receita: htmlReceita,
         atestado: htmlAtestado,
         exames: htmlExames,
+        documentos: htmlAbaDocumentos,
+        resultados: () => htmlAbaResultados({ ...app.res, pag: { col: app.pag.resCol, lin: app.pag.resLin, coletas: app.pag.resColetas, ref: app.pag.resRef } }),
         calculadoras: htmlAbaCalculadoras,
         envios: htmlAbaEnvios,
         pacientes: htmlPacientes,
@@ -799,6 +866,10 @@ async function abrirAba(aba) {
     app.pag.recentes = 1;
     app.pag.atestados = 1;
     app.pag.exames = 1;
+    app.pag.docs = 1;
+    app.doc = null;
+    app.res = resVazio();
+    app.pag.resCol = 1; app.pag.resLin = 1; app.pag.resColetas = 1;
     app.pag.envios = 1;
     app.pag.calc = 1;
     app.calc = estadoCalcInicial();   // cada abertura começa limpa: nenhum paciente ou valor anterior fica
@@ -806,6 +877,7 @@ async function abrirAba(aba) {
     try {
         if (aba === 'calculadoras') { app.cfgClinica = await carregarConfigClinica(); app.revisoes = await carregarRevisoes(); if (app.aba === 'calculadoras' && !app.calc.id) desenhar(); }
         if (aba === 'atestado') { app.atestados = await listarAtestadosRecentes(app.user.uid, LIMITE_HISTORICO); if (app.aba === 'atestado') desenhar(); }
+        if (aba === 'documentos') { app.docs = await listarDocumentosRecentes(app.user.uid, LIMITE_HISTORICO); if (app.aba === 'documentos') desenhar(); }
         if (aba === 'exames') { app.exames = await listarExamesRecentes(app.user.uid, LIMITE_HISTORICO); if (app.aba === 'exames') desenhar(); }
         if (aba === 'envios') { await carregarEnvios(); }
         if (aba === 'receita') { app.recentes = await listarReceitasRecentes(app.user.uid, LIMITE_HISTORICO); if (app.aba === 'receita') desenhar(); }
@@ -909,6 +981,205 @@ async function guardarUsoContinuo(ref) {
     Toast.success(trocar ? 'Posologia atualizada para a nova.' : 'Mantida a posologia da lista.');
 }
 
+
+// ----- Aba Resultados (resultados laboratoriais; docs/resultados-laboratoriais-plano.md) -----
+const lerTesteReferencias = () => { try { return localStorage.getItem('res_ref_teste') === '1'; } catch { return false; } };
+function resVazio() { return { pacienteId: '', nome: '', paciente: {}, coletas: [], form: null, importar: null, linhaSel: '', carregando: false }; }
+const hojeISOres = () => new Date().toLocaleDateString('en-CA', { timeZone: 'America/Sao_Paulo' });
+
+async function escolherPacienteResultados(p) {
+    app.res = { ...resVazio(), pacienteId: p.id, nome: p.name, paciente: { sexo: p.gender || '', nascimento: p.birthdate || '', incluirAConferir: lerTesteReferencias() }, carregando: true };
+    app.pag.resCol = 1; app.pag.resLin = 1; app.pag.resColetas = 1;
+    desenhar();
+    const id = p.id;
+    try { const coletas = await listarColetas(app.user.uid, id); if (app.res.pacienteId === id) { app.res.coletas = coletas; app.res.carregando = false; desenhar(); } }
+    catch (e) { console.warn('[Resultados] coletas não carregadas:', e); if (app.res.pacienteId === id) { app.res.carregando = false; desenhar(); } Toast.error('Não foi possível carregar os resultados deste paciente.'); }
+}
+
+function ligarResultados() {
+    const campo = el('res-paciente');
+    if (!campo) return;
+    const r = app.res;
+    ligarBuscaPacienteNoCampo({
+        input: campo,
+        buscar: (t) => (app.user ? buscarParaLista(t) : []),
+        aoEscolher: (p) => { escolherPacienteResultados(p); },
+        aoSoltar: () => { if (!app.res.pacienteId) return; app.res = resVazio(); desenhar(); el('res-paciente')?.focus(); },
+        aoCadastrar: cadastrarPacienteRapido,
+        revelado: () => app.revelar,
+        definirRevelado: (v) => { app.revelar = v; },
+        vinculadoA: r.pacienteId ? r.nome : null,
+    });
+    el('res-ref-teste')?.addEventListener('change', (e) => {
+        try { localStorage.setItem('res_ref_teste', e.target.checked ? '1' : '0'); } catch { /* sem armazenamento: vale só nesta tela */ }
+        app.res.paciente = { ...app.res.paciente, incluirAConferir: e.target.checked };
+        desenhar();
+    });
+    el('btn-res-nova')?.addEventListener('click', () => { app.res.form = formVazio(hojeISOres()); desenhar(); });
+    el('btn-res-importar')?.addEventListener('click', () => { app.res.importar = { texto: '', coletas: null, avisos: [], ignorados: [] }; desenhar(); el('imp-texto')?.focus(); });
+    ligarImportacaoTexto();
+    document.querySelectorAll('[data-res-grafico]').forEach(b => b.addEventListener('click', () => { app.res.linhaSel = b.dataset.resGrafico; desenhar(); }));
+    document.querySelectorAll('[data-res-copiar]').forEach(b => b.addEventListener('click', async () => {
+        const c = app.res.coletas.find(x => x.id === b.dataset.resCopiar);
+        try { await navigator.clipboard.writeText(textoColeta(c, app.res.paciente)); Toast.success('Resultados copiados em texto.'); }
+        catch { Toast.error('Não foi possível copiar. Selecione o texto e copie à mão.'); }
+    }));
+    document.querySelectorAll('[data-res-editar]').forEach(b => b.addEventListener('click', () => {
+        const c = app.res.coletas.find(x => x.id === b.dataset.resEditar);
+        if (c) { app.res.form = formDeColeta(c); desenhar(); }
+    }));
+    document.querySelectorAll('[data-res-excluir]').forEach(b => b.addEventListener('click', async () => {
+        const c = app.res.coletas.find(x => x.id === b.dataset.resExcluir);
+        if (!c || !(await perguntar('Excluir esta coleta?', `Os resultados de ${c.data.split('-').reverse().join('/')} saem do histórico. Não dá para desfazer.`, { confirmar: 'Excluir', perigo: true }))) return;
+        try { await excluirColeta(app.user.uid, app.res.pacienteId, c.id); app.res.coletas = app.res.coletas.filter(x => x.id !== c.id); desenhar(); Toast.success('Coleta excluída.'); }
+        catch (e) { console.warn('[Resultados] exclusão falhou:', e); Toast.error('Não foi possível excluir a coleta.'); }
+    }));
+    const f = app.res.form;
+    if (!f) return;
+    aprimorarCampoData(el('res-data'));
+    el('res-data').addEventListener('change', (e) => { f.data = e.target.value; });
+    el('res-lab').addEventListener('input', (e) => { f.laboratorio = e.target.value; });
+    el('res-ident').addEventListener('input', (e) => { f.identificacao = e.target.value; });
+    el('res-obs').addEventListener('input', (e) => { f.observacao = e.target.value; });
+    document.querySelectorAll('[data-res-i]').forEach(inp => inp.addEventListener('input', () => {
+        const it = f.itens[Number(inp.dataset.resI)], campoF = inp.dataset.resF;
+        if (!it) return;
+        if (campoF === 'valorTxt' && it.tipo !== 'qual' && it.tipo !== 'texto' && it.tipo !== 'livre') { const limpo = inp.value.replace(/[^0-9.,<>]/g, ''); if (limpo !== inp.value) inp.value = limpo; }
+        if (['refMin', 'refMax', 'tempoH'].includes(campoF)) { const limpo = inp.value.replace(/[^0-9.,-]/g, ''); if (limpo !== inp.value) inp.value = limpo; }
+        it[campoF] = inp.value;
+    }));
+    document.querySelectorAll('[data-res-tit],[data-res-pad]').forEach(b => b.addEventListener('click', () => {
+        const i = b.dataset.resTit ?? b.dataset.resPad;
+        const it = f.itens[Number(i)];
+        if (!it) return;
+        it.valorTxt = comporResposta(it.valorTxt, b.dataset.resTit !== undefined ? { titulo: b.dataset.v } : { padrao: b.dataset.v });
+        desenhar();
+        document.querySelector(`[data-res-i="${i}"][data-res-f="valorTxt"]`)?.focus();
+    }));
+    // Enter no resultado vai para o resultado do exame logo abaixo (o último vai para a busca de exame)
+    document.querySelectorAll('[data-res-f="valorTxt"]').forEach(inp => inp.addEventListener('keydown', (e) => {
+        if (e.key !== 'Enter' || e.shiftKey || e.isComposing) return;
+        e.preventDefault();
+        const prox = document.querySelector(`[data-res-i="${Number(inp.dataset.resI) + 1}"][data-res-f="valorTxt"]`);
+        const alvo = prox || el('res-busca');
+        if (alvo) { alvo.focus(); if (alvo.select) alvo.select(); }
+    }));
+    document.querySelectorAll('[data-res-resp]').forEach(b => b.addEventListener('click', () => {
+        const it = f.itens[Number(b.dataset.resResp)];
+        if (!it) return;
+        it.valorTxt = b.dataset.v;
+        const campo = document.querySelector(`[data-res-i="${b.dataset.resResp}"][data-res-f="valorTxt"]`);
+        if (campo) campo.value = b.dataset.v;
+        b.parentElement.querySelectorAll('[data-res-resp]').forEach(x => x.classList.toggle('prim', x === b));
+    }));
+    el('res-barra').addEventListener('keydown', (e) => {
+        if (e.key !== 'Enter' || e.shiftKey) return;
+        e.preventDefault();
+        const texto = e.target.value.trim();
+        if (!texto) return;
+        const r = aplicarTextoNoForm(f, texto);
+        if (r.bloqueado) { Toast.info(r.bloqueado, 7000); return; }
+        f.barra = { lidos: r.lidos, ignorados: r.ignorados, avisos: r.avisos };
+        desenhar();
+        el('res-barra')?.focus();
+    });
+    const sug = el('res-sug');
+    const busca = el('res-busca');
+    const ligarSug = () => {
+        sug.querySelectorAll('[data-res-add]').forEach(b => b.addEventListener('click', () => acrescentar({ exameId: b.dataset.resAdd })));
+        sug.querySelectorAll('[data-res-livre]').forEach(b => b.addEventListener('click', () => acrescentar({ nome: b.dataset.resLivre })));
+    };
+    function acrescentar(o) {
+        if (!adicionarItem(f, o)) Toast.info('Esse exame já está na coleta. Use ⧉ para repetir em outro horário.');
+        desenhar();
+        const ult = [...document.querySelectorAll('[data-res-f="valorTxt"]')].pop();
+        (o.exameId && f.itens.length ? document.querySelector(`[data-res-i="${f.itens.findIndex(i => i.exameId === o.exameId)}"][data-res-f="valorTxt"]`) : ult)?.focus();
+    }
+    busca.addEventListener('input', () => { sug.innerHTML = htmlSugestoes(busca.value); ligarSug(); });
+    busca.addEventListener('keydown', (e) => {
+        if (e.key !== 'Enter') return;
+        e.preventDefault();
+        const t = busca.value.trim();
+        if (!t) return;
+        const [primeiro] = buscarExamesResultado(t, 1);
+        acrescentar(primeiro ? { exameId: primeiro.id } : { nome: t });
+    });
+    document.querySelectorAll('[data-res-painel]').forEach(b => b.addEventListener('click', () => {
+        const n = adicionarPainel(f, b.dataset.resPainel);
+        if (!n) Toast.info('Todos os exames deste painel já estão na coleta.');
+        desenhar();
+    }));
+    document.querySelectorAll('[data-res-rem]').forEach(b => b.addEventListener('click', () => { removerItem(f, Number(b.dataset.resRem)); desenhar(); }));
+    document.querySelectorAll('[data-res-dup]').forEach(b => b.addEventListener('click', () => {
+        const i = Number(b.dataset.resDup), o = f.itens[i];
+        if (!o) return;
+        adicionarItem(f, o.exameId ? { exameId: o.exameId } : { nome: o.nome }, true);
+        const novo = f.itens.pop(); novo.unidade = o.unidade; f.itens.splice(i + 1, 0, novo);
+        desenhar();
+    }));
+    const fechar = async () => {
+        if (f.itens.some(i => i.valorTxt) && !(await perguntar('Descartar esta coleta?', 'Os resultados digitados e ainda não salvos serão perdidos.', { confirmar: 'Descartar', perigo: true }))) return;
+        app.res.form = null; desenhar();
+    };
+    el('btn-res-voltar').addEventListener('click', fechar);
+    el('btn-res-cancelar').addEventListener('click', fechar);
+    el('btn-res-salvar').addEventListener('click', async () => {
+        const invalida = primeiraDataInvalida(); if (invalida) return Toast.error(invalida);
+        const coleta = coletaDoForm(f);
+        const erros = validarColeta(coleta, hojeISOres());
+        if (erros.length) return Toast.error(erros[0]);
+        try {
+            await salvarColeta(app.user.uid, app.res.pacienteId, coleta, f.id);
+            app.res.coletas = await listarColetas(app.user.uid, app.res.pacienteId);
+            app.res.form = null; app.pag.resCol = 1; desenhar();
+            Toast.success('Coleta salva.');
+        } catch (e) { console.warn('[Resultados] coleta não gravada:', e); Toast.error('Não foi possível salvar a coleta.'); }
+    });
+}
+
+
+/** Importar texto: ler → prévia editável → importar (uma coleta por data). Nada é gravado antes de confirmar. */
+function ligarImportacaoTexto() {
+    const imp = app.res.importar;
+    if (!imp) return;
+    el('imp-texto')?.addEventListener('input', (e) => { imp.texto = e.target.value; });
+    el('btn-imp-voltar')?.addEventListener('click', () => { app.res.importar = null; desenhar(); });
+    el('btn-imp-cancelar')?.addEventListener('click', () => { app.res.importar = null; desenhar(); });
+    el('btn-imp-ler')?.addEventListener('click', () => {
+        imp.texto = el('imp-texto').value;
+        const r = lerTextoResultados(imp.texto);
+        imp.coletas = r.coletas.map(c => ({ data: c.data, observacao: c.observacao, incluir: true, itens: c.itens.map(i => ({ ...itemDeLeitura(i), incluir: true })) }));
+        imp.avisos = r.avisos; imp.ignorados = r.ignorados;
+        desenhar();
+    });
+    (imp.coletas || []).forEach((_, ci) => aprimorarCampoData(el(`imp-data-${ci}`)));
+    document.querySelectorAll('[data-imp-c]').forEach(inp => {
+        const ci = Number(inp.dataset.impC), ii = inp.dataset.impI, campoF = inp.dataset.impF;
+        const alvo = () => (ii === undefined ? imp.coletas[ci] : imp.coletas[ci].itens[Number(ii)]);
+        if (campoF === 'incluir') inp.addEventListener('change', () => { alvo().incluir = inp.checked; desenhar(); });
+        else if (campoF === 'data') inp.addEventListener('change', () => { alvo().data = inp.value; desenhar(); });
+        else inp.addEventListener('input', () => { alvo()[campoF] = inp.value; if (campoF === 'unidade') alvo().assumida = false; });
+    });
+    el('btn-imp-confirmar')?.addEventListener('click', async () => {
+        const invalida = primeiraDataInvalida(); if (invalida) return Toast.error(invalida);
+        const hoje = hojeISOres();
+        const prontas = [];
+        for (const c of imp.coletas.filter(x => x.incluir)) {
+            const coleta = coletaDoForm({ data: c.data, laboratorio: '', observacao: c.observacao, origem: 'texto', itens: c.itens.filter(i => i.incluir) });
+            const erros = validarColeta(coleta, hoje);
+            if (erros.length) return Toast.error(`${c.data ? c.data.split('-').reverse().join('/') : 'Coleta sem data'}: ${erros[0]}`);
+            prontas.push(coleta);
+        }
+        if (!prontas.length) return;
+        try {
+            for (const coleta of prontas) await salvarColeta(app.user.uid, app.res.pacienteId, coleta, '');
+            app.res.coletas = await listarColetas(app.user.uid, app.res.pacienteId);
+            app.res.importar = null; app.pag.resCol = 1; desenhar();
+            Toast.success(`${prontas.length} coleta(s) importada(s).`);
+        } catch (e) { console.warn('[Resultados] importação falhou:', e); Toast.error('Não foi possível importar. Nada ou só parte foi gravado: confira a lista de coletas.'); }
+    });
+}
+
 function ligar() {
     ligarCamposNumericos();
     ligarCalculadoras();
@@ -966,6 +1237,45 @@ function ligar() {
     aprimorarCampoData(el('pc-birth'), { nascimento: true, mostrarIdade: true });
     ligarBuscaPaciente('ex-paciente');
     ligarBuscaPaciente('at-paciente');
+    ligarResultados();
+    // Documentos personalizados
+    document.querySelectorAll('[data-doc-novo]').forEach(b => b.addEventListener('click', () => {
+        app.doc = { tipoId: b.dataset.docNovo, valores: valoresPadrao(b.dataset.docNovo), nome: '' };
+        desenhar();
+    }));
+    if (app.doc) {
+        ligarBuscaPaciente('doc-paciente');
+        const lerCampos = () => {
+            const v = { ...app.doc.valores };
+            document.querySelectorAll('[data-doc-campo]').forEach(c => { v[c.dataset.docCampo] = c.type === 'checkbox' ? c.checked : c.value; });
+            const multi = {};
+            document.querySelectorAll('[data-doc-multi]').forEach(c => { (multi[c.dataset.docMulti] ||= []); if (c.checked) multi[c.dataset.docMulti].push(c.value); });
+            app.doc.valores = { ...v, ...multi };
+        };
+        document.querySelectorAll('[data-doc-campo],[data-doc-multi]').forEach(c => c.addEventListener('change', () => {
+            const mudouModelo = c.dataset.docCampo === 'modelo';
+            lerCampos();
+            if (mudouModelo) { app.doc.nome = el('doc-paciente').value; desenhar(); }   // os campos do outro modelo aparecem
+        }));
+        el('btn-doc-voltar')?.addEventListener('click', () => { app.doc = null; desenhar(); });
+        el('btn-doc-imprimir')?.addEventListener('click', () => { lerCampos(); imprimirDocumento(); });
+        el('btn-doc-copiar')?.addEventListener('click', async () => {
+            lerCampos();
+            const f = await folhaDoDocumento();
+            if (!f) return;
+            try { await navigator.clipboard.writeText(f.texto); Toast.success('Documento copiado em texto.'); }
+            catch { Toast.error('Não foi possível copiar. Selecione o texto e copie à mão.'); }
+        });
+    }
+    document.querySelectorAll('[data-copiar-doc]').forEach(b => b.addEventListener('click', async () => {
+        const r = app.docs.find(x => x.id === b.dataset.copiarDoc);
+        try { await navigator.clipboard.writeText(r?.texto || ''); Toast.success('Documento copiado em texto.'); }
+        catch { Toast.error('Não foi possível copiar. Selecione o texto e copie à mão.'); }
+    }));
+    document.querySelectorAll('[data-reimprimir-doc]').forEach(b => b.addEventListener('click', () => {
+        const r = app.docs.find(x => x.id === b.dataset.reimprimirDoc);
+        if (r && acharTipo(r.tipoId)) { app.doc = { tipoId: r.tipoId, valores: normalizarValores(r.tipoId, r.valores), nome: r.pacienteNome || '' }; desenhar(); }
+    }));
     el('btn-novo-atestado')?.addEventListener('click', async () => {
         const nome = el('at-paciente').value.trim();
         novoAtestado({ cadastrado: await acharCadastrado(nome), nome });
@@ -1080,6 +1390,12 @@ function ligar() {
     el('btn-receita-pac')?.addEventListener('click', () => {
         const p = app.pacientes.find(x => x.id === app.pacienteSel);
         if (p) novaReceita(p);
+    });
+    el('btn-resultados-pac')?.addEventListener('click', async () => {
+        const p = app.pacientes.find(x => x.id === app.pacienteSel);
+        if (!p) return;
+        await abrirAba('resultados');
+        await escolherPacienteResultados(p);
     });
     el('btn-nova-receita')?.addEventListener('click', () => novaReceita());
     el('btn-salvar-prof')?.addEventListener('click', async () => {
@@ -1198,13 +1514,13 @@ app.inativoMs = 10 * 60 * 1000;
 app.avisoInativoMs = 60 * 1000;   // quanto tempo antes de fechar o aviso aparece (o teste de navegador encurta os dois)
 let _tempoInativo = null;
 let _tempoAviso = null;
-const haAlgoAberto = () => !!(app.buscaAplicada || app.busca || app.pacienteSel);
+const haAlgoAberto = () => !!(app.buscaAplicada || app.busca || app.pacienteSel || app.res.pacienteId);
 function tirarAvisoInatividade() { document.getElementById('aviso-inatividade')?.remove(); }
 function reiniciarInatividade() {
     clearTimeout(_tempoInativo); clearTimeout(_tempoAviso);
     tirarAvisoInatividade();
     _tempoAviso = setTimeout(() => {
-        if (!haAlgoAberto() || app.aba !== 'pacientes') return;
+        if (!haAlgoAberto() || (app.aba !== 'pacientes' && app.aba !== 'resultados')) return;
         const caixa = document.createElement('div');
         caixa.id = 'aviso-inatividade';
         caixa.setAttribute('role', 'alert');
@@ -1215,7 +1531,8 @@ function reiniciarInatividade() {
     _tempoInativo = setTimeout(() => {
         tirarAvisoInatividade();
         if (!haAlgoAberto()) return;
-        app.busca = ''; app.buscaAplicada = ''; app.resultados = null; app.dup = null; app.revelar = false; app.pacienteSel = null; app.historico = []; app.atestadosPac = []; app.examesPac = []; app.enviosPac = []; app.envios = []; app.envStatus = {};
+        app.busca = ''; app.buscaAplicada = ''; app.resultados = null; app.dup = null; app.revelar = false; app.pacienteSel = null; app.historico = []; app.atestadosPac = []; app.examesPac = []; app.enviosPac = []; app.envios = []; app.envStatus = {}; app.doc = null; app.docs = []; app.res = resVazio();
+        if (app.aba === 'resultados') { desenhar(); Toast.info('Tela encerrada por inatividade, para proteger os dados dos pacientes.', 6000); }
         if (app.aba === 'pacientes') { desenhar(); Toast.info('Busca encerrada por inatividade, para proteger os dados dos pacientes.', 6000); }
     }, app.inativoMs);
 }

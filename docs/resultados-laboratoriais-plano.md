@@ -1,0 +1,108 @@
+# Resultados laboratoriais do paciente: plano (dezembro/2026)
+
+Estado: **entrega 1 (etapas 1 e 2) implementada em 2026-12-11**, aguardando teste do João com banco real; ver a seção "Entrega 1: o que foi feito". Decisões do João em 2026-12-11. Todo conteúdo clínico (painéis, referências internas) nasce "a conferir"; só o João marca "revisado".
+
+## O que é
+Nova aba **Resultados** no módulo do médico (`prescricao.html`) e também um bloco na ficha do paciente (aba Pacientes), com os mesmos componentes. O médico registra os resultados de cada **coleta** (data) e acompanha a evolução.
+
+## Decisões do João
+1. Primeira entrega: lançamento manual, painéis, tabela comparativa e gráfico. Segunda: impressão/cópia e ligação com o pedido de exames.
+2. Menu: aba Resultados **e** acesso pela ficha do paciente.
+3. Painéis: básicos (hemograma, glicemia/HbA1c, lipídeos, função renal e eletrólitos, função hepática, tireoide, urina tipo 1, vitaminas) **mais painéis por especialidade** (reumatologia, pediatria etc.; lista a combinar com ele).
+4. Referências: vale a do laboratório (digitada junto do resultado). Quando faltar, usa-se uma **referência interna** (tabela própria, "a conferir", marcada na tela como "referência interna"). Nenhum valor é inventado por nós: cada linha da tabela interna precisa de fonte e de revisão do João.
+5. Privacidade: dados só na conta do médico, sem serviço externo, sem IA. Exportar e apagar disponíveis.
+6. Unidades: guarda-se a unidade digitada; sem conversão automática entre unidades.
+7. Acréscimo: aceitar **texto corrido de prontuário** ("Hb 13,2; Ht 40; Leuco 7.800; TSH 2,1 em 05/12/2026").
+
+## Entrada de dados
+- **Por exame ou painel**: busca no catálogo (`examesCatalogo.js`/`buscaExames.js`, com siglas). Painel abre os campos em sequência (Tab/Enter). Campo numérico com `data-num="dec"`; data com `ui/CampoData.js`; paciente com `ui/PacienteLookup.js`.
+- **Colar texto** (`utils/resultadosTexto.js`, novo): reconhece "nome/sigla valor unidade [ref]" em linhas, em `;` ou separado por vírgula, vários formatos de data (dd/mm/aaaa, "em 5/12"), decimal com vírgula, milhar com ponto, sinais `<` e `>` ("<0,1"), "negativo/positivo/reagente". O que não reconhecer vira aviso. **Nunca grava em silêncio**: tudo passa por uma prévia editável (mesma regra de `importReceita.js`). Texto de laudo em PDF/imagem não entra (sem OCR, sem IA).
+- Resultado qualitativo (positivo/negativo, texto) permitido além do numérico.
+
+## Dados (`user_profiles/{uid}/pacientes/{pid}/coletas/{coletaId}`)
+```
+{ data: 'YYYY-MM-DD', origem: 'manual'|'texto', laboratorio?: string,
+  itens: [{ exameId (código TUSS ou id do painel), nome, valor: number|null,
+            texto?: string, unidade, refMin?, refMax?, refTexto?,
+            refFonte: 'laboratorio'|'interna'|'' }],
+  criadoEm, atualizadoEm }
+```
+Nunca lista dentro de lista. Regras: só o dono lê/grava (como `documentos_emitidos`); apagar o paciente apaga as coletas. Publicar hosting + regras.
+
+## Evolução
+- Tabela: uma linha por exame, uma coluna por data (mais recente à direita), paginada. Fora da referência em destaque **com texto** (não só cor), sempre informativo ("abaixo/acima da referência"), nunca conduta.
+- Gráfico SVG de linha por exame (reaproveita `utils/graficoCurvas.js`), faixa de referência sombreada quando houver; unidades diferentes no mesmo exame não são misturadas (avisa).
+- Alerta só quando houver referência (do laboratório ou interna).
+
+## Referências internas
+`public/src/data/referenciasLab.js` (novo): por exame, sexo e faixa de idade, com `fonte`, `trecho`, `status: 'a_conferir'`. Começa **vazio**; o João (ou a thread, com fonte aberta que ele aprovar) preenche. Referência do laboratório sempre vence a interna.
+
+## Segunda entrega
+Impressão e "Copiar texto" da tabela (nome do paciente obrigatório, como as outras), exportar CSV, botão "pedir de novo" no pedido de exames, ligação com calculadoras (usar último valor, só com ação do médico).
+
+## Etapas
+1. Dados + motor (`utils/resultadosLab.js`, painéis em `data/paineisLab.js`) com testes.
+2. Aba Resultados: lançar, painéis, tabela e gráfico; regras Firestore; e2e.
+3. Texto corrido (`resultadosTexto.js` + prévia) com fixtures reais anonimizadas do João.
+4. Entrega 2.
+
+## Painéis de especialidade (João, 2026-12-11)
+Reumatologia, pediatria, cardiologia, endocrinologia, pneumologia, gastroenterologia e obstetrícia (além dos básicos). Conteúdo de cada painel = só a lista de exames (sem referência e sem conduta); lista proposta pela thread e revisada pelo João antes de entrar.
+
+## O que os 8 exemplos de texto do João mostram (calibração do leitor)
+- Tudo em **maiúsculas**; cabeçalho com data e às vezes hora: `LAB (11/12/2026 - 08:15):`, `EXAMES (04/12/2026)`, `LAB D3 (11/12)` (sem ano: usar o ano do texto/atual, com aviso).
+- Separadores variados: `|`, `;`, vírgula, linha com `-` ou `*`. Vários blocos no mesmo texto: coleta de data diferente = coleta diferente (D1 e D3 viram duas coletas).
+- Siglas curtas e mistas: HB, HT, LEUC, PLAQ, UR, CR, TGO, TGP, BT/BD/BI, FA, GGT, CAI, NA+, K+, HCO3-, BE, RAC, TFG. Precisam de tabela de sinônimos (`buscaExames.js` já tem parte); sigla desconhecida vira aviso, nunca chute.
+- Unidade **muitas vezes ausente** (`HB 8,4`, `UR 88`): usar a unidade usual do exame só como sugestão marcada "unidade assumida", conferida na prévia.
+- Valores: vírgula decimal, ponto de milhar (`18.450/MM³`), `%`, `<`/`>`, e qualitativos (`REAGENTE`, `NÃO REAGENTE`, `NEGATIVO`, `O POSITIVO`, `IGG REAGENTE / IGM NÃO REAGENTE` = dois exames).
+- Itens **dentro de itens**: `LEUCÓCITOS 9.670 (BAST 0% / SEG 79% [7.639] / LINF 12,3% [1.189])` (diferencial em % e valor absoluto entre colchetes), `BT 5,8 (BD 4,6 / BI 1,2)`, `GASO (VM - FIO2 45%): PH ... | P/F 204`. O leitor lê o principal e os subitens; o contexto `VM - FIO2 45%` vai como observação da coleta.
+- **Série na mesma linha**: `TROPONINA (0H) 48 -> (3H) 612` = dois resultados da mesma coleta com tempo em horas (campo `tempo`), não duas datas. Também `TTPA 28 SEG (REL 0,98)` (tempo e relação).
+- **Comentários interpretativos** (`SUGESTIVO DE SEPSE...`, `ANEMIA NORMOCÍTICA`, `HEMOCONCENTRAÇÃO > 10%`) **não viram resultado** e não viram alerta nosso: aparecem na prévia como "texto ignorado", com opção de guardar como observação da coleta.
+- Resíduos de HTML como `-&gt;` precisam ser normalizados; títulos de bloco (`GASOMETRIA ARTERIAL (AA)`, `EAS`) agrupam exames, mas não são exames.
+- Cálculos que o texto já traz (TFG CKD-EPI, relação P/F, LDL calculado) entram como resultado digitado, sem recalcular.
+- Os 8 textos viram **fixtures de teste** (sem dados de paciente, como vieram).
+
+## Pendências com o João
+- Revisar a lista de exames de cada painel de especialidade.
+- Quem preenche e revisa a tabela de referência interna, e a fonte.
+
+## Entrega 1: o que foi feito (2026-12-11)
+- **Aba Resultados** no módulo do médico (`prescricao.html`, `prescricaoApp.js`: `ligarResultados`, `escolherPacienteResultados`). Paciente escolhido com `ui/PacienteLookup.js`; botão "Resultados de exames" também na ficha do paciente (aba Pacientes). Fecha por inatividade (10 min) e ao trocar de aba: nada do paciente fica na tela.
+- **Dados**: `user_profiles/{uid}/pacientes/{pid}/coletas/{id}` (`services/medicoSoloService.js`: `listarColetas`, `salvarColeta`, `excluirColeta`; excluir o paciente apaga as coletas). Regra em `firestore.rules` (só o dono; `data` e `itens` obrigatórios, até 150 itens). **Publicar hosting + regras.** A regra não tem teste no emulador (sem Java aqui): conferir à mão ao publicar.
+- **Catálogo próprio de exames** `data/examesResultado.js` (nome, siglas, unidades usuais; sem valores de referência; "a conferir") e **painéis** `data/paineisLab.js`: básicos (hemograma, glicemia/HbA1c, lipídeos, renal e eletrólitos, hepático, tireoide, urina, vitaminas e ferro, gasometria) e de especialidade (reumato, pediatria, cardio ×2, endócrino ×2, pneumo, gastro ×3, obstetrícia ×2). Exame fora do catálogo entra como "exame livre".
+- **Motor** `utils/resultadosLab.js` (leitura de número com vírgula/milhar/`<`/`>`, validação, busca por sigla, referência, classificação, tabela, texto para prontuário) e **formulário** `utils/resultadosForm.js`. Referência do laboratório vence a interna; **`data/referenciasLab.js` está vazio** (nada inventado); teste garante que continua vazio até o João revisar.
+- **Tela** `ui/ResultadosView.js`: tabela comparativa (6 datas por página, a página 1 tem as mais recentes; 20 exames por página), alerta informativo "↑/↓" com texto e dica, gráfico SVG por exame (`utils/graficoResultados.js`, faixa de referência sombreada, mínimo 2 coletas), lista de coletas (10 por página; copiar texto, editar, excluir com SweetAlert2).
+- **Entrada**: painéis, busca por nome/sigla (Enter acrescenta o 1º), exame repetido em outro horário (⧉, campo "tempo (h)", ex.: troponina 0 h e 3 h), referência do laboratório opcional por exame, unidade livre com sugestões.
+- **Testes**: `node --test public/src/utils/resultadosLab.test.mjs public/src/utils/resultadosForm.test.mjs public/src/utils/graficoResultados.test.mjs public/src/ui/ResultadosView.test.mjs`; navegador `tests/browser/resultados.e2e.mjs` (`PW_CHROMIUM=... node tests/browser/resultados.e2e.mjs`).
+
+### Ainda não feito (próximas etapas)
+- Entrega 2: impressão da tabela, exportar CSV, "pedir de novo" no pedido de exames, ligação com calculadoras.
+- Referências internas (tabela revisada pelo João), listas dos painéis de especialidade revisadas, coluna da tabela com "Próxima ›" que na verdade vai para coletas mais antigas (rótulo a melhorar).
+
+## Barra de digitação e texto corrido (feito em 2026-12-11)
+- **Leitor** `utils/resultadosTexto.js` (`lerTextoResultados`): função pura; devolve `{ coletas, avisos, ignorados }`. Lê cabeçalhos com data (`(11/12/2026 - 08:15)`, `D3 (11/12)` com ano assumido e aviso, `em 05/12/2026` por exame), blocos com `|`, `;`, vírgula, linhas com `-`/`*` e **digitação sem separador** (`hb 13,2 tsh 2,1 pcr 29,5 mg/dl`, corta antes de cada exame que vem depois de um resultado, sem confundir unidade parecida com sigla como `seg`). Subexames entre parênteses (`LEUC 9.670 (SEG 79% [7.639])` gera % e absoluto), série no tempo (`(0H) 48 -> (3H) 612`), dupla IgG/IgM, qualitativos, `<`/`>`, densidade urinária (`1.025` não é milhar), contexto de urina (EAS) e unidade canônica (`mg/dl` → `mg/dL`, `p/c` → `/campo`).
+- **Regras de segurança**: sigla fora do catálogo vira "exame livre" com aviso; **comentário interpretativo nunca vira resultado** (vai para "texto que não virou resultado"); unidade ausente usa a mais comum do exame marcada "⚠ unidade sugerida"; várias datas viram várias coletas.
+- **Barra no formulário** "Nova coleta" (`#res-barra`, Enter): `aplicarTextoNoForm` em `utils/resultadosForm.js` põe os exames nos cartões (mesmo exame é atualizado, não duplicado). Texto com mais de uma data não entra na barra (usar "Importar texto").
+- **Importar texto** (botão na tela do paciente, `htmlImportar` em `ui/ResultadosView.js`, `ligarImportacaoTexto` em `prescricaoApp.js`): cola o texto, "Ler texto", prévia por coleta com data e valores editáveis, caixa para tirar itens, aviso de data já existente; só "Importar" grava (origem `texto`).
+- **Testes**: `resultadosTexto.test.mjs` usa os 8 exemplos do João (e mais casos); navegador `resultados.e2e.mjs` (barra e importação).
+- **Limites**: cabeçalho no meio da linha (`... LAB (06/12/2026): ...`) é lido como cabeçalho (o que vier antes do `:` não vira resultado); sem OCR/PDF; sinônimos só os do catálogo (`data/examesResultado.js`) mais uma pequena tabela de apelidos em `resultadosTexto.js`.
+
+## Grupos no texto e EAS completo (2026-12-11)
+- **Grupos**: um trecho pode ser delimitado por **chaves** (`EAS { densidade 1.025, ph 5,5, glicose negativo }`, qualquer rótulo) ou por **parênteses** quando o rótulo é um nome de grupo conhecido (`Leucograma ( ... )`, `Eritrograma ( ... )`, `Coagulograma ( ... )`, `Hemograma`, `Gasometria`, `Perfil lipídico`, `Função renal/hepática`, `Eletrólitos`, `EAS`, `Sumário de urina`). Também vale `EAS: ...` no meio da linha. Implementado em `separarGrupos` (`utils/resultadosTexto.js`): vira linhas "ROTULO: conteúdo" e o resto da linha segue normal. Parêntese depois de um cabeçalho (`GASOMETRIA ARTERIAL (AA):`) **não** é grupo; parêntese depois de um valor continua sendo subexame/comentário.
+- **Contexto de urina**: dentro de EAS/urina/sumário, os nomes são lidos como da urina (glicose, cetonas, sangue, leucócitos, hemácias, bactérias, `dens`, `leuc`, `hem`, `prot`...). Fora do contexto, `glicose` continua sendo a glicemia.
+- **EAS completo no catálogo** (`data/examesResultado.js`, painel "Urina tipo 1 (EAS)"): aspecto, cor, densidade, pH, proteínas, glicose, corpos cetônicos, bilirrubina, urobilinogênio, sangue, nitrito, leucócitos, hemácias, células epiteliais, cilindros, cristais, bactérias e muco (texto, exceto densidade, pH, leucócitos e hemácias que aceitam número). `bacteriúria` entra como "Urina: bactérias". O item "Urina tipo 1 (EAS)" (texto livre) continua para um resumo como "sem alterações". Lista "a conferir".
+
+## Identificação da coleta
+Campo opcional `identificacao` (até 60 caracteres) em cada coleta: nº do pedido, protocolo ou amostra do laboratório. Fica no formulário (`#res-ident`), na lista de coletas ("ID …") e no "Copiar texto" ("ID da coleta: …"). Não muda a regra do Firestore. O leitor de texto corrido não preenche esse campo (digitar à mão).
+
+## Prévia da barra de digitação
+Depois do Enter, abaixo da barra aparece a prévia: lista do que foi lido (novo/atualizado, exame fora do catálogo, unidade sugerida) e a lista COMPLETA do que **não foi identificado** (esses trechos não viram cartão). Palavra desconhecida depois do número não vira mais unidade em exame do catálogo (ex.: "ht 43 3,1" → o "3,1" aparece como não identificado).
+
+## Respostas possíveis por exame
+Exames qualitativos/texto têm uma lista de respostas em `data/respostasResultado.js` (`respostasDoExame`): botões de um clique sob o campo, mais sugestões ao digitar; o médico pode digitar outra resposta. Ex.: tipagem (A/B/AB/O + / −), urina (cruzes, aspecto, cor, quantidades), sorologias (Reagente/Não reagente/Indeterminado). Só vocabulário, "a conferir"; exame sem lista própria usa Reagente/Não reagente/Positivo/Negativo/Indeterminado.
+
+## Enter avança para o próximo resultado
+No formulário da coleta, Enter no campo de resultado leva ao resultado do exame logo abaixo (o último vai para a busca de exame). Tab continua pelos campos da mesma linha.
+
+## Titulação, padrão e complemento (FAN e parecidos)
+Exames com `TITULACAO_POR_EXAME` (`data/respostasResultado.js`: FAN, ANCA, VDRL, Coombs indireto) ganham botões de **titulação** (1/40…) e, no FAN/ANCA, de **padrão** (nuclear homogêneo, pontilhado fino…); `comporResposta` monta o texto ("Reagente 1/160, padrão nuclear pontilhado fino"; clicar de novo tira). Campo livre **complemento** (até 200 caracteres, por exame, com sugestões): vai no "Copiar texto" entre parênteses e como dica (+) na tabela. Listas só de vocabulário, "a conferir" (padrões do consenso brasileiro de FAN: conferir com o João).
