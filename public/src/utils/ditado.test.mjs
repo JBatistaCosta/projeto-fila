@@ -101,3 +101,8 @@ test('atalhos padrão: nome por extenso vira a sigla (TGO, GGT… que o modelo n
     assert.equal(normalizarDitado('hormônio tireoestimulante dois vírgula cinco'), 'tsh 2,5');
     assert.equal(normalizarDitado('proteína c reativa zero vírgula quatro'), 'pcr 0,4');
 });
+
+test('GGT também por "gama GT"', () => {
+    assert.equal(normalizarDitado('gama gt dezoito'), 'ggt 18');
+    assert.equal(normalizarDitado('gama gê tê dezoito'), 'ggt 18');
+});
