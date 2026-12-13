@@ -165,7 +165,9 @@ await pg.fill('[data-res-i="0"][data-res-f="refMin"]', '12'); await pg.fill('[da
 await pg.click('#btn-res-salvar');
 await pg.locator('table.tab-res').waitFor();
 const cabecas = await pg.locator('table.tab-res thead th').allTextContents();
-assert.deepEqual(cabecas.slice(2), ['09/12/2026', '11/12/2026']);
+assert.deepEqual(cabecas.slice(2).map((t) => t.slice(0, 10)), ['09/12/2026', '11/12/2026']);
+assert.ok(await pg.locator('#res-nasc').count() === 1, 'campo de nascimento na aba');
+console.log('idade na coleta:', JSON.stringify(cabecas[3]), '| hoje:', await pg.locator('#res-nasc-idade').textContent());
 const linhaHb = pg.locator('table.tab-res tbody tr', { hasText: 'Hemoglobina' });
 assert.match(await linhaHb.textContent(), /13,5.*10,8 ↓/);
 assert.match(await linhaHb.locator('td').last().getAttribute('title'), /abaixo da referência/);
@@ -202,7 +204,7 @@ assert.match(await pg.textContent('#res-barra-aviso'), /Prévia do que foi lido 
 await pg.screenshot({ path: process.env.CAPTURA5 || '/tmp/resultados-barra.png', fullPage: true });
 await pg.click('#btn-res-salvar');
 await pg.locator('table.tab-res').waitFor();
-assert.ok((await pg.locator('table.tab-res thead th').allTextContents()).includes('06/12/2026'));
+assert.ok((await pg.locator('table.tab-res thead th').allTextContents()).some((t) => t.startsWith('06/12/2026')));
 step('barra de digitação: texto vira cartões (unidades, data do texto, unidade sugerida) e salva');
 
 // importar texto com vários dias: prévia editável, comentário não vira resultado

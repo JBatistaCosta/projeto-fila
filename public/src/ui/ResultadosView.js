@@ -3,7 +3,7 @@
 // Docs: docs/resultados-laboratoriais-plano.md. Alertas só informativos: o texto "↑ acima"/"↓ abaixo" acompanha a cor.
 import { escapeHtml as esc } from '../utils/escapeHtml.js';
 import { paginar } from '../utils/paginacao.js';
-import { montarTabela, pontosDaLinha, faixaDaLinha, textoReferencia, dataBR, ESTADOS, buscarExamesResultado, fmt } from '../utils/resultadosLab.js';
+import { montarTabela, pontosDaLinha, faixaDaLinha, textoReferencia, dataBR, ESTADOS, textoIdadeCompleta, buscarExamesResultado, fmt } from '../utils/resultadosLab.js';
 import { svgResultados } from '../utils/graficoResultados.js';
 import { PAINEIS } from '../data/paineisLab.js';
 import { acharExame } from '../data/examesResultado.js';
@@ -29,8 +29,18 @@ function celula(c) {
     return `<td style="text-align:right;white-space:nowrap${m ? `;color:${m[1]};font-weight:600` : ''}" title="${esc(titulo)}">${esc(c.texto)}${c.complemento ? ' <sup title="tem complemento (passe o mouse)">+</sup>' : ''}${m ? ` <span aria-label="${m[2]}">${m[0]}</span>` : ''}${c.refFonte === 'interna' ? ' <sup title="referência interna, a conferir">i</sup>' : ''}</td>`;
 }
 
+const idadeNaData = (nasc, data) => { const t = textoIdadeCompleta(nasc, data); return t ? `<div style="font-weight:400;font-size:11px;color:#475569">${esc(t)}</div>` : ''; };
+
+/** Nascimento do paciente (editável aqui; grava no cadastro) e idade completa hoje. */
+export function htmlNascimento(est = {}) {
+    const nasc = est.paciente?.nascimento || '', hoje = est.hoje || new Date().toLocaleDateString('en-CA', { timeZone: 'America/Sao_Paulo' });
+    const idade = textoIdadeCompleta(nasc, hoje);
+    return `<div class="campo" style="max-width:340px"><label for="res-nasc">Data de nascimento</label><input type="date" id="res-nasc" value="${esc(nasc)}">
+        <span class="ajuda" id="res-nasc-idade">${idade ? `Idade hoje: ${esc(idade)}` : 'Sem nascimento: o app não usa faixa de idade nas referências.'}</span></div>`;
+}
+
 /** Tabela comparativa: uma coluna por data (6 por página; a página 1 tem as mais recentes) e 20 exames por página. */
-export function htmlTabela(tabela, pag = {}) {
+export function htmlTabela(tabela, pag = {}, pacNasc = '') {
     if (!tabela.linhas.length) return '<p class="ajuda">Nenhuma coleta registrada para este paciente ainda.</p>';
     // página 1 = as 6 coletas mais recentes (cheia); "Próxima" vai para as mais antigas. Dentro da página, da mais antiga para a mais recente.
     const idxCols = tabela.datas.map((_, i) => i).reverse();
@@ -38,7 +48,7 @@ export function htmlTabela(tabela, pag = {}) {
     pgC.itens = [...pgC.itens].reverse();
     const pgL = paginar(tabela.linhas, pag.lin || 1, LINHAS_POR_PAGINA);
     return `<div style="overflow-x:auto"><table class="tab-res" style="border-collapse:collapse;font-size:13px;min-width:100%">
-        <thead><tr><th style="text-align:left;padding:4px 8px">Exame</th><th style="text-align:left;padding:4px 8px">Unid.</th>${pgC.itens.map((i) => `<th style="text-align:right;padding:4px 8px">${esc(dataBR(tabela.datas[i]))}</th>`).join('')}</tr></thead>
+        <thead><tr><th style="text-align:left;padding:4px 8px">Exame</th><th style="text-align:left;padding:4px 8px">Unid.</th>${pgC.itens.map((i) => `<th style="text-align:right;padding:4px 8px">${esc(dataBR(tabela.datas[i]))}${idadeNaData(pacNasc, tabela.datas[i])}</th>`).join('')}</tr></thead>
         <tbody>${pgL.itens.map((l) => `<tr style="border-top:1px solid #e2e8f0"><td style="padding:4px 8px"><button class="btn" data-res-grafico="${esc(l.chave)}" style="padding:2px 8px;border:0;background:none;text-decoration:underline;cursor:pointer" title="Ver gráfico da evolução">${esc(l.nome)}</button></td><td style="padding:4px 8px;color:#475569">${esc(l.unidade)}</td>${pgC.itens.map((i) => celula(l.celulas[i])).join('')}</tr>`).join('')}</tbody></table></div>
         ${nav('resCol', pgC)}${nav('resLin', pgL)}
         <p class="ajuda">↑ e ↓ só informam que o valor está fora da referência (a do laboratório, ou a interna "i", a conferir). Não são conduta.</p>`;
@@ -54,11 +64,11 @@ export function htmlGrafico(tabela, chave, paciente = {}) {
 }
 
 /** Lista de coletas (10 por página, mais recentes primeiro). */
-export function htmlColetas(coletas, pagina = 1) {
+export function htmlColetas(coletas, pagina = 1, pacNasc = '') {
     if (!coletas.length) return '';
     const ord = [...coletas].sort((a, b) => (b.data || '').localeCompare(a.data || '') || (b.criado_em_ms || 0) - (a.criado_em_ms || 0));
     const pg = paginar(ord, pagina);
-    return `<h2 style="margin-top:18px">Coletas</h2>${pg.itens.map((c) => `<div class="local"><div><b>${esc(dataBR(c.data))}</b>${c.laboratorio ? ` · ${esc(c.laboratorio)}` : ''}${c.identificacao ? ` · ID ${esc(c.identificacao)}` : ''}
+    return `<h2 style="margin-top:18px">Coletas</h2>${pg.itens.map((c) => `<div class="local"><div><b>${esc(dataBR(c.data))}</b>${textoIdadeCompleta(pacNasc, c.data) ? ` · ${esc(textoIdadeCompleta(pacNasc, c.data))}` : ''}${c.laboratorio ? ` · ${esc(c.laboratorio)}` : ''}${c.identificacao ? ` · ID ${esc(c.identificacao)}` : ''}
         <span>${(c.itens || []).length} resultado(s)${c.origem === 'texto' ? ' · importada de texto' : ''}${c.observacao ? ` · ${esc(c.observacao)}` : ''}</span></div>
         <div class="linhas"><button class="btn" data-res-copiar="${esc(c.id)}">Copiar texto</button><button class="btn" data-res-editar="${esc(c.id)}">Editar</button><button class="btn" data-res-excluir="${esc(c.id)}">Excluir</button></div></div>`).join('')}${nav('resColetas', pg)}`;
 }
@@ -139,12 +149,12 @@ export function htmlImportar(imp, existentes = []) {
     </section>`;
 }
 
-export function htmlFormulario(form) {
+export function htmlFormulario(form, pacNasc = '') {
     const grupos = [...new Set(PAINEIS.map((p) => p.grupo))];
     return `<section class="card">
         <div class="linhas"><button class="btn" id="btn-res-voltar">← Voltar</button><h2 style="margin:0">${form.id ? 'Editar coleta' : 'Nova coleta'}</h2></div>
         <div class="grade" style="margin-top:10px">
-            <label class="campo">Data da coleta<input type="date" id="res-data" value="${esc(form.data)}"></label>
+            <label class="campo">Data da coleta<input type="date" id="res-data" value="${esc(form.data)}"><span class="ajuda" id="res-data-idade">${textoIdadeCompleta(pacNasc, form.data) ? `Idade na coleta: ${esc(textoIdadeCompleta(pacNasc, form.data))}` : ''}</span></label>
             <label class="campo">Laboratório (opcional)<input id="res-lab" maxlength="80" value="${esc(form.laboratorio)}"></label>
             <label class="campo">Identificação da coleta (opcional)<input id="res-ident" maxlength="60" placeholder="nº do pedido, protocolo ou amostra" value="${esc(form.identificacao)}"></label>
         </div>
@@ -195,13 +205,14 @@ export function htmlAbaResultados(est) {
     const cab = `<section class="card"><h2>Resultados laboratoriais</h2>
         <p class="ajuda">Registre os resultados de cada coleta e acompanhe a evolução. Os dados ficam só na sua conta, e nada é enviado a serviços externos.</p>
         <div class="campo"><label for="res-paciente">Paciente</label><div class="ac-wrap"><input id="res-paciente" class="busca" autocomplete="off" placeholder="Digite o nome; aparecem os parecidos" value="${esc(est.nome || '')}"></div></div>
+        ${est.pacienteId ? htmlNascimento(est) : ''}
         ${est.pacienteId && !est.form && !est.importar ? `<div class="linhas"><button class="btn prim" id="btn-res-nova">+ Nova coleta</button><button class="btn" id="btn-res-importar" title="Cola o texto do prontuário e transforma em coletas">Importar texto</button></div>` : ''}</section>`;
     if (!est.pacienteId) return cab;
     if (est.importar) return cab + htmlImportar(est.importar, est.coletas);
-    if (est.form) return cab + htmlFormulario(est.form);
+    if (est.form) return cab + htmlFormulario(est.form, est.paciente?.nascimento || '');
     if (est.carregando) return `${cab}<section class="card"><p class="ajuda">Carregando…</p></section>`;
     const tabela = montarTabela(est.coletas, est.paciente || {});
-    return `${cab}<section class="card"><h2>Evolução</h2>${htmlTabela(tabela, est.pag || {})}${est.linhaSel ? htmlGrafico(tabela, est.linhaSel, est.paciente || {}) : (tabela.linhas.length ? '<p class="ajuda">Clique no nome de um exame para ver o gráfico.</p>' : '')}${htmlColetas(est.coletas, est.pag?.coletas)}${htmlReferencias(est)}</section>`;
+    return `${cab}<section class="card"><h2>Evolução</h2>${htmlTabela(tabela, est.pag || {}, est.paciente?.nascimento || '')}${est.linhaSel ? htmlGrafico(tabela, est.linhaSel, est.paciente || {}) : (tabela.linhas.length ? '<p class="ajuda">Clique no nome de um exame para ver o gráfico.</p>' : '')}${htmlColetas(est.coletas, est.pag?.coletas, est.paciente?.nascimento || '')}${htmlReferencias(est)}</section>`;
 }
 
 export { fmt, textoReferencia };

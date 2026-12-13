@@ -43,7 +43,7 @@ import { perguntar, avisarErro } from './ui/dialogos.js';
 import { comporResposta } from './data/respostasResultado.js';
 import { buscarTussLab, nomeTuss } from './data/examesResultadoTuss.js';
 import { htmlAbaResultados, htmlSugestoes } from './ui/ResultadosView.js';
-import { textoColeta, validarColeta, buscarExamesResultado } from './utils/resultadosLab.js';
+import { textoColeta, validarColeta, buscarExamesResultado, textoIdadeCompleta } from './utils/resultadosLab.js';
 import { formVazio, formDeColeta, adicionarItem, adicionarPainel, removerItem, coletaDoForm, aplicarTextoNoForm, itemDeLeitura } from './utils/resultadosForm.js';
 import { lerTextoResultados } from './utils/resultadosTexto.js';
 import { carregarConfigClinica } from './services/configClinicaService.js';
@@ -1011,6 +1011,23 @@ function ligarResultados() {
         definirRevelado: (v) => { app.revelar = v; },
         vinculadoA: r.pacienteId ? r.nome : null,
     });
+    if (el('res-nasc')) {
+        aprimorarCampoData(el('res-nasc'), { nascimento: true });
+        el('res-nasc').addEventListener('change', async (e) => {
+            const valor = e.target.value, id = app.res.pacienteId;
+            if (valor && !/^\d{4}-\d{2}-\d{2}$/.test(valor)) return;   // data incompleta ou inválida: o campo já avisa, nada é gravado
+            try {
+                const p = await carregarPaciente(app.user.uid, id);
+                if (!p) { Toast.error('Paciente não encontrado.'); return; }
+                const dados = normalizarPaciente({ ...p, birthdate: valor });
+                await salvarPaciente(app.user.uid, dados, id);
+                if (app.res.pacienteId !== id) return;
+                app.res.paciente = { ...app.res.paciente, nascimento: valor };
+                const cache = app.pacientes.find(x => x.id === id); if (cache) Object.assign(cache, { birthdate: valor });
+                desenhar(); Toast.success(valor ? 'Nascimento salvo no cadastro.' : 'Nascimento removido do cadastro.');
+            } catch (err) { console.warn('[Resultados] nascimento não salvo:', err); Toast.error('Não foi possível salvar o nascimento.'); }
+        });
+    }
     el('res-ref-teste')?.addEventListener('change', (e) => {
         try { localStorage.setItem('res_ref_teste', e.target.checked ? '1' : '0'); } catch { /* sem armazenamento: vale só nesta tela */ }
         app.res.paciente = { ...app.res.paciente, incluirAConferir: e.target.checked };
@@ -1038,7 +1055,11 @@ function ligarResultados() {
     const f = app.res.form;
     if (!f) return;
     aprimorarCampoData(el('res-data'));
-    el('res-data').addEventListener('change', (e) => { f.data = e.target.value; });
+    el('res-data').addEventListener('change', (e) => {
+        f.data = e.target.value;
+        const t = textoIdadeCompleta(app.res.paciente?.nascimento || '', f.data);
+        if (el('res-data-idade')) el('res-data-idade').textContent = t ? `Idade na coleta: ${t}` : '';
+    });
     el('res-lab').addEventListener('input', (e) => { f.laboratorio = e.target.value; });
     el('res-ident').addEventListener('input', (e) => { f.identificacao = e.target.value; });
     el('res-obs').addEventListener('input', (e) => { f.observacao = e.target.value; });

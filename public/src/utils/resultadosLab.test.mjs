@@ -167,3 +167,17 @@ test('creatinina por sexo e idade e RAC (limite KDIGO) com o modo de teste', () 
     assert.equal(classificar(rac2, referenciaDoItem(rac2, mulher)), 'dentro');
     assert.equal(referenciaDoItem(rac, { ...mulher, incluirAConferir: false }), null);
 });
+
+test('idade completa: anos, meses e dias, e faixa de referência em dias', async () => {
+    const { idadeCompleta, textoIdadeCompleta, referenciaInterna } = await import('./resultadosLab.js');
+    assert.deepEqual(idadeCompleta('2020-01-31', '2022-03-01'), { anos: 2, meses: 1, dias: 1, totalDias: 760 });
+    assert.equal(textoIdadeCompleta('2020-01-31', '2022-03-01'), '2 anos, 1 mês e 1 dia');
+    assert.equal(textoIdadeCompleta('2026-12-13', '2026-12-13'), '0 dias');
+    assert.equal(textoIdadeCompleta('2026-12-01', '2026-12-13'), '12 dias');
+    assert.equal(textoIdadeCompleta('', '2026-12-13'), '');
+    assert.equal(idadeCompleta('2027-01-01', '2026-12-13'), null);
+    const tab = [{ exameId: 'hb', unidade: 'g/dL', sexo: '', idadeMinDias: 0, idadeMaxDias: 28, min: 13.5, max: 20, status: 'revisado' }];
+    assert.ok(referenciaInterna('hb', 'g/dL', { idadeDias: 10 }, tab));
+    assert.equal(referenciaInterna('hb', 'g/dL', { idadeDias: 40 }, tab), null);
+    assert.equal(referenciaInterna('hb', 'g/dL', {}, tab), null);
+});
