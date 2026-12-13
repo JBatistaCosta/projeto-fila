@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { normalizarDitado, comandoDeVoz } from './ditado.js';
+import { normalizarDitado, comandoDeVoz, mesclarFala, gramaticaDitado } from './ditado.js';
 
 test('números por extenso viram dígitos', () => {
     const n = normalizarDitado;
@@ -30,4 +30,29 @@ test('comandos de voz', () => {
     assert.deepEqual(comandoDeVoz('aplicar'), { texto: '', comando: 'aplicar' });
     assert.deepEqual(comandoDeVoz('Limpar'), { texto: '', comando: 'limpar' });
     assert.deepEqual(comandoDeVoz('hb dez'), { texto: 'hb dez', comando: '' });
+});
+
+test('siglas faladas letra a letra', () => {
+    assert.equal(normalizarDitado('tê ésse agá dois vírgula um'), 'tsh 2,1');
+    assert.equal(normalizarDitado('pê cê erre vinte e nove'), 'pcr 29');
+    assert.equal(normalizarDitado('tê quatro livre um vírgula quatro'), 't4 livre 1,4');
+    assert.equal(normalizarDitado('hb e ht'), 'hb e ht');   // "e" sozinho continua "e"
+    assert.equal(normalizarDitado('dê dois'), 'de 2');      // uma letra só não vira sigla
+});
+
+test('mescla: vocabulário de exames + português livre, pela confiança', () => {
+    const P = (txt) => txt.split(' ').map((x) => { const [w, c] = x.split('='); return { w, c: Number(c) }; });
+    // G só ouviu "traços" (confiança baixa) onde havia fala livre: entra o texto livre
+    assert.equal(mesclarFala(P('traços=0.18 hemoglobina=1 onze=1'), P('o=1 paciente=1 refere=0.83 a=0.5 dor=1 torácica=1 hemoglobina=0.86 use=0.4')), 'o paciente refere a dor torácica hemoglobina onze');
+    // F entendeu mal um termo técnico ("eu considero os" no lugar de "leucócitos"): vale G
+    assert.equal(mesclarFala(P('leucócitos=1 nove=1 mil=1'), P('eu=0.57 considero=0.26 os=0.41 nove=1 mil=1')), 'leucócitos nove mil');
+    assert.equal(mesclarFala(P('creatinina=1 um=1 vírgula=1 vinte=1 cinco=1'), P('creatinina=1 um=1 veículo=0.5 a=0.5 vinte=1 e=1 cinco=1')), 'creatinina um vírgula vinte cinco');
+    assert.equal(mesclarFala('', 'texto livre'), 'texto livre');
+    assert.equal(mesclarFala('hb dez', ''), 'hb dez');
+    assert.equal(mesclarFala('hemoglobina dez', 'hemoglobina dez'), 'hemoglobina dez');
+});
+
+test('gramática é JSON com o vocabulário e [unk]', () => {
+    const g = JSON.parse(gramaticaDitado());
+    assert.ok(g.includes('[unk]') && g[0].includes('hemoglobina') && g[0].includes('vírgula') && g[0].includes('creatinina'));
 });

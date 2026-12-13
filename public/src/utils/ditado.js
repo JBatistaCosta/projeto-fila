@@ -2,6 +2,8 @@
 // ("hemoglobina 10,8"). Só regras de texto (sem IA, sem rede). O reconhecimento em si fica em ui/DitadoVoz.js.
 // Docs: docs/resultados-laboratoriais-plano.md ("Ditado por voz").
 
+import { EXAMES_RESULTADO } from '../data/examesResultado.js';
+
 const UNID = { zero: 0, um: 1, uma: 1, dois: 2, duas: 2, tres: 3, três: 3, quatro: 4, cinco: 5, seis: 6, sete: 7, oito: 8, nove: 9 };
 const ONZE = { dez: 10, onze: 11, doze: 12, treze: 13, catorze: 14, quatorze: 14, quinze: 15, dezesseis: 16, dezeseis: 16, dezessete: 17, dezoito: 18, dezenove: 19, dezenove2: 19 };
 const DEZ = { vinte: 20, trinta: 30, quarenta: 40, cinquenta: 50, sessenta: 60, setenta: 70, oitenta: 80, noventa: 90 };
@@ -30,6 +32,24 @@ function lerInteiro(t, i) {
     return { valor, prox: ult, digitoUnico: ult === i + 1 && valor >= 0 && valor <= 9 };
 }
 
+// "tê ésse agá" → "tsh": nomes de letras em sequência (2 ou mais) viram a sigla; "tê quatro"/"tê três" viram t4/t3 (só com a letra "tê").
+const LETRAS = { be: 'b', ce: 'c', de: 'd', efe: 'f', ge: 'g', aga: 'h', jota: 'j', ca: 'k', ele: 'l', eme: 'm', ene: 'n', pe: 'p', que: 'q', erre: 'r', esse: 's', te: 't', ve: 'v', dablio: 'w', xis: 'x', ipsilon: 'y', ze: 'z' };
+const VOGAIS = { a: 'a', i: 'i', o: 'o', u: 'u' };   // só contam dentro de uma sequência (ambíguas fora dela)
+function juntarLetras(t) {
+    const saida = [];
+    for (let i = 0; i < t.length;) {
+        const letra = (k) => LETRAS[t[k]];
+        if (t[i] === 'te' && (t[i + 1] === 'tres' || t[i + 1] === 'quatro') && t[i + 2] !== 'e') { saida.push(`t${t[i + 1] === 'tres' ? 3 : 4}`); i += 2; continue; }
+        if (letra(i)) {
+            let j = i, sig = '';
+            while (j < t.length && (LETRAS[t[j]] || (VOGAIS[t[j]] && sig))) { sig += LETRAS[t[j]] || VOGAIS[t[j]]; j += 1; }
+            if (sig.length >= 2 && j - i >= 2) { saida.push(sig); i = j; continue; }
+        }
+        saida.push(t[i]); i += 1;
+    }
+    return saida;
+}
+
 const semAcento = (s) => s.normalize('NFD').replace(/[̀-ͯ]/g, '');
 
 const UNIDADES = [
@@ -46,7 +66,7 @@ const UNIDADES = [
 export function normalizarDitado(fala) {
     let txt = semAcento(String(fala || '').toLowerCase()).replace(/[.,;:!?]/g, ' ').replace(/\s+/g, ' ').trim();
     for (const [de, para] of UNIDADES) txt = txt.replace(new RegExp(`\\b${de}\\b`, 'g'), para);
-    const t = txt.split(' ').filter(Boolean).map((w) => (w === 'três' ? 'tres' : w));
+    const t = juntarLetras(txt.split(' ').filter(Boolean)).map((w) => (w === 'três' ? 'tres' : w));
     const saida = [];
     for (let i = 0; i < t.length;) {
         const a = lerInteiro(t, i);
@@ -77,4 +97,60 @@ export function comandoDeVoz(fala) {
     const m = /^(.*?)\s*\b(aplicar|confirmar)$/.exec(sem);
     if (m) return { texto: m[1].trim(), comando: 'aplicar' };
     return { texto: t, comando: '' };
+}
+
+// ----- Vocabulário do ditado -----
+const NOMES_LETRAS = ['a', 'bê', 'cê', 'dê', 'é', 'efe', 'gê', 'agá', 'i', 'jota', 'cá', 'ele', 'eme', 'ene', 'ó', 'pê', 'quê', 'erre', 'ésse', 'tê', 'u', 'vê', 'dáblio', 'xis', 'ípsilon', 'zê'];
+const PALAVRAS_FIXAS = [
+    ...Object.keys(UNID), ...Object.keys(ONZE), ...Object.keys(DEZ), ...Object.keys(CEM), 'mil', 'e', 'vírgula', 'ponto', 'por', 'cento', 'de', 'do', 'da', 'com', 'em', 'a', 'o',
+    'miligramas', 'miligrama', 'gramas', 'grama', 'decilitro', 'litro', 'mililitro', 'nanogramas', 'picogramas', 'microgramas', 'unidades', 'milimol', 'milimoles', 'miliequivalentes', 'segundos', 'horas', 'minutos',
+    'reagente', 'não', 'negativo', 'positivo', 'presente', 'ausente', 'normal', 'traços', 'turvo', 'límpido', 'amarelo', 'indeterminado', 'nuclear', 'homogêneo', 'pontilhado', 'fino', 'grosso',
+    'aplicar', 'confirmar', 'limpar', 'apagar', 'tudo', 'livre', 'total', 'direta', 'indireta', 'glicada', 'ultra', 'sensível', 'hemograma', 'urina', 'fezes', 'sangue', ...NOMES_LETRAS,
+];
+
+/** Palavras que o reconhecedor deve procurar: nomes dos exames do catálogo, números, unidades, respostas e comandos (o resto vira "[unk]"). */
+export function vocabularioDitado() {
+    const palavras = new Set(PALAVRAS_FIXAS);
+    for (const e of EXAMES_RESULTADO) for (const w of e.nome.toLowerCase().split(/[^a-záàâãéêíóôõúüç]+/)) if (w.length >= 3) palavras.add(w);
+    return [...palavras];
+}
+
+/** Gramática do Vosk: o vocabulário numa frase só, mais "[unk]" para o que não for dele. */
+export const gramaticaDitado = () => JSON.stringify([vocabularioDitado().join(' '), '[unk]']);
+
+// ----- Fala fora do vocabulário (português livre) -----
+// Cada palavra vem como { w, c }: texto e confiança (0 a 1) do reconhecedor. Texto puro conta como confiança 0,5.
+const comoPalavras = (x) => (Array.isArray(x) ? x : String(x || '').trim().split(/\s+/).filter(Boolean).map((w) => ({ w, c: 0.5 }))).map((p) => ({ w: String(p.w), c: typeof p.c === 'number' ? p.c : 0.5 }));
+const chave = (w) => semAcento(String(w).toLowerCase());
+let _vocab = null;
+const vocabNorm = () => (_vocab ||= new Set(vocabularioDitado().map(chave)));
+const media = (l) => (l.length ? l.reduce((a, p) => a + p.c, 0) / l.length : 0);
+
+/**
+ * Junta duas transcrições da MESMA fala: `g` (restrita ao vocabulário de exames: precisa nos termos conhecidos, mas empurra o resto para
+ * palavras da lista com confiança baixa) e `f` (português livre: entende tudo, mas erra mais os termos técnicos). Palavras iguais servem de
+ * âncora. Entre as âncoras vale `g`, a não ser que `f` traga palavras fora do vocabulário com confiança MAIOR que a de `g` naquele trecho
+ * (ou que `g` não tenha ouvido nada ali): aí entra o texto livre de `f`. Devolve o texto.
+ */
+export function mesclarFala(g, f, vocab = vocabNorm()) {
+    const A = comoPalavras(g), B = comoPalavras(f);
+    if (!B.length) return A.map((p) => p.w).join(' ');
+    if (!A.length) return B.map((p) => p.w).join(' ');
+    const n = A.length, m = B.length, L = Array.from({ length: n + 1 }, () => new Array(m + 1).fill(0));
+    for (let i = n - 1; i >= 0; i--) for (let j = m - 1; j >= 0; j--) L[i][j] = chave(A[i].w) === chave(B[j].w) ? L[i + 1][j + 1] + 1 : Math.max(L[i + 1][j], L[i][j + 1]);
+    const saida = [];
+    const lacuna = (gs, fs) => {
+        const livre = fs.some((p) => !vocab.has(chave(p.w)));
+        saida.push(...((livre && (!gs.length || media(fs) > media(gs))) ? fs : gs).map((p) => p.w));
+    };
+    let i = 0, j = 0;
+    while (i < n || j < m) {
+        const gs = [], fs = [];
+        while ((i < n || j < m) && !(i < n && j < m && chave(A[i].w) === chave(B[j].w))) {
+            if (i < n && j < m ? L[i + 1][j] >= L[i][j + 1] : i < n) { gs.push(A[i]); i += 1; } else { fs.push(B[j]); j += 1; }
+        }
+        lacuna(gs, fs);
+        if (i < n && j < m) { saida.push(A[i].w); i += 1; j += 1; }
+    }
+    return saida.join(' ');
 }
