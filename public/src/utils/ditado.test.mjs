@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { normalizarDitado, comandoDeVoz, mesclarFala, gramaticaDitado } from './ditado.js';
+import { normalizarDitado, comandoDeVoz, mesclarFala, gramaticaDitado, gramaticaSiglas, inserirSiglas, ajustarSigla } from './ditado.js';
 
 test('números por extenso viram dígitos', () => {
     const n = normalizarDitado;
@@ -55,4 +55,42 @@ test('mescla: vocabulário de exames + português livre, pela confiança', () =>
 test('gramática é JSON com o vocabulário e [unk]', () => {
     const g = JSON.parse(gramaticaDitado());
     assert.ok(g.includes('[unk]') && g[0].includes('hemoglobina') && g[0].includes('vírgula') && g[0].includes('creatinina'));
+});
+
+test('modelo escreve o "e" de "cento e vinte" como "i"/"em" e "treze" como "três e"', () => {
+    assert.equal(normalizarDitado('colesterol total cento i oitenta i dois'), 'colesterol total 182');
+    assert.equal(normalizarDitado('vcm oitenta em nove'), 'vcm 89');
+    assert.equal(normalizarDitado('hemoglobina três e vírgula dois'), 'hemoglobina 13,2');
+    assert.equal(normalizarDitado('cálcio nove e vírgula quatro'), 'calcio 9,4');
+    assert.equal(normalizarDitado('hemoglobina três vírgula dois'), 'hemoglobina 3,2');   // "três vírgula dois" de verdade continua 3,2
+});
+
+test('siglas por letra: sinônimos do modelo, letra perdida e HbA1c', () => {
+    assert.equal(normalizarDitado('esse aga dois vírgula cinco'), 'tsh 2,5');            // "tê" perdido: sh → tsh (mais pedida)
+    assert.equal(normalizarDitado('ele dê ele cem'), 'ldl 100');
+    assert.equal(normalizarDitado('agá bê a um cê sete vírgula um'), 'hba1c 7,1');
+    assert.equal(normalizarDitado('pê cê erre zero vírgula quatro'), 'pcr 0,4');
+    assert.equal(ajustarSigla('sh'), 'tsh'); assert.equal(ajustarSigla('hbc'), 'hba1c'); assert.equal(ajustarSigla('xyz'), 'xyz');
+    assert.equal(normalizarDitado('vê agá ésse doze'), 'vhs 12');
+});
+
+test('apelidos padrão e os do médico (que valem primeiro)', () => {
+    assert.equal(normalizarDitado('hemoglobina delicada seis vírgula cinco por cento'), 'hemoglobina glicada 6,5%');
+    assert.equal(normalizarDitado('retina quarenta e cinco'), 'ferritina 45');
+    assert.equal(normalizarDitado('retina quarenta e cinco', [{ fala: 'retina', escrito: 'tsh' }]), 'tsh 45');
+    assert.equal(normalizarDitado('a gata bê'), 'hb');
+});
+
+test('inserirSiglas: sequência de letras do reconhecedor de letras entra no lugar do que o vocabulário engoliu', () => {
+    const g = [{ w: 'dois', c: 1, s: 1.0, e: 1.3 }, { w: 'vírgula', c: 1, s: 1.3, e: 1.6 }, { w: 'cinco', c: 1, s: 1.6, e: 2.0 }];
+    const l = [{ w: 'esse', c: 0.9, s: 0.5, e: 0.7 }, { w: 'agá', c: 0.9, s: 0.7, e: 0.95 }, { w: 'dois', c: 1, s: 1.0, e: 1.3 }];
+    assert.equal(mesclarFala(inserirSiglas(g, l), []), 'esse aga dois vírgula cinco');
+    assert.equal(normalizarDitado(mesclarFala(inserirSiglas(g, l), [])), 'tsh 2,5');
+    // sem tempo (texto puro) ou sem letras: nada muda
+    assert.deepEqual(inserirSiglas('dois vírgula cinco', l).map((p) => p.w), ['dois', 'vírgula', 'cinco']);
+    assert.deepEqual(inserirSiglas(g, []).map((p) => p.w), ['dois', 'vírgula', 'cinco']);
+    // uma letra só ou letras em cima de um exame confiante não entram
+    const exame = [{ w: 'hemoglobina', c: 1, s: 0.5, e: 1.2 }, { w: 'dois', c: 1, s: 1.3, e: 1.6 }];
+    assert.deepEqual(inserirSiglas(exame, [{ w: 'agá', c: 0.9, s: 0.5, e: 0.8 }, { w: 'bê', c: 0.9, s: 0.8, e: 1.1 }]).map((p) => p.w), ['hemoglobina', 'dois']);
+    assert.ok(JSON.parse(gramaticaSiglas())[0].includes('esse'));
 });

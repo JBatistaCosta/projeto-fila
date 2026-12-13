@@ -4,11 +4,26 @@
 
 import { aplicarApelidos } from './apelidosVoz.js';
 import { EXAMES_RESULTADO } from '../data/examesResultado.js';
+import { APELIDOS_PADRAO } from '../data/apelidosPadraoVoz.js';
 
 const UNID = { zero: 0, um: 1, uma: 1, dois: 2, duas: 2, tres: 3, três: 3, quatro: 4, cinco: 5, seis: 6, sete: 7, oito: 8, nove: 9 };
 const ONZE = { dez: 10, onze: 11, doze: 12, treze: 13, catorze: 14, quatorze: 14, quinze: 15, dezesseis: 16, dezeseis: 16, dezessete: 17, dezoito: 18, dezenove: 19, dezenove2: 19 };
 const DEZ = { vinte: 20, trinta: 30, quarenta: 40, cinquenta: 50, sessenta: 60, setenta: 70, oitenta: 80, noventa: 90 };
 const CEM = { cem: 100, cento: 100, duzentos: 200, duzentas: 200, trezentos: 300, trezentas: 300, quatrocentos: 400, quatrocentas: 400, quinhentos: 500, quinhentas: 500, seiscentos: 600, seiscentas: 600, setecentos: 700, setecentas: 700, oitocentos: 800, oitocentas: 800, novecentos: 900, novecentas: 900 };
+
+// O modelo de voz escreve o "e" de "cento e vinte" como "i", "em" ou "ei" (medido com voz sintética; "a conferir").
+const CONECTIVO = new Set(['e', 'i', 'em', 'ei']);
+
+/** Conserta erros típicos do modelo ANTES de ler os números: "três e vírgula dois" (era "treze vírgula dois") e "nove e vírgula quatro" (o "e" sobra). */
+function consertarNumeros(t) {
+    const r = [];
+    for (let k = 0; k < t.length; k++) {
+        if (t[k] === 'tres' && CONECTIVO.has(t[k + 1]) && (t[k + 2] === 'virgula' || t[k + 2] === undefined)) { r.push('treze'); k += 1; continue; }
+        if (CONECTIVO.has(t[k]) && t[k + 1] === 'virgula' && r.length) continue;
+        r.push(t[k]);
+    }
+    return r;
+}
 
 /** Lê um número inteiro por extenso a partir de `i`: { valor, prox, digitoUnico } ou null. Respeita a ordem da gramática (centena, dezena, unidade). */
 function lerInteiro(t, i) {
@@ -17,7 +32,7 @@ function lerInteiro(t, i) {
     const eh = (k) => t[k] !== undefined;
     while (eh(j)) {
         let w = t[j], ehE = false;
-        if (w === 'e' && leu && eh(j + 1)) { ehE = true; w = t[j + 1]; }
+        if (CONECTIVO.has(w) && leu && eh(j + 1)) { ehE = true; w = t[j + 1]; }
         const pos = ehE ? j + 2 : j + 1;
         if (w in CEM && nivel > 3) { grupo += CEM[w]; nivel = 3; }
         else if ((w in DEZ || w in ONZE) && nivel > 2) { if (w in ONZE) { grupo += ONZE[w]; nivel = 1; } else { grupo += DEZ[w]; nivel = 2; } }
@@ -34,8 +49,33 @@ function lerInteiro(t, i) {
 }
 
 // "tê ésse agá" → "tsh": nomes de letras em sequência (2 ou mais) viram a sigla; "tê quatro"/"tê três" viram t4/t3 (só com a letra "tê").
-const LETRAS = { be: 'b', ce: 'c', de: 'd', efe: 'f', ge: 'g', aga: 'h', jota: 'j', ca: 'k', ele: 'l', eme: 'm', ene: 'n', pe: 'p', que: 'q', erre: 'r', esse: 's', te: 't', ve: 'v', dablio: 'w', xis: 'x', ipsilon: 'y', ze: 'z' };
-const VOGAIS = { a: 'a', i: 'i', o: 'o', u: 'u' };   // só contam dentro de uma sequência (ambíguas fora dela)
+const LETRAS = { be: 'b', ce: 'c', de: 'd', efe: 'f', ge: 'g', aga: 'h', jota: 'j', ca: 'k', ele: 'l', eme: 'm', ene: 'n', pe: 'p', que: 'q', erre: 'r', esse: 's', te: 't', ve: 'v', dablio: 'w', xis: 'x', ipsilon: 'y', ze: 'z',
+    // Como o modelo Vosk pt escreve o que ouve: ele NÃO conhece "gê", "ene", "efe", "dáblio"; o que sai no lugar (medido com voz sintética, "a conferir"):
+    gue: 'g', je: 'g', eni: 'n', emi: 'm', se: 'c' };
+const VOGAIS = { a: 'a', i: 'i', o: 'o', u: 'u', h: 'h', s: 's', d: 'd', t: 't', p: 'p' };   // só contam dentro de uma sequência (ambíguas fora dela)
+// Uma letra perdida ou trocada ("sh" por "tsh", "ll" por "ldl", "hbc" por "hba1c") é consertada pela sigla do catálogo mais próxima (1 letra de diferença,
+// uma só candidata). Só vale para sequências de LETRAS ditadas, nunca para palavras comuns.
+let _siglas = null;
+const siglasCatalogo = () => (_siglas ||= [...new Set(EXAMES_RESULTADO.flatMap((e) => e.siglas).map((x) => semAcento(x.toLowerCase())).filter((x) => /^[a-z][a-z0-9]+$/.test(x)))]);
+function dist1(a, b) {
+    if (a === b) return 0;
+    if (Math.abs(a.length - b.length) > 1) return 2;
+    let i = 0; while (i < a.length && i < b.length && a[i] === b[i]) i++;
+    const ra = a.slice(i), rb = b.slice(i);
+    if (ra.length === rb.length) return ra.slice(1) === rb.slice(1) ? 1 : 2;
+    const [c, l] = ra.length > rb.length ? [ra, rb] : [rb, ra];
+    return c.slice(1) === l ? 1 : 2;
+}
+const SIGLAS_FREQUENTES = ['tsh', 'hdl', 'ldl', 'pcr', 'vhs', 'tgo', 'tgp', 'ggt', 'hba1c', 'ast', 'alt', 'inr', 'ldh', 'cpk', 'fan'];   // 'a conferir'
+export function ajustarSigla(sig) {
+    const lista = siglasCatalogo();
+    if (lista.includes(sig)) return sig;
+    if (['hbc', 'hba', 'hbac', 'hbac1'].includes(sig)) return 'hba1c';
+    const cand = lista.filter((x) => x.length >= 3 && dist1(sig, x) === 1);
+    if (cand.length > 1) { const p = cand.filter((x) => SIGLAS_FREQUENTES.includes(x)); return p.length === 1 ? p[0] : sig; }   // "sh": tsh ou fsh? vale a mais pedida
+    return cand.length === 1 ? cand[0] : sig;
+}
+
 function juntarLetras(t) {
     const saida = [];
     for (let i = 0; i < t.length;) {
@@ -44,7 +84,8 @@ function juntarLetras(t) {
         if (letra(i)) {
             let j = i, sig = '';
             while (j < t.length && (LETRAS[t[j]] || (VOGAIS[t[j]] && sig))) { sig += LETRAS[t[j]] || VOGAIS[t[j]]; j += 1; }
-            if (sig.length >= 2 && j - i >= 2) { saida.push(sig); i = j; continue; }
+            if (sig === 'hba' && t[j] === 'um' && LETRAS[t[j + 1]] === 'c') { saida.push('hba1c'); i = j + 2; continue; }   // "agá bê a um cê"
+            if (sig.length >= 2 && j - i >= 2) { saida.push(ajustarSigla(sig)); i = j; continue; }
         }
         saida.push(t[i]); i += 1;
     }
@@ -66,9 +107,9 @@ const UNIDADES = [
  */
 export function normalizarDitado(fala, apelidos = []) {
     let txt = semAcento(String(fala || '').toLowerCase()).replace(/[.,;:!?]/g, ' ').replace(/\s+/g, ' ').trim();
-    if (apelidos.length) txt = aplicarApelidos(txt, apelidos);   // "tireoide" → "tsh t4 livre"
+    txt = aplicarApelidos(txt, [...apelidos, ...APELIDOS_PADRAO]);   // os do médico primeiro (valem sobre os padrão): "tireoide" → "tsh t4 livre"
     for (const [de, para] of UNIDADES) txt = txt.replace(new RegExp(`\\b${de}\\b`, 'g'), para);
-    const t = juntarLetras(txt.split(' ').filter(Boolean)).map((w) => (w === 'três' ? 'tres' : w));
+    const t = consertarNumeros(juntarLetras(txt.split(' ').filter(Boolean)).map((w) => (w === 'três' ? 'tres' : w)));
     const saida = [];
     for (let i = 0; i < t.length;) {
         const a = lerInteiro(t, i);
@@ -121,9 +162,13 @@ export function vocabularioDitado(apelidos = []) {
 /** Gramática do Vosk: o vocabulário numa frase só, mais "[unk]" para o que não for dele. */
 export const gramaticaDitado = (apelidos = []) => JSON.stringify([vocabularioDitado(apelidos).join(' '), '[unk]']);
 
+/** Gramática só de nomes de letras e dígitos (siglas ditadas letra a letra): o modelo erra menos letras quando a lista é pequena. Só palavras que o modelo conhece. */
+const LETRAS_NO_MODELO = ['tê', 'esse', 'agá', 'pê', 'cê', 'dê', 'erre', 'ele', 'eme', 'bê', 'jota', 'ó', 'vê', 'xis', 'zê', 'cá', 'quê', 'i', 'u', 'a', 'é', 'gue', 'eni', 'um', 'dois', 'três', 'quatro', 'cinco', 'seis', 'sete', 'oito', 'nove', 'zero'];
+export const gramaticaSiglas = () => JSON.stringify([LETRAS_NO_MODELO.join(' '), '[unk]']);
+
 // ----- Fala fora do vocabulário (português livre) -----
 // Cada palavra vem como { w, c }: texto e confiança (0 a 1) do reconhecedor. Texto puro conta como confiança 0,5.
-const comoPalavras = (x) => (Array.isArray(x) ? x : String(x || '').trim().split(/\s+/).filter(Boolean).map((w) => ({ w, c: 0.5 }))).map((p) => ({ w: String(p.w), c: typeof p.c === 'number' ? p.c : 0.5 }));
+const comoPalavras = (x) => (Array.isArray(x) ? x : String(x || '').trim().split(/\s+/).filter(Boolean).map((w) => ({ w, c: 0.5 }))).map((p) => ({ w: String(p.w), c: typeof p.c === 'number' ? p.c : 0.5, s: p.s, e: p.e }));
 const chave = (w) => semAcento(String(w).toLowerCase());
 let _vocab = null;
 const vocabNorm = () => (_vocab ||= new Set(vocabularioDitado().map(chave)));
@@ -156,4 +201,45 @@ export function mesclarFala(g, f, vocab = vocabNorm()) {
         if (i < n && j < m) { saida.push(A[i].w); i += 1; j += 1; }
     }
     return saida.join(' ');
+}
+
+// ----- Siglas ditadas letra a letra ("tê ésse agá") -----
+// O reconhecedor de vocabulário engole nomes de letras; um terceiro, só com letras e dígitos, acerta bem mais. Aqui usamos as PALAVRAS COM TEMPO
+// ({w, c, s, e}) dos dois: onde o de letras ouviu uma sequência de 2+ letras com confiança razoável e o de vocabulário não ouviu um exame/número
+// confiante no mesmo trecho, a sequência de letras entra no lugar.
+const NOME_LETRA = new Set([...Object.keys(LETRAS), 'a', 'i', 'o', 'u', 'e'].map(chave0));
+function chave0(w) { return semAcento(String(w).toLowerCase()); }
+const ehNumero = (w) => w in UNID || w in ONZE || w in DEZ || w in CEM || w === 'mil' || w === 'virgula';
+
+export function inserirSiglas(g, l) {
+    const G = comoPalavras(g), Lp = (Array.isArray(l) ? l : []).map((p) => ({ w: chave0(p.w), c: p.c ?? 0.5, s: p.s, e: p.e }));
+    if (!Lp.length || G.some((p) => typeof p.s !== 'number')) return G;
+    // sequências de letras (sem dígitos) no reconhecedor de letras, com lacunas de até 0,6 s
+    const corridas = []; let atual = [];
+    for (const p of Lp) {
+        const letra = NOME_LETRA.has(p.w) && p.c >= 0.45;
+        if (letra && (!atual.length || p.s - atual[atual.length - 1].e < 0.6)) atual.push(p);
+        else { if (atual.length) corridas.push(atual); atual = letra ? [p] : []; }
+    }
+    if (atual.length) corridas.push(atual);
+    let saida = G.slice();
+    for (const corrida of corridas) {
+        // vogais soltas (a, i, e, o, u) nas pontas costumam ser o "e" de "quarenta e dois" ou ruído: tira
+        while (corrida.length && ['a', 'i', 'e', 'o', 'u'].includes(corrida[corrida.length - 1].w)) corrida.pop();
+        while (corrida.length && ['a', 'i', 'e', 'o', 'u'].includes(corrida[0].w) && corrida.length > 2) corrida.shift();
+        // corta onde o vocabulário ouviu um número ou uma palavra confiante (não letra)
+        const dura = (p) => Math.max(p.e - p.s, 0.01), sobre = (p, q) => Math.min(p.e, q.e) - Math.max(p.s, q.s);
+        const conf = (q) => G.some((p) => !NOME_LETRA.has(chave0(p.w)) && p.c >= 0.6 && sobre(p, q) > 0.5 * dura(q) && (ehNumero(chave0(p.w)) || vocabNorm().has(chave0(p.w))));
+        let ate = corrida.findIndex(conf); if (ate < 0) ate = corrida.length;
+        const letras = corrida.slice(0, ate);
+        if (letras.length < 2) continue;
+        const ini = letras[0].s - 0.05, fim = letras[letras.length - 1].e + 0.05;
+        const dentro = (p) => p.e > ini && p.s < fim && sobre(p, { s: ini, e: fim }) > 0.4 * dura(p);
+        const pos = saida.findIndex(dentro);
+        const resto = saida.filter((p) => !dentro(p));
+        const ponto = pos < 0 ? resto.findIndex((p) => p.s >= fim) : saida.slice(0, pos).filter((p) => !dentro(p)).length;
+        resto.splice(ponto < 0 ? resto.length : ponto, 0, ...letras.map((p) => ({ w: p.w, c: p.c, s: p.s, e: p.e })));
+        saida = resto;
+    }
+    return saida;
 }
