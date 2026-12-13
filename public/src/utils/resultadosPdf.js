@@ -12,30 +12,144 @@ export function linhasDaPagina(items) {
         const x = it.transform?.[4] ?? 0, y = it.transform?.[5] ?? 0;
         let l = linhas.find((k) => Math.abs(k.y - y) <= 2);
         if (!l) { l = { y, itens: [] }; linhas.push(l); }
-        l.itens.push({ x, s });
+        l.itens.push({ x, w: Number(it.width) || 0, s });
     }
-    return linhas.sort((a, b) => b.y - a.y).map((l) => l.itens.sort((a, b) => a.x - b.x).map((i) => i.s.trim()).join(' ').replace(/\s+/g, ' '));
+    // espaço largo entre células ("   ") é guardado: separa colunas (nome | resultado | referência) em laudos de tabela
+    return linhas.sort((a, b) => b.y - a.y).map((l) => {
+        const ord = l.itens.sort((a, b) => a.x - b.x);
+        return ord.map((i, k) => (k ? (i.x - (ord[k - 1].x + ord[k - 1].w) > 12 ? '\u0001' : ' ') : '') + i.s.trim()).join('').replace(/ +/g, ' ').replace(/ ?\u0001 ?/g, '   ').trim();
+    });
 }
 export const textoDaPaginaComEspacos = (items) => linhasDaPagina(items).join('\n');
 
+const semAcento = (t) => String(t || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
+const NUM = String.raw`[<>]?\s*\d[\d.,]*`;
+const DATA_RE = /(\d{1,2})\/(\d{1,2})\/(\d{4})/;
+const isoBR = (m) => `${m[1].padStart(2, '0')}/${m[2].padStart(2, '0')}/${m[3]}`;
+
+// ----- Modo simples (tabela "exame valor unidade referência" numa linha) -----
 const CORTE_REF = /\b(valor(?:es)?\s+de\s+refer[eê]ncia|valor(?:es)?\s+normais?|refer[eê]ncia|vr|m[eé]todo|material|resultado\s+anterior)\b\s*:?.*$/i;
 const FAIXA = /\s+\d+(?:[.,]\d+)?\s*(?:a|à|-|–|—|até)\s*\d+(?:[.,]\d+)?\b.*$/i;
 const LIMITE = /\s+(?:até|inferior\s+a|superior\s+a|menor\s+que|maior\s+que|[<>≤≥])\s*\d.*$/i;
 const DATA_COLETA = /\b(?:data\s+(?:da|de)\s+coleta|coleta(?:do)?(?:\s+em)?|data\s+de\s+realiza[cç][aã]o)\b\s*:?\s*(\d{1,2})\/(\d{1,2})\/(\d{4})/i;
-const LINHA_RUIM = /^(?:p[aá]gina|pag\.?|crm|crf|respons[aá]vel|liberado|laudo|paciente|nome|cpf|data\s+de\s+nascimento|nascimento|sexo|idade|m[eé]dico|solicitante|conv[eê]nio|protocolo|pedido|telefone|endere[cç]o|assinado|www\.|http)\b/i;
 
-/** Texto do PDF → texto para `lerTextoResultados`: "(dd/mm/aaaa):" no começo e uma linha "Exame valor unidade" por resultado. */
+// ----- Linhas que nunca são resultado (cabeçalho, rodapé, notas, histórico) -----
+const RUIM = /^(?:p[aá]gina|pag\.?|crm|crf|crbm|respons[aá]vel|sob a responsabilidade|liberado|laudo|paciente|nome\b|cpf|dn:|data de nascimento|nascimento|sexo|idade|m[eé]dico|solicitante|conv[eê]nio|protocolo|pedido|atendimento|n[uú]mero|cadastro|impress[aã]o|atendente|telefone|tel\.|fone|cel|end:|e-mail|endere[cç]o|assinad|hash|este laudo|os valores|os resultados|resultados? anteriores?|somente seu|aten[cç][aã]o|nota\b|notas\b|bibliografia|refer[eê]ncia:|fontes?\b|observa[cç][aã]o|legenda|dentro do|abaixo do|acima do|www\.|http|cdv|coleta e identifica|av\.|rua |trav\.|cnpj|cnes|data da gera|laborat[oó]rio registrado|nam |central|considerar|material|m[eéê]todo|metodo|fap\b|data de registro|data emiss|no\.|material|resultado\s{2,}|aaaa|dra?\.|dr\.|\d{1,2}\/\d{1,2}\/\d{4}\s*-|inferior|superior|homens?\b|mulher(?:es)?\b|adultos?\b|crian[cç]as?\b)/i;
+const LINHA_RUIM = /\b(?:crf|crbm|crm)\b|\bcdv\b|resultados? anteriores?/i;
+const CAT_REF = /\b(adultos?|crian[cç]as?|homens?|homem|mulher(?:es)?|rec[eé]m|prematuro|gestantes?|idosos?|at[eé]|acima|inferior|superior|anos?|dias?|horas? de vida|trimestre|sangue de cord)/i;
+
+/** Número e unidade do começo de `resto` ("13,5 g/dL 12,0 a 16,0" → { valor:'13,5', unidade:'g/dL' }); `null` se for faixa de referência ("13 a 43"). */
+function valorEUnidade(resto) {
+    const m = new RegExp(`^(${NUM})\\s*(%|[^\\s\\d][^\\s]*)?`).exec(String(resto || '').trim());
+    if (!m) return null;
+    const apos = String(resto).trim().slice(m[0].length);
+    if (/^\s*(?:a|à|-|–|até)\s*\d/i.test(apos) && !m[2]) return null;
+    if (/^(a|à|até)$/i.test(m[2] || '')) return null;
+    return { valor: m[1].replace(/\s+/g, ''), unidade: m[2] || '' };
+}
+
+const limparTitulo = (t) => { let m = /\(\s*([A-Z][A-Z0-9-]{1,7})(?:\s*\/\s*[A-Z0-9-]+)*\s*\)\s*$/.exec(String(t || ''));
+    if (m && m[1].length > 4 && !/\//.test(m[0])) m = null; if (m) return m[1]; return limparTitulo0(String(t || '').replace(/\b([A-Z])\.([A-Z])\.([A-Z])\b\.?/g, '$1$2$3')); };
+const limparTitulo0 = (t) => String(t || '').replace(/\bhemoblobina\b/i, 'Hemoglobina').replace(/\s*\(latex\)/i, '').replace(/\s+quantitativ[ao]\b/i, '').replace(/^\s*dosagem\s+(?:de\s+|da\s+|do\s+)?/i, '').replace(/\s*-?\s*\[[^\]]*\]/g, '').replace(/[\[\]]/g, '').replace(/\s+-\s*$/, '').replace(/\s*-\s+/g, ' ').replace(/\s+/g, ' ').trim();
+const maiuscula = (l) => { const L = l.replace(/[^A-Za-zÀ-ú]/g, ''); return L.length > 0 && L.replace(/[^A-ZÀ-Ú]/g, '').length / L.length >= 0.7; };
+const eTitulo = (l) => /[A-Za-zÀ-ú]{3}/.test(l) && !/[#|=]/.test(l) && maiuscula(l) && !/\d{1,2}\s?\/\s?\d{1,2}\s?\/\s?\d{4}/.test(l) && !RUIM.test(l) && !/^resultado/i.test(l) && !/valor(?:es)?\s+de\s+refer/i.test(l) && l.length <= 80;
+
+/** Nome do paciente que consta no PDF (para conferir com o paciente escolhido na tela); '' se não achar. */
+export function nomeDoPaciente(texto) {
+    const t = String(texto || '');
+    const a = /paciente\s*:\s*([^\n]+?)(?:\s{2,}|\s+(?:protocolo|atendimento)\b|$)/i.exec(t);
+    if (a) return a[1].trim();
+    const b = /^\s*nome\b[^\n]*\n+\s*([A-ZÀ-Ú][A-ZÀ-Ú ]{4,}?)(?:\s{2,}|\s+\d|\s*$)/m.exec(t);
+    if (b) return b[1].trim();
+    const c = /^\s*([^\n]{5,60})\n\s*dn:\s*\d/im.exec(t);
+    return c ? c[1].split(/\s{2,}/)[0].trim() : '';
+}
+
+/** Os dois nomes são da mesma pessoa? (todas as palavras do menor estão no maior; ignora acento e maiúscula). Sem nome em um dos lados: `null`. */
+export function mesmoPaciente(a, b) {
+    const w = (x) => semAcento(x).replace(/[^a-z ]/g, ' ').split(/\s+/).filter((p) => p.length > 2 && !['dos', 'das', 'del'].includes(p));
+    const A = w(a), B = w(b);
+    if (!A.length || !B.length) return null;
+    const [menor, maior] = A.length <= B.length ? [A, B] : [B, A];
+    return menor.every((p) => maior.includes(p));
+}
+
+/** Laudo em blocos ("TÍTULO / Data Coleta / Resultado: valor unidade / Valor de referência…") e em tabelas com rótulo pontilhado ("HEMOGLOBINA....: 13,2 g/dL"). */
+function lerBlocos(linhas) {
+    const secoes = [], porData = new Map();
+    let data = '', titulo = '', candidato = '', quant = false, emRef = false;
+    const emitir = (nome, valor, unidade) => {
+        let n = limparTitulo(nome).replace(/,.*$/, '').replace(/\s+(?:t[ií]picos?)$/i, '');
+        const sg = /\s([A-Z]{2,5})$/.exec(n); if (sg && n.split(' ').length >= 3) n = sg[1];
+        unidade = String(unidade || '').replace(/[μµ]UI/g, 'microUI').replace(/\.$/, '');
+        if (!n || !valor) return;
+        if (!porData.has(data)) { porData.set(data, []); secoes.push(data); }
+        porData.get(data).push(`${n} ${valor}${unidade ? ` ${unidade}` : ''}`);
+    };
+    for (let i = 0; i < linhas.length; i++) {
+        const l = linhas[i];
+        const dc = DATA_COLETA.exec(l) || (/^data\s+(?:da\s+)?coleta\s*:/i.test(l) && !DATA_RE.test(l) && DATA_RE.exec(linhas[i + 1] || ''));
+        if (dc) { data = isoBR(dc); titulo = candidato || titulo; candidato = ''; quant = false; emRef = false; continue; }
+        if (/^data\s+(?:de\s+)?coleta\b/i.test(l) && DATA_RE.test(l)) { data = isoBR(DATA_RE.exec(l)); titulo = candidato; quant = false; continue; }
+        if (/^\[?\s*data da coleta/i.test(l)) { const m = DATA_RE.exec(l); if (m) { data = isoBR(m); titulo = candidato; quant = false; emRef = false; } continue; }
+        if (LINHA_RUIM.test(l)) continue;
+        const r = /^resultado\s*(quantitativo|qualitativo|num[eé]rico)?\s*(?::|(?=\d|[ií]ndice))\s*(.*)$/i.exec(l);
+        if (r) {
+            emRef = false;
+            if (/qualitativo/i.test(r[1] || '') && quant) continue;
+            const resto = r[2].replace(/^[ií]ndice\s*/i, '').trim();
+            const vu = valorEUnidade(resto);
+            if (candidato) { titulo = candidato; candidato = ''; }
+            if (vu) { emitir(titulo, vu.valor, vu.unidade); if (/quantitativo/i.test(r[1] || '')) quant = true; }
+            else if (resto && !/^(?:valor|ver)\b/i.test(resto)) emitir(titulo, resto.slice(0, 60), '');
+            continue;
+        }
+        if (/^valor(?:es)?\s+de\s+refer|^vr\s*:/i.test(l)) { emRef = true; continue; }
+        if (RUIM.test(l) || LINHA_RUIM.test(l) || /\d{1,2}\s?\/\s?\d{1,2}\s?\/\s?\d{4}/.test(l) || /\b\d{8,}\b/.test(l)) continue;
+        // rótulo pontilhado ou com dois-pontos: "HEMOGLOBINA........: 13,2 g/dL ..." / "LEUCÓCITOS - GLOBAL: 16.510 /mm3 ..."
+        const t = /^([A-Za-zÀ-ú][A-Za-zÀ-ú0-9 .\-\/()%]{1,48}?)\s*\.{0,}\s*:\s*(.+)$/.exec(l);
+        if (t && !CAT_REF.test(t[1])) {
+            const vu = valorEUnidade(t[2].replace(/^\.+\s*/, ''));
+            if (vu && (/\.{2,}/.test(l) || !emRef)) { emitir(t[1].replace(/[.\s]+$/, ''), vu.valor, vu.unidade); continue; }
+        }
+        // tabela por colunas (3+ espaços): "Fósforo   2,1 mg/dL   2,4 a 4,5"
+        const col = l.split(/\s{3,}/);
+        if (col.length >= 2 && /[A-Za-zÀ-ú]{3}/.test(col[0]) && !CAT_REF.test(col[0]) && !/\d/.test(col[0].slice(0, 2))) {
+            const qual = /^(?:n[aã]o\s+reagente|reagente|indeterminado|positivo|negativo|ausentes?|presentes?|n[aã]o\s+detectado|detectado)\b/i.exec(col[1]);
+            const vu = qual ? { valor: qual[0], unidade: '' } : valorEUnidade(col[1]);
+            if (vu) {
+                let nome = col[0].replace(/[.\s:]+$/, '');
+                for (let k = i + 1; k <= i + 2 && k < linhas.length; k++) { const q = linhas[k]; if (q && !/\d/.test(q) && !/^[(]/.test(q) && !RUIM.test(q) && q.split(/\s{3,}/).length === 1 && q.length < 60) { nome += ` ${q}`; } else break; }
+                emitir(nome, vu.valor, vu.unidade || (col[2] && /^[^\d]{1,12}$/.test(col[2]) ? col[2] : ''));
+                continue;
+            }
+        }
+        if (eTitulo(l)) { candidato = l; if (!/:/.test(l)) emRef = false; }
+    }
+    return secoes.map((d) => `${d ? `(${d}): ` : ''}${porData.get(d).join('\n')}`).join('\n');
+}
+
+/** Texto do PDF → texto para `lerTextoResultados`: "(dd/mm/aaaa):" no começo de cada data e uma linha "Exame valor unidade" por resultado. */
 export function prepararTextoLaudo(textoPdf) {
     const bruto = String(textoPdf || '').replace(/\f/g, '\n').replace(/\r/g, '');
+    const paciente = nomeDoPaciente(bruto);
+    const linhas = bruto.split('\n').map((l) => l.replace(/[ \t]+$/, '').replace(/^\s+/, '')).filter(Boolean);
+    const estruturado = /^resultado\s*(?:quantitativo|qualitativo|num[eé]rico)?\s*:/im.test(bruto) || /\.{3,}\s*:/.test(bruto) || /\S {3,}\S/.test(bruto);
+    const blocos = estruturado ? lerBlocos(linhas) : '';
+    if (blocos && /\d/.test(blocos)) {
+        const m = /\((\d{2}\/\d{2}\/\d{4})\)/.exec(blocos);
+        return { texto: blocos, data: m ? m[1] : '', paciente, modo: 'blocos' };
+    }
+    // modo simples: "Exame valor unidade referência" em cada linha, uma data de coleta para o documento
     const m = DATA_COLETA.exec(bruto);
-    const data = m ? `${m[1].padStart(2, '0')}/${m[2].padStart(2, '0')}/${m[3]}` : '';
+    const data = m ? isoBR(m) : '';
     const saida = [];
-    for (let linha of bruto.split('\n')) {
+    for (let linha of linhas) {
         linha = linha.replace(/\s+/g, ' ').trim();
-        if (!linha || LINHA_RUIM.test(linha) || DATA_COLETA.test(linha)) continue;
+        if (!linha || RUIM.test(linha) || DATA_COLETA.test(linha)) continue;
         linha = linha.replace(CORTE_REF, '').trim();
         if (/\d/.test(linha)) linha = linha.replace(FAIXA, '').replace(LIMITE, '').trim();
         if (linha.length >= 3) saida.push(linha);
     }
-    return { texto: `${data ? `(${data}): ` : ''}${saida.join('\n')}`, data };
+    return { texto: `${data ? `(${data}): ` : ''}${saida.join('\n')}`, data, paciente, modo: 'simples' };
 }
