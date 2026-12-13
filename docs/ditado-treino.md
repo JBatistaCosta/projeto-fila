@@ -32,3 +32,11 @@ Para acrescentar: nova entrada em `EXAMES_APELIDOS` (fala sem acento, minúscula
 
 ## 2ª rodada (outras vozes)
 Vozes pt-BR do Piper: `faber` (homem), `cadu` e `jeff`. A voz `jeff` quase não gera fala inteligível para o modelo (10%) e foi descartada como teste; `cadu` deu 52% (exame+valor certos) depois desta rodada. Padrões achados e tratados em `normalizarDitado` (todos "a conferir"): "por" que some ("seis vírgula cinco cento" → 6,5%), "mil" que some ("sete quatrocentos" → 7400, só dígito de 2 a 9 + centena, sem número antes), unidade sem "por" ("miligramas decilitro" → mg/dl), "hb ce"/"hbc" → hba1c. **Não resolvidos**: o "um" antes de "vírgula" some ("magnésio vírgula nove"), "trinta e" some no começo do número, FAN falado como palavra some. Peça sempre a fala real: a voz do médico é o teste final.
+
+## Velocidade da fala x acerto (varredura, 13/12/2026)
+`gerar_e_ouvir.py --velocidades 0.6,0.75,0.9,1,1.1,1.25,1.4,1.6` gera as mesmas 36 frases só variando a velocidade (sem ruído, tom e volume normais); `avaliar.mjs ARQ --curva curva.json` calcula o acerto por velocidade e `grafico_velocidade.py` desenha (imagem: `/mnt/project-files/ditado/velocidade-x-acerto.png`).
+Resultado (exame + valor certos, 36 frases por ponto, erro de amostragem de uns ±8 pontos):
+- Entre 0,6x e 1,25x a taxa fica numa faixa de **56% a 72%**, sem tendência clara: falar mais devagar não ajudou de forma visível.
+- Acima de 1,4x cai (voz faber: 50% em 1,4x e 44% em 1,6x; voz cadu: 56% em 1,6x). Fala muito corrida perde palavras curtas ("e", "um", "por", "mil").
+- Com áudio limpo o acerto é maior (56% a 72%) que na rodada com ruído e volume variados (cerca de 45% a 52%): ruído e volume baixo atrapalham mais que a velocidade.
+Conclusão prática: falar em ritmo normal ou um pouco mais devagar, claro e perto do microfone.
