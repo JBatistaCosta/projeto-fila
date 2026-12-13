@@ -6,7 +6,7 @@ import { lerTextoResultados } from './resultadosTexto.js';
 
 const itemForm = (exameId, nome = '') => {
     const ex = acharExame(exameId);
-    return { exameId: ex ? ex.id : '', nome: ex ? ex.nome : nome, tipo: ex ? ex.tipo : 'livre', valorTxt: '', unidade: ex?.unidades[0] || '', unidades: ex ? ex.unidades : [], tempoH: '', refMin: '', refMax: '', refTexto: '', complemento: '' };
+    return { exameId: ex ? ex.id : '', nome: ex ? ex.nome : nome, tipo: ex ? ex.tipo : 'livre', valorTxt: '', unidade: ex?.unidades[0] || '', unidades: ex ? ex.unidades : [], tempoH: '', refMin: '', refMax: '', refTexto: '', complemento: '', tuss: '' };
 };
 
 export const formVazio = (hoje) => ({ id: '', data: hoje, laboratorio: '', identificacao: '', observacao: '', origem: 'manual', itens: [] });
@@ -22,17 +22,20 @@ export function formDeColeta(c) {
             nome: i.nome || itemForm(i.exameId).nome,
             valorTxt: i.valor != null ? `${i.sinal || ''}${numTxt(i.valor)}` : (i.texto || ''),
             unidade: i.unidade || '', tempoH: i.tempoH == null ? '' : numTxt(i.tempoH),
-            refMin: numTxt(i.refMin), refMax: numTxt(i.refMax), refTexto: i.refTexto || '', complemento: i.complemento || '',
+            refMin: numTxt(i.refMin), refMax: numTxt(i.refMax), refTexto: i.refTexto || '', complemento: i.complemento || '', tuss: i.tuss || '',
         })),
     };
 }
 
 /** Acrescenta um exame do catálogo (ou um exame livre pelo nome). Repetido: só repete se `permitirRepetir` (ex.: troponina em 2 horários). */
-export function adicionarItem(form, { exameId = '', nome = '' }, permitirRepetir = false) {
+export function adicionarItem(form, { exameId = '', nome = '', tuss = '' }, permitirRepetir = false) {
     if (exameId && !permitirRepetir && form.itens.some((i) => i.exameId === exameId && i.tempoH === '')) return false;
+    if (!exameId && tuss && !permitirRepetir && form.itens.some((i) => i.tuss === tuss && i.tempoH === '')) return false;
     const n = String(nome).trim();
     if (!exameId && !n) return false;
-    form.itens.push(itemForm(exameId, n));
+    const novo = itemForm(exameId, n);
+    if (!exameId && tuss) novo.tuss = String(tuss);
+    form.itens.push(novo);
     return true;
 }
 
@@ -54,7 +57,7 @@ export function coletaDoForm(form) {
         const num = i.tipo === 'qual' || i.tipo === 'texto' ? null : lerNumero(t);
         return {
             exameId: i.exameId, nome: i.nome, unidade: i.unidade, tempoH: i.tempoH === '' ? null : lerNumero(i.tempoH)?.valor ?? null,
-            valor: num ? num.valor : null, sinal: num ? num.sinal : '', texto: num ? '' : t, complemento: String(i.complemento || '').trim(),
+            valor: num ? num.valor : null, sinal: num ? num.sinal : '', texto: num ? '' : t, complemento: String(i.complemento || '').trim(), tuss: i.tuss || '',
             refMin: lerNumero(i.refMin)?.valor ?? null, refMax: lerNumero(i.refMax)?.valor ?? null, refTexto: i.refTexto,
             refFonte: (i.refMin !== '' || i.refMax !== '' || i.refTexto) ? 'laboratorio' : '',
         };

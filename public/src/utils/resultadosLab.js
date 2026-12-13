@@ -38,6 +38,7 @@ export function normalizarItem(it = {}) {
         sinal,
         texto: textoCurto(it.texto, 120),
         complemento: textoCurto(it.complemento, 200),
+        tuss: /^\d{8}$/.test(String(it.tuss || '')) ? String(it.tuss) : '',
         unidade: textoCurto(it.unidade, 24),
         tempoH: it.tempoH === '' || it.tempoH == null ? null : (Number.isFinite(Number(it.tempoH)) ? Number(it.tempoH) : null),
         refMin: numOuNull(it.refMin),
@@ -112,29 +113,51 @@ export function itemNovo(exameId) {
 }
 
 // ----- Referência e alerta -----
-const idadeEmAnos = (nasc, ref) => {
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(nasc || '')) return null;
-    const [y, m, d] = nasc.split('-').map(Number), r = new Date(`${ref}T12:00:00`);
-    let a = r.getFullYear() - y;
-    if (r.getMonth() + 1 < m || (r.getMonth() + 1 === m && r.getDate() < d)) a -= 1;
-    return a >= 0 ? a : null;
-};
+/** Idade completa entre o nascimento (AAAA-MM-DD) e a data de referência: anos, meses, dias e total de dias. `null` se faltar data ou o nascimento for depois. */
+export function idadeCompleta(nasc, ref) {
+    const ok = (t) => /^\d{4}-\d{2}-\d{2}$/.test(t || '');
+    if (!ok(nasc) || !ok(ref)) return null;
+    const [y, m, d] = nasc.split('-').map(Number), [ry, rm, rd] = ref.split('-').map(Number);
+    // meses inteiros completos (aniversário de mês cai no último dia do mês quando ele não existe) e os dias que sobram
+    const noMes = (k) => { const t = y * 12 + (m - 1) + k, ano = Math.floor(t / 12), mes = t % 12; return Date.UTC(ano, mes, Math.min(d, new Date(ano, mes + 1, 0).getDate())); };
+    const alvo = Date.UTC(ry, rm - 1, rd);
+    let tm = (ry - y) * 12 + (rm - m);
+    while (tm > 0 && noMes(tm) > alvo) tm -= 1;
+    if (tm < 0 || (tm === 0 && noMes(0) > alvo)) return null;
+    const anos = Math.floor(tm / 12), meses = tm % 12, dias = Math.round((alvo - noMes(tm)) / 86400000);
+    const totalDias = Math.round((Date.UTC(ry, rm - 1, rd) - Date.UTC(y, m - 1, d)) / 86400000);
+    return { anos, meses, dias, totalDias };
+}
+
+/** "2 anos, 3 meses e 5 dias" (partes zeradas saem; recém-nascido: "0 dias"). */
+export function textoIdadeCompleta(nasc, ref) {
+    const i = idadeCompleta(nasc, ref);
+    if (!i) return '';
+    const un = (n, s, p) => `${n} ${n === 1 ? s : p}`;
+    const partes = [i.anos && un(i.anos, 'ano', 'anos'), i.meses && un(i.meses, 'mês', 'meses'), i.dias && un(i.dias, 'dia', 'dias')].filter(Boolean);
+    if (!partes.length) return '0 dias';
+    return partes.length === 1 ? partes[0] : `${partes.slice(0, -1).join(', ')} e ${partes[partes.length - 1]}`;
+}
+
+const idadeEmAnos = (nasc, ref) => idadeCompleta(nasc, ref)?.anos ?? null;
 
 /** Linha serve se for revisada (ou "a conferir" com o modo de teste ligado). */
 const linhaUsavel = (r, incluirAConferir) => r.status === 'revisado' || (incluirAConferir && r.status === 'a_conferir');
 
 /** Referência interna que serve ao exame/unidade/sexo/idade (a primeira linha que casa); `null` se não houver.
  *  Linha com faixa de idade só casa quando a idade é conhecida (sem nascimento, não chuta a faixa). */
-export function referenciaInterna(exameId, unidade, { sexo = '', idadeAnos = null, incluirAConferir = false } = {}, tabela = REFERENCIAS_INTERNAS) {
+export function referenciaInterna(exameId, unidade, { sexo = '', idadeAnos = null, idadeDias = null, incluirAConferir = false } = {}, tabela = REFERENCIAS_INTERNAS) {
+    // faixa em dias (recém-nascido e lactente) só casa com idade em dias conhecida; faixa em anos, como antes
+    const faixaDias = (r) => r.idadeMinDias != null || r.idadeMaxDias != null;
     return tabela.find((r) => r.exameId === exameId && r.unidade === unidade && linhaUsavel(r, incluirAConferir)
         && (!r.sexo || r.sexo === sexo)
-        && (idadeAnos == null ? (r.idadeMinAnos == null && r.idadeMaxAnos == null) : ((r.idadeMinAnos == null || idadeAnos >= r.idadeMinAnos) && (r.idadeMaxAnos == null || idadeAnos <= r.idadeMaxAnos)))) || null;
+        && (faixaDias(r) ? (idadeDias != null && (r.idadeMinDias == null || idadeDias >= r.idadeMinDias) && (r.idadeMaxDias == null || idadeDias <= r.idadeMaxDias)) : idadeAnos == null ? (r.idadeMinAnos == null && r.idadeMaxAnos == null) : ((r.idadeMinAnos == null || idadeAnos >= r.idadeMinAnos) && (r.idadeMaxAnos == null || idadeAnos <= r.idadeMaxAnos)))) || null;
 }
 
 /** Referência usada para um item: a do laboratório (se o item trouxe) senão a interna. */
 export function referenciaDoItem(item, { sexo = '', nascimento = '', dataColeta = '', incluirAConferir = false, tabela = REFERENCIAS_INTERNAS } = {}) {
     if (item.refMin != null || item.refMax != null || item.refTexto) return { min: item.refMin, max: item.refMax, texto: item.refTexto, fonte: 'laboratorio' };
-    const r = referenciaInterna(item.exameId, item.unidade, { sexo, idadeAnos: dataColeta ? idadeEmAnos(nascimento, dataColeta) : null, incluirAConferir }, tabela);
+    const r = referenciaInterna(item.exameId, item.unidade, { sexo, idadeAnos: dataColeta ? idadeEmAnos(nascimento, dataColeta) : null, idadeDias: dataColeta ? idadeCompleta(nascimento, dataColeta)?.totalDias ?? null : null, incluirAConferir }, tabela);
     return r ? { min: r.min ?? null, max: r.max ?? null, texto: '', fonte: 'interna', aConferir: r.status !== 'revisado' } : null;
 }
 
@@ -150,8 +173,10 @@ export function validarReferencias(tabela = REFERENCIAS_INTERNAS, fontes = {}) {
         if (r.min != null && r.max != null && r.min > r.max) erros.push(`${rot}: mínimo maior que o máximo`);
         if (r.sexo && !['Masculino', 'Feminino'].includes(r.sexo)) erros.push(`${rot}: sexo inválido`);
         if (r.idadeMinAnos != null && r.idadeMaxAnos != null && r.idadeMinAnos > r.idadeMaxAnos) erros.push(`${rot}: faixa de idade invertida`);
+        if (r.idadeMinDias != null && r.idadeMaxDias != null && r.idadeMinDias > r.idadeMaxDias) erros.push(`${rot}: faixa de idade em dias invertida`);
         if (!fontes[r.fonteId]) erros.push(`${rot}: fonte "${r.fonteId}" não cadastrada`);
         if (!r.trecho) erros.push(`${rot}: sem trecho da fonte`);
+        if (!['referencia', 'limite'].includes(r.tipo)) erros.push(`${rot}: tipo inválido`);
         if (!['a_conferir', 'revisado'].includes(r.status)) erros.push(`${rot}: status inválido`);
     });
     return erros;

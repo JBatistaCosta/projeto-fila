@@ -3,12 +3,13 @@
 // Docs: docs/resultados-laboratoriais-plano.md. Alertas só informativos: o texto "↑ acima"/"↓ abaixo" acompanha a cor.
 import { escapeHtml as esc } from '../utils/escapeHtml.js';
 import { paginar } from '../utils/paginacao.js';
-import { montarTabela, pontosDaLinha, faixaDaLinha, textoReferencia, dataBR, ESTADOS, buscarExamesResultado, fmt } from '../utils/resultadosLab.js';
+import { montarTabela, pontosDaLinha, faixaDaLinha, textoReferencia, dataBR, ESTADOS, textoIdadeCompleta, buscarExamesResultado, fmt } from '../utils/resultadosLab.js';
 import { svgResultados } from '../utils/graficoResultados.js';
 import { PAINEIS } from '../data/paineisLab.js';
 import { acharExame } from '../data/examesResultado.js';
 import { REFERENCIAS_INTERNAS } from '../data/referenciasLab.js';
 import { FONTES_REFERENCIA } from '../data/referenciasFontes.js';
+import { buscarTussLab, tussDoExame, nomeTuss } from '../data/examesResultadoTuss.js';
 import { respostasDoExame, titulacaoDoExame, partesResposta } from '../data/respostasResultado.js';
 
 export const COLUNAS_POR_PAGINA = 6;
@@ -28,8 +29,18 @@ function celula(c) {
     return `<td style="text-align:right;white-space:nowrap${m ? `;color:${m[1]};font-weight:600` : ''}" title="${esc(titulo)}">${esc(c.texto)}${c.complemento ? ' <sup title="tem complemento (passe o mouse)">+</sup>' : ''}${m ? ` <span aria-label="${m[2]}">${m[0]}</span>` : ''}${c.refFonte === 'interna' ? ' <sup title="referência interna, a conferir">i</sup>' : ''}</td>`;
 }
 
+const idadeNaData = (nasc, data) => { const t = textoIdadeCompleta(nasc, data); return t ? `<div style="font-weight:400;font-size:11px;color:#475569">${esc(t)}</div>` : ''; };
+
+/** Nascimento do paciente (editável aqui; grava no cadastro) e idade completa hoje. */
+export function htmlNascimento(est = {}) {
+    const nasc = est.paciente?.nascimento || '', hoje = est.hoje || new Date().toLocaleDateString('en-CA', { timeZone: 'America/Sao_Paulo' });
+    const idade = textoIdadeCompleta(nasc, hoje);
+    return `<div class="campo" style="max-width:340px"><label for="res-nasc">Data de nascimento</label><input type="date" id="res-nasc" value="${esc(nasc)}">
+        <span class="ajuda" id="res-nasc-idade">${idade ? `Idade hoje: ${esc(idade)}` : 'Sem nascimento: o app não usa faixa de idade nas referências.'}</span></div>`;
+}
+
 /** Tabela comparativa: uma coluna por data (6 por página; a página 1 tem as mais recentes) e 20 exames por página. */
-export function htmlTabela(tabela, pag = {}) {
+export function htmlTabela(tabela, pag = {}, pacNasc = '') {
     if (!tabela.linhas.length) return '<p class="ajuda">Nenhuma coleta registrada para este paciente ainda.</p>';
     // página 1 = as 6 coletas mais recentes (cheia); "Próxima" vai para as mais antigas. Dentro da página, da mais antiga para a mais recente.
     const idxCols = tabela.datas.map((_, i) => i).reverse();
@@ -37,7 +48,7 @@ export function htmlTabela(tabela, pag = {}) {
     pgC.itens = [...pgC.itens].reverse();
     const pgL = paginar(tabela.linhas, pag.lin || 1, LINHAS_POR_PAGINA);
     return `<div style="overflow-x:auto"><table class="tab-res" style="border-collapse:collapse;font-size:13px;min-width:100%">
-        <thead><tr><th style="text-align:left;padding:4px 8px">Exame</th><th style="text-align:left;padding:4px 8px">Unid.</th>${pgC.itens.map((i) => `<th style="text-align:right;padding:4px 8px">${esc(dataBR(tabela.datas[i]))}</th>`).join('')}</tr></thead>
+        <thead><tr><th style="text-align:left;padding:4px 8px">Exame</th><th style="text-align:left;padding:4px 8px">Unid.</th>${pgC.itens.map((i) => `<th style="text-align:right;padding:4px 8px">${esc(dataBR(tabela.datas[i]))}${idadeNaData(pacNasc, tabela.datas[i])}</th>`).join('')}</tr></thead>
         <tbody>${pgL.itens.map((l) => `<tr style="border-top:1px solid #e2e8f0"><td style="padding:4px 8px"><button class="btn" data-res-grafico="${esc(l.chave)}" style="padding:2px 8px;border:0;background:none;text-decoration:underline;cursor:pointer" title="Ver gráfico da evolução">${esc(l.nome)}</button></td><td style="padding:4px 8px;color:#475569">${esc(l.unidade)}</td>${pgC.itens.map((i) => celula(l.celulas[i])).join('')}</tr>`).join('')}</tbody></table></div>
         ${nav('resCol', pgC)}${nav('resLin', pgL)}
         <p class="ajuda">↑ e ↓ só informam que o valor está fora da referência (a do laboratório, ou a interna "i", a conferir). Não são conduta.</p>`;
@@ -53,11 +64,11 @@ export function htmlGrafico(tabela, chave, paciente = {}) {
 }
 
 /** Lista de coletas (10 por página, mais recentes primeiro). */
-export function htmlColetas(coletas, pagina = 1) {
+export function htmlColetas(coletas, pagina = 1, pacNasc = '') {
     if (!coletas.length) return '';
     const ord = [...coletas].sort((a, b) => (b.data || '').localeCompare(a.data || '') || (b.criado_em_ms || 0) - (a.criado_em_ms || 0));
     const pg = paginar(ord, pagina);
-    return `<h2 style="margin-top:18px">Coletas</h2>${pg.itens.map((c) => `<div class="local"><div><b>${esc(dataBR(c.data))}</b>${c.laboratorio ? ` · ${esc(c.laboratorio)}` : ''}${c.identificacao ? ` · ID ${esc(c.identificacao)}` : ''}
+    return `<h2 style="margin-top:18px">Coletas</h2>${pg.itens.map((c) => `<div class="local"><div><b>${esc(dataBR(c.data))}</b>${textoIdadeCompleta(pacNasc, c.data) ? ` · ${esc(textoIdadeCompleta(pacNasc, c.data))}` : ''}${c.laboratorio ? ` · ${esc(c.laboratorio)}` : ''}${c.identificacao ? ` · ID ${esc(c.identificacao)}` : ''}
         <span>${(c.itens || []).length} resultado(s)${c.origem === 'texto' ? ' · importada de texto' : ''}${c.observacao ? ` · ${esc(c.observacao)}` : ''}</span></div>
         <div class="linhas"><button class="btn" data-res-copiar="${esc(c.id)}">Copiar texto</button><button class="btn" data-res-editar="${esc(c.id)}">Editar</button><button class="btn" data-res-excluir="${esc(c.id)}">Excluir</button></div></div>`).join('')}${nav('resColetas', pg)}`;
 }
@@ -70,13 +81,22 @@ function htmlTitulacao(it, i) {
         <div class="linhas" style="gap:6px;flex-basis:100%;margin-left:178px;align-items:center"><span class="ajuda">Complemento:</span><input id="res-comp-${i}" data-res-i="${i}" data-res-f="complemento" list="res-compl-${i}" maxlength="200" size="48" value="${esc(it.complemento)}" placeholder="ex.: células em mitose coradas, título final, observação do laudo"><datalist id="res-compl-${i}">${(t.complementos || []).map((x) => `<option value="${esc(x)}">`).join('')}</datalist></div>`;
 }
 
+/** Código TUSS pequeno ao lado do nome (do catálogo ou do exame livre escolhido no TUSS). */
+function linhaTuss(it) {
+    const m = tussDoExame(it.exameId);
+    const codigos = m ? m.c : (it.tuss ? [it.tuss] : []);
+    if (!codigos.length) return '';
+    const nomes = codigos.map((c) => `${c} ${nomeTuss(c)}`).join(' / ');
+    return `<br><span class="ajuda" style="font-weight:400;font-size:11px" title="${esc(m?.t === 'pacote' ? `Sai do pedido: ${nomes}` : nomes)}">TUSS ${esc(codigos.join('/'))}${m?.t === 'pacote' ? ' (pedido)' : ''}</span>`;
+}
+
 function linhaItem(it, i) {
     const ex = acharExame(it.exameId);
     const qual = it.tipo === 'qual' || it.tipo === 'texto';
     const unids = it.unidades?.length > 1 ? `<input data-res-i="${i}" data-res-f="unidade" list="res-un-${i}" value="${esc(it.unidade)}" size="9" aria-label="Unidade de ${esc(it.nome)}"><datalist id="res-un-${i}">${it.unidades.map((u) => `<option value="${esc(u)}">`).join('')}</datalist>`
         : `<input data-res-i="${i}" data-res-f="unidade" value="${esc(it.unidade)}" size="9" aria-label="Unidade de ${esc(it.nome)}">`;
     return `<div class="local" style="display:block;padding:6px 0"><div class="linhas" style="align-items:center;gap:8px">
-        <b style="min-width:170px">${esc(it.nome)}${it.tipo === 'livre' ? ' <span class="ajuda" title="Fora do catálogo: entra como exame livre">(livre)</span>' : ''}</b>
+        <div style="min-width:170px"><b>${esc(it.nome)}${it.tipo === 'livre' ? ' <span class="ajuda" title="Fora do catálogo: entra como exame livre">(livre)</span>' : ''}</b>${linhaTuss(it)}</div>
         <input data-res-i="${i}" data-res-f="valorTxt" ${qual ? `list="res-q-${i}"` : 'inputmode="decimal"'} value="${esc(it.valorTxt)}" size="${qual ? (titulacaoDoExame(it.exameId) ? 44 : 18) : 9}" placeholder="${qual ? 'resultado' : 'valor'}" aria-label="Resultado de ${esc(it.nome)}">
         ${qual ? `<datalist id="res-q-${i}">${respostasDoExame(it.exameId).map((s) => `<option value="${esc(s)}">`).join('')}</datalist>` : unids}
         ${it.assumida ? '<span title="O texto não trazia a unidade: usei a mais comum deste exame. Confira." style="font-size:12px;color:#b45309">⚠ unidade sugerida</span>' : ''}
@@ -94,7 +114,9 @@ export function htmlSugestoes(termo) {
     const t = String(termo || '').trim();
     if (!t) return '';
     const achados = buscarExamesResultado(t, 8);
+    const tuss = buscarTussLab(t, 6);
     return `<div class="linhas" style="gap:6px;margin-top:6px">${achados.map((e) => `<button class="btn" data-res-add="${esc(e.id)}">+ ${esc(e.nome)}</button>`).join('')}
+        ${tuss.map((x) => `<button class="btn" data-res-tuss="${esc(x.codigo)}" title="Exame do catálogo TUSS (entra como exame livre, com o código)">+ ${esc(x.nome)} <span class="ajuda">TUSS ${esc(x.codigo)}</span></button>`).join('')}
         <button class="btn" data-res-livre="${esc(t)}">+ "${esc(t)}" como exame livre</button></div>`;
 }
 
@@ -127,12 +149,12 @@ export function htmlImportar(imp, existentes = []) {
     </section>`;
 }
 
-export function htmlFormulario(form) {
+export function htmlFormulario(form, pacNasc = '') {
     const grupos = [...new Set(PAINEIS.map((p) => p.grupo))];
     return `<section class="card">
         <div class="linhas"><button class="btn" id="btn-res-voltar">← Voltar</button><h2 style="margin:0">${form.id ? 'Editar coleta' : 'Nova coleta'}</h2></div>
         <div class="grade" style="margin-top:10px">
-            <label class="campo">Data da coleta<input type="date" id="res-data" value="${esc(form.data)}"></label>
+            <label class="campo">Data da coleta<input type="date" id="res-data" value="${esc(form.data)}"><span class="ajuda" id="res-data-idade">${textoIdadeCompleta(pacNasc, form.data) ? `Idade na coleta: ${esc(textoIdadeCompleta(pacNasc, form.data))}` : ''}</span></label>
             <label class="campo">Laboratório (opcional)<input id="res-lab" maxlength="80" value="${esc(form.laboratorio)}"></label>
             <label class="campo">Identificação da coleta (opcional)<input id="res-ident" maxlength="60" placeholder="nº do pedido, protocolo ou amostra" value="${esc(form.identificacao)}"></label>
         </div>
@@ -140,6 +162,7 @@ export function htmlFormulario(form) {
             ${grupos.map((g) => `<div style="margin:6px 0"><span class="ajuda" style="display:block">${esc(g)}</span><div class="linhas" style="gap:6px">${PAINEIS.filter((p) => p.grupo === g).map((p) => `<button class="btn" data-res-painel="${esc(p.id)}">${esc(p.nome)}</button>`).join('')}</div></div>`).join('')}
             <p class="ajuda">As listas dos painéis são sugestões "a conferir": só dizem quais campos abrir. Exames em branco são descartados ao salvar.</p></details>
         <label class="campo" style="margin-top:12px">Barra de digitação rápida (cole ou digite o texto do laudo; Enter transforma em cartões)<textarea id="res-barra" rows="2" maxlength="6000" placeholder="hb 13,2 ht 40 leuc 9.670 tsh 2,1 pcr 29,5 mg/dl" style="display:block;width:100%;box-sizing:border-box;margin-top:3px;padding:7px 9px;border:1px solid #cbd5e1;border-radius:6px;font-size:13px;font-family:monospace"></textarea></label>
+        <div class="linhas" style="gap:8px;align-items:center"><button type="button" class="btn" id="btn-res-ditar" title="Reconhecimento de voz dentro do navegador: o áudio não sai do computador nem é gravado">🎤 Ditar</button><span class="ajuda" id="res-ditado-estado" role="status" aria-live="polite"></span></div>
         <div id="res-barra-aviso" role="status">${htmlPreviaBarra(form.barra)}</div>
         <label class="campo" style="margin-top:12px">Acrescentar exame (nome ou sigla: TSH, Hb, creatinina…)<input id="res-busca" class="busca" autocomplete="off" placeholder="Digite e aperte Enter ou escolha"></label><div id="res-sug">${htmlSugestoes('')}</div>
         <div id="res-itens" class="res-itens" style="margin-top:8px">${form.itens.length ? form.itens.map(linhaItem).join('') : '<p class="ajuda">Nenhum exame ainda. Use um painel ou a busca acima.</p>'}</div>
@@ -174,7 +197,7 @@ export function htmlReferencias(est = {}, tabela = REFERENCIAS_INTERNAS, fontes 
         <tbody>${pg.itens.map((r) => {
             const ex = acharExame(r.exameId);
             const quem = [r.sexo || 'ambos os sexos', r.idadeMinAnos != null || r.idadeMaxAnos != null ? `${r.idadeMinAnos ?? 0}${r.idadeMaxAnos != null ? ` a ${r.idadeMaxAnos}` : '+'} anos` : ''].filter(Boolean).join(', ');
-            return `<tr><td>${esc(ex?.nome || r.exameId)}</td><td>${esc(quem)}</td><td style="text-align:right">${esc(textoReferencia({ min: r.min, max: r.max }))} ${esc(r.unidade)}</td><td title="${esc(r.trecho)}">${esc(fontes[r.fonteId]?.citacao?.split('.')[0] || r.fonteId)}</td><td>${r.status === 'revisado' ? 'revisado' : 'a conferir'}</td></tr>`;
+            return `<tr><td>${esc(ex?.nome || r.exameId)}</td><td>${esc(quem)}</td><td style="text-align:right">${esc(textoReferencia({ min: r.min, max: r.max }))} ${esc(r.unidade)}</td><td title="${esc(r.trecho)}">${esc(fontes[r.fonteId]?.curta || r.fonteId)}</td><td>${r.tipo === 'limite' ? 'limite de diretriz, ' : ''}${r.status === 'revisado' ? 'revisado' : 'a conferir'}</td></tr>`;
         }).join('')}</tbody></table>${nav('ref', pg)}
         ${usadas.map((id) => `<p class="ajuda"><b>${esc(fontes[id].citacao)}</b> ${esc(fontes[id].metodo)}. <a href="${esc(fontes[id].url)}" target="_blank" rel="noopener noreferrer">Abrir a fonte</a> (DOI ${esc(fontes[id].doi)}). ${esc(fontes[id].observacao)}</p>`).join('')}</details>`;
 }
@@ -183,13 +206,14 @@ export function htmlAbaResultados(est) {
     const cab = `<section class="card"><h2>Resultados laboratoriais</h2>
         <p class="ajuda">Registre os resultados de cada coleta e acompanhe a evolução. Os dados ficam só na sua conta, e nada é enviado a serviços externos.</p>
         <div class="campo"><label for="res-paciente">Paciente</label><div class="ac-wrap"><input id="res-paciente" class="busca" autocomplete="off" placeholder="Digite o nome; aparecem os parecidos" value="${esc(est.nome || '')}"></div></div>
+        ${est.pacienteId ? htmlNascimento(est) : ''}
         ${est.pacienteId && !est.form && !est.importar ? `<div class="linhas"><button class="btn prim" id="btn-res-nova">+ Nova coleta</button><button class="btn" id="btn-res-importar" title="Cola o texto do prontuário e transforma em coletas">Importar texto</button></div>` : ''}</section>`;
     if (!est.pacienteId) return cab;
     if (est.importar) return cab + htmlImportar(est.importar, est.coletas);
-    if (est.form) return cab + htmlFormulario(est.form);
+    if (est.form) return cab + htmlFormulario(est.form, est.paciente?.nascimento || '');
     if (est.carregando) return `${cab}<section class="card"><p class="ajuda">Carregando…</p></section>`;
     const tabela = montarTabela(est.coletas, est.paciente || {});
-    return `${cab}<section class="card"><h2>Evolução</h2>${htmlTabela(tabela, est.pag || {})}${est.linhaSel ? htmlGrafico(tabela, est.linhaSel, est.paciente || {}) : (tabela.linhas.length ? '<p class="ajuda">Clique no nome de um exame para ver o gráfico.</p>' : '')}${htmlColetas(est.coletas, est.pag?.coletas)}${htmlReferencias(est)}</section>`;
+    return `${cab}<section class="card"><h2>Evolução</h2>${htmlTabela(tabela, est.pag || {}, est.paciente?.nascimento || '')}${est.linhaSel ? htmlGrafico(tabela, est.linhaSel, est.paciente || {}) : (tabela.linhas.length ? '<p class="ajuda">Clique no nome de um exame para ver o gráfico.</p>' : '')}${htmlColetas(est.coletas, est.pag?.coletas, est.paciente?.nascimento || '')}${htmlReferencias(est)}</section>`;
 }
 
 export { fmt, textoReferencia };

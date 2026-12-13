@@ -1,6 +1,6 @@
 # Referências internas dos resultados laboratoriais (método, fontes e lacunas)
 
-Estado: **fase 1 em 2026-12-13** (hemograma de adultos). Tudo "a conferir"; só o João marca "revisado". Complementa docs/resultados-laboratoriais-plano.md.
+Estado: **fase 1 e 2 em 2026-12-13** (hemograma e creatinina de adultos, RAC pelo KDIGO). Cobertura de CADA exame do catálogo: docs/resultados-referencias-cobertura.md. Tudo "a conferir"; só o João marca "revisado". Complementa docs/resultados-laboratoriais-plano.md.
 
 ## 1. Regras (decisões do João)
 1. A **referência do laboratório sempre vence** (a digitada junto do resultado). A interna só entra quando o laboratório não informou.
@@ -27,6 +27,13 @@ Fonte única: **Rosenfeld LG, Malta DC, Szwarcwald CL, et al.** Valores de refer
 - **Leitura**: a página foi lida por leitura automática (a versão em PDF respondeu 403 e não foi contornada). **O João deve conferir os números com as Tabelas 3 e 4 do artigo** antes de marcar "revisado".
 - Fora de propósito: neutrófilos/segmentados (a fonte dá neutrófilos totais; o catálogo tem segmentados e bastões separados), percentuais da série branca, VHS e reticulócitos (a fonte não traz), menores de 18 anos e gestantes.
 
+## 4b. Fase 2 (2026-12-13)
+- **Creatinina** (4 linhas): Szwarcwald et al., *Rev Bras Epidemiol* 2019;22(Supl 2), DOI 10.1590/1980-549720190002.supl.2, [artigo](https://www.scielo.br/j/rbepid/a/5RWwMfBG49PCWdNyWsHGRQs/?lang=en). Média ± 1,96 DP, adultos da PNS sem insuficiência renal e TFG ≥ 60: homens 0,7-1,2 (60+: 0,7-1,3) mg/dL; mulheres 0,5-1,0 (60+: 0,5-1,1). **Método de Jaffé, não rastreável a IDMS**: muitos laboratórios usam o enzimático, então a referência do laboratório é preferida. Lida por leitura automática da página; conferir.
+- **Relação albumina/creatinina (RAC)** (1 linha, `tipo: 'limite'`): KDIGO 2024, Tabela 3, p. S137, **lida direto do PDF oficial**: A1 abaixo de 30 mg/g; A2 30-300; A3 acima de 300. É limite de diretriz, não faixa populacional.
+- **Hemograma, alternativa melhor em método** (não ligada, para comparação): Sá ACMGN et al., *Rev Bras Epidemiol* 2023;26(Supl 1), DOI 10.1590/1980-549720230004.supl.1, [artigo](https://www.scielo.br/j/rbepid/a/NXxrByzkKRdYHjs8dB3Zd5p/?lang=en): mesma PNS, percentis 2,5-97,5 não paramétricos, ponderados, 2.803 adultos, **só por sexo no texto** (por idade e cor da pele estão em material suplementar que não abriu). Hb homens 13,2-16,7 e mulheres 12,0-15,1 g/dL; Ht 40,4-52,4 e 36,8-47,7 %; leucócitos 2.800-9.700 e 2.600-9.900 /mm³; plaquetas 143.000-315.000 e 145.000-337.000 /mm³; neutrófilos totais 798-6.114 e 887-6.430 /mm³. Diferenças pequenas frente à tabela de 2019. Se o João preferir o método de percentis, trocar a fonte (precisa do suplemento para a idade).
+- **Lidos mas não ligados**: colesterol total, HDL, LDL e HbA1c do mesmo artigo de 2019 (população geral inclui pessoas com dislipidemia: a faixa não é meta). Valores de diretriz SBC 2017 (texto, SciELO): LDL ≥160 define hipercolesterolemia, HDL baixo <40 (homens) e <50 (mulheres) mg/dL, TG ≥150 em jejum / ≥175 sem jejum; a tabela de colesterol total e HDL desejáveis está em imagem; a diretriz 2025 é a vigente e só foi vista em fonte secundária.
+- **Pediatria**: nada ligado. O CALIPER (SickKids) publica intervalos por idade e sexo (hemograma no Sysmex XN-3000, 641 crianças; bioquímica em vários analisadores), mas cada estudo é **por analisador** e os textos completos não estavam abertos nas buscas; o banco é interativo. Não encontrei estudo brasileiro aberto de hemograma pediátrico. Para ligar pediatria faltam (1) as tabelas em PDF ou exportadas pelo João e (2) um campo de idade em **meses/dias** na tabela (hoje só anos inteiros).
+
 ## 5. Fontes identificadas, por grupo do catálogo (situação)
 | Grupo (exames no catálogo) | Fonte candidata | Situação |
 |---|---|---|
@@ -35,7 +42,7 @@ Fonte única: **Rosenfeld LG, Malta DC, Szwarcwald CL, et al.** Valores de refer
 | Hemograma, crianças | CALIPER (hospital SickKids, aberto, 200+ biomarcadores por idade e sexo; banco interativo); estudos pediátricos brasileiros | Banco interativo: não dá para ler em lote aqui; **João exporta as tabelas** ou indica estudo em PDF |
 | Glicose (3) | Diretriz SBD 2026 (arquivos que o João enviou; já nas calculadoras de diagnóstico) | Limites de decisão (jejum, HbA1c, TOTG): ficam nas calculadoras, não como faixa normal |
 | Lipídeos (5) | Diretriz Brasileira de Dislipidemias SBC 2025 (XML enviado pelo João) | Metas de LDL por risco já nas calculadoras. A tabela de CT/HDL/TG em jejum e sem jejum só apareceu em **fontes secundárias** (CT <190, HDL >40, TG <150 jejum / <175 sem jejum; divergem) e **não foi usada**. Preciso do texto da diretriz |
-| Renal e eletrólitos (12) | KDIGO 2024 (CKD-EPI/categorias de TFG e de albuminúria); intervalos de creatinina por sexo/idade de estudo brasileiro ou CALIPER (crianças) | Não lido |
+| Renal e eletrólitos (12) | KDIGO 2024 (lido: categorias de TFG e de albuminúria); creatinina PNS 2019 (lida) | **Creatinina na tabela**; ureia, eletrólitos, cálcio, Mg, P, PTH: sem fonte lida |
 | Ferro e vitaminas (7); Coagulação (6); Fígado/pâncreas/músculo (14); Coração (3); Inflamação (3); Hormônios (11); Gasometria (7) | Estudos populacionais brasileiros por analito; ELSA-Brasil (índices do hemograma; título localizado, valores não abertos); consensos (SBEM, SBPC/ML); CALIPER (crianças); bula do fabricante do teste | Não lido |
 | Urina (22) e Sorologias (11) | Qualitativos: sem faixa numérica (respostas em lista); relação albumina/creatinina (KDIGO) | RAC: ver KDIGO. Resto não se aplica |
 | Reumatologia (10); Imunologia (5) | Bula do kit (a faixa depende do método); ACR/EULAR para critérios (já nas calculadoras) | Não lido |
@@ -50,6 +57,6 @@ Métodos para criar intervalos: **CLSI EP28-A3c** (definição de intervalos de 
 5. O João revisa e pede para marcar `revisado`.
 
 ## 7. Pendências
-- João conferir os números do hemograma (Tabelas 3 e 4 do artigo) e baixar o PDF da OMS 2011.
+- João conferir os números do hemograma e da creatinina (Tabelas 3 e 4 do artigo) e baixar o PDF da OMS 2011.
 - João enviar (ou autorizar buscar) texto aberto de: dislipidemias SBC 2025 (tabela de CT/HDL/TG), KDIGO 2024, intervalos pediátricos (CALIPER) e estudos brasileiros de bioquímica.
 - Próximas fases, na ordem: renal (creatinina, ureia, TFG), lipídeos, glicose, fígado/enzimas, tireoide e demais hormônios, ferro/vitaminas, coagulação, gasometria. Cada uma só com fonte lida.

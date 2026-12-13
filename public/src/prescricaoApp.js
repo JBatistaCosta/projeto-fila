@@ -41,8 +41,10 @@ import { normalizarMedida, registrarMedida, removerMedida, imc } from './utils/m
 import { TIPOS_DADO, SITUACOES, sincronizarDadosClinicos, registrarDado, mudarSituacao, removerDado, alergiasEmTexto, normalizarDado } from './utils/dadosClinicos.js';
 import { perguntar, avisarErro } from './ui/dialogos.js';
 import { comporResposta } from './data/respostasResultado.js';
+import { buscarTussLab, nomeTuss } from './data/examesResultadoTuss.js';
 import { htmlAbaResultados, htmlSugestoes } from './ui/ResultadosView.js';
-import { textoColeta, validarColeta, buscarExamesResultado } from './utils/resultadosLab.js';
+import { ligarDitado, pararDitado } from './ui/DitadoVoz.js';
+import { textoColeta, validarColeta, buscarExamesResultado, textoIdadeCompleta } from './utils/resultadosLab.js';
 import { formVazio, formDeColeta, adicionarItem, adicionarPainel, removerItem, coletaDoForm, aplicarTextoNoForm, itemDeLeitura } from './utils/resultadosForm.js';
 import { lerTextoResultados } from './utils/resultadosTexto.js';
 import { carregarConfigClinica } from './services/configClinicaService.js';
@@ -845,6 +847,7 @@ function htmlPacientes() {
 const prontoParaReceita = () => validarProfissional(app.profissional).length === 0 && !!escolherLocal(app.locais, app.localId);
 
 function desenhar() {
+    pararDitado();   // qualquer redesenho troca a tela: o microfone nunca fica aberto sem a barra na tela
     const corpo = {
         receita: htmlReceita,
         atestado: htmlAtestado,
@@ -1010,6 +1013,23 @@ function ligarResultados() {
         definirRevelado: (v) => { app.revelar = v; },
         vinculadoA: r.pacienteId ? r.nome : null,
     });
+    if (el('res-nasc')) {
+        aprimorarCampoData(el('res-nasc'), { nascimento: true });
+        el('res-nasc').addEventListener('change', async (e) => {
+            const valor = e.target.value, id = app.res.pacienteId;
+            if (valor && !/^\d{4}-\d{2}-\d{2}$/.test(valor)) return;   // data incompleta ou inválida: o campo já avisa, nada é gravado
+            try {
+                const p = await carregarPaciente(app.user.uid, id);
+                if (!p) { Toast.error('Paciente não encontrado.'); return; }
+                const dados = normalizarPaciente({ ...p, birthdate: valor });
+                await salvarPaciente(app.user.uid, dados, id);
+                if (app.res.pacienteId !== id) return;
+                app.res.paciente = { ...app.res.paciente, nascimento: valor };
+                const cache = app.pacientes.find(x => x.id === id); if (cache) Object.assign(cache, { birthdate: valor });
+                desenhar(); Toast.success(valor ? 'Nascimento salvo no cadastro.' : 'Nascimento removido do cadastro.');
+            } catch (err) { console.warn('[Resultados] nascimento não salvo:', err); Toast.error('Não foi possível salvar o nascimento.'); }
+        });
+    }
     el('res-ref-teste')?.addEventListener('change', (e) => {
         try { localStorage.setItem('res_ref_teste', e.target.checked ? '1' : '0'); } catch { /* sem armazenamento: vale só nesta tela */ }
         app.res.paciente = { ...app.res.paciente, incluirAConferir: e.target.checked };
@@ -1037,7 +1057,11 @@ function ligarResultados() {
     const f = app.res.form;
     if (!f) return;
     aprimorarCampoData(el('res-data'));
-    el('res-data').addEventListener('change', (e) => { f.data = e.target.value; });
+    el('res-data').addEventListener('change', (e) => {
+        f.data = e.target.value;
+        const t = textoIdadeCompleta(app.res.paciente?.nascimento || '', f.data);
+        if (el('res-data-idade')) el('res-data-idade').textContent = t ? `Idade na coleta: ${t}` : '';
+    });
     el('res-lab').addEventListener('input', (e) => { f.laboratorio = e.target.value; });
     el('res-ident').addEventListener('input', (e) => { f.identificacao = e.target.value; });
     el('res-obs').addEventListener('input', (e) => { f.observacao = e.target.value; });
@@ -1072,21 +1096,27 @@ function ligarResultados() {
         if (campo) campo.value = b.dataset.v;
         b.parentElement.querySelectorAll('[data-res-resp]').forEach(x => x.classList.toggle('prim', x === b));
     }));
-    el('res-barra').addEventListener('keydown', (e) => {
-        if (e.key !== 'Enter' || e.shiftKey) return;
-        e.preventDefault();
-        const texto = e.target.value.trim();
+    const aplicarBarra = () => {
+        const texto = el('res-barra').value.trim();
         if (!texto) return;
         const r = aplicarTextoNoForm(f, texto);
         if (r.bloqueado) { Toast.info(r.bloqueado, 7000); return; }
         f.barra = { lidos: r.lidos, ignorados: r.ignorados, avisos: r.avisos };
+        pararDitado();   // a tela é redesenhada: o microfone fecha (o médico toca em Ditar para continuar)
         desenhar();
         el('res-barra')?.focus();
+    };
+    el('res-barra').addEventListener('keydown', (e) => {
+        if (e.key !== 'Enter' || e.shiftKey) return;
+        e.preventDefault();
+        aplicarBarra();
     });
+    ligarDitado({ botao: el('btn-res-ditar'), barra: el('res-barra'), estado: el('res-ditado-estado'), aoAplicar: aplicarBarra, aoErro: (m) => Toast.error(m, 7000) });
     const sug = el('res-sug');
     const busca = el('res-busca');
     const ligarSug = () => {
         sug.querySelectorAll('[data-res-add]').forEach(b => b.addEventListener('click', () => acrescentar({ exameId: b.dataset.resAdd })));
+        sug.querySelectorAll('[data-res-tuss]').forEach(b => b.addEventListener('click', () => acrescentar({ nome: nomeTuss(b.dataset.resTuss), tuss: b.dataset.resTuss })));
         sug.querySelectorAll('[data-res-livre]').forEach(b => b.addEventListener('click', () => acrescentar({ nome: b.dataset.resLivre })));
     };
     function acrescentar(o) {
@@ -1102,7 +1132,8 @@ function ligarResultados() {
         const t = busca.value.trim();
         if (!t) return;
         const [primeiro] = buscarExamesResultado(t, 1);
-        acrescentar(primeiro ? { exameId: primeiro.id } : { nome: t });
+        const [tuss] = primeiro ? [] : buscarTussLab(t, 1);
+        acrescentar(primeiro ? { exameId: primeiro.id } : (tuss ? { nome: tuss.nome, tuss: tuss.codigo } : { nome: t }));
     });
     document.querySelectorAll('[data-res-painel]').forEach(b => b.addEventListener('click', () => {
         const n = adicionarPainel(f, b.dataset.resPainel);

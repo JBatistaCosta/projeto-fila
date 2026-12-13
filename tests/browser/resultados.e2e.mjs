@@ -137,15 +137,20 @@ await pg.click('[data-res-tit="4"][data-v="1/160"]');
 await pg.click('[data-res-pad="4"][data-v="nuclear pontilhado fino"]');
 assert.equal(await pg.inputValue('[data-res-i="4"][data-res-f="valorTxt"]'), 'Reagente 1/160, padrão nuclear pontilhado fino');
 await pg.fill('#res-comp-4', 'células em mitose coradas');
+await pg.fill('#res-busca', 'sangue oculto');
+await pg.click('[data-res-tuss="40303136"]');   // exame do TUSS fora do catálogo de Resultados entra como livre com o código
+await pg.fill('[data-res-i="5"][data-res-f="valorTxt"]', 'negativo');
+assert.ok(await pg.locator('text=TUSS 40303136').count());
 await pg.screenshot({ path: process.env.CAPTURA4 || '/tmp/resultados-form.png', fullPage: true });
 await pg.click('#btn-res-salvar');
 await pg.locator('table.tab-res').waitFor();
 let docs = await fs_('user_profiles/u1/pacientes/');
 assert.equal(docs.filter(k => k.includes('/coletas/')).length, 1);
 const col = await pg.evaluate(() => [...globalThis.__fs.entries()].find(([k]) => k.includes('/coletas/'))[1]);
-assert.equal(col.data, '2026-12-09'); assert.equal(col.itens.length, 5);
-assert.deepEqual(col.itens.map(i => i.exameId), ['tsh', 't4l', 'hb', 'hiv', 'fan']);
+assert.equal(col.data, '2026-12-09'); assert.equal(col.itens.length, 6);
+assert.deepEqual(col.itens.map(i => i.exameId), ['tsh', 't4l', 'hb', 'hiv', 'fan', '']);
 assert.equal(col.itens[3].texto, 'Não reagente');
+assert.equal(col.itens[5].tuss, '40303136');
 assert.equal(col.itens[4].complemento, 'células em mitose coradas');
 assert.equal(col.itens[2].valor, 13.5); assert.equal(col.itens[2].refFonte, 'laboratorio');
 step('coleta salva com painel, busca por sigla, referência do laboratório e qualitativo');
@@ -160,7 +165,9 @@ await pg.fill('[data-res-i="0"][data-res-f="refMin"]', '12'); await pg.fill('[da
 await pg.click('#btn-res-salvar');
 await pg.locator('table.tab-res').waitFor();
 const cabecas = await pg.locator('table.tab-res thead th').allTextContents();
-assert.deepEqual(cabecas.slice(2), ['09/12/2026', '11/12/2026']);
+assert.deepEqual(cabecas.slice(2).map((t) => t.slice(0, 10)), ['09/12/2026', '11/12/2026']);
+assert.ok(await pg.locator('#res-nasc').count() === 1, 'campo de nascimento na aba');
+console.log('idade na coleta:', JSON.stringify(cabecas[3]), '| hoje:', await pg.locator('#res-nasc-idade').textContent());
 const linhaHb = pg.locator('table.tab-res tbody tr', { hasText: 'Hemoglobina' });
 assert.match(await linhaHb.textContent(), /13,5.*10,8 ↓/);
 assert.match(await linhaHb.locator('td').last().getAttribute('title'), /abaixo da referência/);
@@ -184,6 +191,7 @@ await pg.locator('table.tab-res').waitFor();
 
 // barra de digitação rápida: texto vira cartões
 await pg.click('#btn-res-nova');
+assert.equal(await pg.locator('#btn-res-ditar').count(), 1, 'botão Ditar na barra');
 await pg.locator('#res-barra').fill('(06/12/2026): hb 11,0 tsh 3,1 pcr 29,5 mg/dl ttpa 28 seg inr 1,1');
 await pg.press('#res-barra', 'Enter');
 await pg.waitForTimeout(150);
@@ -197,7 +205,7 @@ assert.match(await pg.textContent('#res-barra-aviso'), /Prévia do que foi lido 
 await pg.screenshot({ path: process.env.CAPTURA5 || '/tmp/resultados-barra.png', fullPage: true });
 await pg.click('#btn-res-salvar');
 await pg.locator('table.tab-res').waitFor();
-assert.ok((await pg.locator('table.tab-res thead th').allTextContents()).includes('06/12/2026'));
+assert.ok((await pg.locator('table.tab-res thead th').allTextContents()).some((t) => t.startsWith('06/12/2026')));
 step('barra de digitação: texto vira cartões (unidades, data do texto, unidade sugerida) e salva');
 
 // importar texto com vários dias: prévia editável, comentário não vira resultado

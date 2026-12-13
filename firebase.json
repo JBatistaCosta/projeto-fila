@@ -13,6 +13,10 @@
         "headers": [{ "key": "Cache-Control", "value": "no-cache, must-revalidate" }]
       },
       {
+        "source": "/vendor/vosk/*.tar.gz",
+        "headers": [{ "key": "Cache-Control", "value": "public, max-age=2592000" }]
+      },
+      {
         "source": "**/*.css",
         "headers": [{ "key": "Cache-Control", "value": "no-cache, must-revalidate" }]
       }
