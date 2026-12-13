@@ -123,3 +123,18 @@ test('apelidos padrão por exame: vários por exame, sem repetir fala e sem queb
     assert.equal(lido('ele de ele cem'), 'ldl=100');
     assert.equal(lido('quarenta e dois'), '');   // "e dois" nunca vira estradiol
 });
+
+test('siglas soletradas letra por letra e nomes do EAS/FAN/HbA1c (pedido do João)', () => {
+    const lido = (fala) => lerTextoResultados(normalizarDitado(fala), { hoje: '2026-01-01' }).coletas.flatMap((c) => c.itens.map((i) => `${i.exameId}=${i.valor ?? i.texto}`)).join(' ');
+    assert.equal(lido('H.B.A.1.c sete vírgula um'), 'hba1c=7.1');
+    assert.equal(lido('h b a um c sete vírgula um'), 'hba1c=7.1');
+    assert.equal(lido('hemoglobina glicosilada seis vírgula cinco'), 'hba1c=6.5');
+    assert.equal(lido('tê gê ó vinte e dois'), 'tgo=22');
+    assert.equal(lido('t g o vinte e dois'), 'tgo=22');
+    assert.equal(lido('T.G.P. trinta'), 'tgp=30');
+    assert.equal(normalizarDitado('fã reagente'), 'fan reagente');
+    assert.equal(normalizarDitado('fam reagente'), 'fan reagente');
+    for (const nome of ['urianalise', 'uroanalise', 'e a esse', 'E.A.S.', 'e a s']) assert.equal(normalizarDitado(nome), 'eas', nome);
+    assert.equal(normalizarDitado('hemoglobina a 1 c'), 'hba1c');
+    assert.equal(normalizarDitado('vitamina d 32'), 'vit d 32');   // "d" sozinha não é sigla soletrada
+});
