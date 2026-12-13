@@ -38,6 +38,7 @@ export function normalizarItem(it = {}) {
         sinal,
         texto: textoCurto(it.texto, 120),
         complemento: textoCurto(it.complemento, 200),
+        tuss: /^\d{8}$/.test(String(it.tuss || '')) ? String(it.tuss) : '',
         unidade: textoCurto(it.unidade, 24),
         tempoH: it.tempoH === '' || it.tempoH == null ? null : (Number.isFinite(Number(it.tempoH)) ? Number(it.tempoH) : null),
         refMin: numOuNull(it.refMin),

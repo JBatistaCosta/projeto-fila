@@ -41,6 +41,7 @@ import { normalizarMedida, registrarMedida, removerMedida, imc } from './utils/m
 import { TIPOS_DADO, SITUACOES, sincronizarDadosClinicos, registrarDado, mudarSituacao, removerDado, alergiasEmTexto, normalizarDado } from './utils/dadosClinicos.js';
 import { perguntar, avisarErro } from './ui/dialogos.js';
 import { comporResposta } from './data/respostasResultado.js';
+import { buscarTussLab, nomeTuss } from './data/examesResultadoTuss.js';
 import { htmlAbaResultados, htmlSugestoes } from './ui/ResultadosView.js';
 import { textoColeta, validarColeta, buscarExamesResultado } from './utils/resultadosLab.js';
 import { formVazio, formDeColeta, adicionarItem, adicionarPainel, removerItem, coletaDoForm, aplicarTextoNoForm, itemDeLeitura } from './utils/resultadosForm.js';
@@ -1087,6 +1088,7 @@ function ligarResultados() {
     const busca = el('res-busca');
     const ligarSug = () => {
         sug.querySelectorAll('[data-res-add]').forEach(b => b.addEventListener('click', () => acrescentar({ exameId: b.dataset.resAdd })));
+        sug.querySelectorAll('[data-res-tuss]').forEach(b => b.addEventListener('click', () => acrescentar({ nome: nomeTuss(b.dataset.resTuss), tuss: b.dataset.resTuss })));
         sug.querySelectorAll('[data-res-livre]').forEach(b => b.addEventListener('click', () => acrescentar({ nome: b.dataset.resLivre })));
     };
     function acrescentar(o) {
@@ -1102,7 +1104,8 @@ function ligarResultados() {
         const t = busca.value.trim();
         if (!t) return;
         const [primeiro] = buscarExamesResultado(t, 1);
-        acrescentar(primeiro ? { exameId: primeiro.id } : { nome: t });
+        const [tuss] = primeiro ? [] : buscarTussLab(t, 1);
+        acrescentar(primeiro ? { exameId: primeiro.id } : (tuss ? { nome: tuss.nome, tuss: tuss.codigo } : { nome: t }));
     });
     document.querySelectorAll('[data-res-painel]').forEach(b => b.addEventListener('click', () => {
         const n = adicionarPainel(f, b.dataset.resPainel);

@@ -3,6 +3,7 @@
 import { writeFileSync } from 'node:fs';
 import { EXAMES_RESULTADO } from '../public/src/data/examesResultado.js';
 import { REFERENCIAS_INTERNAS } from '../public/src/data/referenciasLab.js';
+import { TUSS_POR_EXAME } from '../public/src/data/examesResultadoTuss.js';
 
 const DECISAO = {
     'col-total': 'Meta/limite vem da diretriz SBC; 2017 (SciELO) traz o valor só em imagem; 2025 só em fonte secundária. Faixa populacional PNS lida, não usada (população não é meta).',
@@ -25,7 +26,9 @@ const linhas = EXAMES_RESULTADO.map((e) => {
     else if (DECISAO[e.id]) sit = DECISAO[e.id];
     else if (e.tipo !== 'num') sit = QUALITATIVO;
     else sit = SEM_FONTE + (e.grupo === 'Hemograma' && ['bast', 'seg', 'reti', 'vhs'].includes(e.id) ? ' A fonte PNS não traz este item (bastões, segmentados e neutrófilos totais, reticulócitos, VHS).' : '');
-    return `| ${e.grupo} | ${e.nome} (${e.unidades[0] || '-'}) | ${sit} |`;
+    const t = TUSS_POR_EXAME[e.id];
+    const tuss = t ? `${t.c.join(' / ')}${t.t === 'pacote' ? ' (pedido)' : ''}` : 'sem item equivalente';
+    return `| ${e.grupo} | ${e.nome} (${e.unidades[0] || '-'}) | ${tuss} | ${sit} |`;
 });
 const n = (f) => EXAMES_RESULTADO.filter(f).length;
 const comTabela = new Set(REFERENCIAS_INTERNAS.map((r) => r.exameId)).size;
@@ -35,10 +38,11 @@ Gerado por \`scripts/gerar-cobertura-referencias.mjs\` (não editar à mão). M�
 
 - Exames no catálogo: **${EXAMES_RESULTADO.length}** (numéricos: ${n((e) => e.tipo === 'num')}; qualitativos/texto: ${n((e) => e.tipo !== 'num')}).
 - Com linha na tabela interna: **${comTabela}** (${REFERENCIAS_INTERNAS.length} linhas, todas "a conferir").
+- Ligados ao TUSS: **${EXAMES_RESULTADO.filter((e) => TUSS_POR_EXAME[e.id]).length}** (os demais não têm item equivalente). A busca da aba Resultados acha qualquer um dos 1.558 itens de laboratório do TUSS.
 - Pediátricos: **nenhum** (ver motivo abaixo).
 
-| Grupo | Exame (unidade) | Situação |
-|---|---|---|
+| Grupo | Exame (unidade) | TUSS | Situação |
+|---|---|---|---|
 ${linhas.join('\n')}
 `;
 writeFileSync(new URL('../docs/resultados-referencias-cobertura.md', import.meta.url), texto);

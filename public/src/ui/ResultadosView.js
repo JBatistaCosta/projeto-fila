@@ -9,6 +9,7 @@ import { PAINEIS } from '../data/paineisLab.js';
 import { acharExame } from '../data/examesResultado.js';
 import { REFERENCIAS_INTERNAS } from '../data/referenciasLab.js';
 import { FONTES_REFERENCIA } from '../data/referenciasFontes.js';
+import { buscarTussLab, tussDoExame, nomeTuss } from '../data/examesResultadoTuss.js';
 import { respostasDoExame, titulacaoDoExame, partesResposta } from '../data/respostasResultado.js';
 
 export const COLUNAS_POR_PAGINA = 6;
@@ -70,13 +71,22 @@ function htmlTitulacao(it, i) {
         <div class="linhas" style="gap:6px;flex-basis:100%;margin-left:178px;align-items:center"><span class="ajuda">Complemento:</span><input id="res-comp-${i}" data-res-i="${i}" data-res-f="complemento" list="res-compl-${i}" maxlength="200" size="48" value="${esc(it.complemento)}" placeholder="ex.: células em mitose coradas, título final, observação do laudo"><datalist id="res-compl-${i}">${(t.complementos || []).map((x) => `<option value="${esc(x)}">`).join('')}</datalist></div>`;
 }
 
+/** Código TUSS pequeno ao lado do nome (do catálogo ou do exame livre escolhido no TUSS). */
+function linhaTuss(it) {
+    const m = tussDoExame(it.exameId);
+    const codigos = m ? m.c : (it.tuss ? [it.tuss] : []);
+    if (!codigos.length) return '';
+    const nomes = codigos.map((c) => `${c} ${nomeTuss(c)}`).join(' / ');
+    return `<br><span class="ajuda" style="font-weight:400;font-size:11px" title="${esc(m?.t === 'pacote' ? `Sai do pedido: ${nomes}` : nomes)}">TUSS ${esc(codigos.join('/'))}${m?.t === 'pacote' ? ' (pedido)' : ''}</span>`;
+}
+
 function linhaItem(it, i) {
     const ex = acharExame(it.exameId);
     const qual = it.tipo === 'qual' || it.tipo === 'texto';
     const unids = it.unidades?.length > 1 ? `<input data-res-i="${i}" data-res-f="unidade" list="res-un-${i}" value="${esc(it.unidade)}" size="9" aria-label="Unidade de ${esc(it.nome)}"><datalist id="res-un-${i}">${it.unidades.map((u) => `<option value="${esc(u)}">`).join('')}</datalist>`
         : `<input data-res-i="${i}" data-res-f="unidade" value="${esc(it.unidade)}" size="9" aria-label="Unidade de ${esc(it.nome)}">`;
     return `<div class="local" style="display:block;padding:6px 0"><div class="linhas" style="align-items:center;gap:8px">
-        <b style="min-width:170px">${esc(it.nome)}${it.tipo === 'livre' ? ' <span class="ajuda" title="Fora do catálogo: entra como exame livre">(livre)</span>' : ''}</b>
+        <div style="min-width:170px"><b>${esc(it.nome)}${it.tipo === 'livre' ? ' <span class="ajuda" title="Fora do catálogo: entra como exame livre">(livre)</span>' : ''}</b>${linhaTuss(it)}</div>
         <input data-res-i="${i}" data-res-f="valorTxt" ${qual ? `list="res-q-${i}"` : 'inputmode="decimal"'} value="${esc(it.valorTxt)}" size="${qual ? (titulacaoDoExame(it.exameId) ? 44 : 18) : 9}" placeholder="${qual ? 'resultado' : 'valor'}" aria-label="Resultado de ${esc(it.nome)}">
         ${qual ? `<datalist id="res-q-${i}">${respostasDoExame(it.exameId).map((s) => `<option value="${esc(s)}">`).join('')}</datalist>` : unids}
         ${it.assumida ? '<span title="O texto não trazia a unidade: usei a mais comum deste exame. Confira." style="font-size:12px;color:#b45309">⚠ unidade sugerida</span>' : ''}
@@ -94,7 +104,9 @@ export function htmlSugestoes(termo) {
     const t = String(termo || '').trim();
     if (!t) return '';
     const achados = buscarExamesResultado(t, 8);
+    const tuss = buscarTussLab(t, 6);
     return `<div class="linhas" style="gap:6px;margin-top:6px">${achados.map((e) => `<button class="btn" data-res-add="${esc(e.id)}">+ ${esc(e.nome)}</button>`).join('')}
+        ${tuss.map((x) => `<button class="btn" data-res-tuss="${esc(x.codigo)}" title="Exame do catálogo TUSS (entra como exame livre, com o código)">+ ${esc(x.nome)} <span class="ajuda">TUSS ${esc(x.codigo)}</span></button>`).join('')}
         <button class="btn" data-res-livre="${esc(t)}">+ "${esc(t)}" como exame livre</button></div>`;
 }
 
