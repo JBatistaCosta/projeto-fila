@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { htmlCaixa, htmlFormRecibo, htmlReciboImpressao, htmlCaixaImpressao } from './CaixaClinicaView.js';
+import { htmlCaixa, htmlFormDespesa, htmlFormRecibo, htmlReciboImpressao, htmlCaixaImpressao } from './CaixaClinicaView.js';
 
 const R = (o) => ({ id: 'a', numero: 1, dia: '2026-12-13', valorCentavos: 15000, forma: 'pix', pacienteNome: 'Ana <b>', descricao: 'Consulta', situacao: 'emitido', ...o });
 
@@ -35,4 +35,14 @@ test('recibo impresso: extenso, CPF, cancelado, sem contato do paciente', () => 
 test('caixa impresso: riscado se cancelado e fora do total', () => {
     const h = htmlCaixaImpressao({ clinicaNome: 'X', rotuloPeriodo: '13/12/2026', recibos: [R({}), R({ id: 'b', numero: 2, situacao: 'cancelado' })] });
     assert.match(h, /1 recibo · total R\$ 150,00/); assert.match(h, /line-through/); assert.match(h, /Cancelados \(fora do total\): 1/);
+});
+
+test('despesas: só o administrador vê; resultado, vazio, cancelada, escapa HTML', () => {
+    const dp = { id: 'd1', dia: '2026-12-10', valorCentavos: 4000, categoria: 'materiais', descricao: 'Luvas <i>', situacao: 'lancada' };
+    const adm = htmlCaixa({ recibos: [R({})], despesas: [dp, { ...dp, id: 'd2', situacao: 'cancelada', motivoCancelamento: 'Duplicada' }], dia: '2026-12-13', souAdmin: true });
+    assert.match(adm, /R\$ 40,00<\/b><span>despesas/); assert.match(adm, /R\$ 110,00<\/b><span>resultado/); assert.ok(adm.includes('Luvas &lt;i&gt;')); assert.match(adm, /CANCELADA/); assert.match(adm, /data-dp-cancelar="d1"/); assert.ok(!adm.includes('data-dp-cancelar="d2"'));
+    const aten = htmlCaixa({ recibos: [R({})], despesas: [dp], dia: '2026-12-13', souAdmin: false });
+    assert.ok(!aten.includes('Despesas') && !aten.includes('dp-novo') && !aten.includes('resultado'));
+    assert.match(htmlCaixa({ recibos: [], despesas: [], souAdmin: true }), /Nenhuma despesa neste período/);
+    assert.match(htmlFormDespesa({ hoje: '2026-12-13' }), /id="dp-valor"/);
 });

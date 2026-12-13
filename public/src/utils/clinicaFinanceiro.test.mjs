@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { parseValor, fmtReais, valorPorExtenso, validarRecibo, montarRecibo, numeroRecibo, fmtCpf, resumoCaixa, recibosDoDia, csvCaixa, notaFiscalValida, FORMAS, ROTULO_FORMA } from './clinicaFinanceiro.js';
+import { parseValor, fmtReais, valorPorExtenso, validarRecibo, montarRecibo, numeroRecibo, fmtCpf, resumoCaixa, recibosDoDia, csvCaixa, notaFiscalValida, validarDespesa, montarDespesa, resumoDespesas, csvDespesas, FORMAS, ROTULO_FORMA } from './clinicaFinanceiro.js';
 
 test('parseValor: formatos comuns e inválidos', () => {
     assert.equal(parseValor('150'), 15000);
@@ -89,4 +89,20 @@ test('CSV do caixa: separador ;, vírgula decimal, aspas e fórmulas neutralizad
     assert.equal(l[1], '000001;12/12/2026;Bia;Retorno;Dinheiro;80,00;Cancelado;;');
     assert.equal(l[2], '000002;13/12/2026;"\'=Ana; ""X""";Consulta;Pix;150,50;Emitido;77;');
     assert.ok(!csv.includes('12345678901'));
+});
+
+test('despesas: validação, documento, resumo e resultado, CSV', () => {
+    const ok = { valor: '1.200,00', categoria: 'aluguel', descricao: 'Aluguel', dia: '2026-12-10' };
+    assert.equal(validarDespesa(ok).ok, true);
+    for (const x of [{ valor: '0' }, { categoria: 'x' }, { descricao: '' }, { dia: '10/12' }]) assert.equal(validarDespesa({ ...ok, ...x }).ok, false);
+    const d = montarDespesa(ok, { uid: 'u', agora: 't' });
+    assert.deepEqual(d, { dia: '2026-12-10', valorCentavos: 120000, categoria: 'aluguel', descricao: 'Aluguel', situacao: 'lancada', criadoPor: 'u', criadoEm: 't' });
+    const lista = [d, { ...d, valorCentavos: 5000, categoria: 'materiais' }, { ...d, valorCentavos: 99999, situacao: 'cancelada' }];
+    const r = resumoDespesas(lista, 200000);
+    assert.equal(r.total, 125000); assert.equal(r.qtd, 2); assert.equal(r.canceladas, 1); assert.equal(r.resultado, 75000);
+    assert.deepEqual(r.porCategoria.map((c) => c.categoria), ['aluguel', 'materiais']);
+    assert.equal(resumoDespesas([], 0).resultado, 0);
+    assert.ok(resumoDespesas([d], 0).resultado < 0);
+    const csv = csvDespesas(lista).replace('\ufeff', '').trim().split('\r\n');
+    assert.equal(csv[0], 'Data;Categoria;Descrição;Valor (R$);Situação'); assert.match(csv[1], /^10\/12\/2026;Aluguel e condomínio;Aluguel;1200,00;Lançada$/); assert.equal(csv.length, 4);
 });

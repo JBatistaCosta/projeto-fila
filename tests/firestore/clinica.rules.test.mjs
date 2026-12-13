@@ -234,3 +234,25 @@ test('caixa: admin e atendente emitem recibo com o contador subindo de 1 em 1; s
     await assertFails(deleteDoc(rec('dono', 'r1')));
     await assertFails(deleteDoc(cont('dono')));
 });
+
+test('despesas: só admin lê e lança; valor/categoria válidos; só cancela com motivo; ninguém apaga', async () => {
+    await seed();
+    const d = { dia: '2026-12-13', valorCentavos: 120000, categoria: 'aluguel', descricao: 'Aluguel', situacao: 'lancada', criadoPor: 'dono' };
+    const ref = (u, id) => doc(as(u), 'clinicas', 'c1', 'despesas', id);
+    await assertSucceeds(setDoc(ref('dono', 'd1'), d));
+    await assertFails(setDoc(ref('rec', 'd2'), { ...d, criadoPor: 'rec' }));
+    await assertFails(setDoc(ref('med', 'd3'), { ...d, criadoPor: 'med' }));
+    await assertFails(setDoc(ref('dono', 'd4'), { ...d, valorCentavos: 0 }));
+    await assertFails(setDoc(ref('dono', 'd5'), { ...d, categoria: 'cheque' }));
+    await assertFails(setDoc(ref('dono', 'd6'), { ...d, extra: 1 }));
+    await assertFails(setDoc(ref('dono', 'd7'), { ...d, criadoPor: 'rec' }));
+    await assertSucceeds(getDoc(ref('dono', 'd1')));
+    await assertFails(getDoc(ref('rec', 'd1')));
+    await assertFails(getDoc(ref('med', 'd1')));
+    await assertFails(updateDoc(ref('dono', 'd1'), { valorCentavos: 1 }));
+    await assertFails(updateDoc(ref('rec', 'd1'), { situacao: 'cancelada', motivoCancelamento: 'Erro', canceladoPor: 'rec' }));
+    await assertFails(updateDoc(ref('dono', 'd1'), { situacao: 'cancelada', motivoCancelamento: 'x', canceladoPor: 'dono' }));
+    await assertSucceeds(updateDoc(ref('dono', 'd1'), { situacao: 'cancelada', motivoCancelamento: 'Lançada em duplicidade', canceladoPor: 'dono' }));
+    await assertFails(updateDoc(ref('dono', 'd1'), { situacao: 'cancelada', motivoCancelamento: 'De novo', canceladoPor: 'dono' }));
+    await assertFails(deleteDoc(ref('dono', 'd1')));
+});
