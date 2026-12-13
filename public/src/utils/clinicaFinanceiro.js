@@ -140,3 +140,44 @@ export function csvCaixa(recibos) {
     ]);
     return '\ufeff' + [cab, ...linhas].map((l) => l.map(celula).join(';')).join('\r\n') + '\r\n';
 }
+
+// ── Despesas (saídas) e resultado do período. Só o administrador lança e vê (valores sensíveis). ──
+export const CATEGORIAS_DESPESA = ['aluguel', 'salarios', 'materiais', 'impostos', 'servicos', 'equipamentos', 'marketing', 'outros'];
+export const ROTULO_CATEGORIA = {
+    aluguel: 'Aluguel e condomínio', salarios: 'Salários e repasses', materiais: 'Materiais e medicamentos', impostos: 'Impostos e taxas', servicos: 'Serviços (contador, limpeza, internet…)',
+    equipamentos: 'Equipamentos e manutenção', marketing: 'Marketing', outros: 'Outras despesas',
+};
+
+/** Confere o formulário da despesa. */
+export function validarDespesa(e = {}) {
+    const erros = {};
+    if (parseValor(e.valor) == null) erros.valor = 'Informe o valor (ex.: 1200 ou 89,90).';
+    if (!CATEGORIAS_DESPESA.includes(e.categoria)) erros.categoria = 'Escolha a categoria.';
+    if (!so(e.descricao)) erros.descricao = 'Descreva a despesa (ex.: Aluguel de dezembro).';
+    else if (so(e.descricao).length > 120) erros.descricao = 'No máximo 120 letras.';
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(so(e.dia))) erros.dia = 'Informe a data.';
+    return { ok: Object.keys(erros).length === 0, erros };
+}
+
+/** Documento da despesa, como o Firestore guarda (só campos aceitos pela regra). */
+export const montarDespesa = (e, { uid, agora } = {}) => ({
+    dia: so(e.dia), valorCentavos: parseValor(e.valor), categoria: e.categoria, descricao: so(e.descricao).slice(0, 120),
+    situacao: 'lancada', criadoPor: uid, criadoEm: agora,
+});
+
+/** Resumo das despesas (canceladas ficam fora do total) e o resultado do período (recebido − despesas). */
+export function resumoDespesas(despesas, recebidoCentavos = 0) {
+    const ok = (despesas || []).filter((d) => d.situacao !== 'cancelada'), canc = (despesas || []).length - ok.length;
+    const total = ok.reduce((t, d) => t + (Number(d.valorCentavos) || 0), 0);
+    const porCategoria = CATEGORIAS_DESPESA.map((c) => { const l = ok.filter((d) => d.categoria === c); return { categoria: c, qtd: l.length, total: l.reduce((t, d) => t + (Number(d.valorCentavos) || 0), 0) }; }).filter((x) => x.qtd);
+    return { total, qtd: ok.length, canceladas: canc, porCategoria, resultado: Math.round(Number(recebidoCentavos) || 0) - total };
+}
+
+/** CSV das despesas (mesmo formato do CSV do caixa). */
+export function csvDespesas(despesas) {
+    const cab = ['Data', 'Categoria', 'Descrição', 'Valor (R$)', 'Situação'];
+    const linhas = [...(despesas || [])].sort((a, b) => String(a.dia).localeCompare(String(b.dia))).map((d) => [
+        diaBR(d.dia), ROTULO_CATEGORIA[d.categoria] || d.categoria, d.descricao, (Math.round(Number(d.valorCentavos) || 0) / 100).toFixed(2).replace('.', ','), d.situacao === 'cancelada' ? 'Cancelada' : 'Lançada',
+    ]);
+    return '\ufeff' + [cab, ...linhas].map((l) => l.map(celula).join(';')).join('\r\n') + '\r\n';
+}
