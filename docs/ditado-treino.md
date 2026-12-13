@@ -22,3 +22,6 @@ Antes das mudanças: 42% (mesclado). Depois: 49%. Em amostra NOVA (seed 2, não 
 - Mandar ao projeto os erros reais do seu microfone (texto da barra + o que disse) para virarem apelidos padrão.
 - Trocar o modelo pequeno por um maior (Vosk `vosk-model-pt-fb-v0.1.1`, ~1,6 GB, pesado demais para o navegador) só com decisão do João.
 - Tudo aqui é "a conferir"; não grava nada no paciente.
+
+## Atalhos padrão (nome por extenso → sigla)
+Em `data/apelidosPadraoVoz.js`: "transaminase oxalacética" → tgo, "transaminase pirúvica" → tgp, "gama glutamil transferase" → ggt, "hormônio tireoestimulante" → tsh, "proteína c reativa" → pcr, "velocidade de hemossedimentação" → vhs etc. Servem principalmente para siglas com G, N, F e W, que o modelo não consegue soletrar. Os apelidos do próprio médico (seção "Apelidos do ditado") continuam valendo primeiro. "A conferir".

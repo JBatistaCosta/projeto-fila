@@ -94,3 +94,15 @@ test('inserirSiglas: sequência de letras do reconhecedor de letras entra no lug
     assert.deepEqual(inserirSiglas(exame, [{ w: 'agá', c: 0.9, s: 0.5, e: 0.8 }, { w: 'bê', c: 0.9, s: 0.8, e: 1.1 }]).map((p) => p.w), ['hemoglobina', 'dois']);
     assert.ok(JSON.parse(gramaticaSiglas())[0].includes('esse'));
 });
+
+test('atalhos padrão: nome por extenso vira a sigla (TGO, GGT… que o modelo não consegue soletrar)', () => {
+    assert.equal(normalizarDitado('transaminase oxalacética vinte e dois'), 'tgo 22');
+    assert.equal(normalizarDitado('gama glutamil transferase dezoito'), 'ggt 18');
+    assert.equal(normalizarDitado('hormônio tireoestimulante dois vírgula cinco'), 'tsh 2,5');
+    assert.equal(normalizarDitado('proteína c reativa zero vírgula quatro'), 'pcr 0,4');
+});
+
+test('GGT também por "gama GT"', () => {
+    assert.equal(normalizarDitado('gama gt dezoito'), 'ggt 18');
+    assert.equal(normalizarDitado('gama gê tê dezoito'), 'ggt 18');
+});
