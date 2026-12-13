@@ -149,7 +149,16 @@ export function htmlImportar(imp, existentes = []) {
     </section>`;
 }
 
-export function htmlFormulario(form, pacNasc = '') {
+/** Apelidos do ditado (como você fala → o que entra na barra): lista paginada e formulário de novo apelido. */
+export function htmlApelidos(lista = [], pagina = 1) {
+    const pg = paginar(lista, pagina, 8);
+    return `<details style="margin:6px 0" ${pagina > 1 ? 'open' : ''}><summary><b>Apelidos do ditado</b> (${lista.length})</summary>
+        <p class="ajuda">Ensine como você fala: o que for dito vira o texto da direita na barra. Ex.: "tireoide" → "tsh t4 livre"; "função renal" → "ureia creatinina". Ficam só neste navegador. Se o microfone ouvir uma sigla sempre do mesmo jeito errado, cadastre o jeito errado como apelido.</p>
+        <div class="linhas" style="gap:6px;align-items:end"><label class="campo">Falo<input id="apl-fala" maxlength="40" placeholder="tireoide" autocomplete="off"></label><label class="campo">Entra na barra<input id="apl-escrito" maxlength="80" placeholder="tsh t4 livre" autocomplete="off"></label><button type="button" class="btn" id="btn-apl-add">Adicionar</button></div>
+        ${pg.itens.length ? `<ul style="margin:6px 0 0 18px;padding:0">${pg.itens.map((a) => `<li><b>${esc(a.exibir || a.fala)}</b> → ${esc(a.escrito)} <button type="button" class="btn" data-apl-del="${esc(a.fala)}" style="padding:0 8px" aria-label="Remover apelido ${esc(a.exibir || a.fala)}">✕</button></li>`).join('')}</ul>${nav('resApl', pg)}` : ''}</details>`;
+}
+
+export function htmlFormulario(form, pacNasc = '', apelidos = [], paginaApl = 1) {
     const grupos = [...new Set(PAINEIS.map((p) => p.grupo))];
     return `<section class="card">
         <div class="linhas"><button class="btn" id="btn-res-voltar">← Voltar</button><h2 style="margin:0">${form.id ? 'Editar coleta' : 'Nova coleta'}</h2></div>
@@ -163,6 +172,7 @@ export function htmlFormulario(form, pacNasc = '') {
             <p class="ajuda">As listas dos painéis são sugestões "a conferir": só dizem quais campos abrir. Exames em branco são descartados ao salvar.</p></details>
         <label class="campo" style="margin-top:12px">Barra de digitação rápida (cole ou digite o texto do laudo; Enter transforma em cartões)<textarea id="res-barra" rows="2" maxlength="6000" placeholder="hb 13,2 ht 40 leuc 9.670 tsh 2,1 pcr 29,5 mg/dl" style="display:block;width:100%;box-sizing:border-box;margin-top:3px;padding:7px 9px;border:1px solid #cbd5e1;border-radius:6px;font-size:13px;font-family:monospace"></textarea></label>
         <div class="linhas" style="gap:8px;align-items:center"><button type="button" class="btn" id="btn-res-ditar" title="Reconhecimento de voz dentro do navegador: o áudio não sai do computador nem é gravado">🎤 Ditar</button><span class="ajuda" id="res-ditado-estado" role="status" aria-live="polite"></span></div>
+        ${htmlApelidos(apelidos, paginaApl)}
         <div id="res-barra-aviso" role="status">${htmlPreviaBarra(form.barra)}</div>
         <label class="campo" style="margin-top:12px">Acrescentar exame (nome ou sigla: TSH, Hb, creatinina…)<input id="res-busca" class="busca" autocomplete="off" placeholder="Digite e aperte Enter ou escolha"></label><div id="res-sug">${htmlSugestoes('')}</div>
         <div id="res-itens" class="res-itens" style="margin-top:8px">${form.itens.length ? form.itens.map(linhaItem).join('') : '<p class="ajuda">Nenhum exame ainda. Use um painel ou a busca acima.</p>'}</div>
@@ -210,7 +220,7 @@ export function htmlAbaResultados(est) {
         ${est.pacienteId && !est.form && !est.importar ? `<div class="linhas"><button class="btn prim" id="btn-res-nova">+ Nova coleta</button><button class="btn" id="btn-res-importar" title="Cola o texto do prontuário e transforma em coletas">Importar texto</button></div>` : ''}</section>`;
     if (!est.pacienteId) return cab;
     if (est.importar) return cab + htmlImportar(est.importar, est.coletas);
-    if (est.form) return cab + htmlFormulario(est.form, est.paciente?.nascimento || '');
+    if (est.form) return cab + htmlFormulario(est.form, est.paciente?.nascimento || '', est.apelidos || [], est.pag?.apl || 1);
     if (est.carregando) return `${cab}<section class="card"><p class="ajuda">Carregando…</p></section>`;
     const tabela = montarTabela(est.coletas, est.paciente || {});
     return `${cab}<section class="card"><h2>Evolução</h2>${htmlTabela(tabela, est.pag || {}, est.paciente?.nascimento || '')}${est.linhaSel ? htmlGrafico(tabela, est.linhaSel, est.paciente || {}) : (tabela.linhas.length ? '<p class="ajuda">Clique no nome de um exame para ver o gráfico.</p>' : '')}${htmlColetas(est.coletas, est.pag?.coletas, est.paciente?.nascimento || '')}${htmlReferencias(est)}</section>`;

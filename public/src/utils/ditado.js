@@ -2,6 +2,7 @@
 // ("hemoglobina 10,8"). Só regras de texto (sem IA, sem rede). O reconhecimento em si fica em ui/DitadoVoz.js.
 // Docs: docs/resultados-laboratoriais-plano.md ("Ditado por voz").
 
+import { aplicarApelidos } from './apelidosVoz.js';
 import { EXAMES_RESULTADO } from '../data/examesResultado.js';
 
 const UNID = { zero: 0, um: 1, uma: 1, dois: 2, duas: 2, tres: 3, três: 3, quatro: 4, cinco: 5, seis: 6, sete: 7, oito: 8, nove: 9 };
@@ -63,8 +64,9 @@ const UNIDADES = [
  * Texto falado → texto da barra. Números por extenso viram dígitos ("dez vírgula oito" → "10,8"; "nove mil seiscentos e setenta" → "9670"),
  * unidades comuns viram a sigla ("miligramas por decilitro" → "mg/dl"). O resto fica como foi dito; o leitor da barra reconhece nomes e siglas.
  */
-export function normalizarDitado(fala) {
+export function normalizarDitado(fala, apelidos = []) {
     let txt = semAcento(String(fala || '').toLowerCase()).replace(/[.,;:!?]/g, ' ').replace(/\s+/g, ' ').trim();
+    if (apelidos.length) txt = aplicarApelidos(txt, apelidos);   // "tireoide" → "tsh t4 livre"
     for (const [de, para] of UNIDADES) txt = txt.replace(new RegExp(`\\b${de}\\b`, 'g'), para);
     const t = juntarLetras(txt.split(' ').filter(Boolean)).map((w) => (w === 'três' ? 'tres' : w));
     const saida = [];
@@ -109,14 +111,15 @@ const PALAVRAS_FIXAS = [
 ];
 
 /** Palavras que o reconhecedor deve procurar: nomes dos exames do catálogo, números, unidades, respostas e comandos (o resto vira "[unk]"). */
-export function vocabularioDitado() {
+export function vocabularioDitado(apelidos = []) {
     const palavras = new Set(PALAVRAS_FIXAS);
+    for (const a of apelidos) for (const w of String(a.exibir || a.fala).toLowerCase().split(/[^a-záàâãéêíóôõúüç0-9]+/)) if (w) palavras.add(w);
     for (const e of EXAMES_RESULTADO) for (const w of e.nome.toLowerCase().split(/[^a-záàâãéêíóôõúüç]+/)) if (w.length >= 3) palavras.add(w);
     return [...palavras];
 }
 
 /** Gramática do Vosk: o vocabulário numa frase só, mais "[unk]" para o que não for dele. */
-export const gramaticaDitado = () => JSON.stringify([vocabularioDitado().join(' '), '[unk]']);
+export const gramaticaDitado = (apelidos = []) => JSON.stringify([vocabularioDitado(apelidos).join(' '), '[unk]']);
 
 // ----- Fala fora do vocabulário (português livre) -----
 // Cada palavra vem como { w, c }: texto e confiança (0 a 1) do reconhecedor. Texto puro conta como confiança 0,5.
