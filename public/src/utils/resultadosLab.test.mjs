@@ -1,9 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { lerNumero, normalizarItem, normalizarColeta, validarColeta, buscarExamesResultado, itensDoPainel, referenciaDoItem, referenciaInterna, classificar, montarTabela, pontosDaLinha, textoColeta, textoReferencia } from './resultadosLab.js';
+import { lerNumero, normalizarItem, normalizarColeta, validarColeta, buscarExamesResultado, itensDoPainel, referenciaDoItem, referenciaInterna, validarReferencias, classificar, montarTabela, pontosDaLinha, textoColeta, textoReferencia } from './resultadosLab.js';
 import { EXAMES_RESULTADO, acharExame } from '../data/examesResultado.js';
 import { PAINEIS } from '../data/paineisLab.js';
 import { REFERENCIAS_INTERNAS } from '../data/referenciasLab.js';
+import { FONTES_REFERENCIA } from '../data/referenciasFontes.js';
 
 test('lerNumero: vírgula, milhar e sinais', () => {
     assert.deepEqual(lerNumero('13,2'), { valor: 13.2, sinal: '' });
@@ -25,8 +26,30 @@ test('catálogo e painéis: ids únicos e painéis só citam exames existentes',
     for (const g of ['Reumatologia', 'Pediatria', 'Cardiologia', 'Endocrinologia', 'Pneumologia', 'Gastroenterologia', 'Obstetrícia']) assert.ok(PAINEIS.some((p) => p.grupo === g), g);
 });
 
-test('referências internas começam vazias (nada inventado)', () => {
-    assert.equal(REFERENCIAS_INTERNAS.length, 0);
+test('referências internas: tabela válida, toda linha com fonte, trecho e status; nenhuma "revisada" sem o João', () => {
+    assert.deepEqual(validarReferencias(REFERENCIAS_INTERNAS, FONTES_REFERENCIA), []);
+    assert.ok(REFERENCIAS_INTERNAS.length > 0);
+    assert.ok(REFERENCIAS_INTERNAS.every((r) => r.status === 'a_conferir'));   // só o João marca "revisado"
+    for (const f of Object.values(FONTES_REFERENCIA)) assert.ok(f.url && f.citacao && f.metodo && f.leitura);
+});
+
+test('validarReferencias acusa fonte ausente, faixa invertida e unidade errada', () => {
+    const ruins = [{ exameId: 'hb', unidade: 'mg/dL', sexo: 'X', min: 5, max: 1, fonteId: 'nada', trecho: '', status: 'ok' }];
+    assert.ok(validarReferencias(ruins, {}).length >= 5);
+});
+
+test('referência interna a conferir só vale com o modo de teste; faixa de idade exige idade conhecida', () => {
+    const it = normalizarItem({ exameId: 'hb', valor: 10, unidade: 'g/dL' });
+    const base = { sexo: 'Feminino', nascimento: '1990-01-01', dataColeta: '2026-12-11' };
+    assert.equal(referenciaDoItem(it, base), null);                                   // a_conferir: desligada
+    const r = referenciaDoItem(it, { ...base, incluirAConferir: true });
+    assert.deepEqual([r.min, r.max, r.fonte, r.aConferir], [11.5, 14.8, 'interna', true]);
+    assert.equal(classificar(it, r), 'abaixo');
+    assert.equal(referenciaDoItem(it, { sexo: 'Feminino', incluirAConferir: true }), null);   // sem nascimento não chuta a faixa
+    const idosa = referenciaDoItem(it, { sexo: 'Feminino', nascimento: '1950-01-01', dataColeta: '2026-12-11', incluirAConferir: true });
+    assert.deepEqual([idosa.min, idosa.max], [11.3, 15.1]);
+    const sem = referenciaDoItem(it, { ...base, nascimento: '2015-01-01', incluirAConferir: true });
+    assert.equal(sem, null);                                                          // menor de 18: a fonte não cobre
 });
 
 test('busca: sigla exata primeiro, sem acento', () => {
@@ -64,7 +87,7 @@ test('itensDoPainel traz a unidade sugerida', () => {
 });
 
 test('referência: laboratório vence a interna; sem referência não alerta', () => {
-    const tabela = [{ exameId: 'hb', unidade: 'g/dL', sexo: 'Feminino', idadeMinAnos: 18, idadeMaxAnos: 120, min: 100, max: 200, fonte: 'teste', trecho: 't', status: 'a_conferir' }];
+    const tabela = [{ exameId: 'hb', unidade: 'g/dL', sexo: 'Feminino', idadeMinAnos: 18, idadeMaxAnos: 120, min: 100, max: 200, fonte: 'teste', trecho: 't', status: 'revisado' }];
     const itLab = normalizarItem({ exameId: 'hb', valor: 10, unidade: 'g/dL', refMin: 12, refMax: 16 });
     const rLab = referenciaDoItem(itLab, { tabela });
     assert.equal(rLab.fonte, 'laboratorio');
