@@ -399,3 +399,11 @@ Escolhido por João entre laudo, procedimento, recibo e lembrete. **Escopo desta
 - **Impressão:** `htmlReciboImpressao` (valor, valor por extenso, quem pagou, forma, data; "não substitui nota fiscal") e `htmlCaixaImpressao` (uso interno, tem nomes). Mesmo `imprimirHtml` da agenda.
 - **A conferir (contador/advogado):** recibo simples como comprovante para o paciente declarar despesa médica; emissão de nota fiscal (NFS-e) pelo município; tratamento de CPF do pagador (LGPD: só quando informado, nunca obrigatório).
 - **Testes:** `node --test public/src/utils/clinicaFinanceiro.test.mjs public/src/ui/CaixaClinicaView.test.mjs public/src/ui/AbasClinicaView.test.mjs`; regras no emulador: `tests/firestore/clinica.rules.test.mjs` (teste "caixa", rodado com o emulador Firestore local e passou). **Publicar:** hosting + regras (`hosting,firestore:rules`); sem Functions novas.
+
+### 31.1 Registro fiscal simples e CSV para o contador (F1, decisão do João em 13/12/2026)
+Plano completo de pagamentos e fiscal: ver "Plano: integração financeira e pagamentos" (arquivo da pasta do projeto `financeiro/plano-integracao-financeira.md`). **Decisão:** pagamento só manual (Pix na chave da clínica e maquininha); sem gateway, sem webhook, sem Function. O sistema **não emite nota fiscal**.
+- `notaFiscal` (opcional, 1 a 30 caracteres: letras, números, `. / - _` e espaço) pode ser informado ao emitir o recibo ou **anotado depois, uma única vez** (botão "+ Nº da nota"; regra: admin/atendente, recibo `emitido`, só esse campo, só se ainda não existe). Recibo continua imutável no resto.
+- Botão "Baixar CSV (contador)" (`csvCaixa` em `utils/clinicaFinanceiro.js`): `;` como separador, vírgula decimal, UTF-8 com BOM, cancelados marcados, texto que começa com `=+-@` ganha `'` (anti-fórmula). **Sem CPF.** Leva nome do paciente: enviar só ao contador, por canal seguro (LGPD).
+- **A conferir com contador:** enquadramento (autônomo/MEI/ME/PJ), obrigatoriedade e prazo da NFS-e nacional (Resolução CGSN 191/2026), onde emitir.
+- Publicar: hosting + regras. Testes: `node --test public/src/utils/clinicaFinanceiro.test.mjs`; regras: teste "caixa" em `tests/firestore/clinica.rules.test.mjs` (emulador).
+

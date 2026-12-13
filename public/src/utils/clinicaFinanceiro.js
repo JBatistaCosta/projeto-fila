@@ -63,6 +63,9 @@ export function valorPorExtenso(centavos) {
     return p.join(' e ');
 }
 
+/** Nº da nota fiscal (registro fiscal simples; o sistema NÃO emite nota): 1 a 30 letras, números, . / - _ ou espaço. */
+export const notaFiscalValida = (t) => /^[\p{L}\p{N}.\/\-_ ]{1,30}$/u.test(so(t));
+
 /** Confere o que a pessoa preencheu. Devolve { ok, erros: {campo: mensagem} }. */
 export function validarRecibo(e = {}) {
     const erros = {};
@@ -72,6 +75,7 @@ export function validarRecibo(e = {}) {
     if (!so(e.descricao)) erros.descricao = 'Descreva o que foi pago (ex.: Consulta médica).';
     else if (so(e.descricao).length > 120) erros.descricao = 'No máximo 120 letras.';
     if (so(e.pagadorNome).length > 120) erros.pagadorNome = 'No máximo 120 letras.';
+    if (so(e.notaFiscal) && !notaFiscalValida(e.notaFiscal)) erros.notaFiscal = 'Nota fiscal: use letras, números, ponto, barra ou traço (até 30).';
     const cpf = so(e.pagadorCpf).replace(/\D/g, '');
     if (cpf && cpf.length !== 11) erros.pagadorCpf = 'O CPF tem 11 números.';
     return { ok: Object.keys(erros).length === 0, erros };
@@ -84,7 +88,7 @@ export function montarRecibo(e, { numero, uid, dia, agora } = {}) {
         pacienteId: so(e.pacienteId).slice(0, 60), pacienteNome: so(e.pacienteNome).slice(0, 120),
         descricao: so(e.descricao).slice(0, 120), situacao: 'emitido', criadoPor: uid, criadoEm: agora,
     };
-    const opc = { pagadorNome: so(e.pagadorNome).slice(0, 120), pagadorCpf: so(e.pagadorCpf).replace(/\D/g, '').slice(0, 11), agendamentoId: so(e.agendamentoId).slice(0, 60), profissionalUid: so(e.profissionalUid).slice(0, 60), profissionalNome: so(e.profissionalNome).slice(0, 120) };
+    const opc = { pagadorNome: so(e.pagadorNome).slice(0, 120), pagadorCpf: so(e.pagadorCpf).replace(/\D/g, '').slice(0, 11), agendamentoId: so(e.agendamentoId).slice(0, 60), notaFiscal: notaFiscalValida(e.notaFiscal) ? so(e.notaFiscal) : '', profissionalUid: so(e.profissionalUid).slice(0, 60), profissionalNome: so(e.profissionalNome).slice(0, 120) };
     Object.entries(opc).forEach(([k, v]) => { if (v) d[k] = v; });
     return d;
 }
@@ -117,3 +121,22 @@ export function resumoCaixa(recibos) {
 
 /** Dia ISO "2026-12-13" → "13/12/2026". */
 export const diaBR = (iso) => { const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(so(iso)); return m ? `${m[3]}/${m[2]}/${m[1]}` : so(iso); };
+
+// ── Exportação para o contador (CSV) ──
+const celula = (v) => {
+    let t = String(v == null ? '' : v);
+    if (/^[=+\-@\t\r]/.test(t)) t = "'" + t;                 // evita fórmula ao abrir na planilha
+    return /[;"\n\r]/.test(t) ? '"' + t.replace(/"/g, '""') + '"' : t;
+};
+/**
+ * CSV do período (separador `;`, vírgula decimal, abre direto no Excel/Planilhas em português). Inclui cancelados, marcados na coluna
+ * "Situação". Não leva CPF nem dado clínico; leva o nome do paciente (uso interno/contador: LGPD, enviar com cuidado).
+ */
+export function csvCaixa(recibos) {
+    const cab = ['Número', 'Data', 'Paciente', 'Referente a', 'Forma', 'Valor (R$)', 'Situação', 'Nota fiscal', 'Profissional'];
+    const linhas = [...(recibos || [])].sort((a, b) => (a.numero || 0) - (b.numero || 0)).map((r) => [
+        numeroRecibo(r.numero), diaBR(r.dia), r.pacienteNome, r.descricao, ROTULO_FORMA[r.forma] || r.forma,
+        (Math.round(Number(r.valorCentavos) || 0) / 100).toFixed(2).replace('.', ','), r.situacao === 'cancelado' ? 'Cancelado' : 'Emitido', r.notaFiscal || '', r.profissionalNome || '',
+    ]);
+    return '\ufeff' + [cab, ...linhas].map((l) => l.map(celula).join(';')).join('\r\n') + '\r\n';
+}

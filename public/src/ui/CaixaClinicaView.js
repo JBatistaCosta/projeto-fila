@@ -33,9 +33,9 @@ export function htmlCaixa({ recibos = [], modo = 'dia', dia = '', de = '', ate =
         const canc = x.situacao === 'cancelado';
         return `<div class="cx-item ${canc ? 'cx-cancelado' : ''}">
             <div class="cx-num">Nº ${esc(numeroRecibo(x.numero))}<small>${esc(diaBR(x.dia))}</small></div>
-            <div class="cx-meio"><b>${esc(x.pacienteNome)}</b><span>${esc(x.descricao)}${x.pagadorNome ? ` · pago por ${esc(x.pagadorNome)}` : ''}</span><small>${esc(ROTULO_FORMA[x.forma] || x.forma)}${x.profissionalNome ? ` · ${esc(x.profissionalNome)}` : ''}${canc ? ` · <b class="cx-tag">CANCELADO</b>${x.motivoCancelamento ? ' (' + esc(x.motivoCancelamento) + ')' : ''}` : ''}</small></div>
+            <div class="cx-meio"><b>${esc(x.pacienteNome)}</b><span>${esc(x.descricao)}${x.pagadorNome ? ` · pago por ${esc(x.pagadorNome)}` : ''}</span><small>${esc(ROTULO_FORMA[x.forma] || x.forma)}${x.profissionalNome ? ` · ${esc(x.profissionalNome)}` : ''}${x.notaFiscal ? ` · NF ${esc(x.notaFiscal)}` : ''}${canc ? ` · <b class="cx-tag">CANCELADO</b>${x.motivoCancelamento ? ' (' + esc(x.motivoCancelamento) + ')' : ''}` : ''}</small></div>
             <div class="cx-valor">${esc(fmtReais(x.valorCentavos))}</div>
-            <div class="cx-acoes"><button type="button" class="btn" data-cx-imprimir="${esc(x.id)}">🖨 Imprimir</button>${souAdmin && !canc ? `<button type="button" class="btn perigo" data-cx-cancelar="${esc(x.id)}">Cancelar</button>` : ''}</div></div>`;
+            <div class="cx-acoes"><button type="button" class="btn" data-cx-imprimir="${esc(x.id)}">🖨 Imprimir</button>${!canc && !x.notaFiscal ? `<button type="button" class="btn" data-cx-nota="${esc(x.id)}">+ Nº da nota</button>` : ''}${souAdmin && !canc ? `<button type="button" class="btn perigo" data-cx-cancelar="${esc(x.id)}">Cancelar</button>` : ''}</div></div>`;
     }).join('');
     const paginas = pg.paginas > 1 ? `<div class="linhas"><button class="btn" data-cx-pag="${pg.pagina - 1}" ${pg.pagina <= 1 ? 'disabled' : ''}>‹ Anterior</button><span class="ajuda">${pg.de}–${pg.ate} de ${pg.total}</span><button class="btn" data-cx-pag="${pg.pagina + 1}" ${pg.pagina >= pg.paginas ? 'disabled' : ''}>Próxima ›</button></div>` : '';
     return `<div class="card">${topo}
@@ -47,8 +47,8 @@ export function htmlCaixa({ recibos = [], modo = 'dia', dia = '', de = '', ate =
         </div>
         ${formas}${profs}
         <h3 class="ag-sub">Recibos</h3>
-        ${recibos.length ? `<div class="cx-lista">${linhas}</div>${paginas}<div class="linhas"><button type="button" class="btn" id="cx-imprimir-caixa">🖨 Imprimir o caixa</button></div>` : '<p class="ag-vazio">Nenhum recibo neste período. Use "+ Emitir recibo" quando o paciente pagar.</p>'}
-        <p class="ajuda" style="margin-top:12px">Recibo não é nota fiscal. Um recibo emitido nunca é apagado nem alterado: se houve erro, o administrador cancela (fica registrado) e você emite outro.</p></div>`;
+        ${recibos.length ? `<div class="cx-lista">${linhas}</div>${paginas}<div class="linhas"><button type="button" class="btn" id="cx-imprimir-caixa">🖨 Imprimir o caixa</button><button type="button" class="btn" id="cx-csv">⬇ Baixar CSV (contador)</button></div>` : '<p class="ag-vazio">Nenhum recibo neste período. Use "+ Emitir recibo" quando o paciente pagar.</p>'}
+        <p class="ajuda" style="margin-top:12px">Recibo não é nota fiscal e o sistema não emite nota: emita no portal da prefeitura/Emissor Nacional (com o contador) e anote aqui o número. Um recibo emitido nunca é apagado nem alterado: se houve erro, o administrador cancela (fica registrado) e você emite outro.</p></div>`;
 }
 
 /** Formulário do recibo (dentro do SweetAlert2). `inicial` = { pacienteId, pacienteNome, profissionalUid, agendamentoId, descricao }. */
@@ -67,6 +67,7 @@ export function htmlFormRecibo({ profissionais = [], inicial = {} } = {}) {
             <label class="eq-campo">Forma de pagamento<select id="cx-forma">${FORMAS.map(forma).join('')}</select></label>
             <label class="eq-campo">Referente a<input id="cx-desc" list="cx-desc-lista" maxlength="120" value="${esc(inicial.descricao || '')}" placeholder="Consulta médica" autocomplete="off"><datalist id="cx-desc-lista">${DESCRICOES_SUGERIDAS.map((d) => `<option value="${esc(d)}">`).join('')}</datalist><small>Descreva só o serviço. Não escreva diagnóstico nem dado de saúde.</small></label>
             <label class="eq-campo">Profissional <small>(opcional)</small><select id="cx-prof"><option value="">Não informar</option>${profissionais.map((m) => `<option value="${esc(m.uid)}" data-nome="${esc(m.nome || m.email || '')}" ${m.uid === inicial.profissionalUid ? 'selected' : ''}>${esc(m.nome || m.email || m.uid)}</option>`).join('')}</select></label>
+            <label class="eq-campo">Nº da nota fiscal <small>(opcional; pode anotar depois)</small><input id="cx-nota" maxlength="30" autocomplete="off"></label>
         </section>
         <section><h3>Quem pagou <small>(opcional, se não for o paciente)</small></h3>
             <label class="eq-campo">Nome<input id="cx-pagador" maxlength="120" autocomplete="off"></label>
@@ -102,7 +103,7 @@ export function htmlCaixaImpressao({ clinicaNome = '', recibos = [], rotuloPerio
     return `<!DOCTYPE html><html lang="pt-BR"><head><meta charset="utf-8"><title>Caixa ${esc(rotuloPeriodo)}</title><style>${CSS}</style></head><body>
         <h1>${esc(clinicaNome || 'Clínica')}</h1><p class="sub">Caixa · ${esc(rotuloPeriodo)} · ${r.qtd} recibo${r.qtd === 1 ? '' : 's'} · total ${esc(fmtReais(r.total))}</p>
         ${r.porForma.length ? `<table><thead><tr><th>Forma</th><th class="n">Recibos</th><th class="n">Total</th></tr></thead><tbody>${r.porForma.map((f) => `<tr><td>${esc(ROTULO_FORMA[f.forma])}</td><td class="n">${f.qtd}</td><td class="n">${esc(fmtReais(f.total))}</td></tr>`).join('')}<tr><td><b>Total</b></td><td class="n"><b>${r.qtd}</b></td><td class="n"><b>${esc(fmtReais(r.total))}</b></td></tr></tbody></table>` : '<p>Sem recibos no período.</p>'}
-        ${ord.length ? `<table><thead><tr><th>Nº</th><th>Data</th><th>Paciente</th><th>Referente a</th><th>Forma</th><th class="n">Valor</th></tr></thead><tbody>${ord.map((x) => `<tr${x.situacao === 'cancelado' ? ' style="text-decoration:line-through;color:#94a3b8"' : ''}><td>${esc(numeroRecibo(x.numero))}</td><td>${esc(diaBR(x.dia))}</td><td>${esc(x.pacienteNome)}</td><td>${esc(x.descricao)}</td><td>${esc(ROTULO_FORMA[x.forma] || x.forma)}</td><td class="n">${esc(fmtReais(x.valorCentavos))}</td></tr>`).join('')}</tbody></table>` : ''}
+        ${ord.length ? `<table><thead><tr><th>Nº</th><th>Data</th><th>Paciente</th><th>Referente a</th><th>Forma</th><th>NF</th><th class="n">Valor</th></tr></thead><tbody>${ord.map((x) => `<tr${x.situacao === 'cancelado' ? ' style="text-decoration:line-through;color:#94a3b8"' : ''}><td>${esc(numeroRecibo(x.numero))}</td><td>${esc(diaBR(x.dia))}</td><td>${esc(x.pacienteNome)}</td><td>${esc(x.descricao)}</td><td>${esc(ROTULO_FORMA[x.forma] || x.forma)}</td><td>${esc(x.notaFiscal || '')}</td><td class="n">${esc(fmtReais(x.valorCentavos))}</td></tr>`).join('')}</tbody></table>` : ''}
         ${r.cancelados.qtd ? `<p>Cancelados (fora do total): ${r.cancelados.qtd} recibo${r.cancelados.qtd === 1 ? '' : 's'}, ${esc(fmtReais(r.cancelados.total))}.</p>` : ''}
         <p class="rodape">Emitido${emitidoPor ? ' por ' + esc(emitidoPor) : ''}. Documento de uso interno: contém nomes de pacientes, guarde com cuidado.</p></body></html>`;
 }
