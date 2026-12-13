@@ -126,6 +126,9 @@ O catálogo de Resultados tem 136 exames escolhidos à mão; o TUSS de laborató
 - Siglas faladas letra a letra ("pê cê erre") viram sigla quando o reconhecedor entende os nomes das letras; "tê quatro" vira t4.
 - Teste com voz **sintética** (Piper pt-BR, só como ferramenta de teste, nada dele fica no repositório): "creatinina um vírgula vinte e cinco miligramas por decilitro" → `creatinina 1,25 mg/dl`; "leucócitos nove mil seiscentos e setenta" → `leucocitos 9670`; "glicose cento e dez potássio quatro vírgula dois" → `glicose 110 potassio 4,2`. Falhas conhecidas: siglas por letra (o modelo pequeno ouve mal "agá", "ésse", "pê") e "treze" (ouvido como "três e"). Fala humana real ainda não foi medida.
 
+### Ditado: treino com fala sintética, siglas e apelidos padrão (3ª versão)
+- Terceiro reconhecedor só com letras/dígitos (`inserirSiglas`), números com "i"/"em" no lugar do "e", `ajustarSigla`, apelidos padrão (`data/apelidosPadraoVoz.js`) e a ferramenta de treino em `scripts/ditado-treino/`. Tudo em docs/ditado-treino.md.
+
 ### Apelidos do ditado (como eu falo → o que entra na barra)
 - Seção "Apelidos do ditado" no formulário de coleta, abaixo do botão 🎤 (`htmlApelidos` em `ui/ResultadosView.js`, `utils/apelidosVoz.js`). Cada apelido é "falo" → "entra na barra" (ex.: "tireoide" → "tsh t4 livre"; o jeito errado que o microfone sempre ouve, como "a gata", pode virar "hb").
 - Ficam só no navegador (localStorage `res_apelidos_voz`, até 200, sem dado de paciente). `normalizarDitado(fala, apelidos)` aplica o apelido antes de números, siglas e unidades; a frase mais longa vale primeiro, palavra inteira. As palavras faladas entram também na gramática do reconhecedor restrito (`gramaticaDitado(apelidos)`), para o modelo procurá-las.
