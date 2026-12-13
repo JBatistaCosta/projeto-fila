@@ -2,9 +2,9 @@
 
 Gerado por `scripts/gerar-cobertura-referencias.mjs` (não editar à mão). Método e fontes: docs/resultados-referencias-internas.md.
 
-- Exames no catálogo: **136** (numéricos: 105; qualitativos/texto: 31).
+- Exames no catálogo: **144** (numéricos: 113; qualitativos/texto: 31).
 - Com linha na tabela interna: **15** (57 linhas, todas "a conferir").
-- Ligados ao TUSS: **128** (os demais não têm item equivalente). A busca da aba Resultados acha qualquer um dos 1.558 itens de laboratório do TUSS.
+- Ligados ao TUSS: **136** (os demais não têm item equivalente). A busca da aba Resultados acha qualquer um dos 1.558 itens de laboratório do TUSS.
 - Pediátricos: **nenhum** (ver motivo abaixo).
 
 | Grupo | Exame (unidade) | TUSS | Situação |
@@ -23,6 +23,14 @@ Gerado por `scripts/gerar-cobertura-referencias.mjs` (não editar à mão). Mét
 | Hemograma | Basófilos (%) | 40304361 (pedido) | **Na tabela**: 4 linha(s), fonte(s) rosenfeld-2019, status a_conferir. Só adultos (18+). Pediatria: nenhuma tabela aberta lida (CALIPER é por analisador e o banco é interativo; nenhum estudo brasileiro aberto encontrado). Falta também o campo de idade em meses/dias. |
 | Hemograma | Linfócitos (%) | 40304361 (pedido) | **Na tabela**: 4 linha(s), fonte(s) rosenfeld-2019, status a_conferir. Só adultos (18+). Pediatria: nenhuma tabela aberta lida (CALIPER é por analisador e o banco é interativo; nenhum estudo brasileiro aberto encontrado). Falta também o campo de idade em meses/dias. |
 | Hemograma | Monócitos (%) | 40304361 (pedido) | **Na tabela**: 4 linha(s), fonte(s) rosenfeld-2019, status a_conferir. Só adultos (18+). Pediatria: nenhuma tabela aberta lida (CALIPER é por analisador e o banco é interativo; nenhum estudo brasileiro aberto encontrado). Falta também o campo de idade em meses/dias. |
+| Hemograma | Neutrófilos totais (%) | 40304361 (pedido) | Sem fonte aberta lida ainda. |
+| Hemograma | Blastos (%) | 40304361 (pedido) | Sem fonte aberta lida ainda. |
+| Hemograma | Promielócitos (%) | 40304361 (pedido) | Sem fonte aberta lida ainda. |
+| Hemograma | Mielócitos (%) | 40304361 (pedido) | Sem fonte aberta lida ainda. |
+| Hemograma | Metamielócitos (%) | 40304361 (pedido) | Sem fonte aberta lida ainda. |
+| Hemograma | Linfócitos atípicos (%) | 40304361 (pedido) | Sem fonte aberta lida ainda. |
+| Hemograma | Células atípicas (%) | 40304361 (pedido) | Sem fonte aberta lida ainda. |
+| Hemograma | Plasmócitos (%) | 40304361 (pedido) | Sem fonte aberta lida ainda. |
 | Hemograma | Plaquetas (/mm³) | 40304361 (pedido) | **Na tabela**: 4 linha(s), fonte(s) rosenfeld-2019, status a_conferir. Só adultos (18+). Pediatria: nenhuma tabela aberta lida (CALIPER é por analisador e o banco é interativo; nenhum estudo brasileiro aberto encontrado). Falta também o campo de idade em meses/dias. |
 | Hemograma | Reticulócitos (%) | 40304558 | Sem fonte aberta lida ainda. A fonte PNS não traz este item (bastões, segmentados e neutrófilos totais, reticulócitos, VHS). |
 | Hemograma | VHS (mm/h) | 40304370 | Sem fonte aberta lida ainda. A fonte PNS não traz este item (bastões, segmentados e neutrófilos totais, reticulócitos, VHS). |

@@ -17,7 +17,7 @@ import { LabExamModal } from './ui/LabExamModal.js';
 import {
     carregarProfissional, salvarProfissional, carregarLocalAtivo, salvarLocalAtivo, listarLocais, salvarLocal, excluirLocal,
     listarPacientes, carregarPaciente, buscarCandidatosPacientes, garantirIndicePacientes, salvarPaciente, excluirPaciente, registrarReceita, listarReceitasDoPaciente, listarReceitasRecentes,
-    enviarImagemLocal, apagarImagem, registrarAtestado, listarAtestadosDoPaciente, listarAtestadosRecentes, registrarDocumento, listarDocumentosRecentes,
+    enviarImagemLocal, apagarImagem, registrarAtestado, listarAtestadosDoPaciente, listarAtestadosRecentes, registrarDocumento, listarDocumentosRecentes, listarModelosDocumento, salvarModeloDocumento, excluirModeloDocumento,
     listarColetas, salvarColeta, excluirColeta, registrarExame, listarExamesDoPaciente, listarExamesRecentes, idsPacientesComHistorico, registrarEnvioDocumento, listarEnviosDoPaciente, listarEnviosRecentes, marcarEnvioRevogado,
 } from './services/medicoSoloService.js';
 import { validarLocal, validarProfissional, localParaConfig, escolherLocal, normalizarLocal, dadosParaReceita } from './utils/locaisMedico.js';
@@ -34,7 +34,8 @@ import { ligarMascara } from './ui/MascaraCampo.js';
 import { mascaraCep } from './utils/enderecoMedico.js';
 import { paginar } from './utils/paginacao.js';
 import { acharTipo, valoresPadrao, normalizarValores, validarValores, htmlDocumento, textoDocumento, registroDocumento } from './utils/documentosPersonalizados.js';
-import { htmlListaTipos, htmlFormulario } from './ui/DocumentosView.js';
+import { htmlListaTipos, htmlFormulario, htmlLinhasModelos, htmlEditorModelo, htmlFormularioModelo } from './ui/DocumentosView.js';
+import { normalizarModelo, validarModelo, valoresIniciais, normalizarValoresModelo, htmlModelo, textoModelo, registroModelo, duplicarModelo, idDeRotulo } from './utils/modelosDocumento.js';
 import { CertificateView } from './ui/CertificateView.js';
 import { idadeParaTexto } from './utils/idade.js';
 import { normalizarMedida, registrarMedida, removerMedida, imc } from './utils/medidasPaciente.js';
@@ -44,6 +45,8 @@ import { comporResposta } from './data/respostasResultado.js';
 import { buscarTussLab, nomeTuss } from './data/examesResultadoTuss.js';
 import { htmlAbaResultados, htmlSugestoes } from './ui/ResultadosView.js';
 import { ligarDitado, pararDitado } from './ui/DitadoVoz.js';
+import { pdfParaTexto } from './utils/pdfTexto.js';
+import { prepararTextoLaudo, textoDaPaginaComEspacos, mesmoPaciente } from './utils/resultadosPdf.js';
 import { carregarApelidos, salvarApelidos, validarApelidos, semAcentoVoz } from './utils/apelidosVoz.js';
 import { textoColeta, validarColeta, buscarExamesResultado, textoIdadeCompleta } from './utils/resultadosLab.js';
 import { formVazio, formDeColeta, adicionarItem, adicionarPainel, removerItem, coletaDoForm, aplicarTextoNoForm, itemDeLeitura } from './utils/resultadosForm.js';
@@ -70,8 +73,8 @@ const imgForm = () => ({ esquerda: { file: null, remover: false }, direita: { fi
 const LIMITE_HISTORICO = 500;   // receitas carregadas por vez; a tela mostra 10 por página
 const app = {
     user: null, profissional: {}, locais: [], localId: '', editandoId: null,
-    aba: 'receita', imgForm: imgForm(), pacientes: [], busca: '', buscaAplicada: '', revelar: false, verArquivados: false, dup: null, resultados: null, buscando: false, pacienteSel: null, ucEditando: null, historico: [], recentes: [], pag: { pacientes: 1, recentes: 1, historico: 1, atestados: 1, atestadosPac: 1, docs: 1, exames: 1, examesPac: 1, envios: 1, enviosPac: 1, medidas: 1, clinicos: 1, resCol: 1, resLin: 1, resColetas: 1, resRef: 1, resApl: 1, calc: 1, locais: 1, uc: 1, dup: 1 },
-    docs: [], doc: null,
+    aba: 'receita', imgForm: imgForm(), pacientes: [], busca: '', buscaAplicada: '', revelar: false, verArquivados: false, dup: null, resultados: null, buscando: false, pacienteSel: null, ucEditando: null, historico: [], recentes: [], pag: { pacientes: 1, recentes: 1, historico: 1, atestados: 1, atestadosPac: 1, docs: 1, modelosDoc: 1, exames: 1, examesPac: 1, envios: 1, enviosPac: 1, medidas: 1, clinicos: 1, resCol: 1, resLin: 1, resColetas: 1, resRef: 1, resApl: 1, calc: 1, locais: 1, uc: 1, dup: 1 },
+    docs: [], doc: null, modelosDoc: [], edModelo: null, errosModelo: [],
     res: resVazio(),   // aba Resultados: só na memória; fecha por inatividade e ao trocar de aba
     atestados: [], atestadosPac: [], exames: [], examesPac: [], enviosPac: [], envios: [], envStatus: {}, envFiltro: 'todos', envBusca: '', envCarregando: false,
     calc: estadoCalcInicial(),   // aba Calculadoras: só na memória, nada é gravado
@@ -265,14 +268,98 @@ function htmlHistoricoDocumentos(lista, chave) {
 
 /** Aba Documentos: lista de documentos personalizados (curva glicêmica, curva pressórica...) ou o formulário aberto. */
 function htmlAbaDocumentos() {
+    if (app.edModelo) return htmlEditorModelo(app.edModelo, app.errosModelo);
+    if (app.doc?.modelo) return htmlFormularioModelo(app.doc.modelo, app.doc.valores, { paciente: app.doc.nome, pronto: prontoParaReceita() });
     if (app.doc) return htmlFormulario(app.doc.tipoId, app.doc.valores, { paciente: app.doc.nome, pronto: prontoParaReceita() });
     return `<section class="card">
         <h2>Documentos</h2>
         <p class="ajuda">Formulários personalizados que viram uma folha impressa, com o cabeçalho do seu local de atendimento. Escolha um e preencha. Sem unidade não há QR de verificação: a folha sai para assinatura manuscrita.</p>
         ${htmlListaTipos()}
+        <div class="linhas" style="margin-top:18px"><h2 style="margin:0">Meus modelos</h2><button class="btn prim" id="btn-modelo-novo">+ Novo modelo</button></div>
+        <p class="ajuda">Crie seus próprios documentos e formulários: escreva o texto, defina os campos (texto, data, número, sim/não, lista) e use quando precisar.</p>
+        ${htmlLinhasModelos(paginar(app.modelosDoc, app.pag.modelosDoc).itens, prontoParaReceita())}
+        ${navPaginas('modelosDoc', paginar(app.modelosDoc, app.pag.modelosDoc))}
         <h2 style="margin-top:18px">Últimos documentos</h2>
         ${htmlHistoricoDocumentos(app.docs, 'docs')}
     </section>`;
+}
+
+const modeloVazio = () => ({ id: null, modelo: { nome: '', titulo: '', campos: [], corpo: '' } });
+
+/** Lê o editor de modelo da tela para `app.edModelo` (antes de redesenhar ou salvar). */
+function lerEditorModelo() {
+    const ed = app.edModelo;
+    if (!ed || !el('mod-nome')) return;
+    ed.modelo.nome = el('mod-nome').value; ed.modelo.titulo = el('mod-titulo').value; ed.modelo.corpo = el('mod-corpo').value;
+    ed.modelo.campos = [...document.querySelectorAll('[data-mod-campo]')].map((linha, i) => {
+        const antigo = ed.modelo.campos[i] || {};
+        const rotulo = linha.querySelector('[data-mod-rotulo]').value;
+        const tipo = linha.querySelector('[data-mod-tipo]').value;
+        const op = linha.querySelector('[data-mod-opcoes]');
+        // o nome interno {{campo}} fica fixo depois que o campo existe (renomear o rótulo não quebra o texto); campo novo gera do rótulo ao salvar
+        return { id: antigo.id || '', rotulo, tipo, opcoes: op ? op.value : (antigo.opcoes || '') };
+    });
+}
+
+function ligarModelosDocumento() {
+    el('btn-modelo-novo')?.addEventListener('click', () => { app.edModelo = modeloVazio(); app.errosModelo = []; desenhar(); });
+    const achar = (id) => app.modelosDoc.find(m => m.id === id);
+    document.querySelectorAll('[data-modelo-usar]').forEach(b => b.addEventListener('click', () => {
+        const m = achar(b.dataset.modeloUsar);
+        if (m) { app.doc = { modelo: normalizarModelo(m), valores: valoresIniciais(m), nome: '' }; desenhar(); }
+    }));
+    document.querySelectorAll('[data-modelo-editar]').forEach(b => b.addEventListener('click', () => {
+        const m = achar(b.dataset.modeloEditar);
+        if (m) { app.edModelo = { id: m.id, modelo: normalizarModelo(m) }; app.errosModelo = []; desenhar(); }
+    }));
+    document.querySelectorAll('[data-modelo-duplicar]').forEach(b => b.addEventListener('click', async () => {
+        const m = achar(b.dataset.modeloDuplicar);
+        if (!m) return;
+        try { const id = await salvarModeloDocumento(app.user.uid, duplicarModelo(m)); app.modelosDoc = await listarModelosDocumento(app.user.uid); Toast.success('Modelo duplicado.'); void id; desenhar(); }
+        catch (e) { console.warn(e); Toast.error('Não foi possível duplicar o modelo.'); }
+    }));
+    document.querySelectorAll('[data-modelo-excluir]').forEach(b => b.addEventListener('click', async () => {
+        const m = achar(b.dataset.modeloExcluir);
+        if (!m || !(await perguntar('Excluir modelo?', `Excluir o modelo "${m.nome}"? Os documentos já emitidos continuam no histórico.`, { confirmar: 'Excluir', perigo: true }))) return;
+        try { await excluirModeloDocumento(app.user.uid, m.id); app.modelosDoc = app.modelosDoc.filter(x => x.id !== m.id); Toast.success('Modelo excluído.'); desenhar(); }
+        catch (e) { console.warn(e); Toast.error('Não foi possível excluir o modelo.'); }
+    }));
+    if (!app.edModelo) return;
+    const ed = app.edModelo;
+    el('btn-mod-voltar')?.addEventListener('click', () => { app.edModelo = null; desenhar(); });
+    el('btn-mod-add')?.addEventListener('click', () => { lerEditorModelo(); ed.modelo.campos.push({ id: '', rotulo: '', tipo: 'texto', opcoes: '' }); desenhar(); });
+    document.querySelectorAll('[data-mod-remover]').forEach(b => b.addEventListener('click', () => { lerEditorModelo(); ed.modelo.campos.splice(Number(b.dataset.modRemover), 1); desenhar(); }));
+    document.querySelectorAll('[data-mod-tipo]').forEach(s => s.addEventListener('change', () => { lerEditorModelo(); desenhar(); }));
+    const inserir = (texto) => {
+        const t = el('mod-corpo'); const a = t.selectionStart ?? t.value.length; const z = t.selectionEnd ?? a;
+        t.value = t.value.slice(0, a) + texto + t.value.slice(z); t.focus(); t.selectionStart = t.selectionEnd = a + texto.length;
+    };
+    document.querySelectorAll('[data-mod-inserir]').forEach(b => b.addEventListener('click', () => {
+        lerEditorModelo();
+        const c = ed.modelo.campos[Number(b.dataset.modInserir)];
+        const id = c.id || idDeRotulo(c.rotulo);
+        if (!id) { Toast.error('Dê um nome ao campo primeiro.'); return; }
+        c.id = id;   // fixa o nome interno: renomear o campo depois não quebra o {{campo}} já escrito
+        inserir(`{{${id}}}`);
+    }));
+    el('mod-var')?.addEventListener('change', (ev) => { if (ev.target.value) { inserir(`@{${ev.target.value}}`); ev.target.value = ''; } });
+    el('btn-mod-previa')?.addEventListener('click', () => {
+        lerEditorModelo();
+        const m = normalizarModelo(ed.modelo);
+        el('mod-previa').innerHTML = `<div class="hist" style="margin-top:8px"><b>${esc(m.titulo)}</b>${htmlModelo(m, {}, { nome: 'NOME DO PACIENTE' })}</div>`;
+    });
+    el('btn-mod-salvar')?.addEventListener('click', async () => {
+        lerEditorModelo();
+        const m = normalizarModelo(ed.modelo);   // ids dos campos novos nascem do nome
+        const erros = validarModelo(m);
+        if (erros.length) { app.errosModelo = erros; ed.modelo = { ...m, campos: m.campos }; desenhar(); return; }
+        try {
+            const id = await salvarModeloDocumento(app.user.uid, m, ed.id);
+            app.modelosDoc = await listarModelosDocumento(app.user.uid);
+            app.edModelo = null; app.errosModelo = [];
+            Toast.success('Modelo salvo.'); void id; desenhar();
+        } catch (e) { console.warn(e); Toast.error('Não foi possível salvar o modelo.'); }
+    });
 }
 
 /** Folha do documento aberto (HTML pronto para a janela de impressão) ou `null` com aviso. */
@@ -280,24 +367,30 @@ async function folhaDoDocumento() {
     const d = app.doc;
     const nome = (el('doc-paciente')?.value || '').trim();
     if (!nome) { el('doc-paciente')?.focus(); Toast.error('Informe o nome do paciente.'); return null; }
-    const erros = validarValores(d.tipoId, d.valores);
+    const dataRuim = primeiraDataInvalida(document);
+    if (dataRuim) { Toast.error(dataRuim); return null; }
+    const erros = d.modelo ? [] : validarValores(d.tipoId, d.valores);
     if (erros.length) { Toast.error(erros[0]); return null; }
     if (!prepararEmitente()) { Toast.error('Preencha seus dados profissionais e cadastre um local de atendimento.'); return null; }
     const c = await acharCadastrado(nome);
     const nomeImpresso = nomeParaImpressao(nome, modoNomeImpressao(app.profissional));
     const idade = c?.birthdate ? idadeParaTexto(c.birthdate) : '';
-    const t = acharTipo(d.tipoId);
-    const html = CertificateView.getPrintHTML({
-        patientName: nomeImpresso, text: htmlDocumento(d.tipoId, d.valores, { nome: nomeImpresso, idade }), title: t.titulo, institution: state.config, isHTML: true,
-    }, state.config, state.user);
-    return { html, c, nome, texto: textoDocumento(d.tipoId, d.valores, { nome: nomeImpresso, idade }) };
+    const dadosPac = { nome: nomeImpresso, idade, cpf: cpfParaExibir(c?.cpf), cns: c?.cns || '', hoje: new Date().toLocaleDateString('pt-BR', { timeZone: 'America/Sao_Paulo' }) };
+    const t = d.modelo ? { titulo: normalizarModelo(d.modelo).titulo } : acharTipo(d.tipoId);
+    const corpo = d.modelo ? htmlModelo(d.modelo, d.valores, dadosPac) : htmlDocumento(d.tipoId, d.valores, dadosPac);
+    const html = CertificateView.getPrintHTML({ patientName: nomeImpresso, text: corpo, title: t.titulo, institution: state.config, isHTML: true }, state.config, state.user);
+    return { html, c, nome, texto: d.modelo ? textoModelo(d.modelo, d.valores, dadosPac) : textoDocumento(d.tipoId, d.valores, dadosPac) };
 }
 
 async function imprimirDocumento() {
     const f = await folhaDoDocumento();
     if (!f) return;
     PrintUtils.openPrintWindow(f.html, null);
-    const registro = registroDocumento({ tipoId: app.doc.tipoId, valores: app.doc.valores, paciente: { id: f.c ? f.c.id : '', name: f.nome }, local: escolherLocal(app.locais, app.localId) });
+    const pac = { id: f.c ? f.c.id : '', name: f.nome };
+    const local = escolherLocal(app.locais, app.localId);
+    const registro = app.doc.modelo
+        ? registroModelo({ modelo: app.doc.modelo, valores: app.doc.valores, paciente: pac, local, textoImpresso: f.texto })
+        : registroDocumento({ tipoId: app.doc.tipoId, valores: app.doc.valores, paciente: pac, local });
     const id = `dc_${registro.emitida_em_ms}_${Math.random().toString(36).slice(2, 8)}`;
     try { await registrarDocumento(app.user.uid, registro, id); app.docs = [{ id, ...registro }, ...app.docs]; Toast.success('Documento gravado no histórico.'); }
     catch (e) { console.warn('[Documentos] histórico não gravado:', e); }
@@ -871,7 +964,9 @@ async function abrirAba(aba) {
     app.pag.atestados = 1;
     app.pag.exames = 1;
     app.pag.docs = 1;
+    app.pag.modelosDoc = 1;
     app.doc = null;
+    app.edModelo = null;
     app.res = resVazio();
     app.pag.resCol = 1; app.pag.resLin = 1; app.pag.resColetas = 1;
     app.pag.envios = 1;
@@ -881,7 +976,7 @@ async function abrirAba(aba) {
     try {
         if (aba === 'calculadoras') { app.cfgClinica = await carregarConfigClinica(); app.revisoes = await carregarRevisoes(); if (app.aba === 'calculadoras' && !app.calc.id) desenhar(); }
         if (aba === 'atestado') { app.atestados = await listarAtestadosRecentes(app.user.uid, LIMITE_HISTORICO); if (app.aba === 'atestado') desenhar(); }
-        if (aba === 'documentos') { app.docs = await listarDocumentosRecentes(app.user.uid, LIMITE_HISTORICO); if (app.aba === 'documentos') desenhar(); }
+        if (aba === 'documentos') { app.docs = await listarDocumentosRecentes(app.user.uid, LIMITE_HISTORICO); app.modelosDoc = await listarModelosDocumento(app.user.uid).catch(() => []); if (app.aba === 'documentos') desenhar(); }
         if (aba === 'exames') { app.exames = await listarExamesRecentes(app.user.uid, LIMITE_HISTORICO); if (app.aba === 'exames') desenhar(); }
         if (aba === 'envios') { await carregarEnvios(); }
         if (aba === 'receita') { app.recentes = await listarReceitasRecentes(app.user.uid, LIMITE_HISTORICO); if (app.aba === 'receita') desenhar(); }
@@ -1038,6 +1133,7 @@ function ligarResultados() {
     });
     el('btn-res-nova')?.addEventListener('click', () => { app.res.form = formVazio(hojeISOres()); desenhar(); });
     el('btn-res-importar')?.addEventListener('click', () => { app.res.importar = { texto: '', coletas: null, avisos: [], ignorados: [] }; desenhar(); el('imp-texto')?.focus(); });
+    el('btn-res-importar-pdf')?.addEventListener('click', () => { app.res.importar = { texto: '', coletas: null, avisos: [], ignorados: [] }; desenhar(); el('imp-pdf')?.click(); });
     ligarImportacaoTexto();
     document.querySelectorAll('[data-res-grafico]').forEach(b => b.addEventListener('click', () => { app.res.linhaSel = b.dataset.resGrafico; desenhar(); }));
     document.querySelectorAll('[data-res-copiar]').forEach(b => b.addEventListener('click', async () => {
@@ -1184,12 +1280,33 @@ function ligarImportacaoTexto() {
     el('imp-texto')?.addEventListener('input', (e) => { imp.texto = e.target.value; });
     el('btn-imp-voltar')?.addEventListener('click', () => { app.res.importar = null; desenhar(); });
     el('btn-imp-cancelar')?.addEventListener('click', () => { app.res.importar = null; desenhar(); });
-    el('btn-imp-ler')?.addEventListener('click', () => {
-        imp.texto = el('imp-texto').value;
+    const lerImportacao = (avisoInicial = []) => {
         const r = lerTextoResultados(imp.texto);
         imp.coletas = r.coletas.map(c => ({ data: c.data, observacao: c.observacao, incluir: true, itens: c.itens.map(i => ({ ...itemDeLeitura(i), incluir: true })) }));
-        imp.avisos = r.avisos; imp.ignorados = r.ignorados;
+        imp.avisos = [...avisoInicial, ...r.avisos]; imp.ignorados = r.ignorados;
         desenhar();
+    };
+    el('btn-imp-ler')?.addEventListener('click', () => { imp.texto = el('imp-texto').value; lerImportacao(); });
+    el('btn-imp-pdf')?.addEventListener('click', () => el('imp-pdf')?.click());
+    el('imp-pdf')?.addEventListener('change', async (e) => {
+        const arq = e.target.files?.[0];
+        if (!arq) return;
+        if (!/\.pdf$/i.test(arq.name) && arq.type !== 'application/pdf') { Toast.error('Escolha um arquivo PDF.'); return; }
+        if (arq.size > 15 * 1024 * 1024) { Toast.error('PDF grande demais (máximo 15 MB).'); return; }
+        Toast.info('Lendo o PDF…', 3000);
+        try {
+            const bruto = await pdfParaTexto(await arq.arrayBuffer(), null, { paginaParaTexto: textoDaPaginaComEspacos });
+            const { texto, data, paciente: nomePdf } = prepararTextoLaudo(bruto);
+            const avisos = [`Texto lido do PDF "${arq.name}". Confira cada valor na prévia: o arquivo não é enviado e não há IA.`];
+            if (texto.length > 30000) avisos.push('O PDF é longo: só os primeiros 30.000 caracteres foram lidos.');
+            if (mesmoPaciente(nomePdf, app.res.nome) === false) avisos.push('ATENÇÃO: o nome que consta no PDF não parece ser o do paciente escolhido nesta aba. Confira antes de salvar (o nome do PDF não é guardado).');
+            if (!data) avisos.push('Não achei "Data da coleta" no PDF: informe a data de cada coleta abaixo.');
+            imp.texto = texto.slice(0, 30000);
+            lerImportacao(avisos);
+        } catch (err) {
+            console.warn('[Resultados] PDF não lido:', err);
+            Toast.error(/sem texto/i.test(err?.message || '') ? 'Este PDF parece escaneado (imagem): não consigo ler sem OCR. Digite ou cole o texto.' : 'Não foi possível ler este PDF.', 8000);
+        }
     });
     (imp.coletas || []).forEach((_, ci) => aprimorarCampoData(el(`imp-data-${ci}`)));
     document.querySelectorAll('[data-imp-c]').forEach(inp => {
@@ -1276,6 +1393,8 @@ function ligar() {
     aprimorarCampoData(el('pc-birth'), { nascimento: true, mostrarIdade: true });
     ligarBuscaPaciente('ex-paciente');
     ligarBuscaPaciente('at-paciente');
+    // Meus modelos de documento
+    ligarModelosDocumento();
     ligarResultados();
     // Documentos personalizados
     document.querySelectorAll('[data-doc-novo]').forEach(b => b.addEventListener('click', () => {
@@ -1283,6 +1402,7 @@ function ligar() {
         desenhar();
     }));
     if (app.doc) {
+        if (app.doc.modelo) document.querySelectorAll('input[type=date][data-doc-campo]').forEach(i => aprimorarCampoData(i));
         ligarBuscaPaciente('doc-paciente');
         const lerCampos = () => {
             const v = { ...app.doc.valores };
@@ -1313,7 +1433,8 @@ function ligar() {
     }));
     document.querySelectorAll('[data-reimprimir-doc]').forEach(b => b.addEventListener('click', () => {
         const r = app.docs.find(x => x.id === b.dataset.reimprimirDoc);
-        if (r && acharTipo(r.tipoId)) { app.doc = { tipoId: r.tipoId, valores: normalizarValores(r.tipoId, r.valores), nome: r.pacienteNome || '' }; desenhar(); }
+        if (r?.modelo) { app.doc = { modelo: normalizarModelo(r.modelo), valores: normalizarValoresModelo(r.modelo, r.valores), nome: r.pacienteNome || '' }; desenhar(); }
+        else if (r && acharTipo(r.tipoId)) { app.doc = { tipoId: r.tipoId, valores: normalizarValores(r.tipoId, r.valores), nome: r.pacienteNome || '' }; desenhar(); }
     }));
     el('btn-novo-atestado')?.addEventListener('click', async () => {
         const nome = el('at-paciente').value.trim();
@@ -1570,7 +1691,7 @@ function reiniciarInatividade() {
     _tempoInativo = setTimeout(() => {
         tirarAvisoInatividade();
         if (!haAlgoAberto()) return;
-        app.busca = ''; app.buscaAplicada = ''; app.resultados = null; app.dup = null; app.revelar = false; app.pacienteSel = null; app.historico = []; app.atestadosPac = []; app.examesPac = []; app.enviosPac = []; app.envios = []; app.envStatus = {}; app.doc = null; app.docs = []; app.res = resVazio();
+        app.busca = ''; app.buscaAplicada = ''; app.resultados = null; app.dup = null; app.revelar = false; app.pacienteSel = null; app.historico = []; app.atestadosPac = []; app.examesPac = []; app.enviosPac = []; app.envios = []; app.envStatus = {}; app.doc = null; app.docs = []; app.edModelo = null; app.modelosDoc = []; app.edModelo = null; app.modelosDoc = [];
         if (app.aba === 'resultados') { desenhar(); Toast.info('Tela encerrada por inatividade, para proteger os dados dos pacientes.', 6000); }
         if (app.aba === 'pacientes') { desenhar(); Toast.info('Busca encerrada por inatividade, para proteger os dados dos pacientes.', 6000); }
     }, app.inativoMs);

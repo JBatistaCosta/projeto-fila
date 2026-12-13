@@ -10,7 +10,7 @@ const HEMO = '40304361', GASO = '40302016', EAS = '40311210';
 
 export const TUSS_POR_EXAME = {
     hb: P('40304345'), ht: P('40304337'), hm: P('40319113'), leuco: P('40304418'), reti: P('40304558'), vhs: P('40304370'),
-    vcm: K(HEMO), hcm: K(HEMO), chcm: K(HEMO), rdw: K(HEMO), bast: K(HEMO), seg: K(HEMO), eos: K(HEMO), baso: K(HEMO), linf: K(HEMO), mono: K(HEMO), plaq: K(HEMO),
+    vcm: K(HEMO), hcm: K(HEMO), chcm: K(HEMO), rdw: K(HEMO), bast: K(HEMO), seg: K(HEMO), eos: K(HEMO), baso: K(HEMO), linf: K(HEMO), mono: K(HEMO), plaq: K(HEMO), 'neut-total': K(HEMO), blastos: K(HEMO), promielocitos: K(HEMO), mielocitos: K(HEMO), metamielocitos: K(HEMO), 'linf-atip': K(HEMO), 'cel-atip': K(HEMO), plasmocitos: K(HEMO),
     ferro: P('40301842'), ferritina: P('40316270'), tibc: P('40301427'), 'sat-transf': P('40321231'), b12: P('40316572'), vitd: P('40302830'),
     inr: P('40304590'), tp: P('40304590'), ttpa: P('40304639'), 'ttpa-rel': K('40304639'), fibrinogenio: P('40304264'), ddimero: P('40304906'),
     glicemia: P('40302040'), hba1c: P('40302733'), insulina: P('40316360'),
