@@ -159,6 +159,10 @@ export async function listarRecibos(clinicaId, de, ate) {
     return (await getDocs(q)).docs.map((d) => ({ id: d.id, ...d.data() }));
 }
 
+/** Anota o nº da nota fiscal (admin ou atendente, uma vez só; as regras impedem mudar depois). O sistema não emite nota. */
+export const anotarNotaFiscal = (clinicaId, id, numero) =>
+    atualizarDoc(doc(db, 'clinicas', clinicaId, 'recibos', id), { notaFiscal: String(numero).trim().slice(0, 30) });
+
 /** Cancela (só administrador): o recibo fica no caixa como cancelado, com o motivo. Nada é apagado. */
 export const cancelarRecibo = (clinicaId, uid, id, motivo) =>
     atualizarDoc(doc(db, 'clinicas', clinicaId, 'recibos', id), { situacao: 'cancelado', motivoCancelamento: String(motivo).trim().slice(0, 200), canceladoPor: uid, canceladoEm: serverTimestamp() });

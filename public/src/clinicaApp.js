@@ -4,9 +4,9 @@ import { onAuthStateChanged, signOut } from 'https://www.gstatic.com/firebasejs/
 import { Toast } from './ui/toast.js';
 import { perguntar, avisarErro } from './ui/dialogos.js';
 import { ligarCamposNumericos } from './ui/padroesCampos.js';
-import { carregarPerfilClinica, carregarClinica, criarClinica, gerenciarMembro, listarSalas, criarSala, atualizarSala, alternarSala, buscarPacientesClinica, duplicadosClinica, salvarPacienteClinica, arquivarPacienteClinica, lerPacienteClinica, registrarAbertura, listarAcessos, lerDadosClinicos, salvarDadosClinicos, listarAgendamentos, listarAgendamentosPeriodo, marcarAgendamento, mudarSituacaoAgendamento, salvarConfigClinica, listarBloqueios, criarBloqueio, alternarBloqueio, emitirRecibo, listarRecibos, cancelarRecibo } from './services/clinicaService.js';
+import { carregarPerfilClinica, carregarClinica, criarClinica, gerenciarMembro, listarSalas, criarSala, atualizarSala, alternarSala, buscarPacientesClinica, duplicadosClinica, salvarPacienteClinica, arquivarPacienteClinica, lerPacienteClinica, registrarAbertura, listarAcessos, lerDadosClinicos, salvarDadosClinicos, listarAgendamentos, listarAgendamentosPeriodo, marcarAgendamento, mudarSituacaoAgendamento, salvarConfigClinica, listarBloqueios, criarBloqueio, alternarBloqueio, emitirRecibo, listarRecibos, cancelarRecibo, anotarNotaFiscal } from './services/clinicaService.js';
 import { htmlCaixa, htmlFormRecibo, htmlReciboImpressao, htmlCaixaImpressao } from './ui/CaixaClinicaView.js';
-import { validarRecibo, PAPEIS_FINANCEIRO, diaBR as diaBRCaixa } from './utils/clinicaFinanceiro.js';
+import { validarRecibo, csvCaixa, notaFiscalValida, PAPEIS_FINANCEIRO, diaBR as diaBRCaixa } from './utils/clinicaFinanceiro.js';
 import { htmlAbas, abasVisiveis, abaValida } from './ui/AbasClinicaView.js';
 import { htmlAtendimento } from './ui/AtendimentoClinicaView.js';
 import { htmlRelatorio } from './ui/RelatorioClinicaView.js';
@@ -176,7 +176,26 @@ function ligarCaixa() {
     el('cx-novo')?.addEventListener('click', () => abrirRecibo());
     el('cx-imprimir-caixa')?.addEventListener('click', () => imprimirHtml(htmlCaixaImpressao({ clinicaNome: app.clinica.nome, recibos: caixa.recibos || [], rotuloPeriodo: rotuloPeriodoCaixa(), emitidoPor: nomesEquipe()[app.user.uid] || '' })));
     raiz.querySelectorAll('[data-cx-imprimir]').forEach((b) => b.addEventListener('click', () => imprimirRecibo(b.dataset.cxImprimir)));
+    el('cx-csv')?.addEventListener('click', baixarCsvCaixa);
+    raiz.querySelectorAll('[data-cx-nota]').forEach((b) => b.addEventListener('click', () => anotarNotaTela(b.dataset.cxNota)));
     raiz.querySelectorAll('[data-cx-cancelar]').forEach((b) => b.addEventListener('click', () => cancelarReciboTela(b.dataset.cxCancelar)));
+}
+function baixarCsvCaixa() {
+    const { de, ate } = periodoCaixa();
+    const blob = new Blob([csvCaixa(caixa.recibos || [])], { type: 'text/csv;charset=utf-8' });
+    const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = `caixa-${de}${de === ate ? '' : '_a_' + ate}.csv`;
+    document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+}
+async function anotarNotaTela(id) {
+    const r = (caixa.recibos || []).find((x) => x.id === id); if (!r) return;
+    const res = await window.Swal.fire({
+        title: `Nº da nota fiscal do recibo ${r.numero}`, text: 'Anote o número da nota emitida no portal da prefeitura ou pelo contador. Depois de salvo, não muda.',
+        input: 'text', inputAttributes: { maxlength: 30 }, showCancelButton: true, confirmButtonText: 'Salvar', cancelButtonText: 'Voltar',
+        inputValidator: (v) => (notaFiscalValida(v) ? undefined : 'Use letras, números, ponto, barra ou traço (até 30).'),
+    });
+    if (!res.isConfirmed) return;
+    try { await anotarNotaFiscal(app.clinica.id, id, res.value); Toast.show('Nota fiscal anotada.', 'success'); recarregarCaixa(); }
+    catch (e) { console.error(e); Toast.show('Não foi possível salvar agora.', 'error'); }
 }
 function imprimirRecibo(id) {
     const r = (caixa.recibos || []).find((x) => x.id === id); if (!r) return;
@@ -228,7 +247,7 @@ async function abrirRecibo(inicial = {}) {
             const sel = c.querySelector('#cx-paciente');
             const pacienteId = sel?.value || '', pacienteNome = sel?.tagName === 'SELECT' ? (sel.selectedOptions?.[0]?.dataset.nome || '') : (sel?.dataset.nome || '');
             const prof = c.querySelector('#cx-prof');
-            const entrada = { pacienteId, pacienteNome, valor: v('cx-valor'), forma: v('cx-forma'), descricao: v('cx-desc'), pagadorNome: v('cx-pagador'), pagadorCpf: v('cx-cpf'),
+            const entrada = { pacienteId, pacienteNome, valor: v('cx-valor'), forma: v('cx-forma'), descricao: v('cx-desc'), pagadorNome: v('cx-pagador'), pagadorCpf: v('cx-cpf'), notaFiscal: v('cx-nota'),
                 profissionalUid: v('cx-prof'), profissionalNome: prof?.selectedOptions?.[0]?.dataset.nome || '', agendamentoId: inicial.agendamentoId || '' };
             const chk = validarRecibo(entrada);
             if (!chk.ok) { window.Swal.showValidationMessage(Object.values(chk.erros)[0]); return false; }

@@ -215,6 +215,14 @@ test('caixa: admin e atendente emitem recibo com o contador subindo de 1 em 1; s
     await assertFails(getDoc(rec('med', 'r1')));
     await assertFails(getDoc(rec('ex', 'r1')));
     await assertFails(getDocs(collection(as('outro'), 'clinicas', 'c1', 'recibos')));
+    // registro fiscal: atendente/admin anotam o nº da nota UMA vez; médico não; não mexe em outro campo; nota na criação vale
+    await assertSucceeds(updateDoc(rec('rec', 'r2'), { notaFiscal: 'NFS-e 123' }));
+    await assertFails(updateDoc(rec('rec', 'r2'), { notaFiscal: 'outra' }));
+    await assertFails(updateDoc(rec('med', 'r1'), { notaFiscal: '77' }));
+    await assertFails(updateDoc(rec('rec', 'r1'), { notaFiscal: '77', valorCentavos: 1 }));
+    await assertFails(updateDoc(rec('rec', 'r1'), { notaFiscal: '' }));
+    await assertFails(updateDoc(rec('rec', 'r1'), { notaFiscal: 'x'.repeat(31) }));
+    await assertSucceeds(emitir('rec', { ...r, numero: 3, notaFiscal: '9001' }, 3));
     // edição: atendente não altera nem cancela; admin só cancela, com motivo, e uma vez
     await assertFails(updateDoc(rec('rec', 'r1'), { valorCentavos: 1 }));
     await assertFails(updateDoc(rec('rec', 'r1'), { situacao: 'cancelado', motivoCancelamento: 'Erro', canceladoPor: 'rec' }));

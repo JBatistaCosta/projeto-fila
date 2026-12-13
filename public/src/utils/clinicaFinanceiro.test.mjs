@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { parseValor, fmtReais, valorPorExtenso, validarRecibo, montarRecibo, numeroRecibo, fmtCpf, resumoCaixa, recibosDoDia, FORMAS, ROTULO_FORMA } from './clinicaFinanceiro.js';
+import { parseValor, fmtReais, valorPorExtenso, validarRecibo, montarRecibo, numeroRecibo, fmtCpf, resumoCaixa, recibosDoDia, csvCaixa, notaFiscalValida, FORMAS, ROTULO_FORMA } from './clinicaFinanceiro.js';
 
 test('parseValor: formatos comuns e inválidos', () => {
     assert.equal(parseValor('150'), 15000);
@@ -68,3 +68,25 @@ test('resumoCaixa: cancelados ficam de fora do total', () => {
 });
 
 test('todas as formas têm rótulo', () => { FORMAS.forEach((f) => assert.ok(ROTULO_FORMA[f])); });
+
+test('nota fiscal: validação e entra no recibo só se válida', () => {
+    for (const x of ['123', 'NFS-e 2026/45', 'A.1_b']) assert.equal(notaFiscalValida(x), true, x);
+    for (const x of ['', '   ', 'x'.repeat(31), '<b>', '1;2']) assert.equal(notaFiscalValida(x), false, x);
+    const base = { pacienteNome: 'Ana', valor: '100', forma: 'pix', descricao: 'Consulta' };
+    assert.equal(validarRecibo({ ...base, notaFiscal: '<b>' }).ok, false);
+    assert.equal(validarRecibo({ ...base, notaFiscal: '55' }).ok, true);
+    assert.equal(montarRecibo({ ...base, notaFiscal: '55' }, { numero: 1, uid: 'u', dia: '2026-12-13' }).notaFiscal, '55');
+    assert.equal('notaFiscal' in montarRecibo({ ...base, notaFiscal: '' }, { numero: 1, uid: 'u', dia: '2026-12-13' }), false);
+});
+
+test('CSV do caixa: separador ;, vírgula decimal, aspas e fórmulas neutralizadas, cancelado marcado, sem CPF', () => {
+    const csv = csvCaixa([
+        { numero: 2, dia: '2026-12-13', pacienteNome: '=Ana; "X"', descricao: 'Consulta', forma: 'pix', valorCentavos: 15050, situacao: 'emitido', notaFiscal: '77', pagadorCpf: '12345678901' },
+        { numero: 1, dia: '2026-12-12', pacienteNome: 'Bia', descricao: 'Retorno', forma: 'dinheiro', valorCentavos: 8000, situacao: 'cancelado' },
+    ]);
+    const l = csv.replace('\ufeff', '').trim().split('\r\n');
+    assert.equal(l[0], 'Número;Data;Paciente;Referente a;Forma;Valor (R$);Situação;Nota fiscal;Profissional');
+    assert.equal(l[1], '000001;12/12/2026;Bia;Retorno;Dinheiro;80,00;Cancelado;;');
+    assert.equal(l[2], '000002;13/12/2026;"\'=Ana; ""X""";Consulta;Pix;150,50;Emitido;77;');
+    assert.ok(!csv.includes('12345678901'));
+});
