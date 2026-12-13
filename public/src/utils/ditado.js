@@ -107,7 +107,7 @@ const UNIDADES = [
  */
 export function normalizarDitado(fala, apelidos = []) {
     let txt = semAcento(String(fala || '').toLowerCase()).replace(/[.,;:!?]/g, ' ').replace(/\s+/g, ' ').trim();
-    txt = aplicarApelidos(txt, [...apelidos, ...APELIDOS_PADRAO]);   // os do médico primeiro (valem sobre os padrão): "tireoide" → "tsh t4 livre"
+    txt = aplicarApelidos(txt, [...apelidos, ...APELIDOS_PADRAO], 2000);   // os do médico primeiro (valem sobre os padrão): "tireoide" → "tsh t4 livre"
     for (const [de, para] of UNIDADES) txt = txt.replace(new RegExp(`\\b${de}\\b`, 'g'), para);
     const t = consertarNumeros(juntarLetras(txt.split(' ').filter(Boolean)).map((w) => (w === 'três' ? 'tres' : w)));
     const saida = [];

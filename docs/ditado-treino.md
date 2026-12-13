@@ -25,3 +25,7 @@ Antes das mudanças: 42% (mesclado). Depois: 49%. Em amostra NOVA (seed 2, não 
 
 ## Atalhos padrão (nome por extenso → sigla)
 Em `data/apelidosPadraoVoz.js`: "transaminase oxalacética" → tgo, "transaminase pirúvica" → tgp, "gama glutamil transferase" → ggt, "hormônio tireoestimulante" → tsh, "proteína c reativa" → pcr, "velocidade de hemossedimentação" → vhs etc. Servem principalmente para siglas com G, N, F e W, que o modelo não consegue soletrar. Os apelidos do próprio médico (seção "Apelidos do ditado") continuam valendo primeiro. "A conferir".
+
+## Apelidos padrão por exame (vários por exame)
+`data/apelidosPadraoVoz.js` tem `EXAMES_APELIDOS`: para cada exame, `escrito` (o que entra na barra) e `falas` (um ou mais jeitos de falar). Entram nomes por extenso, jeitos coloquiais ("colesterol bom" → hdl, "glicemia de jejum"), soletrado como o modelo devolve ("agá dê ele" → hdl, "te gue o" → tgo, "gama gt" → ggt) e erros típicos de ouvido. Foram **filtradas** as falas que o leitor da barra já entende sozinho (176 removidas), para não trocar à toa. 76 exames com apelido, 156 falas. O médico continua tendo os dele em "Apelidos do ditado" (valem primeiro, limite de 200 só para os pessoais).
+Para acrescentar: nova entrada em `EXAMES_APELIDOS` (fala sem acento, minúscula) + teste. Tudo "a conferir". Cuidado com falas curtas que existem em frases normais (ex.: "e dois" nunca pode virar estradiol).
