@@ -15,9 +15,15 @@ const CEM = { cem: 100, cento: 100, duzentos: 200, duzentas: 200, trezentos: 300
 const CONECTIVO = new Set(['e', 'i', 'em', 'ei']);
 
 /** Conserta erros típicos do modelo ANTES de ler os números: "três e vírgula dois" (era "treze vírgula dois") e "nove e vírgula quatro" (o "e" sobra). */
+const ehPalavraNum = (w) => w in UNID || w in ONZE || w in DEZ || w in CEM || w === 'mil';
 function consertarNumeros(t) {
     const r = [];
     for (let k = 0; k < t.length; k++) {
+        const ant = r[r.length - 1];
+        // "seis vírgula cinco cento" (o "por" sumiu): "cento" logo depois de unidade/dezena e fora de um número composto é "por cento"
+        if (t[k] === 'cento' && ant && (ant in UNID || ant in ONZE || ant in DEZ) && !ehPalavraNum(t[k + 1]) && t[k + 1] !== 'e') { r.push('%'); continue; }
+        // "sete quatrocentos" (o "mil" sumiu): dígito de 2 a 9 + centena, sem número antes, é milhar
+        if (t[k] in CEM && t[k] !== 'cem' && t[k] !== 'cento' && ant && ant in UNID && UNID[ant] >= 2 && !(r[r.length - 2] && (ehPalavraNum(r[r.length - 2]) || r[r.length - 2] === 'virgula'))) { r.push('mil'); }
         if (t[k] === 'tres' && CONECTIVO.has(t[k + 1]) && (t[k + 2] === 'virgula' || t[k + 2] === undefined)) { r.push('treze'); k += 1; continue; }
         if (CONECTIVO.has(t[k]) && t[k + 1] === 'virgula' && r.length) continue;
         r.push(t[k]);
@@ -113,6 +119,8 @@ const UNIDADES = [
     ['nanogramas por mililitro', 'ng/ml'], ['picogramas por mililitro', 'pg/ml'], ['miligramas por litro', 'mg/l'],
     ['unidades por litro', 'u/l'], ['milimol por litro', 'mmol/l'], ['milimoles por litro', 'mmol/l'], ['miliequivalentes por litro', 'meq/l'],
     ['microgramas por decilitro', 'ug/dl'], ['por cento', '%'],
+    // o "por" costuma sumir na fala corrida
+    ['miligramas decilitro', 'mg/dl'], ['miligrama decilitro', 'mg/dl'], ['gramas decilitro', 'g/dl'], ['grama decilitro', 'g/dl'], ['nanogramas mililitro', 'ng/ml'], ['picogramas mililitro', 'pg/ml'], ['unidades litro', 'u/l'], ['miligramas litro', 'mg/l'],
 ];
 
 /**
