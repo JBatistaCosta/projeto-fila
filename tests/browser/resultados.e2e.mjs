@@ -8,7 +8,7 @@ import { fileURLToPath } from 'node:url';
 import assert from 'node:assert/strict';
 
 const root = fileURLToPath(new URL('../../public', import.meta.url));
-const types = { '.js': 'text/javascript', '.css': 'text/css', '.html': 'text/html', '.json': 'application/json' };
+const types = { '.js': 'text/javascript', '.mjs': 'text/javascript', '.css': 'text/css', '.html': 'text/html', '.json': 'application/json' };
 const PORT = 8772;
 
 const FIRESTORE = `
@@ -86,6 +86,7 @@ await pg.route(/quill\.js/, (route) => route.fulfill({ contentType: 'text/javasc
   on() {} getText() { return this.root.textContent + '\\n'; } setText(t) { this.root.textContent = t; } insertText(i, t) { this.root.textContent += t; } getSelection() { return null; } getModule() { return {}; } focus() {}
   static import() { throw new Error('sem parchment'); } static register() {} };` }));
 const errors = []; pg.on('pageerror', e => errors.push(e.message));
+if (process.env.DEBUG_E2E) pg.on('console', m => console.log('[nav]', m.text()));
 globalThis.__recusar = 0; globalThis.__perguntou = 0;   // o teste pode pedir para recusar a próxima pergunta do navegador
 pg.on('dialog', d => { globalThis.__perguntou++; if (globalThis.__recusar > 0) { globalThis.__recusar--; return d.dismiss(); } return d.accept(); });
 globalThis.__ultimaPergunta = ''; globalThis.__responder = null;   // as perguntas agora são do SweetAlert2: o teste decide a resposta aqui
@@ -235,6 +236,23 @@ const d3 = depois.find(c => c.data === '2026-12-07');
 assert.equal(d3.origem, 'texto'); assert.equal(d3.itens.find(i => i.exameId === 'hb').valor, 15.5);
 assert.ok(!d3.itens.some(i => /hemoconcentra/i.test(i.nome + i.texto)));
 step('importar texto: 2 coletas, correção na prévia valeu, comentário não virou resultado');
+
+// importar PDF de laudo (tabela com colunas: exame | resultado | unidade | referência): células juntas, referência ignorada, data da coleta
+{
+    // laudo fictício gerado só para o teste (tests/browser/fixtures/laudo-exemplo.pdf): colunas exame | resultado | unidade | referência
+    const bytes = fs.readFileSync(new URL('./fixtures/laudo-exemplo.pdf', import.meta.url));
+    await pg.click('#btn-res-importar-pdf');
+    await pg.setInputFiles('#imp-pdf', { name: 'laudo.pdf', mimeType: 'application/pdf', buffer: bytes });
+    await pg.locator('#btn-imp-confirmar').waitFor();
+    assert.match(await pg.textContent('body'), /Texto lido do PDF "laudo.pdf"/);
+    assert.equal(await pg.inputValue('#imp-data-0'), '2026-12-10');
+    assert.equal(await pg.inputValue('[data-imp-c="0"][data-imp-i="0"][data-imp-f="valorTxt"]'), '13,5');
+    assert.equal(await pg.locator('[data-imp-c="0"][data-imp-f="incluir"][data-imp-i]').count(), 4);   // 4 exames; a referência não virou resultado
+    await pg.screenshot({ path: process.env.CAPTURA8 || '/tmp/resultados-pdf.png', fullPage: true });
+    await pg.click('#btn-imp-cancelar');
+    await pg.locator('table.tab-res').waitFor();
+}
+step('importar PDF: texto lido no navegador, referência do laboratório ignorada, data da coleta, prévia editável');
 
 // grupos com chaves e parênteses na barra: EAS { ... }, Leucograma ( ... )
 await pg.click('#btn-res-nova');

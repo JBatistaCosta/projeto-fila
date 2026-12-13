@@ -44,6 +44,8 @@ import { comporResposta } from './data/respostasResultado.js';
 import { buscarTussLab, nomeTuss } from './data/examesResultadoTuss.js';
 import { htmlAbaResultados, htmlSugestoes } from './ui/ResultadosView.js';
 import { ligarDitado, pararDitado } from './ui/DitadoVoz.js';
+import { pdfParaTexto } from './utils/pdfTexto.js';
+import { prepararTextoLaudo, textoDaPaginaComEspacos } from './utils/resultadosPdf.js';
 import { carregarApelidos, salvarApelidos, validarApelidos, semAcentoVoz } from './utils/apelidosVoz.js';
 import { textoColeta, validarColeta, buscarExamesResultado, textoIdadeCompleta } from './utils/resultadosLab.js';
 import { formVazio, formDeColeta, adicionarItem, adicionarPainel, removerItem, coletaDoForm, aplicarTextoNoForm, itemDeLeitura } from './utils/resultadosForm.js';
@@ -1038,6 +1040,7 @@ function ligarResultados() {
     });
     el('btn-res-nova')?.addEventListener('click', () => { app.res.form = formVazio(hojeISOres()); desenhar(); });
     el('btn-res-importar')?.addEventListener('click', () => { app.res.importar = { texto: '', coletas: null, avisos: [], ignorados: [] }; desenhar(); el('imp-texto')?.focus(); });
+    el('btn-res-importar-pdf')?.addEventListener('click', () => { app.res.importar = { texto: '', coletas: null, avisos: [], ignorados: [] }; desenhar(); el('imp-pdf')?.click(); });
     ligarImportacaoTexto();
     document.querySelectorAll('[data-res-grafico]').forEach(b => b.addEventListener('click', () => { app.res.linhaSel = b.dataset.resGrafico; desenhar(); }));
     document.querySelectorAll('[data-res-copiar]').forEach(b => b.addEventListener('click', async () => {
@@ -1184,12 +1187,32 @@ function ligarImportacaoTexto() {
     el('imp-texto')?.addEventListener('input', (e) => { imp.texto = e.target.value; });
     el('btn-imp-voltar')?.addEventListener('click', () => { app.res.importar = null; desenhar(); });
     el('btn-imp-cancelar')?.addEventListener('click', () => { app.res.importar = null; desenhar(); });
-    el('btn-imp-ler')?.addEventListener('click', () => {
-        imp.texto = el('imp-texto').value;
+    const lerImportacao = (avisoInicial = []) => {
         const r = lerTextoResultados(imp.texto);
         imp.coletas = r.coletas.map(c => ({ data: c.data, observacao: c.observacao, incluir: true, itens: c.itens.map(i => ({ ...itemDeLeitura(i), incluir: true })) }));
-        imp.avisos = r.avisos; imp.ignorados = r.ignorados;
+        imp.avisos = [...avisoInicial, ...r.avisos]; imp.ignorados = r.ignorados;
         desenhar();
+    };
+    el('btn-imp-ler')?.addEventListener('click', () => { imp.texto = el('imp-texto').value; lerImportacao(); });
+    el('btn-imp-pdf')?.addEventListener('click', () => el('imp-pdf')?.click());
+    el('imp-pdf')?.addEventListener('change', async (e) => {
+        const arq = e.target.files?.[0];
+        if (!arq) return;
+        if (!/\.pdf$/i.test(arq.name) && arq.type !== 'application/pdf') { Toast.error('Escolha um arquivo PDF.'); return; }
+        if (arq.size > 15 * 1024 * 1024) { Toast.error('PDF grande demais (máximo 15 MB).'); return; }
+        Toast.info('Lendo o PDF…', 3000);
+        try {
+            const bruto = await pdfParaTexto(await arq.arrayBuffer(), null, { paginaParaTexto: textoDaPaginaComEspacos });
+            const { texto, data } = prepararTextoLaudo(bruto);
+            const avisos = [`Texto lido do PDF "${arq.name}". Confira cada valor na prévia: o arquivo não é enviado e não há IA.`];
+            if (texto.length > 30000) avisos.push('O PDF é longo: só os primeiros 30.000 caracteres foram lidos.');
+            if (!data) avisos.push('Não achei "Data da coleta" no PDF: informe a data de cada coleta abaixo.');
+            imp.texto = texto.slice(0, 30000);
+            lerImportacao(avisos);
+        } catch (err) {
+            console.warn('[Resultados] PDF não lido:', err);
+            Toast.error(/sem texto/i.test(err?.message || '') ? 'Este PDF parece escaneado (imagem): não consigo ler sem OCR. Digite ou cole o texto.' : 'Não foi possível ler este PDF.', 8000);
+        }
     });
     (imp.coletas || []).forEach((_, ci) => aprimorarCampoData(el(`imp-data-${ci}`)));
     document.querySelectorAll('[data-imp-c]').forEach(inp => {

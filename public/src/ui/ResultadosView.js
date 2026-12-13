@@ -126,7 +126,8 @@ export function htmlImportar(imp, existentes = []) {
     const topo = `<section class="card"><div class="linhas"><button class="btn" id="btn-imp-voltar">← Voltar</button><h2 style="margin:0">Importar texto de resultados</h2></div>
         <p class="ajuda">Cole o texto como está no prontuário (vários dias e vários blocos de uma vez). O app mostra o que entendeu; você corrige e só então importa. Nada é enviado a serviço externo.</p>
         <label class="campo">Texto<textarea id="imp-texto" rows="8" maxlength="30000" style="display:block;width:100%;box-sizing:border-box;margin-top:3px;padding:7px 9px;border:1px solid #cbd5e1;border-radius:6px;font-size:13px;font-family:monospace">${esc(imp.texto)}</textarea></label>
-        <div class="linhas"><button class="btn prim" id="btn-imp-ler">Ler texto</button></div></section>`;
+        <div class="linhas"><button class="btn prim" id="btn-imp-ler">Ler texto</button><button class="btn" id="btn-imp-pdf" title="Lê o PDF aqui no navegador (o arquivo não é enviado) e mostra a prévia">📄 Importar PDF</button><input type="file" id="imp-pdf" accept="application/pdf,.pdf" style="display:none"></div>
+        <p class="ajuda">PDF de laudo: o texto é extraído no seu navegador (sem enviar o arquivo e sem IA), as colunas de referência do laboratório são ignoradas e você confere na prévia. PDF escaneado (imagem) não funciona.</p></section>`;
     if (!imp.coletas) return topo;
     if (!imp.coletas.length) return `${topo}<section class="card"><p class="aviso">Não encontrei nenhum exame reconhecido neste texto.${imp.avisos.length ? ' ' + esc(imp.avisos.join(' ')) : ''}</p></section>`;
     const total = imp.coletas.filter((c) => c.incluir).length;
@@ -217,7 +218,7 @@ export function htmlAbaResultados(est) {
         <p class="ajuda">Registre os resultados de cada coleta e acompanhe a evolução. Os dados ficam só na sua conta, e nada é enviado a serviços externos.</p>
         <div class="campo"><label for="res-paciente">Paciente</label><div class="ac-wrap"><input id="res-paciente" class="busca" autocomplete="off" placeholder="Digite o nome; aparecem os parecidos" value="${esc(est.nome || '')}"></div></div>
         ${est.pacienteId ? htmlNascimento(est) : ''}
-        ${est.pacienteId && !est.form && !est.importar ? `<div class="linhas"><button class="btn prim" id="btn-res-nova">+ Nova coleta</button><button class="btn" id="btn-res-importar" title="Cola o texto do prontuário e transforma em coletas">Importar texto</button></div>` : ''}</section>`;
+        ${est.pacienteId && !est.form && !est.importar ? `<div class="linhas"><button class="btn prim" id="btn-res-nova">+ Nova coleta</button><button class="btn" id="btn-res-importar" title="Cola o texto do prontuário e transforma em coletas">Importar texto</button><button class="btn" id="btn-res-importar-pdf" title="Lê um PDF de laudo no navegador e mostra a prévia">📄 Importar PDF</button></div>` : ''}</section>`;
     if (!est.pacienteId) return cab;
     if (est.importar) return cab + htmlImportar(est.importar, est.coletas);
     if (est.form) return cab + htmlFormulario(est.form, est.paciente?.nascimento || '', est.apelidos || [], est.pag?.apl || 1);
