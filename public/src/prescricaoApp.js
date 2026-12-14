@@ -43,7 +43,8 @@ import { TIPOS_DADO, SITUACOES, sincronizarDadosClinicos, registrarDado, mudarSi
 import { perguntar, avisarErro } from './ui/dialogos.js';
 import { comporResposta } from './data/respostasResultado.js';
 import { buscarTussLab, nomeTuss } from './data/examesResultadoTuss.js';
-import { htmlAbaResultados, htmlSugestoes } from './ui/ResultadosView.js';
+import { htmlAbaResultados, htmlSugestoes, examesDoFiltro } from './ui/ResultadosView.js';
+import { filtrarParaImpressao, htmlImpressaoHistorico, resumoDoFiltro } from './utils/impressaoResultados.js';
 import { ligarDitado, ligarDitadoValor, pararDitado, ouvirUmaFrase } from './ui/DitadoVoz.js';
 import { htmlCalibracao } from './ui/CalibrarVozView.js';
 import { FRASES_CALIBRACAO, avaliarFrase, apelidosDasFrases, exportarCalibracao } from './utils/calibrarVoz.js';
@@ -53,7 +54,7 @@ import { respostasDoExame } from './data/respostasResultado.js';
 import { pdfParaTexto } from './utils/pdfTexto.js';
 import { prepararTextoLaudo, textoDaPaginaComEspacos, mesmoPaciente } from './utils/resultadosPdf.js';
 import { carregarApelidos, salvarApelidos, validarApelidos, semAcentoVoz } from './utils/apelidosVoz.js';
-import { textoColeta, validarColeta, buscarExamesResultado, textoIdadeCompleta } from './utils/resultadosLab.js';
+import { textoColeta, validarColeta, buscarExamesResultado, textoIdadeCompleta, montarTabela as montarTabelaRes } from './utils/resultadosLab.js';
 import { formVazio, formDeColeta, adicionarItem, adicionarPainel, removerItem, coletaDoForm, aplicarTextoNoForm, itemDeLeitura } from './utils/resultadosForm.js';
 import { lerTextoResultados } from './utils/resultadosTexto.js';
 import { carregarConfigClinica } from './services/configClinicaService.js';
@@ -80,7 +81,7 @@ const imgForm = () => ({ esquerda: { file: null, remover: false }, direita: { fi
 const LIMITE_HISTORICO = 500;   // receitas carregadas por vez; a tela mostra 10 por página
 const app = {
     user: null, profissional: {}, locais: [], localId: '', editandoId: null,
-    aba: 'receita', imgForm: imgForm(), pacientes: [], busca: '', buscaAplicada: '', revelar: false, verArquivados: false, dup: null, resultados: null, buscando: false, pacienteSel: null, ucEditando: null, historico: [], recentes: [], pag: { pacientes: 1, recentes: 1, historico: 1, atestados: 1, atestadosPac: 1, docs: 1, modelosDoc: 1, exames: 1, examesPac: 1, envios: 1, enviosPac: 1, medidas: 1, clinicos: 1, resCol: 1, resLin: 1, resColetas: 1, resRef: 1, resApl: 1, calc: 1, locais: 1, uc: 1, dup: 1 },
+    aba: 'receita', imgForm: imgForm(), pacientes: [], busca: '', buscaAplicada: '', revelar: false, verArquivados: false, dup: null, resultados: null, buscando: false, pacienteSel: null, ucEditando: null, historico: [], recentes: [], pag: { pacientes: 1, recentes: 1, historico: 1, atestados: 1, atestadosPac: 1, docs: 1, modelosDoc: 1, exames: 1, examesPac: 1, envios: 1, enviosPac: 1, medidas: 1, clinicos: 1, resCol: 1, resLin: 1, resImp: 1, resColetas: 1, resRef: 1, resApl: 1, calc: 1, locais: 1, uc: 1, dup: 1 },
     docs: [], doc: null, modelosDoc: [], edModelo: null, errosModelo: [],
     res: resVazio(),   // aba Resultados: só na memória; fecha por inatividade e ao trocar de aba
     atestados: [], atestadosPac: [], exames: [], examesPac: [], enviosPac: [], envios: [], envStatus: {}, envFiltro: 'todos', envBusca: '', envCarregando: false,
@@ -954,7 +955,7 @@ function desenhar() {
         atestado: htmlAtestado,
         exames: htmlExames,
         documentos: htmlAbaDocumentos,
-        resultados: () => htmlAbaResultados({ ...app.res, pag: { col: app.pag.resCol, lin: app.pag.resLin, coletas: app.pag.resColetas, ref: app.pag.resRef, apl: app.pag.resApl }, apelidos: carregarApelidos() }),
+        resultados: () => htmlAbaResultados({ ...app.res, pag: { col: app.pag.resCol, lin: app.pag.resLin, coletas: app.pag.resColetas, ref: app.pag.resRef, apl: app.pag.resApl, imp: app.pag.resImp }, apelidos: carregarApelidos() }),
         calculadoras: htmlAbaCalculadoras,
         envios: htmlAbaEnvios,
         pacientes: htmlPacientes,
@@ -1142,6 +1143,48 @@ function ligarResultados() {
     el('btn-res-importar')?.addEventListener('click', () => { app.res.importar = { texto: '', coletas: null, avisos: [], ignorados: [] }; desenhar(); el('imp-texto')?.focus(); });
     el('btn-res-importar-pdf')?.addEventListener('click', () => { app.res.importar = { texto: '', coletas: null, avisos: [], ignorados: [] }; desenhar(); el('imp-pdf')?.click(); });
     ligarImportacaoTexto();
+    // imprimir histórico: intervalo de datas + exames escolhidos
+    el('btn-res-imprimir')?.addEventListener('click', () => { app.res.imp = app.res.imp ? null : { de: '', ate: '', escolhidos: null, busca: '', referencia: true }; app.pag.resImp = 1; desenhar(); });
+    if (app.res.imp) {
+        const imp = app.res.imp, tabelaImp = () => montarTabelaRes(app.res.coletas, app.res.paciente || {});
+        const chavesTodas = () => tabelaImp().linhas.map((l) => l.chave);
+        el('btn-res-imp-fechar')?.addEventListener('click', () => { app.res.imp = null; desenhar(); });
+        for (const [id, campo] of [['res-imp-de', 'de'], ['res-imp-ate', 'ate']]) {
+            aprimorarCampoData(el(id));
+            el(id)?.addEventListener('change', (e) => { imp[campo] = e.target.value; desenhar(); });
+        }
+        document.querySelectorAll('[data-imp-per]').forEach(b => b.addEventListener('click', () => {
+            const dias = Number(b.dataset.impPer);
+            imp.ate = ''; imp.de = dias ? new Date(Date.now() - dias * 86400000).toLocaleDateString('en-CA', { timeZone: 'America/Sao_Paulo' }) : '';
+            desenhar();
+        }));
+        el('res-imp-busca')?.addEventListener('change', (e) => { imp.busca = e.target.value; app.pag.resImp = 1; desenhar(); });
+        el('btn-imp-todos')?.addEventListener('click', () => { imp.escolhidos = null; desenhar(); });
+        el('btn-imp-nenhum')?.addEventListener('click', () => { imp.escolhidos = new Set(); desenhar(); });
+        document.querySelectorAll('[data-imp-exame]').forEach(c => c.addEventListener('change', () => {
+            if (!imp.escolhidos) imp.escolhidos = new Set(chavesTodas());
+            if (c.checked) imp.escolhidos.add(c.dataset.impExame); else imp.escolhidos.delete(c.dataset.impExame);
+            if (imp.escolhidos.size === chavesTodas().length) imp.escolhidos = null;
+            desenhar();
+        }));
+        document.querySelectorAll('[data-imp-grupo]').forEach(b => b.addEventListener('click', () => {
+            const doGrupo = examesDoFiltro(tabelaImp(), '').filter((o) => o.grupo === b.dataset.impGrupo).map((o) => o.chave);
+            const atual = imp.escolhidos || new Set(chavesTodas());
+            const todosMarcados = doGrupo.every((k) => atual.has(k));
+            // 1º clique escolhe SÓ o grupo; se o grupo já é o único marcado, volta para "todos"
+            const novo = todosMarcados && atual.size === doGrupo.length ? null : new Set(doGrupo);
+            imp.escolhidos = novo; app.pag.resImp = 1; desenhar();
+        }));
+        el('res-imp-ref')?.addEventListener('change', (e) => { imp.referencia = e.target.checked; });
+        el('btn-res-imp-imprimir')?.addEventListener('click', () => {
+            const f = filtrarParaImpressao(tabelaImp(), { chaves: imp.escolhidos, de: imp.de, ate: imp.ate });
+            if (!f.linhas.length) return Toast.error('Nenhum resultado no filtro escolhido.');
+            const html = htmlImpressaoHistorico({ paciente: { nome: app.res.nome, nascimento: app.res.paciente?.nascimento || '', sexo: app.res.paciente?.sexo === 'F' ? 'feminino' : app.res.paciente?.sexo === 'M' ? 'masculino' : '' }, tabela: f, referencia: imp.referencia !== false, emitidoEm: new Date().toLocaleDateString('pt-BR'), filtro: resumoDoFiltro(f, { de: imp.de, ate: imp.ate, todosExames: !imp.escolhidos }) });
+            const w = window.open('', '_blank', 'width=1100,height=800');
+            if (!w) return Toast.error('O navegador bloqueou a janela de impressão. Libere pop-ups para este site.');
+            w.document.write(html); w.document.close(); w.onload = () => { w.focus(); w.print(); };
+        });
+    }
     document.querySelectorAll('[data-res-grafico]').forEach(b => b.addEventListener('click', () => { app.res.linhaSel = b.dataset.resGrafico; desenhar(); }));
     document.querySelectorAll('[data-res-copiar]').forEach(b => b.addEventListener('click', async () => {
         const c = app.res.coletas.find(x => x.id === b.dataset.resCopiar);

@@ -153,3 +153,13 @@ O catálogo de Resultados tem 136 exames escolhidos à mão; o TUSS de laborató
 - Erro de uma letra em nome longo (≥ 7 letras, ex.: "Hemoblobina") é aceito **com aviso** "Nome parecido: li como …" e só quando há um único candidato.
 - Leucograma "interno": novos exames Blastos, Promielócitos, Mielócitos, Metamielócitos, Linfócitos atípicos, Células atípicas, Plasmócitos e Neutrófilos totais (só nome/unidade `%|/mm³`, TUSS do hemograma, sem referência). "Linfócitos típicos" = Linfócitos.
 - Para ensinar um nome novo: acrescentar em `SINONIMOS` (id do catálogo → lista de nomes sem acento, minúsculos) e rodar `resultadosSinonimos.test.mjs`. Nome que continua desconhecido entra como exame livre com aviso.
+
+### Referência do laboratório lida do PDF/texto
+- O importador de PDF agora leva a **referência do laboratório** junto de cada resultado, mas só quando é **um intervalo ou limite claro** ("13,5 a 18,0", "De 135 a 145", "Inferior a 6,0", "> 30") e na mesma unidade do resultado (faixa em /mm³ para um resultado em % não vale). Tabelas por idade ou sexo ("Homem.: …", "Adultos: …", várias linhas) ficam de fora: nunca se escolhe uma linha por palpite.
+- Formato interno entre `prepararTextoLaudo` e `lerTextoResultados`: `Exame valor unidade ‹ref= 13,5 a 18,0›` (também funciona no texto digitado). O leitor preenche `refMin`/`refMax`/`refTexto`; "< x" vira só máximo e "> x" só mínimo. Na prévia aparece "ref. do lab.: …"; ao importar, `refFonte` = `laboratorio` (vence a referência interna).
+- Testes: `resultadosPdf.test.mjs` (`refDeTexto`, 4 layouts) e e2e.
+
+### Imprimir histórico (tabela exame × data)
+- Botão **🖨 Imprimir histórico** em "Evolução". Painel com: intervalo de datas (De/Até com `CampoData`, atalhos 30 dias, 90 dias, último ano, todo o período), exames (busca por nome/grupo, atalhos por grupo, lista paginada com marcar/limpar) e interruptor "Mostrar a referência do laboratório".
+- A página (`utils/impressaoResultados.js`, A4 paisagem) tem nome, nascimento, filtro aplicado, uma coluna por coleta (mais antiga → mais recente, com idade na data e ID/laboratório da coleta), exames agrupados por grupo, ↑/↓ informativos, referência mais recente do laboratório e nota "não são conduta". Mais de 9 coletas viram vários blocos de colunas com quebra de página; o cabeçalho se repete. Exame sem resultado no período sai da tabela. Nada é gravado; a janela de impressão só recebe o HTML.
+- Testes: `impressaoResultados.test.mjs`; navegador `tests/browser/resultados.e2e.mjs` (passo "imprimir histórico").

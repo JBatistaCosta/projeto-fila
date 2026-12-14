@@ -258,11 +258,12 @@ step('importar texto: 2 coletas, correção na prévia valeu, comentário não v
     assert.equal(await pg.inputValue('#imp-data-0'), '2026-12-10');
     assert.equal(await pg.inputValue('[data-imp-c="0"][data-imp-i="0"][data-imp-f="valorTxt"]'), '13,5');
     assert.equal(await pg.locator('[data-imp-c="0"][data-imp-f="incluir"][data-imp-i]').count(), 4);   // 4 exames; a referência não virou resultado
+    assert.match(await pg.textContent('body'), /ref\. do lab\.: 12,0 a 16,0/);   // referência do laboratório lida do PDF
     await pg.screenshot({ path: process.env.CAPTURA8 || '/tmp/resultados-pdf.png', fullPage: true });
     await pg.click('#btn-imp-cancelar');
     await pg.locator('table.tab-res').waitFor();
 }
-step('importar PDF: texto lido no navegador, referência do laboratório ignorada, data da coleta, prévia editável');
+step('importar PDF: texto lido no navegador, referência do laboratório capturada, data da coleta, prévia editável');
 
 // grupos com chaves e parênteses na barra: EAS { ... }, Leucograma ( ... )
 await pg.click('#btn-res-nova');
@@ -276,6 +277,36 @@ await pg.screenshot({ path: process.env.CAPTURA7 || '/tmp/resultados-grupos.png'
 await pg.click('#btn-res-cancelar');
 await pg.locator('table.tab-res').waitFor();
 step('grupos com chaves e parênteses: EAS { } vira exames da urina; Leucograma ( ) vira leucócitos e diferencial');
+
+// imprimir histórico: filtro de datas e de exames; a janela de impressão é simulada para ler o HTML
+{
+    await pg.evaluate(() => { window.__html = ''; window.open = () => ({ document: { write: (h) => { window.__html += h; }, close() {} }, focus() {}, print() {}, set onload(f) { f(); } }); });
+    await pg.click('#btn-res-imprimir');
+    await pg.locator('#btn-res-imp-imprimir').waitFor();
+    assert.match(await pg.textContent('#res-imp-resumo'), /Todo o período · \d+ exame/);
+    await pg.click('#btn-res-imp-imprimir');
+    const todo = await pg.evaluate(() => window.__html);
+    assert.match(todo, /Histórico de exames laboratoriais/);
+    assert.match(todo, /Ana Souza/);
+    // filtro de exames: só um
+    await pg.evaluate(() => { window.__html = ''; });
+    await pg.click('#btn-imp-nenhum');
+    const primeiro = pg.locator('[data-imp-exame]').first();
+    const nomeEx = (await primeiro.evaluate((c) => c.parentElement.textContent)).trim().split(' ')[0];
+    await primeiro.check();
+    assert.equal(await pg.locator('[data-imp-exame]:checked').count(), 1);
+    // filtro de datas: período sem coletas desabilita o botão
+    await pg.evaluate(() => { const i = document.getElementById('res-imp-de'); i.value = '2099-01-01'; i.dispatchEvent(new Event('change', { bubbles: true })); });
+    await pg.waitForFunction(() => document.getElementById('btn-res-imp-imprimir')?.disabled === true);
+    await pg.click('[data-imp-per="0"]');
+    await pg.waitForFunction(() => document.getElementById('btn-res-imp-imprimir')?.disabled === false);
+    await pg.click('#btn-res-imp-imprimir');
+    const um = await pg.evaluate(() => window.__html);
+    assert.equal((um.match(/<tr><td class="n">/g) || []).length, 1, 'só 1 exame na impressão');
+    await pg.screenshot({ path: process.env.CAPTURA9 || '/tmp/resultados-imprimir.png', fullPage: true });
+    await pg.click('#btn-res-imp-fechar');
+}
+step('imprimir histórico: abre o painel, filtra exames e datas, gera a página de impressão');
 
 // trocar de aba apaga o paciente da tela (privacidade)
 await aba('Receita'); await aba('Resultados');
