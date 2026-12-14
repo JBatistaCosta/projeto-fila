@@ -52,3 +52,11 @@ O nome já está na tela (painel, busca, barra). Falar só o número é o que o 
 - Para cada sugestão abre um aviso (SweetAlert2): "O microfone ouviu 'a gata' e você escreveu 'hb'. Salvar como apelido?" (Salvar apelido / Agora não). Salvou, entra em "Apelidos do ditado" (localStorage, só neste navegador, sem dado de paciente).
 - Contadores locais (`res_ditado_stats`: ditados aplicados e quantos tiveram correção de palavras), só números, para medir se melhora. Nada de texto é guardado.
 - Teste: `node --test public/src/utils/aprenderCorrecao.test.mjs`.
+
+## Etapa 3 implementada: calibrar o ditado (6 frases)
+Objetivo (decisão do João): a calibração **alimenta o padrão do sistema**, não só a voz de uma pessoa.
+- Onde: aba Resultados, nova coleta, bloco "🎯 Calibrar o ditado" (`ui/CalibrarVozView.js`, lógica em `utils/calibrarVoz.js`, `ouvirUmaFrase` em `ui/DitadoVoz.js`).
+- 6 frases estratégicas (`FRASES_CALIBRACAO`), cada uma cobre um grupo de erro do Vosk: hemograma com decimais; números grandes (mil); siglas soletradas (TSH, T4, TGO, TGP); bioquímica comum; nomes que o modelo não conhece (ferritina, vitamina D/B12, HbA1c, PCR); títulos e frações (FAN 1/160; "um sobre cento e sessenta" agora vira 1/160).
+- O médico lê do jeito dele; o app mostra o que ouviu, quantos exames+valores saíram certos e sugere apelidos (`sugerirApelidos`). Ele guarda os que quiser (neste navegador) e **baixa `calibracao-ditado.json`**: só texto (o que foi ouvido, contagens e apelidos), sem áudio, sem paciente.
+- Envio: manual (o médico manda o arquivo ao João). Nada vai a servidor automaticamente. João reúne arquivos de vários médicos; apelidos ambíguos ou que colidem com outro exame são descartados e o que entrar vira padrão "a conferir".
+- Testes: `node --test public/src/utils/calibrarVoz.test.mjs`; navegador `tests/browser/resultados.e2e.mjs`. Microfone real não testado.
