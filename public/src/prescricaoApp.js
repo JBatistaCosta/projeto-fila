@@ -44,7 +44,12 @@ import { perguntar, avisarErro } from './ui/dialogos.js';
 import { comporResposta } from './data/respostasResultado.js';
 import { buscarTussLab, nomeTuss } from './data/examesResultadoTuss.js';
 import { htmlAbaResultados, htmlSugestoes } from './ui/ResultadosView.js';
-import { ligarDitado, pararDitado } from './ui/DitadoVoz.js';
+import { ligarDitado, ligarDitadoValor, pararDitado, ouvirUmaFrase } from './ui/DitadoVoz.js';
+import { htmlCalibracao } from './ui/CalibrarVozView.js';
+import { FRASES_CALIBRACAO, avaliarFrase, apelidosDasFrases, exportarCalibracao } from './utils/calibrarVoz.js';
+import { passoDitadoValor, itemDitavel } from './utils/ditadoValor.js';
+import { sugerirApelidos, contarDitado } from './utils/aprenderCorrecao.js';
+import { respostasDoExame } from './data/respostasResultado.js';
 import { pdfParaTexto } from './utils/pdfTexto.js';
 import { prepararTextoLaudo, textoDaPaginaComEspacos, mesmoPaciente } from './utils/resultadosPdf.js';
 import { carregarApelidos, salvarApelidos, validarApelidos, semAcentoVoz } from './utils/apelidosVoz.js';
@@ -57,6 +62,8 @@ import { ligarCamposNumericos } from './ui/padroesCampos.js';
 import { htmlListaCalculadoras, htmlCalculadora, estadoCalcInicial } from './ui/CalculadorasView.js';
 import { calculadoraPorId } from './data/calculadoras/index.js';
 import { valoresDoPaciente } from './utils/calculadoras.js';
+
+const calibracao = { passo: -1, resultados: [], sugestoes: [], marcados: new Set(), ouvindo: false, msg: '' };   // estado da calibração do ditado (sobrevive a redesenhos)
 
 const CHAVE_LOCAL = 'prescricao_local_id';
 const el = (id) => document.getElementById(id);
@@ -1193,6 +1200,7 @@ function ligarResultados() {
         if (campo) campo.value = b.dataset.v;
         b.parentElement.querySelectorAll('[data-res-resp]').forEach(x => x.classList.toggle('prim', x === b));
     }));
+let ditadoNaBarra = '';   // o que o ditado colocou na barra desde a última aplicação (para aprender com a correção)
     const aplicarBarra = () => {
         const texto = el('res-barra').value.trim();
         if (!texto) return;
@@ -1200,8 +1208,21 @@ function ligarResultados() {
         if (r.bloqueado) { Toast.info(r.bloqueado, 7000); return; }
         f.barra = { lidos: r.lidos, ignorados: r.ignorados, avisos: r.avisos };
         pararDitado();   // a tela é redesenhada: o microfone fecha (o médico toca em Ditar para continuar)
+        // Aprender com a correção (etapa 2): o que o ditado pôs na barra x o que o médico deixou. Só palavras trocadas viram sugestão de apelido.
+        const sugestoes = ditadoNaBarra ? sugerirApelidos(ditadoNaBarra, texto, carregarApelidos()) : [];
+        if (ditadoNaBarra) contarDitado(sugestoes.length > 0);
+        ditadoNaBarra = '';
         desenhar();
         el('res-barra')?.focus();
+        if (sugestoes.length) (async () => {
+            let salvou = false;
+            for (const s of sugestoes) {
+                if (await perguntar('Aprender com a sua correção?', `O microfone ouviu "${s.fala}" e você escreveu "${s.escrito}". Salvar como apelido para as próximas vezes? (fica só neste navegador)`, { confirmar: 'Salvar apelido', cancelar: 'Agora não' })) {
+                    salvarApelidos([...carregarApelidos().filter((x) => x.fala !== semAcentoVoz(s.fala)), { fala: s.fala, escrito: s.escrito }]); salvou = true;
+                }
+            }
+            if (salvou) { Toast.success('Apelido salvo em "Apelidos do ditado".'); desenhar(); }
+        })();
     };
     el('res-barra').addEventListener('keydown', (e) => {
         if (e.key !== 'Enter' || e.shiftKey) return;
@@ -1215,7 +1236,75 @@ function ligarResultados() {
         app.pag.resApl = Math.max(1, Math.ceil(depois.length / 8)); desenhar();
     });
     document.querySelectorAll('[data-apl-del]').forEach(b => b.addEventListener('click', () => { salvarApelidos(carregarApelidos().filter(a => a.fala !== b.dataset.aplDel)); desenhar(); }));
-    ligarDitado({ apelidos: carregarApelidos, botao: el('btn-res-ditar'), barra: el('res-barra'), estado: el('res-ditado-estado'), aoAplicar: aplicarBarra, aoErro: (m) => Toast.error(m, 7000) });
+    ligarDitado({ apelidos: carregarApelidos, botao: el('btn-res-ditar'), barra: el('res-barra'), estado: el('res-ditado-estado'), aoAplicar: aplicarBarra, aoTexto: (t) => { ditadoNaBarra = `${ditadoNaBarra} ${t}`.trim(); }, aoLimpar: () => { ditadoNaBarra = ''; }, aoErro: (m) => Toast.error(m, 7000) });
+    // Ditar só o valor (etapa 1 do projeto de melhoria do ditado): o cartão marcado recebe o número falado e o foco avança.
+    {
+        let idxFoco = -1;
+        const campoDe = (i) => document.querySelector(`[data-res-i="${i}"][data-res-f="valorTxt"]`);
+        const marcar = (i) => {
+            idxFoco = i;
+            document.querySelectorAll('[data-res-f="valorTxt"]').forEach((x) => { x.style.outline = ''; });
+            const c = campoDe(i);
+            if (c) { c.style.outline = '3px solid #1f6feb'; c.scrollIntoView?.({ block: 'center', behavior: 'smooth' }); }
+        };
+        document.querySelectorAll('[data-res-f="valorTxt"]').forEach((inp) => inp.addEventListener('focus', () => { if (idxFoco >= 0) marcar(Number(inp.dataset.resI)); }));
+        const estadoV = el('res-valor-estado');
+        ligarDitadoValor({
+            botao: el('btn-res-ditar-valor'), estado: el('res-valor-estado'), aoErro: (m) => Toast.error(m, 7000),
+            aoParar: () => { idxFoco = -1; document.querySelectorAll('[data-res-f="valorTxt"]').forEach((x) => { x.style.outline = ''; }); },
+            aoFala: (texto) => {
+                if (idxFoco < 0) {
+                    const foco = document.activeElement;
+                    const doFoco = foco?.dataset?.resF === 'valorTxt' ? Number(foco.dataset.resI) : -1;
+                    const primeiroVazio = f.itens.findIndex((it) => itemDitavel(it) && !String(it.valorTxt || '').trim());
+                    idxFoco = doFoco >= 0 ? doFoco : (primeiroVazio >= 0 ? primeiroVazio : f.itens.findIndex(itemDitavel));
+                }
+                const p = passoDitadoValor(f.itens, idxFoco, texto, respostasDoExame);
+                if (p.ajuste) {
+                    const it = f.itens[p.ajuste.i]; it.valorTxt = p.ajuste.valor;
+                    const c = campoDe(p.ajuste.i); if (c) c.value = p.ajuste.valor;
+                    document.querySelectorAll(`[data-res-resp]`).forEach((b) => { if (Number(b.dataset.resResp) === p.ajuste.i) b.classList.toggle('prim', b.dataset.v === p.ajuste.valor); });
+                }
+                marcar(p.idx);
+                if (estadoV) estadoV.textContent = p.msg;
+                if (p.parar) { pararDitado(); if (estadoV) estadoV.textContent = p.msg; }
+            },
+        });
+    }
+    // Calibrar o ditado (etapa 3): 6 frases estratégicas; só texto, nada de áudio. O arquivo exportado alimenta o padrão do sistema.
+    {
+        const alvo = el('res-calib');
+        const est = calibracao;
+        let ouvindo = null;
+        const pinta = () => {
+            if (!alvo) return;
+            alvo.innerHTML = htmlCalibracao(est);
+            const on = (id, fn) => alvo.querySelector(`#${id}`)?.addEventListener('click', fn);
+            on('btn-calib-ini', () => { est.passo = 0; est.resultados = []; est.msg = ''; pinta(); });
+            on('btn-calib-pular', () => { est.passo += 1; est.msg = ''; if (est.passo >= FRASES_CALIBRACAO.length) { est.sugestoes = apelidosDasFrases(est.resultados.filter(Boolean)); est.marcados = new Set(est.sugestoes.map((x) => x.fala)); } pinta(); });
+            on('btn-calib-reiniciar', () => { est.passo = -1; est.resultados = []; est.sugestoes = []; pinta(); });
+            on('btn-calib-baixar', () => {
+                const url = URL.createObjectURL(new Blob([exportarCalibracao(est.resultados)], { type: 'application/json' }));
+                const a = document.createElement('a'); a.href = url; a.download = 'calibracao-ditado.json'; a.click(); URL.revokeObjectURL(url);
+            });
+            alvo.querySelectorAll('[data-calib-sug]').forEach((c) => c.addEventListener('change', () => { const x = est.sugestoes[Number(c.dataset.calibSug)]; if (c.checked) est.marcados.add(x.fala); else est.marcados.delete(x.fala); }));
+            on('btn-calib-salvar', () => {
+                const novos = est.sugestoes.filter((x) => est.marcados.has(x.fala));
+                const depois = salvarApelidos([...carregarApelidos().filter((a) => !novos.some((x) => semAcentoVoz(x.fala) === a.fala)), ...novos.map((x) => ({ fala: x.fala, escrito: x.escrito }))]);
+                Toast.success(`${novos.length} apelido(s) guardado(s).`); desenhar();
+            });
+            on('btn-calib-ouvir', async () => {
+                est.ouvindo = true; est.msg = ''; pinta();
+                try {
+                    ouvindo = ouvirUmaFrase(carregarApelidos());
+                    const ouvido = await ouvindo.promessa;
+                    est.resultados[est.passo] = avaliarFrase(FRASES_CALIBRACAO[est.passo], ouvido, carregarApelidos());
+                } catch (e) { est.msg = e?.message || 'Não consegui usar o microfone.'; Toast.error(est.msg, 7000); }
+                est.ouvindo = false; ouvindo = null; pinta();
+            });
+        };
+        pinta();
+    }
     const sug = el('res-sug');
     const busca = el('res-busca');
     const ligarSug = () => {

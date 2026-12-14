@@ -29,3 +29,19 @@ for (const c of ['velocidade', 'tom', 'volume', 'snr']) console.log(c.padEnd(10)
 const porFala = {}; for (const e of erros) (porFala[e.fala] ||= []).push(e);
 console.log('\nFrases com mais erros (mesclado):');
 for (const [f, l] of Object.entries(porFala).sort((a, b) => b[1].length - a[1].length).slice(0, nErros)) console.log(`${String(l.length).padStart(2)}x  "${f}" → esperado "${l[0].esperado}"; ex.: "${l[0].got}"`);
+
+// Curva por fator de velocidade (arquivos gerados com --velocidades): --curva saida.json
+if (args.includes('--curva')) {
+    const por = {};
+    for (const r of dados) {
+        const k = String(r.params.fator ?? (1 / r.params.velocidade).toFixed(2));
+        const e = (por[k] ||= { n: 0, itens: 0, frases: 0, restrito: 0, palavras: 0, tam: 0 });
+        const got = normalizarDitado(mesclarFala(inserirSiglas(r.g, r.l), r.f), ap);
+        e.n++; e.tam += r.esperado.split(' ').length; e.palavras += lev(got.split(' '), r.esperado.split(' '));
+        if (itens(got) === itens(r.esperado)) e.itens++;
+        if (got === r.esperado) e.frases++;
+        if (itens(normalizarDitado(txt(r.g), ap)) === itens(r.esperado)) e.restrito++;
+    }
+    const saida = Object.entries(por).map(([fator, e]) => ({ fator: Number(fator), n: e.n, itens: e.itens / e.n, frases: e.frases / e.n, palavras: 1 - Math.min(1, e.palavras / e.tam), restrito: e.restrito / e.n })).sort((a, b) => a.fator - b.fator);
+    fs.writeFileSync(args[args.indexOf('--curva') + 1], JSON.stringify(saida, null, 1));
+}
