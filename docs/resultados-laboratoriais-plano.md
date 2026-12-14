@@ -163,3 +163,6 @@ O catálogo de Resultados tem 136 exames escolhidos à mão; o TUSS de laborató
 - Botão **🖨 Imprimir histórico** em "Evolução". Painel com: intervalo de datas (De/Até com `CampoData`, atalhos 30 dias, 90 dias, último ano, todo o período), exames (busca por nome/grupo, atalhos por grupo, lista paginada com marcar/limpar) e interruptor "Mostrar a referência do laboratório".
 - A página (`utils/impressaoResultados.js`, A4 paisagem) tem nome, nascimento, filtro aplicado, uma coluna por coleta (mais antiga → mais recente, com idade na data e ID/laboratório da coleta), exames agrupados por grupo, ↑/↓ informativos, referência mais recente do laboratório e nota "não são conduta". Mais de 9 coletas viram vários blocos de colunas com quebra de página; o cabeçalho se repete. Exame sem resultado no período sai da tabela. Nada é gravado; a janela de impressão só recebe o HTML.
 - Testes: `impressaoResultados.test.mjs`; navegador `tests/browser/resultados.e2e.mjs` (passo "imprimir histórico").
+
+### Referência por sexo no PDF
+- Quando o laudo traz a referência em linhas por sexo ("Homem: …" / "Mulher: …", também "Masculino/Feminino"), `prepararTextoLaudo(texto, { sexo })` usa a linha do sexo **do paciente escolhido na aba** (cadastro: Masculino/Feminino). Sexo vazio ou "Indeterminado" = sem referência (nunca se escolhe por palpite). Tabelas por idade continuam de fora.

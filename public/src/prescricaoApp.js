@@ -1179,7 +1179,7 @@ function ligarResultados() {
         el('btn-res-imp-imprimir')?.addEventListener('click', () => {
             const f = filtrarParaImpressao(tabelaImp(), { chaves: imp.escolhidos, de: imp.de, ate: imp.ate });
             if (!f.linhas.length) return Toast.error('Nenhum resultado no filtro escolhido.');
-            const html = htmlImpressaoHistorico({ paciente: { nome: app.res.nome, nascimento: app.res.paciente?.nascimento || '', sexo: app.res.paciente?.sexo === 'F' ? 'feminino' : app.res.paciente?.sexo === 'M' ? 'masculino' : '' }, tabela: f, referencia: imp.referencia !== false, emitidoEm: new Date().toLocaleDateString('pt-BR'), filtro: resumoDoFiltro(f, { de: imp.de, ate: imp.ate, todosExames: !imp.escolhidos }) });
+            const html = htmlImpressaoHistorico({ paciente: { nome: app.res.nome, nascimento: app.res.paciente?.nascimento || '', sexo: /^(masculino|feminino)$/i.test(app.res.paciente?.sexo || '') ? app.res.paciente.sexo.toLowerCase() : '' }, tabela: f, referencia: imp.referencia !== false, emitidoEm: new Date().toLocaleDateString('pt-BR'), filtro: resumoDoFiltro(f, { de: imp.de, ate: imp.ate, todosExames: !imp.escolhidos }) });
             const w = window.open('', '_blank', 'width=1100,height=800');
             if (!w) return Toast.error('O navegador bloqueou a janela de impressão. Libere pop-ups para este site.');
             w.document.write(html); w.document.close(); w.onload = () => { w.focus(); w.print(); };
@@ -1434,7 +1434,7 @@ function ligarImportacaoTexto() {
         Toast.info('Lendo o PDF…', 3000);
         try {
             const bruto = await pdfParaTexto(await arq.arrayBuffer(), null, { paginaParaTexto: textoDaPaginaComEspacos });
-            const { texto, data, paciente: nomePdf } = prepararTextoLaudo(bruto);
+            const { texto, data, paciente: nomePdf } = prepararTextoLaudo(bruto, { sexo: app.res.paciente?.sexo || '' });
             const avisos = [`Texto lido do PDF "${arq.name}". Confira cada valor na prévia: o arquivo não é enviado e não há IA.`];
             if (texto.length > 30000) avisos.push('O PDF é longo: só os primeiros 30.000 caracteres foram lidos.');
             if (mesmoPaciente(nomePdf, app.res.nome) === false) avisos.push('ATENÇÃO: o nome que consta no PDF não parece ser o do paciente escolhido nesta aba. Confira antes de salvar (o nome do PDF não é guardado).');
