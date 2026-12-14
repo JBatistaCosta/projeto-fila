@@ -94,3 +94,11 @@ test('refDeTexto: aceita intervalo e limite com a unidade certa, recusa unidade 
     assert.equal(refDeTexto('Até 1.000 céls/mm3', '%'), '');
     assert.equal(refDeTexto('20/08/2026 - 11/08/2026', ''), '');
 });
+
+test('referência por sexo: vale a linha do sexo do paciente; sem sexo, fica sem referência', () => {
+    const pdf = ['Data Coleta: 08/10/2026', 'DOSAGEM DE TRANSAMINASE OXALÁCETICA (TGO/AST)', 'Resultado: 142 U/L', 'Valores de Referência:', 'Homem.: Inferior a 59 U/L', 'Mulher: Inferior a 36 U/L', 'Método: Química Seca'].join('\n');
+    assert.ok(prepararTextoLaudo(pdf, { sexo: 'Feminino' }).texto.includes('‹ref= < 36›'));
+    assert.ok(prepararTextoLaudo(pdf, { sexo: 'Masculino' }).texto.includes('‹ref= < 59›'));
+    assert.ok(!prepararTextoLaudo(pdf).texto.includes('‹ref='));
+    assert.ok(!prepararTextoLaudo(pdf, { sexo: 'Indeterminado' }).texto.includes('‹ref='));
+});

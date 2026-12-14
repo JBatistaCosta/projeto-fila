@@ -34,7 +34,7 @@ const LIMITE = /\s+(?:até|inferior\s+a|superior\s+a|menor\s+que|maior\s+que|[<>
 const DATA_COLETA = /\b(?:data\s+(?:da|de)\s+coleta|coleta(?:do)?(?:\s+em)?|data\s+de\s+realiza[cç][aã]o)\b\s*:?\s*(\d{1,2})\/(\d{1,2})\/(\d{4})/i;
 
 // ----- Linhas que nunca são resultado (cabeçalho, rodapé, notas, histórico) -----
-const RUIM = /^(?:p[aá]gina|pag\.?|crm|crf|crbm|respons[aá]vel|sob a responsabilidade|liberado|laudo|paciente|nome\b|cpf|dn:|data de nascimento|nascimento|sexo|idade|m[eé]dico|solicitante|conv[eê]nio|protocolo|pedido|atendimento|n[uú]mero|cadastro|impress[aã]o|atendente|telefone|tel\.|fone|cel|end:|e-mail|endere[cç]o|assinad|hash|este laudo|os valores|os resultados|resultados? anteriores?|somente seu|aten[cç][aã]o|nota\b|notas\b|bibliografia|refer[eê]ncia:|fontes?\b|observa[cç][aã]o|legenda|dentro do|abaixo do|acima do|www\.|http|cdv|coleta e identifica|av\.|rua |trav\.|cnpj|cnes|data da gera|laborat[oó]rio registrado|nam |central|considerar|material|m[eéê]todo|metodo|fap\b|data de registro|data emiss|no\.|material|resultado\s{2,}|aaaa|dra?\.|dr\.|\d{1,2}\/\d{1,2}\/\d{4}\s*-|inferior|superior|homens?\b|mulher(?:es)?\b|adultos?\b|crian[cç]as?\b)/i;
+const RUIM = /^(?:p[aá]gina|pag\.?|crm|crf|crbm|respons[aá]vel|sob a responsabilidade|liberado|laudo|paciente|nome\b|cpf|dn:|data de nascimento|nascimento|sexo|idade|m[eé]dico|solicitante|conv[eê]nio|protocolo|pedido|atendimento|n[uú]mero|cadastro|impress[aã]o|atendente|telefone|tel\.|fone|cel|end:|e-mail|endere[cç]o|assinad|hash|este laudo|os valores|os resultados|resultados? anteriores?|somente seu|aten[cç][aã]o|nota\b|notas\b|bibliografia|refer[eê]ncia:|fontes?\b|observa[cç][aã]o|legenda|dentro do|abaixo do|acima do|www\.|http|cdv|coleta e identifica|av\.|rua |trav\.|cnpj|cnes|data da gera|laborat[oó]rio registrado|nam |central|considerar|material|m[eéê]todo|metodo|fap\b|data de registro|data emiss|no\.|material|resultado\s{2,}|aaaa|dra?\.|dr\.|\d{1,2}\/\d{1,2}\/\d{4}\s*-|inferior|superior|homem\b|homens\b|mulher(?:es)?\b|adultos?\b|crian[cç]as?\b)/i;
 const LINHA_RUIM = /\b(?:crf|crbm|crm)\b|\bcdv\b|resultados? anteriores?/i;
 const CAT_REF = /\b(adultos?|crian[cç]as?|homens?|homem|mulher(?:es)?|rec[eé]m|prematuro|gestantes?|idosos?|at[eé]|acima|inferior|superior|anos?|dias?|horas? de vida|trimestre|sangue de cord)/i;
 
@@ -108,8 +108,27 @@ export function refDeTexto(trecho, unidade = '') {
 const lerNumeroSimples = (x) => { const n = Number(String(x).replace(/\.(?=\d{3}(?:\D|$))/g, '').replace(',', '.').replace(/[.,]$/, '')); return Number.isFinite(n) ? n : null; };
 const comRef = (ref) => (ref ? ` ‹ref= ${ref}›` : '');
 
+
+const ROT_SEXO = /^(homens|homem|masculino|mulher(?:es)?|feminino)\b\s*\.*\s*:?\s*(.*)$/i;
+const eMasc = (r) => /^(homens|homem|masculino)/i.test(r);
+/** Linhas logo após "Valores de Referência" que são por sexo → referência do sexo do paciente ('Masculino'|'Feminino'); '' se não há como escolher; `null` se não é tabela por sexo. */
+function refPorSexo(linhas, ini, sexo, unidade) {
+    const rot = [];
+    for (let k = ini; k < linhas.length && k < ini + 6; k++) {
+        const l = linhas[k];
+        if (/^(?:m[eéê]todo|m[aáâ]terial|liberado|resultados? anteriores?|data\s)/i.test(l)) break;
+        const m = ROT_SEXO.exec(l);
+        if (m) rot.push({ masc: eMasc(m[1]), resto: m[2] || (linhas[k + 1] && !ROT_SEXO.test(linhas[k + 1]) ? linhas[k + 1] : '') });
+    }
+    if (!rot.length) return null;
+    const quer = /^masc/i.test(sexo) ? true : /^fem/i.test(sexo) ? false : null;
+    if (quer === null) return '';
+    const o = rot.filter((x) => x.masc === quer);
+    return o.length === 1 ? refDeTexto(o[0].resto, unidade) : '';
+}
+
 /** Laudo em blocos ("TÍTULO / Data Coleta / Resultado: valor unidade / Valor de referência…") e em tabelas com rótulo pontilhado ("HEMOGLOBINA....: 13,2 g/dL"). */
-function lerBlocos(linhas) {
+function lerBlocos(linhas, sexo = '') {
     const secoes = [], porData = new Map();
     let data = '', titulo = '', candidato = '', quant = false, emRef = false;
     let pend = null;
@@ -150,6 +169,9 @@ function lerBlocos(linhas) {
                 if (resto) pend.ref = refDeTexto(resto, pend.unidade);
                 else {
                     const seg = [];
+                    // tabela por sexo ("Homem.: Inferior a 59 U/L" / "Mulher: Inferior a 36 U/L"): vale a linha do sexo do paciente; sem sexo informado, fica sem referência
+                    const porSexo = refPorSexo(linhas, i + 1, sexo, pend.unidade);
+                    if (porSexo !== null) { pend.ref = porSexo; continue; }
                     for (let k = i + 1; k < linhas.length && seg.length < 4; k++) { if (/^(?:m[eéê]todo|m[aáâ]terial|liberado|resultados? anteriores?|data\s)/i.test(linhas[k])) break; seg.push(linhas[k]); }
                     if (seg.length === 1 && !CAT_REF.test(seg[0].replace(/^de\s+/i, '').replace(/[\d.,\s]+(?:a|-)[\d.,\s]+.*/i, ''))) pend.ref = refDeTexto(seg[0], pend.unidade);
                 }
@@ -182,12 +204,12 @@ function lerBlocos(linhas) {
 }
 
 /** Texto do PDF → texto para `lerTextoResultados`: "(dd/mm/aaaa):" no começo de cada data e uma linha "Exame valor unidade" por resultado. */
-export function prepararTextoLaudo(textoPdf) {
+export function prepararTextoLaudo(textoPdf, { sexo = '' } = {}) {
     const bruto = String(textoPdf || '').replace(/\f/g, '\n').replace(/\r/g, '');
     const paciente = nomeDoPaciente(bruto);
     const linhas = bruto.split('\n').map((l) => l.replace(/[ \t]+$/, '').replace(/^\s+/, '')).filter(Boolean);
     const estruturado = /^resultado\s*(?:quantitativo|qualitativo|num[eé]rico)?\s*:/im.test(bruto) || /\.{3,}\s*:/.test(bruto) || /\S {3,}\S/.test(bruto);
-    const blocos = estruturado ? lerBlocos(linhas) : '';
+    const blocos = estruturado ? lerBlocos(linhas, sexo) : '';
     if (blocos && /\d/.test(blocos)) {
         const m = /\((\d{2}\/\d{2}\/\d{4})\)/.exec(blocos);
         return { texto: blocos, data: m ? m[1] : '', paciente, modo: 'blocos' };
