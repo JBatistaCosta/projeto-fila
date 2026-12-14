@@ -13,20 +13,26 @@ export function htmlCalibracao(est = { passo: -1, resultados: [] }) {
             <button type="button" class="btn prim" id="btn-calib-ini">🎯 Começar</button>`;
     } else if (est.passo < n) {
         const f = FRASES_CALIBRACAO[est.passo], x = r[est.passo];
-        corpo = `<div class="linhas" style="justify-content:space-between"><b>Frase ${est.passo + 1} de ${n}: ${esc(f.titulo)}</b><span class="ajuda">${esc(f.cobre)}</span></div>
-            <div class="local" style="margin:8px 0;padding:12px;font-size:17px;line-height:1.5" aria-label="Frase para ler">${esc(f.mostra)}</div>
+        const bolas = FRASES_CALIBRACAO.map((_, i) => (i < est.passo || r[i] ? '●' : i === est.passo ? '◉' : '○')).join(' ');
+        corpo = `<div class="linhas" style="justify-content:space-between;align-items:center"><b>Frase ${est.passo + 1} de ${n}: ${esc(f.titulo)}</b><span aria-label="Progresso: frase ${est.passo + 1} de ${n}" style="color:#1f6feb;letter-spacing:2px">${bolas}</span></div>
+            <p class="ajuda" style="margin:2px 0">Aperte Ouvir e leia a frase abaixo do jeito que você costuma falar, sem se preocupar em pronunciar perfeito.</p>
+            <div class="local" style="margin:8px 0;padding:14px;font-size:18px;line-height:1.5;border-left:4px solid #1f6feb" aria-label="Frase para ler">${esc(f.mostra)}</div>
             <div class="linhas" style="gap:8px;align-items:center"><button type="button" class="btn prim" id="btn-calib-ouvir" ${est.ouvindo ? 'disabled' : ''}>${est.ouvindo ? '🎤 Ouvindo… fale agora' : x ? '🎤 Repetir' : '🎤 Ouvir'}</button><button type="button" class="btn" id="btn-calib-pular" ${est.ouvindo ? 'disabled' : ''}>${x ? 'Próxima →' : 'Pular'}</button><span class="ajuda" role="status" aria-live="polite">${esc(est.msg || '')}</span></div>
             ${x ? htmlResultadoFrase(x) : ''}`;
     } else {
         const sug = est.sugestoes || [];
+        const feitas = r.filter(Boolean).length;
         const tot = r.filter(Boolean).reduce((a, x) => ({ c: a.c + x.certos, t: a.t + x.total }), { c: 0, t: 0 });
-        corpo = `<b>Resultado: ${tot.c} de ${tot.t} exames e valores certos</b>
+        if (!feitas) {
+            return `<details style="margin:6px 0" open><summary><b>🎯 Calibrar o ditado</b></summary><p class="ajuda">Você pulou todas as frases, então não há resultado.</p><button type="button" class="btn prim" id="btn-calib-reiniciar">Recomeçar</button></details>`;
+        }
+        corpo = `<b>Resultado: ${tot.c} de ${tot.t} exames e valores certos (${Math.round(100 * tot.c / Math.max(1, tot.t))}%)</b>
             <ul style="margin:6px 0 0 18px;padding:0">${FRASES_CALIBRACAO.map((f, i) => `<li>${esc(f.titulo)}: ${r[i] ? `${r[i].certos}/${r[i].total}` : '<span class="ajuda">pulada</span>'}</li>`).join('')}</ul>
             ${sug.length ? `<p style="margin:10px 0 4px"><b>Apelidos sugeridos</b> <span class="ajuda">(marque os que quiser guardar neste navegador)</span></p><ul style="list-style:none;margin:0;padding:0">${sug.map((s, i) => `<li><label><input type="checkbox" data-calib-sug="${i}" ${est.marcados?.has(s.fala) !== false ? 'checked' : ''}> <b>${esc(s.fala)}</b> → ${esc(s.escrito)}</label></li>`).join('')}</ul>` : '<p class="ajuda">Nenhum apelido novo a sugerir.</p>'}
             <div class="linhas" style="gap:8px;margin-top:10px">${sug.length ? '<button type="button" class="btn prim" id="btn-calib-salvar">Guardar apelidos marcados</button>' : ''}<button type="button" class="btn" id="btn-calib-baixar">⬇ Baixar arquivo de calibração</button><button type="button" class="btn" id="btn-calib-reiniciar">Recomeçar</button></div>
-            <p class="ajuda">O arquivo tem só o que o microfone ouviu e as contagens de acerto: nenhum áudio, nome ou dado de paciente. Envie ao João para entrar na revisão do padrão do sistema.</p>`;
+            <p class="ajuda">O arquivo tem só o que o microfone ouviu e as contagens de acerto: nenhum áudio, nome ou dado de paciente. Envie à equipe responsável pelo sistema para entrar na revisão do padrão de todos os médicos.</p>`;
     }
-    return `<details style="margin:6px 0" ${abrir}><summary><b>🎯 Calibrar o ditado</b></summary>${corpo}</details>`;
+    return `<details style="margin:10px 0;padding:8px 12px;border:1px solid #cbd5e1;border-radius:8px" ${abrir}><summary><b>🎯 Calibrar o ditado</b> <span class="ajuda">(6 frases, cerca de 2 minutos)</span></summary>${corpo}</details>`;
 }
 
 function htmlResultadoFrase(x) {

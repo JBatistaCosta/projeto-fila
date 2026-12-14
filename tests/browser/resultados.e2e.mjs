@@ -199,8 +199,8 @@ assert.equal(await pg.locator('#btn-calib-ini').count(), 1, 'calibração: botã
 await pg.click('#btn-calib-ini');
 assert.ok((await pg.locator('#res-calib').textContent()).includes('Frase 1 de 6'), 'calibração: frase 1 de 6');
 for (let i = 0; i < 6; i++) await pg.click('#btn-calib-pular');
-assert.ok((await pg.locator('#res-calib').textContent()).includes('Resultado'), 'calibração: resumo no fim');
-assert.equal(await pg.locator('#btn-calib-baixar').count(), 1, 'calibração: baixar arquivo');
+assert.ok((await pg.locator('#res-calib').textContent()).includes('pulou todas'), 'calibração: pulou tudo, sem resultado');
+assert.equal(await pg.locator('#btn-calib-baixar').count(), 0, 'calibração: sem arquivo quando nada foi feito');
 await pg.locator('summary', { hasText: 'Apelidos do ditado' }).click();
 await pg.fill('#apl-fala', 'tireoide'); await pg.fill('#apl-escrito', 'tsh t4 livre'); await pg.click('#btn-apl-add');
 assert.ok((await pg.locator('details', { hasText: 'Apelidos do ditado' }).first().textContent()).includes('tireoide'), 'apelido listado');
