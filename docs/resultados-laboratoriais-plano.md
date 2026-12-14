@@ -177,3 +177,6 @@ Liga os pedidos de laboratório feitos pelo sistema (`user_profiles/{uid}/exames
 2. Pedido novo (LabExamModal): ao lado de cada exame escolhido aparece "↺ último: valor em data (há N dias)". Só informa.
 3. Importar laudo: a prévia diz "Parece responder ao pedido de dd/mm/aaaa" (pedido com mais exames em comum, emitido até a data da coleta).
 Exames de imagem ficam de fora. Exame que não casa por TUSS nem por nome fica "sem ligação" (nunca inventa).
+
+## Conjuntos evidentes (EAS e outros grupos)
+Quando 2 ou mais exames seguidos são do mesmo grupo do catálogo (ex.: Urina = EAS, Hemograma), o formulário e a tabela de evolução mostram um cabeçalho azul do conjunto ("▸ Urina (EAS)") e uma barra lateral nos parâmetros. Na tabela o prefixo "Urina:" some debaixo do cabeçalho. Exame sozinho de um grupo (ex.: só TSH) aparece como antes. Só apresentação: nada muda nos dados (`indicesEmConjunto` em `ui/ResultadosView.js`; `grupo` vem de `montarTabela`).
