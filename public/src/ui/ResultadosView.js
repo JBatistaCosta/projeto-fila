@@ -254,6 +254,7 @@ export function htmlImprimirHistorico(imp, tabela, pagina = 1) {
         <div style="margin-top:6px">${pg.itens.map((o) => `<label style="display:flex;gap:6px;align-items:center;font-size:13px;padding:2px 0"><input type="checkbox" data-imp-exame="${esc(o.chave)}" ${marcado(o.chave) ? 'checked' : ''}> ${esc(o.nome)}${o.unidade ? ` <span class="ajuda">(${esc(o.unidade)})</span>` : ''} <span class="ajuda">· ${o.n} coleta(s) · ${esc(o.grupo)}</span></label>`).join('') || '<p class="ajuda">Nenhum exame com esse filtro.</p>'}</div>
         ${nav('resImp', pg)}
         <label style="display:flex;gap:6px;align-items:center;margin-top:8px"><input type="checkbox" class="sw" id="res-imp-ref" ${imp.referencia !== false ? 'checked' : ''}> Mostrar a referência do laboratório</label>
+        <label style="display:flex;gap:6px;align-items:center;margin-top:6px" title="Quando o resultado não tem referência do laboratório, mostra a referência interna do sistema (por sexo e idade), marcada como interna e a conferir. Também vale para os ↑/↓."><input type="checkbox" class="sw" id="res-imp-interna" ${imp.refInterna ? 'checked' : ''}> Mostrar também a referência interna do sistema (a conferir)</label>
         <p class="ajuda" id="res-imp-resumo">${esc(resumoDoFiltro(filtrada, { de: imp.de, ate: imp.ate, todosExames: !imp.escolhidos }))}</p>
         <div class="linhas"><button class="btn prim" id="btn-res-imp-imprimir" ${filtrada.linhas.length ? '' : 'disabled'}>🖨 Imprimir</button></div>
     </div>`;

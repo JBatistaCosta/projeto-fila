@@ -40,7 +40,7 @@ export function resumoDoFiltro(tabela, { de = '', ate = '', todosExames = true }
 }
 
 /** Página para imprimir (A4 paisagem). `tabela` já filtrada. */
-export function htmlImpressaoHistorico({ paciente = {}, tabela, referencia = true, emitidoEm = '', filtro = '' } = {}) {
+export function htmlImpressaoHistorico({ paciente = {}, tabela, referencia = true, refInterna = false, emitidoEm = '', filtro = '' } = {}) {
     const blocos = [];
     for (let i = 0; i < Math.max(tabela.datas.length, 1); i += COLUNAS_POR_FOLHA) blocos.push(tabela.datas.map((_, k) => k).slice(i, i + COLUNAS_POR_FOLHA));
     const grupos = [...new Set(tabela.linhas.map(grupoDaLinha))];
@@ -59,11 +59,11 @@ export function htmlImpressaoHistorico({ paciente = {}, tabela, referencia = tru
                 if (!c) return '<td class="v vazio">—</td>';
                 const m = MARCA[c.estado];
                 return `<td class="v${m ? ' fora' : ''}">${esc(c.texto)}${c.complemento ? '<sup>+</sup>' : ''}${m ? ` <span title="${esc(ESTADOS[c.estado] || m[1])}">${m[0]}</span>` : ''}</td>`;
-            }).join('')}<td class="r">${referencia && ref ? `${esc(ref.refTexto)}${ref.refFonte === 'interna' ? ' <i>(interna)</i>' : ''}` : ''}</td></tr>`;
+            }).join('')}<td class="r">${ref && (referencia || (refInterna && ref.refFonte === 'interna')) ? `${esc(ref.refTexto)}${ref.refFonte === 'interna' ? ' <i>(interna)</i>' : ''}` : ''}</td></tr>`;
         }).join('');
     }).join('');
     const compl = [...new Set(tabela.linhas.flatMap((l) => l.celulas.filter((c) => c?.complemento).map((c) => `${l.nome}: ${c.complemento}`)))];
-    const tabelas = blocos.map((cols, b) => `<table${b ? ' class="nova"' : ''}><thead><tr><th class="n">Exame</th><th class="u">Unid.</th>${cols.map(cabCelula).join('')}<th class="r">${referencia ? 'Referência (lab. mais recente)' : ''}</th></tr></thead><tbody>${corpo(cols)}</tbody></table>`).join('');
+    const tabelas = blocos.map((cols, b) => `<table${b ? ' class="nova"' : ''}><thead><tr><th class="n">Exame</th><th class="u">Unid.</th>${cols.map(cabCelula).join('')}<th class="r">${referencia || refInterna ? `Referência (${refInterna ? 'laboratório ou interna' : 'laboratório'}, mais recente)` : ''}</th></tr></thead><tbody>${corpo(cols)}</tbody></table>`).join('');
     return `<!DOCTYPE html><html lang="pt-BR"><head><meta charset="UTF-8"><title>Histórico de exames</title>
 <style>
 @page { size: A4 landscape; margin: 9mm; }
@@ -81,8 +81,8 @@ td.vazio { color: #999; text-align: center; } td.fora { font-weight: 700; }
 .nota { font-size: 7.5pt; color: #333; margin-top: 2mm; }
 </style></head><body>
 <h1>Histórico de exames laboratoriais</h1>
-<div class="sub"><b>${esc(paciente.nome || '')}</b>${paciente.nascimento ? ` · nascimento ${esc(dataBR(paciente.nascimento))}` : ''}${paciente.sexo ? ` · sexo ${esc(paciente.sexo)}` : ''}<br>${esc(filtro)}${emitidoEm ? ` · emitido em ${esc(emitidoEm)}` : ''}</div>
+<div class="sub"><b>${esc(paciente.nome || '')}</b>${paciente.nascimento ? ` · nascimento ${esc(dataBR(paciente.nascimento))}` : ''}${paciente.sexo ? ` · sexo ${esc(paciente.sexo)}` : ''}<br>${esc(filtro)}${refInterna ? ' · inclui referências internas do sistema (a conferir)' : ''}${emitidoEm ? ` · emitido em ${esc(emitidoEm)}` : ''}</div>
 ${tabela.linhas.length ? tabelas : '<p>Nenhum resultado no filtro escolhido.</p>'}
-<div class="nota">↑ e ↓ apenas informam que o valor está fora da referência registrada (do laboratório; "interna" = referência do sistema, a conferir). Não são conduta nem diagnóstico. “—” = exame não feito nessa coleta.${compl.length ? `<br>+ Complementos: ${esc(compl.join(' | '))}` : ''}</div>
+<div class="nota">↑ e ↓ apenas informam que o valor está fora da referência registrada (do laboratório${refInterna ? '; "interna" = referência do sistema por sexo e idade, <b>a conferir</b>, usada quando o resultado não traz a do laboratório' : ''}). Não são conduta nem diagnóstico. “—” = exame não feito nessa coleta.${compl.length ? `<br>+ Complementos: ${esc(compl.join(' | '))}` : ''}</div>
 </body></html>`;
 }

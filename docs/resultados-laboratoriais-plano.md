@@ -166,3 +166,6 @@ O catálogo de Resultados tem 136 exames escolhidos à mão; o TUSS de laborató
 
 ### Referência por sexo no PDF
 - Quando o laudo traz a referência em linhas por sexo ("Homem: …" / "Mulher: …", também "Masculino/Feminino"), `prepararTextoLaudo(texto, { sexo })` usa a linha do sexo **do paciente escolhido na aba** (cadastro: Masculino/Feminino). Sexo vazio ou "Indeterminado" = sem referência (nunca se escolhe por palpite). Tabelas por idade continuam de fora.
+
+### Imprimir histórico: referência interna do sistema (opcional)
+- Interruptor "Mostrar também a referência interna do sistema (a conferir)" no painel de impressão (desligado por padrão). Ligado, os resultados sem referência do laboratório mostram a referência interna (por sexo e idade, de `data/referenciasLab.js`, só linhas já cadastradas), marcada "(interna)" e a nota "a conferir"; os ↑/↓ passam a considerar essa referência também. A referência do laboratório sempre vence. Não muda a tela da aba nem grava nada.

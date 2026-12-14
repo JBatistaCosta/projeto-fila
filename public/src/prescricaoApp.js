@@ -1144,9 +1144,9 @@ function ligarResultados() {
     el('btn-res-importar-pdf')?.addEventListener('click', () => { app.res.importar = { texto: '', coletas: null, avisos: [], ignorados: [] }; desenhar(); el('imp-pdf')?.click(); });
     ligarImportacaoTexto();
     // imprimir histórico: intervalo de datas + exames escolhidos
-    el('btn-res-imprimir')?.addEventListener('click', () => { app.res.imp = app.res.imp ? null : { de: '', ate: '', escolhidos: null, busca: '', referencia: true }; app.pag.resImp = 1; desenhar(); });
+    el('btn-res-imprimir')?.addEventListener('click', () => { app.res.imp = app.res.imp ? null : { de: '', ate: '', escolhidos: null, busca: '', referencia: true, refInterna: false }; app.pag.resImp = 1; desenhar(); });
     if (app.res.imp) {
-        const imp = app.res.imp, tabelaImp = () => montarTabelaRes(app.res.coletas, app.res.paciente || {});
+        const imp = app.res.imp, tabelaImp = () => montarTabelaRes(app.res.coletas, { ...(app.res.paciente || {}), incluirAConferir: !!imp.refInterna });
         const chavesTodas = () => tabelaImp().linhas.map((l) => l.chave);
         el('btn-res-imp-fechar')?.addEventListener('click', () => { app.res.imp = null; desenhar(); });
         for (const [id, campo] of [['res-imp-de', 'de'], ['res-imp-ate', 'ate']]) {
@@ -1176,10 +1176,11 @@ function ligarResultados() {
             imp.escolhidos = novo; app.pag.resImp = 1; desenhar();
         }));
         el('res-imp-ref')?.addEventListener('change', (e) => { imp.referencia = e.target.checked; });
+        el('res-imp-interna')?.addEventListener('change', (e) => { imp.refInterna = e.target.checked; desenhar(); });
         el('btn-res-imp-imprimir')?.addEventListener('click', () => {
             const f = filtrarParaImpressao(tabelaImp(), { chaves: imp.escolhidos, de: imp.de, ate: imp.ate });
             if (!f.linhas.length) return Toast.error('Nenhum resultado no filtro escolhido.');
-            const html = htmlImpressaoHistorico({ paciente: { nome: app.res.nome, nascimento: app.res.paciente?.nascimento || '', sexo: /^(masculino|feminino)$/i.test(app.res.paciente?.sexo || '') ? app.res.paciente.sexo.toLowerCase() : '' }, tabela: f, referencia: imp.referencia !== false, emitidoEm: new Date().toLocaleDateString('pt-BR'), filtro: resumoDoFiltro(f, { de: imp.de, ate: imp.ate, todosExames: !imp.escolhidos }) });
+            const html = htmlImpressaoHistorico({ paciente: { nome: app.res.nome, nascimento: app.res.paciente?.nascimento || '', sexo: /^(masculino|feminino)$/i.test(app.res.paciente?.sexo || '') ? app.res.paciente.sexo.toLowerCase() : '' }, tabela: f, referencia: imp.referencia !== false, refInterna: !!imp.refInterna, emitidoEm: new Date().toLocaleDateString('pt-BR'), filtro: resumoDoFiltro(f, { de: imp.de, ate: imp.ate, todosExames: !imp.escolhidos }) });
             const w = window.open('', '_blank', 'width=1100,height=800');
             if (!w) return Toast.error('O navegador bloqueou a janela de impressão. Libere pop-ups para este site.');
             w.document.write(html); w.document.close(); w.onload = () => { w.focus(); w.print(); };

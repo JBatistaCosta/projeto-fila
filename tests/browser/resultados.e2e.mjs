@@ -286,6 +286,11 @@ step('grupos com chaves e parênteses: EAS { } vira exames da urina; Leucograma 
     assert.match(await pg.textContent('#res-imp-resumo'), /Todo o período · \d+ exame/);
     await pg.click('#btn-res-imp-imprimir');
     const todo = await pg.evaluate(() => window.__html);
+    assert.ok(!/inclui referências internas/.test(todo));
+    await pg.check('#res-imp-interna'); await pg.evaluate(() => { window.__html = ''; }); await pg.click('#btn-res-imp-imprimir');
+    assert.match(await pg.evaluate(() => window.__html), /inclui referências internas do sistema/);
+    await pg.uncheck('#res-imp-interna');
+    await pg.evaluate(() => { window.__html = ''; }); await pg.click('#btn-res-imp-imprimir'); await pg.evaluate(() => { window.__html = window.__html; });
     assert.match(todo, /Histórico de exames laboratoriais/);
     assert.match(todo, /Ana Souza/);
     // filtro de exames: só um
