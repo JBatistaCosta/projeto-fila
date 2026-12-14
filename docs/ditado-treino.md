@@ -40,3 +40,10 @@ Resultado (exame + valor certos, 36 frases por ponto, erro de amostragem de uns 
 - Acima de 1,4x cai (voz faber: 50% em 1,4x e 44% em 1,6x; voz cadu: 56% em 1,6x). Fala muito corrida perde palavras curtas ("e", "um", "por", "mil").
 - Com áudio limpo o acerto é maior (56% a 72%) que na rodada com ruído e volume variados (cerca de 45% a 52%): ruído e volume baixo atrapalham mais que a velocidade.
 Conclusão prática: falar em ritmo normal ou um pouco mais devagar, claro e perto do microfone.
+
+## Comparação com o Whisper (teste offline, 2026-12-13)
+`scripts/ditado-treino/whisper_ouvir.py` roda o Whisper pequeno (faster-whisper, CPU, int8) no mesmo corpus sintético (voz faber, 36 frases x 8 variações). Só experimento; **nada disso está no app**.
+- Whisper pequeno sem dica: exame+valor certos **8%**. Com lista de exames como dica inicial: **23%**.
+- Vosk pequeno (mesmo tipo de corpus): cerca de 45-52%; "só o valor": 86-92%.
+- Erros típicos do Whisper: nome do exame deformado ("remodobina", "paquetas"), vírgula decimal perdida ("13 2"), sigla soletrada ("vê cê eme" virou "dc-1939").
+- Limite do teste: uma voz sintética, sem sotaque real; uma voz humana pode mudar os números a favor do Whisper. Conclusão provisória: não compensa trocar sem medir com a voz real do João.
