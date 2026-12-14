@@ -28,7 +28,7 @@ export const ditadoDisponivel = () => !!(navigator.mediaDevices?.getUserMedia &&
 /**
  * @param {{botao:HTMLElement, barra:HTMLTextAreaElement, estado:HTMLElement, aoAplicar:()=>void, aoErro:(msg:string)=>void}} o
  */
-export function ligarDitado({ botao, barra, estado, aoAplicar, aoErro, apelidos = () => [] }) {
+export function ligarDitado({ botao, barra, estado, aoAplicar, aoErro, apelidos = () => [], aoTexto = () => {}, aoLimpar = () => {} }) {
     pararDitado();   // tela redesenhada: a sessão antiga apontava para elementos que já não existem
     if (!botao) return;
     if (!ditadoDisponivel()) { botao.disabled = true; botao.title = 'Este navegador não permite ditado local.'; return; }
@@ -57,8 +57,8 @@ export function ligarDitado({ botao, barra, estado, aoAplicar, aoErro, apelidos 
                 const bruto = mesclarFala(inserirSiglas(g, l), f);
                 if (!bruto.trim()) return;
                 const { texto, comando } = comandoDeVoz(normalizarDitado(bruto, apelidos()));
-                if (comando === 'limpar') { barra.value = ''; msg('Barra limpa.'); return; }
-                if (texto) barra.value = `${barra.value.trim()} ${texto}`.trim();
+                if (comando === 'limpar') { barra.value = ''; aoLimpar(); msg('Barra limpa.'); return; }
+                if (texto) { barra.value = `${barra.value.trim()} ${texto}`.trim(); aoTexto(texto); }
                 msg('');
                 if (comando === 'aplicar') aoAplicar();
             };

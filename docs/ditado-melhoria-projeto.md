@@ -46,3 +46,9 @@ O nome já está na tela (painel, busca, barra). Falar só o número é o que o 
 - Comandos: **próximo** (pula), **volta**, **apagar** (limpa o campo), **pronto** (encerra); podem vir junto do valor ("treze vírgula dois próximo"). "menor que zero vírgula cinco" vira `<0,5`. Resposta qualitativa ("não reagente") escolhe a opção do exame.
 - Valor não entendido NÃO muda nada e avisa; "vírgula oito" sem inteiro pede para repetir. A unidade falada é ignorada (a unidade tem campo próprio). O médico revisa os cartões e salva como sempre.
 - Lógica pura e testada em `utils/ditadoValor.js` (`interpretarValor`, `passoDitadoValor`; `node --test public/src/utils/ditadoValor.test.mjs`). O microfone em si só se testa com voz real.
+
+## Etapa 2 implementada: "Aprender com a minha correção"
+- O ditado agora lembra o texto que colocou na barra (`aoTexto`/`aoLimpar` em `ligarDitado`). Ao **aplicar** (Enter ou "aplicar"), `sugerirApelidos` (`utils/aprenderCorrecao.js`) compara esse texto com o que ficou: só **palavras trocadas** (1 a 3 apagadas, 1 a 4 escritas) viram sugestão; número trocado, texto acrescentado, sugestão já existente e trocas grandes são ignorados; no máximo 3 por vez.
+- Para cada sugestão abre um aviso (SweetAlert2): "O microfone ouviu 'a gata' e você escreveu 'hb'. Salvar como apelido?" (Salvar apelido / Agora não). Salvou, entra em "Apelidos do ditado" (localStorage, só neste navegador, sem dado de paciente).
+- Contadores locais (`res_ditado_stats`: ditados aplicados e quantos tiveram correção de palavras), só números, para medir se melhora. Nada de texto é guardado.
+- Teste: `node --test public/src/utils/aprenderCorrecao.test.mjs`.

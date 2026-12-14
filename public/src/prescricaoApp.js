@@ -46,6 +46,7 @@ import { buscarTussLab, nomeTuss } from './data/examesResultadoTuss.js';
 import { htmlAbaResultados, htmlSugestoes } from './ui/ResultadosView.js';
 import { ligarDitado, ligarDitadoValor, pararDitado } from './ui/DitadoVoz.js';
 import { passoDitadoValor, itemDitavel } from './utils/ditadoValor.js';
+import { sugerirApelidos, contarDitado } from './utils/aprenderCorrecao.js';
 import { respostasDoExame } from './data/respostasResultado.js';
 import { pdfParaTexto } from './utils/pdfTexto.js';
 import { prepararTextoLaudo, textoDaPaginaComEspacos, mesmoPaciente } from './utils/resultadosPdf.js';
@@ -1195,6 +1196,7 @@ function ligarResultados() {
         if (campo) campo.value = b.dataset.v;
         b.parentElement.querySelectorAll('[data-res-resp]').forEach(x => x.classList.toggle('prim', x === b));
     }));
+    let ditadoNaBarra = '';   // o que o ditado colocou na barra desde a última aplicação (para aprender com a correção)
     const aplicarBarra = () => {
         const texto = el('res-barra').value.trim();
         if (!texto) return;
@@ -1202,8 +1204,21 @@ function ligarResultados() {
         if (r.bloqueado) { Toast.info(r.bloqueado, 7000); return; }
         f.barra = { lidos: r.lidos, ignorados: r.ignorados, avisos: r.avisos };
         pararDitado();   // a tela é redesenhada: o microfone fecha (o médico toca em Ditar para continuar)
+        // Aprender com a correção (etapa 2): o que o ditado pôs na barra x o que o médico deixou. Só palavras trocadas viram sugestão de apelido.
+        const sugestoes = ditadoNaBarra ? sugerirApelidos(ditadoNaBarra, texto, carregarApelidos()) : [];
+        if (ditadoNaBarra) contarDitado(sugestoes.length > 0);
+        ditadoNaBarra = '';
         desenhar();
         el('res-barra')?.focus();
+        if (sugestoes.length) (async () => {
+            let salvou = false;
+            for (const s of sugestoes) {
+                if (await perguntar('Aprender com a sua correção?', `O microfone ouviu "${s.fala}" e você escreveu "${s.escrito}". Salvar como apelido para as próximas vezes? (fica só neste navegador)`, { confirmar: 'Salvar apelido', cancelar: 'Agora não' })) {
+                    salvarApelidos([...carregarApelidos().filter((x) => x.fala !== semAcentoVoz(s.fala)), { fala: s.fala, escrito: s.escrito }]); salvou = true;
+                }
+            }
+            if (salvou) { Toast.success('Apelido salvo em "Apelidos do ditado".'); desenhar(); }
+        })();
     };
     el('res-barra').addEventListener('keydown', (e) => {
         if (e.key !== 'Enter' || e.shiftKey) return;
@@ -1217,7 +1232,7 @@ function ligarResultados() {
         app.pag.resApl = Math.max(1, Math.ceil(depois.length / 8)); desenhar();
     });
     document.querySelectorAll('[data-apl-del]').forEach(b => b.addEventListener('click', () => { salvarApelidos(carregarApelidos().filter(a => a.fala !== b.dataset.aplDel)); desenhar(); }));
-    ligarDitado({ apelidos: carregarApelidos, botao: el('btn-res-ditar'), barra: el('res-barra'), estado: el('res-ditado-estado'), aoAplicar: aplicarBarra, aoErro: (m) => Toast.error(m, 7000) });
+    ligarDitado({ apelidos: carregarApelidos, botao: el('btn-res-ditar'), barra: el('res-barra'), estado: el('res-ditado-estado'), aoAplicar: aplicarBarra, aoTexto: (t) => { ditadoNaBarra = `${ditadoNaBarra} ${t}`.trim(); }, aoLimpar: () => { ditadoNaBarra = ''; }, aoErro: (m) => Toast.error(m, 7000) });
     // Ditar só o valor (etapa 1 do projeto de melhoria do ditado): o cartão marcado recebe o número falado e o foco avança.
     {
         let idxFoco = -1;
