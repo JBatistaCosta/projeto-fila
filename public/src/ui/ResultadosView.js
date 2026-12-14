@@ -151,6 +151,13 @@ export function htmlImportar(imp, existentes = []) {
 }
 
 /** Apelidos do ditado (como você fala → o que entra na barra): lista paginada e formulário de novo apelido. */
+/** Convite discreto, só na primeira vez: quem nunca calibrou nem tem apelidos. Some com "Agora não" ou ao terminar a calibração (localStorage res_calib_convite). */
+export function htmlConviteCalibracao(apelidos = []) {
+    let visto = false; try { visto = !!localStorage.getItem('res_calib_convite'); } catch { /* sem armazenamento */ }
+    if (visto || apelidos.length) return '';
+    return '<div class="res-convite" role="note"><b>Quer calibrar o ditado em 2 minutos?</b> <span class="ajuda">Leia 6 frases curtas e o app aprende o seu jeito de falar.</span> <button type="button" class="btn prim" id="btn-calib-convite">Calibrar agora</button> <button type="button" class="btn" id="btn-calib-depois">Agora não</button></div>';
+}
+
 export function htmlApelidos(lista = [], pagina = 1) {
     const pg = paginar(lista, pagina, 8);
     return `<details style="margin:6px 0" ${pagina > 1 ? 'open' : ''}><summary><b>Apelidos do ditado</b> (${lista.length})</summary>
@@ -172,9 +179,12 @@ export function htmlFormulario(form, pacNasc = '', apelidos = [], paginaApl = 1)
             ${grupos.map((g) => `<div style="margin:6px 0"><span class="ajuda" style="display:block">${esc(g)}</span><div class="linhas" style="gap:6px">${PAINEIS.filter((p) => p.grupo === g).map((p) => `<button class="btn" data-res-painel="${esc(p.id)}">${esc(p.nome)}</button>`).join('')}</div></div>`).join('')}
             <p class="ajuda">As listas dos painéis são sugestões "a conferir": só dizem quais campos abrir. Exames em branco são descartados ao salvar.</p></details>
         <label class="campo" style="margin-top:12px">Barra de digitação rápida (cole ou digite o texto do laudo; Enter transforma em cartões)<textarea id="res-barra" rows="2" maxlength="6000" placeholder="hb 13,2 ht 40 leuc 9.670 tsh 2,1 pcr 29,5 mg/dl" style="display:block;width:100%;box-sizing:border-box;margin-top:3px;padding:7px 9px;border:1px solid #cbd5e1;border-radius:6px;font-size:13px;font-family:monospace"></textarea></label>
-        <div class="linhas" style="gap:8px;align-items:center"><button type="button" class="btn" id="btn-res-ditar" title="Reconhecimento de voz dentro do navegador: o áudio não sai do computador nem é gravado">🎤 Ditar</button><button type="button" class="btn" id="btn-res-ditar-valor" title="Fale só o resultado do exame marcado (ex.: treze vírgula dois). O nome do exame não precisa ser falado: é o jeito mais preciso. Comandos: próximo, volta, apagar, pronto.">🎤 Ditar só o valor</button><span class="ajuda" id="res-ditado-estado" role="status" aria-live="polite"></span><span class="ajuda" id="res-valor-estado" role="status" aria-live="polite"></span></div>
-        ${htmlApelidos(apelidos, paginaApl)}
-        <div id="res-calib"></div>
+        ${htmlConviteCalibracao(apelidos)}
+        <div class="linhas" style="gap:8px;align-items:center"><button type="button" class="btn" id="btn-res-ditar" title="Fale o laudo inteiro (nome do exame e valor). O reconhecimento roda dentro do navegador: o áudio não sai do computador nem é gravado.">🎤 Ditar o laudo</button><button type="button" class="btn" id="btn-res-ditar-valor" title="Fale só o resultado do exame marcado (ex.: treze vírgula dois). O nome do exame não precisa ser falado: é o jeito mais preciso. Comandos: próximo, volta, apagar, pronto.">🎤 Ditar valor por valor</button><span class="res-nivel" id="res-nivel" aria-hidden="true"><i></i></span><span class="ajuda" id="res-ditado-estado" role="status" aria-live="polite"></span><span class="ajuda" id="res-valor-estado" role="status" aria-live="polite"></span></div>
+        <p class="ajuda res-ditado-dicas"><span><b>Ditar o laudo:</b> fale o nome e o valor (“hemoglobina treze vírgula dois”). Diga “aplicar” para criar os cartões.</span><span><b>Ditar valor por valor:</b> marque o exame e fale só o número; diga “próximo” para avançar.</span></p>
+        <details id="res-ajustes" style="margin:8px 0" ${form.ajustesAberto ? 'open' : ''}><summary><b>⚙ Ajustes do ditado</b> <span class="res-selo" title="Apelidos guardados">${apelidos.length}</span></summary>
+            ${htmlApelidos(apelidos, paginaApl)}
+            <div id="res-calib"></div></details>
         <div id="res-barra-aviso" role="status">${htmlPreviaBarra(form.barra)}</div>
         <label class="campo" style="margin-top:12px">Acrescentar exame (nome ou sigla: TSH, Hb, creatinina…)<input id="res-busca" class="busca" autocomplete="off" placeholder="Digite e aperte Enter ou escolha"></label><div id="res-sug">${htmlSugestoes('')}</div>
         <div id="res-itens" class="res-itens" style="margin-top:8px">${form.itens.length ? form.itens.map(linhaItem).join('') : '<p class="ajuda">Nenhum exame ainda. Use um painel ou a busca acima.</p>'}</div>

@@ -1276,6 +1276,11 @@ let ditadoNaBarra = '';   // o que o ditado colocou na barra desde a última apl
         const alvo = el('res-calib');
         const est = calibracao;
         let ouvindo = null;
+        const ajustes = el('res-ajustes');
+        ajustes?.addEventListener('toggle', () => { f.ajustesAberto = ajustes.open; });
+        const marcarVisto = () => { try { localStorage.setItem('res_calib_convite', '1'); } catch { /* sem armazenamento */ } };
+        el('btn-calib-depois')?.addEventListener('click', () => { marcarVisto(); el('btn-calib-depois').closest('.res-convite')?.remove(); });
+        el('btn-calib-convite')?.addEventListener('click', () => { marcarVisto(); f.ajustesAberto = true; if (ajustes) ajustes.open = true; calibracao.passo = 0; calibracao.resultados = []; calibracao.msg = ''; el('btn-calib-convite').closest('.res-convite')?.remove(); pinta(); alvo?.scrollIntoView?.({ block: 'center', behavior: 'smooth' }); });
         const pinta = () => {
             if (!alvo) return;
             alvo.innerHTML = htmlCalibracao(est);
@@ -1284,6 +1289,7 @@ let ditadoNaBarra = '';   // o que o ditado colocou na barra desde a última apl
             on('btn-calib-pular', () => { est.passo += 1; est.msg = ''; if (est.passo >= FRASES_CALIBRACAO.length) { est.sugestoes = apelidosDasFrases(est.resultados.filter(Boolean)); est.marcados = new Set(est.sugestoes.map((x) => x.fala)); } pinta(); });
             on('btn-calib-reiniciar', () => { est.passo = -1; est.resultados = []; est.sugestoes = []; pinta(); });
             on('btn-calib-baixar', () => {
+                marcarVisto();
                 const url = URL.createObjectURL(new Blob([exportarCalibracao(est.resultados)], { type: 'application/json' }));
                 const a = document.createElement('a'); a.href = url; a.download = 'calibracao-ditado.json'; a.click(); URL.revokeObjectURL(url);
             });
