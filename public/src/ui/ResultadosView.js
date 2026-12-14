@@ -10,6 +10,7 @@ import { acharExame } from '../data/examesResultado.js';
 import { REFERENCIAS_INTERNAS } from '../data/referenciasLab.js';
 import { FONTES_REFERENCIA } from '../data/referenciasFontes.js';
 import { buscarTussLab, tussDoExame, nomeTuss } from '../data/examesResultadoTuss.js';
+import { situacaoDosPedidos, pedidoDoLaudo } from '../utils/pedidosResultados.js';
 import { opcoesDeExames, filtrarParaImpressao, resumoDoFiltro } from '../utils/impressaoResultados.js';
 import { normalizar } from '../utils/buscaExames.js';
 import { respostasDoExame, titulacaoDoExame, partesResposta } from '../data/respostasResultado.js';
@@ -123,7 +124,7 @@ export function htmlSugestoes(termo) {
 }
 
 /** Prévia da importação de texto: uma caixa por coleta lida, tudo editável; nada é gravado antes de "Importar". */
-export function htmlImportar(imp, existentes = []) {
+export function htmlImportar(imp, existentes = [], pedidos = []) {
     const datasExistentes = new Set(existentes.map((c) => c.data));
     const topo = `<section class="card"><div class="linhas"><button class="btn" id="btn-imp-voltar">← Voltar</button><h2 style="margin:0">Importar texto de resultados</h2></div>
         <p class="ajuda">Cole o texto como está no prontuário (vários dias e vários blocos de uma vez). O app mostra o que entendeu; você corrige e só então importa. Nada é enviado a serviço externo.</p>
@@ -141,6 +142,7 @@ export function htmlImportar(imp, existentes = []) {
                 ${!c.data ? '<span style="color:#b91c1c;font-size:12px">sem data: informe</span>' : ''}${datasExistentes.has(c.data) ? '<span style="color:#b45309;font-size:12px">⚠ já existe uma coleta nesta data (vai ficar uma segunda coluna)</span>' : ''}
                 <span class="ajuda">${c.itens.filter((i) => i.incluir).length} de ${c.itens.length} resultado(s)</span></div>
             ${c.observacao ? `<div class="ajuda">Observação: ${esc(c.observacao)}</div>` : ''}
+            ${(() => { const sg = pedidoDoLaudo({ data: c.data, itens: c.itens.filter((i) => i.incluir) }, pedidos, existentes); return sg ? `<div class="ajuda" style="color:#0f766e">↪ Parece responder ao pedido de ${esc(dataBR(sg.dia))}${sg.local ? ` (${esc(sg.local)})` : ''}: ${sg.comuns} de ${sg.total} exame(s) do pedido.</div>` : ''; })()}
             ${c.itens.map((it, ii) => `<div class="linhas res-itens" style="gap:8px;margin-top:4px;align-items:center">
                 <input type="checkbox" data-imp-c="${ci}" data-imp-i="${ii}" data-imp-f="incluir" ${it.incluir ? 'checked' : ''} aria-label="Importar ${esc(it.nome)}">
                 <b style="min-width:170px">${esc(it.nome)}${it.tipo === 'livre' ? ' <span class="ajuda">(livre)</span>' : ''}</b>
@@ -227,6 +229,21 @@ export function htmlReferencias(est = {}, tabela = REFERENCIAS_INTERNAS, fontes 
 }
 
 
+export const PEDIDOS_POR_PAGINA = 3;
+const ROTULO_SIT = { resultado: ['✓', '#15803d', 'com resultado'], pendente: ['⏳', '#b45309', 'pendente'], 'sem-ligacao': ['•', '#64748b', 'sem ligação com o catálogo de Resultados'] };
+/** "Exames solicitados pelo sistema": pedidos de laboratório do paciente e quais já têm resultado (só leitura; o botão leva os pendentes para uma nova coleta). */
+export function htmlPedidosSolicitados(pedidos = [], coletas = [], pagina = 1) {
+    const lista = situacaoDosPedidos(pedidos, coletas);
+    if (!lista.length) return '';
+    const pg = paginar(lista, pagina, PEDIDOS_POR_PAGINA);
+    return `<section class="card"><h2>Exames solicitados pelo sistema</h2>
+        <p class="ajuda">Pedidos de laboratório emitidos aqui para este paciente. Um exame conta como "com resultado" quando há coleta lançada na data do pedido ou depois. É só uma conferência: nada é alterado.</p>
+        ${pg.itens.map((p) => `<details class="local" style="display:block;margin-top:6px" ${p.pendentes ? 'open' : ''}><summary style="cursor:pointer"><b>${esc(dataBR(p.dia))}</b>${p.local ? ` · ${esc(p.local)}` : ''} · ${p.total} exame(s) · ${p.pendentes ? `<span style="color:#b45309;font-weight:600">${p.pendentes} pendente(s)</span>` : '<span style="color:#15803d;font-weight:600">todos com resultado</span>'}${p.semLigacao ? ` <span class="ajuda">(${p.semLigacao} sem ligação)</span>` : ''}</summary>
+            <ul style="margin:6px 0 4px 0;padding-left:18px;font-size:13px">${p.exames.map((e) => { const r = ROTULO_SIT[e.estado]; return `<li style="color:${r[1]}"><span aria-label="${r[2]}">${r[0]}</span> ${esc(e.nome)}${e.estado === 'resultado' ? ` <span class="ajuda">— ${esc(e.texto)} em ${esc(dataBR(e.data))}</span>` : ` <span class="ajuda">— ${r[2]}</span>`}</li>`; }).join('')}</ul>
+            ${p.pendentes || p.semLigacao ? `<button class="btn" data-res-lancar="${esc(p.id)}" title="Abre uma nova coleta com os exames pendentes já nos cartões">Lançar resultados pendentes</button>` : ''}</details>`).join('')}
+        ${nav('resPed', pg)}</section>`;
+}
+
 export const EXAMES_POR_PAGINA_IMP = 10;
 /** Exames da lista do filtro de impressão que passam pela busca por nome/grupo. */
 export const examesDoFiltro = (tabela, busca = '') => { const b = normalizar(busca).trim(); return opcoesDeExames(tabela).filter((o) => !b || normalizar(`${o.nome} ${o.grupo}`).includes(b)); };
@@ -267,11 +284,11 @@ export function htmlAbaResultados(est) {
         ${est.pacienteId ? htmlNascimento(est) : ''}
         ${est.pacienteId && !est.form && !est.importar ? `<div class="linhas"><button class="btn prim" id="btn-res-nova">+ Nova coleta</button><button class="btn" id="btn-res-importar" title="Cola o texto do prontuário e transforma em coletas">Importar texto</button><button class="btn" id="btn-res-importar-pdf" title="Lê um PDF de laudo no navegador e mostra a prévia">📄 Importar PDF</button></div>` : ''}</section>`;
     if (!est.pacienteId) return cab;
-    if (est.importar) return cab + htmlImportar(est.importar, est.coletas);
+    if (est.importar) return cab + htmlImportar(est.importar, est.coletas, est.pedidos || []);
     if (est.form) return cab + htmlFormulario(est.form, est.paciente?.nascimento || '', est.apelidos || [], est.pag?.apl || 1);
     if (est.carregando) return `${cab}<section class="card"><p class="ajuda">Carregando…</p></section>`;
     const tabela = montarTabela(est.coletas, est.paciente || {});
-    return `${cab}<section class="card"><div class="linhas" style="align-items:center"><h2 style="margin:0">Evolução</h2>${tabela.linhas.length ? '<button class="btn" id="btn-res-imprimir" title="Imprime a tabela de histórico, com filtro de exames e de datas">🖨 Imprimir histórico</button>' : ''}</div>${est.imp && tabela.linhas.length ? htmlImprimirHistorico(est.imp, tabela, est.pag?.imp || 1) : ''}${htmlTabela(tabela, est.pag || {}, est.paciente?.nascimento || '')}${est.linhaSel ? htmlGrafico(tabela, est.linhaSel, est.paciente || {}) : (tabela.linhas.length ? '<p class="ajuda">Clique no nome de um exame para ver o gráfico.</p>' : '')}${htmlColetas(est.coletas, est.pag?.coletas, est.paciente?.nascimento || '')}${htmlReferencias(est)}</section>`;
+    return `${cab}${htmlPedidosSolicitados(est.pedidos || [], est.coletas, est.pag?.ped || 1)}<section class="card"><div class="linhas" style="align-items:center"><h2 style="margin:0">Evolução</h2>${tabela.linhas.length ? '<button class="btn" id="btn-res-imprimir" title="Imprime a tabela de histórico, com filtro de exames e de datas">🖨 Imprimir histórico</button>' : ''}</div>${est.imp && tabela.linhas.length ? htmlImprimirHistorico(est.imp, tabela, est.pag?.imp || 1) : ''}${htmlTabela(tabela, est.pag || {}, est.paciente?.nascimento || '')}${est.linhaSel ? htmlGrafico(tabela, est.linhaSel, est.paciente || {}) : (tabela.linhas.length ? '<p class="ajuda">Clique no nome de um exame para ver o gráfico.</p>' : '')}${htmlColetas(est.coletas, est.pag?.coletas, est.paciente?.nascimento || '')}${htmlReferencias(est)}</section>`;
 }
 
 export { fmt, textoReferencia };

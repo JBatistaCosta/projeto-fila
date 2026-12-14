@@ -69,6 +69,12 @@ function achar(texto, urina = false) {
     return null;
 }
 
+/** Id do exame do catálogo para um NOME inteiro ("Hemoglobina glicada", "TGO"); '' se não reconhecer (sem aproximação por erro de digitação). */
+export function reconhecerExame(nome) {
+    const a = achar(String(nome || '').replace(/\s+/g, ' ').trim(), false);
+    return a && !a.aprox && !a.resto ? a.id : '';
+}
+
 const maiusculaInicial = (t) => { const s = String(t).trim().toLowerCase(); return s.charAt(0).toUpperCase() + s.slice(1); };
 const limparFim = (t) => String(t).trim().replace(/[.;,\s]+$/, '');
 const hojeISO = () => new Date().toLocaleDateString('en-CA', { timeZone: 'America/Sao_Paulo' });
