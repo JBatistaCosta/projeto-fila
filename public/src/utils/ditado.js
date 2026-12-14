@@ -187,7 +187,7 @@ export const gramaticaDitado = (apelidos = []) => JSON.stringify([vocabularioDit
 /** Gramática só de nomes de letras e dígitos (siglas ditadas letra a letra): o modelo erra menos letras quando a lista é pequena. Só palavras que o modelo conhece. */
 const LETRAS_NO_MODELO = ['tê', 'esse', 'agá', 'pê', 'cê', 'dê', 'erre', 'ele', 'eme', 'bê', 'jota', 'ó', 'vê', 'xis', 'zê', 'cá', 'quê', 'i', 'u', 'a', 'é', 'gue', 'eni', 'um', 'dois', 'três', 'quatro', 'cinco', 'seis', 'sete', 'oito', 'nove', 'zero'];
 /** Gramática "só valor": números, vírgula, "por cento", unidades e respostas (reagente...). Usada quando o exame já está escolhido e o médico dita só o resultado. */
-const PALAVRAS_VALOR = [...Object.keys(UNID), ...Object.keys(ONZE), ...Object.keys(DEZ), ...Object.keys(CEM), 'mil', 'e', 'vírgula', 'por', 'cento', 'miligramas', 'gramas', 'decilitro', 'litro', 'mililitro', 'nanogramas', 'picogramas', 'microgramas', 'unidades', 'reagente', 'não', 'negativo', 'positivo', 'presente', 'ausente', 'normal', 'traços', 'aplicar', 'limpar'];
+const PALAVRAS_VALOR = [...Object.keys(UNID), ...Object.keys(ONZE), ...Object.keys(DEZ), ...Object.keys(CEM), 'mil', 'e', 'vírgula', 'por', 'cento', 'miligramas', 'gramas', 'decilitro', 'litro', 'mililitro', 'nanogramas', 'picogramas', 'microgramas', 'unidades', 'reagente', 'não', 'negativo', 'positivo', 'presente', 'ausente', 'normal', 'traços', 'aplicar', 'limpar', 'próximo', 'seguinte', 'pula', 'pular', 'volta', 'voltar', 'anterior', 'apagar', 'pronto', 'terminar', 'fim', 'menor', 'maior', 'que'];
 export const gramaticaNumeros = () => JSON.stringify([PALAVRAS_VALOR.join(' '), '[unk]']);
 export const gramaticaSiglas = () => JSON.stringify([LETRAS_NO_MODELO.join(' '), '[unk]']);
 

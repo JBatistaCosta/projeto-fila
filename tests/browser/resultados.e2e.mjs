@@ -193,6 +193,7 @@ await pg.locator('table.tab-res').waitFor();
 // barra de digitação rápida: texto vira cartões
 await pg.click('#btn-res-nova');
 assert.equal(await pg.locator('#btn-res-ditar').count(), 1, 'botão Ditar na barra');
+assert.equal(await pg.locator('#btn-res-ditar-valor').count(), 1, 'botão Ditar só o valor');
 await pg.locator('summary', { hasText: 'Apelidos do ditado' }).click();
 await pg.fill('#apl-fala', 'tireoide'); await pg.fill('#apl-escrito', 'tsh t4 livre'); await pg.click('#btn-apl-add');
 assert.ok((await pg.locator('details', { hasText: 'Apelidos do ditado' }).first().textContent()).includes('tireoide'), 'apelido listado');

@@ -2,7 +2,7 @@
 // o áudio nunca sai do computador e não é gravado, só o texto reconhecido vai para a barra. Sem IA generativa, sem serviço externo.
 // Dois reconhecedores ouvem o mesmo áudio: um restrito ao vocabulário de exames (preciso nos termos conhecidos) e outro em português livre
 // (para o que não estiver na lista); `mesclarFala` junta os dois. O texto passa por `normalizarDitado` e pela prévia editável da barra; nada é salvo sem o médico confirmar.
-import { normalizarDitado, comandoDeVoz, mesclarFala, gramaticaDitado, gramaticaSiglas, inserirSiglas } from '../utils/ditado.js';
+import { normalizarDitado, comandoDeVoz, mesclarFala, gramaticaDitado, gramaticaSiglas, gramaticaNumeros, inserirSiglas } from '../utils/ditado.js';
 
 const SCRIPT = '/vendor/vosk/vosk.js';
 const MODELO = '/vendor/vosk/vosk-model-small-pt-0.3.tar.gz';
@@ -85,5 +85,46 @@ export function ligarDitado({ botao, barra, estado, aoAplicar, aoErro, apelidos 
         }
         sessao = { parar: () => { try { no.disconnect(); fonte.disconnect(); } catch { /* já solto */ } stream.getTracks().forEach((t) => t.stop()); try { recG.remove(); recF.remove(); recS.remove(); } catch { /* ok */ } ctx.close?.(); } };
         botao.disabled = false; rotulo(true); msg('Ouvindo… fale os resultados (ex.: "hemoglobina dez vírgula oito"). Diga "aplicar" para criar os cartões.');
+    });
+}
+
+/**
+ * "Ditar só o valor": um reconhecedor com gramática pequena (números, vírgula, respostas e comandos). Cada frase reconhecida vai para `aoFala(texto)`;
+ * quem chama decide o que fazer (ver utils/ditadoValor.js) e pode chamar `pararDitado()`. O áudio fica no navegador e não é gravado.
+ * @param {{botao:HTMLElement, estado:HTMLElement, aoFala:(texto:string)=>void, aoErro:(msg:string)=>void, aoParar?:()=>void}} o
+ */
+export function ligarDitadoValor({ botao, estado, aoFala, aoErro, aoParar = () => {} }) {
+    if (!botao) return;
+    if (!ditadoDisponivel()) { botao.disabled = true; botao.title = 'Este navegador não permite ditado local.'; return; }
+    const msg = (t) => { estado.textContent = t; };
+    const rotulo = (ativo) => { botao.textContent = ativo ? '⏹ Parar valores' : '🎤 Ditar só o valor'; botao.classList.toggle('prim', ativo); botao.setAttribute('aria-pressed', ativo ? 'true' : 'false'); };
+    rotulo(false);
+    botao.addEventListener('click', async () => {
+        if (sessao) { pararDitado(); rotulo(false); msg('Ditado encerrado.'); aoParar(); return; }
+        pararDitado();
+        botao.disabled = true; msg('Carregando o reconhecimento de voz (só na primeira vez, cerca de 30 MB)…');
+        let modelo;
+        try { modelo = await carregarModelo(); } catch (e) { console.warn('[Ditado] modelo:', e); botao.disabled = false; msg(''); aoErro('Não foi possível carregar o reconhecimento de voz.'); return; }
+        let stream, ctx, no, fonte, rec;
+        try {
+            stream = await navigator.mediaDevices.getUserMedia({ video: false, audio: { echoCancellation: true, noiseSuppression: true, channelCount: 1 } });
+            const AC = window.AudioContext || window.webkitAudioContext;
+            ctx = new AC();
+            rec = new modelo.KaldiRecognizer(ctx.sampleRate, gramaticaNumeros());
+            rec.on('result', (m) => { const t = (m.result?.text || '').trim(); if (t && t !== '[unk]') aoFala(t); });
+            rec.on('partialresult', (m) => { const p = m.result?.partial || ''; if (p) msg(`Ouvindo: ${normalizarDitado(p)}`); });
+            no = ctx.createScriptProcessor(4096, 1, 1);
+            no.onaudioprocess = (ev) => { try { rec.acceptWaveform(ev.inputBuffer); } catch (e) { console.warn('[Ditado] áudio:', e); } };
+            fonte = ctx.createMediaStreamSource(stream);
+            fonte.connect(no); no.connect(ctx.destination);
+        } catch (e) {
+            console.warn('[Ditado] microfone:', e);
+            stream?.getTracks().forEach((t) => t.stop()); ctx?.close?.();
+            botao.disabled = false; msg('');
+            aoErro(e?.name === 'NotAllowedError' ? 'O navegador não liberou o microfone. Libere o acesso no cadeado da barra de endereço.' : 'Não foi possível usar o microfone.');
+            return;
+        }
+        sessao = { parar: () => { try { no.disconnect(); fonte.disconnect(); } catch { /* já solto */ } stream.getTracks().forEach((t) => t.stop()); try { rec.remove(); } catch { /* ok */ } ctx.close?.(); rotulo(false); aoParar(); } };
+        botao.disabled = false; rotulo(true); msg('Ouvindo… fale só o valor do exame marcado (ex.: "treze vírgula dois"). Diga "próximo", "volta", "apagar" ou "pronto".');
     });
 }

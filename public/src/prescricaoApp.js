@@ -44,7 +44,9 @@ import { perguntar, avisarErro } from './ui/dialogos.js';
 import { comporResposta } from './data/respostasResultado.js';
 import { buscarTussLab, nomeTuss } from './data/examesResultadoTuss.js';
 import { htmlAbaResultados, htmlSugestoes } from './ui/ResultadosView.js';
-import { ligarDitado, pararDitado } from './ui/DitadoVoz.js';
+import { ligarDitado, ligarDitadoValor, pararDitado } from './ui/DitadoVoz.js';
+import { passoDitadoValor, itemDitavel } from './utils/ditadoValor.js';
+import { respostasDoExame } from './data/respostasResultado.js';
 import { pdfParaTexto } from './utils/pdfTexto.js';
 import { prepararTextoLaudo, textoDaPaginaComEspacos, mesmoPaciente } from './utils/resultadosPdf.js';
 import { carregarApelidos, salvarApelidos, validarApelidos, semAcentoVoz } from './utils/apelidosVoz.js';
@@ -1216,6 +1218,40 @@ function ligarResultados() {
     });
     document.querySelectorAll('[data-apl-del]').forEach(b => b.addEventListener('click', () => { salvarApelidos(carregarApelidos().filter(a => a.fala !== b.dataset.aplDel)); desenhar(); }));
     ligarDitado({ apelidos: carregarApelidos, botao: el('btn-res-ditar'), barra: el('res-barra'), estado: el('res-ditado-estado'), aoAplicar: aplicarBarra, aoErro: (m) => Toast.error(m, 7000) });
+    // Ditar só o valor (etapa 1 do projeto de melhoria do ditado): o cartão marcado recebe o número falado e o foco avança.
+    {
+        let idxFoco = -1;
+        const campoDe = (i) => document.querySelector(`[data-res-i="${i}"][data-res-f="valorTxt"]`);
+        const marcar = (i) => {
+            idxFoco = i;
+            document.querySelectorAll('[data-res-f="valorTxt"]').forEach((x) => { x.style.outline = ''; });
+            const c = campoDe(i);
+            if (c) { c.style.outline = '3px solid #1f6feb'; c.scrollIntoView?.({ block: 'center', behavior: 'smooth' }); }
+        };
+        document.querySelectorAll('[data-res-f="valorTxt"]').forEach((inp) => inp.addEventListener('focus', () => { if (idxFoco >= 0) marcar(Number(inp.dataset.resI)); }));
+        const estadoV = el('res-valor-estado');
+        ligarDitadoValor({
+            botao: el('btn-res-ditar-valor'), estado: el('res-valor-estado'), aoErro: (m) => Toast.error(m, 7000),
+            aoParar: () => { idxFoco = -1; document.querySelectorAll('[data-res-f="valorTxt"]').forEach((x) => { x.style.outline = ''; }); },
+            aoFala: (texto) => {
+                if (idxFoco < 0) {
+                    const foco = document.activeElement;
+                    const doFoco = foco?.dataset?.resF === 'valorTxt' ? Number(foco.dataset.resI) : -1;
+                    const primeiroVazio = f.itens.findIndex((it) => itemDitavel(it) && !String(it.valorTxt || '').trim());
+                    idxFoco = doFoco >= 0 ? doFoco : (primeiroVazio >= 0 ? primeiroVazio : f.itens.findIndex(itemDitavel));
+                }
+                const p = passoDitadoValor(f.itens, idxFoco, texto, respostasDoExame);
+                if (p.ajuste) {
+                    const it = f.itens[p.ajuste.i]; it.valorTxt = p.ajuste.valor;
+                    const c = campoDe(p.ajuste.i); if (c) c.value = p.ajuste.valor;
+                    document.querySelectorAll(`[data-res-resp]`).forEach((b) => { if (Number(b.dataset.resResp) === p.ajuste.i) b.classList.toggle('prim', b.dataset.v === p.ajuste.valor); });
+                }
+                marcar(p.idx);
+                if (estadoV) estadoV.textContent = p.msg;
+                if (p.parar) { pararDitado(); if (estadoV) estadoV.textContent = p.msg; }
+            },
+        });
+    }
     const sug = el('res-sug');
     const busca = el('res-busca');
     const ligarSug = () => {
