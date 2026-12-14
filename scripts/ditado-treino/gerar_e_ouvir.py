@@ -64,4 +64,5 @@ def main():
             saida.append(dict(fala=fr["fala"], esperado=fr["esperado"], params=p, g=ouvir(rg, pcm), f=ouvir(rl, pcm), l=ouvir(rs, pcm)))
         print(f"{fr['fala']}", file=sys.stderr)
     json.dump(saida, open(a.saida, "w"), ensure_ascii=False)
-main()
+if __name__ == "__main__":
+    main()

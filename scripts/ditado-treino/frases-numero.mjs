@@ -1,0 +1,3 @@
+// Valor esperado de cada fala numérica (usa o normalizador do app): node frases-numero.mjs "fala 1" "fala 2" ...
+import { normalizarDitado } from '../../public/src/utils/ditado.js';
+console.log(JSON.stringify(process.argv.slice(2).map((f) => normalizarDitado(f))));

@@ -1,0 +1,41 @@
+# Projeto: como melhorar o ditado de resultados (proposta, dez/2026)
+
+Estado: **proposta, nada disso está implementado** (só a medição). Limites mantidos: offline, sem enviar áudio, sem IA generativa, tudo passa pela prévia editável, conteúdo clínico novo "a conferir".
+
+## 1. O que sabemos (medido com voz sintética, scripts em `scripts/ditado-treino/`)
+- Frase inteira ("hemoglobina treze vírgula dois"): **45% a 52%** de acerto de exame+valor.
+- **Só o valor** ("treze vírgula dois", gramática pequena de números e respostas): **86% (voz faber) e 92% (voz cadu)**, e 92% a 93% com áudio limpo. Ou seja, o que derruba o acerto é ouvir o NOME do exame e a sigla, não o número.
+- Causas do erro do nome: o modelo pequeno (Vosk pt, 31 MB) não conhece siglas nem várias palavras do exame (glicada, ferritina, triglicerídeos, "gê", "ene", "efe"); ruído e volume baixo pesam mais que a velocidade (docs/ditado-treino.md).
+- Erros que sobram no valor: "um" antes da vírgula some ("virgula 8"), "trinta e" some, "cem" não sai.
+
+## 2. Ideia central: o médico NÃO precisa ditar o nome do exame
+O nome já está na tela (painel, busca, barra). Falar só o número é o que o modelo faz bem. Proposta em 4 etapas, da mais barata e eficaz para a mais pesada.
+
+### Etapa 1: "Ditar só o valor" (recomendada primeiro)
+- Ao abrir uma coleta com um painel (ex.: Hemograma), cada cartão de exame ganha foco em ordem. O microfone usa a gramática de valores (`gramaticaNumeros`, já criada no experimento). O médico fala "treze vírgula dois" e o valor entra no cartão em foco; "próximo"/"pula" avança; "volta" retorna; "aplicar" confirma. O Enter já desce ao exame de baixo (#346), então a navegação existe.
+- Resposta qualitativa ("reagente", "não reagente", "traços") usa a mesma gramática pequena.
+- O modo atual (frase inteira, com nomes) continua como "Ditado livre".
+- Correções de ouvido do valor (heurísticas de texto, como as de "por cento" e "mil" que somem): acrescentar "vírgula 8" sem inteiro → pedir confirmação em vez de chutar.
+- Medida de sucesso: ≥ 90% de valor certo no harness sintético (hoje 86% a 92%) e, na prática, menos correções manuais.
+
+### Etapa 2: "Aprender com a minha correção"
+- Quando o médico edita o texto ditado na prévia, o app compara "o que ouvi" com "o que ficou" e sugere "Salvar 'a gata' = agá nos meus apelidos?" (um toque). Mesmo armazenamento `res_apelidos_voz` (só no navegador, sem dado de paciente).
+- Contador local de ditados e correções (só números, sem texto) para sabermos se melhora.
+
+### Etapa 3: "Calibrar minha voz" (5 minutos, uma vez)
+- Tela com os ~40 exames mais pedidos: o app mostra o nome, o médico fala, o app grava só o TEXTO reconhecido (não o áudio) e cria o apelido "como o microfone me ouve" → nome do exame. Repetir 2 vezes para achar a variação. Gera apelidos pessoais automaticamente, funciona para qualquer sotaque/microfone.
+- Os erros comuns de vários médicos podem virar apelidos padrão (com autorização de cada um; só texto).
+
+### Etapa 4: modelo maior (decisão do João, não recomendada agora)
+- Vosk grande pt (≈1,6 GB) é pesado demais para o navegador. Whisper pequeno rodando no navegador (transformers.js/whisper.cpp, ≈75 a 250 MB) reconhece muito mais vocabulário e aceita um "prompt" com os nomes dos exames, mas é rede neural geral, mais lento no celular e foge do "sem IA" que o João pediu. Só avaliar se as etapas 1 a 3 não bastarem.
+
+## 3. Ordem sugerida e esforço
+1. Etapa 1 (maior ganho, 1 PR médio): UI de foco por cartão + `gramaticaNumeros` + comandos "próximo/volta".
+2. Etapa 2 (1 PR pequeno).
+3. Etapa 3 (1 PR médio).
+4. Rever com voz real depois de cada etapa (o João manda os erros; o harness sintético só compara versões).
+
+## 4. Riscos
+- Número ouvido errado entra no cartão: por isso a prévia editável e o destaque de valor fora do normal permanecem; nada é salvo sem confirmação.
+- Dado de saúde: áudio nunca sai nem é gravado; só texto reconhecido na tela; apelidos e contadores locais sem dado de paciente.
+- Ferramenta de medição: `modo_numero.py` + `frases-numero.mjs` (experimento da seção 1).
