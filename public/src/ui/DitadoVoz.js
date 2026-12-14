@@ -25,6 +25,15 @@ export function pararDitado() { if (sessao) { const s = sessao; sessao = null; s
 
 export const ditadoDisponivel = () => !!(navigator.mediaDevices?.getUserMedia && (window.AudioContext || window.webkitAudioContext) && window.WebAssembly);
 
+/** Medidor de volume do microfone (#res-nivel): mostra que o aparelho está ouvindo. `x` = amostras (Float32Array) ou 0 para zerar. */
+function nivelMic(x) {
+    const barra = document.querySelector('#res-nivel i');
+    if (!barra) return;
+    if (!x) { barra.style.width = '0%'; return; }
+    let soma = 0; for (let i = 0; i < x.length; i += 8) soma += x[i] * x[i];
+    barra.style.width = `${Math.min(100, Math.round(Math.sqrt(soma / (x.length / 8)) * 400))}%`;
+}
+
 /**
  * @param {{botao:HTMLElement, barra:HTMLTextAreaElement, estado:HTMLElement, aoAplicar:()=>void, aoErro:(msg:string)=>void}} o
  */
@@ -33,7 +42,7 @@ export function ligarDitado({ botao, barra, estado, aoAplicar, aoErro, apelidos 
     if (!botao) return;
     if (!ditadoDisponivel()) { botao.disabled = true; botao.title = 'Este navegador não permite ditado local.'; return; }
     const msg = (t) => { estado.textContent = t; };
-    const rotulo = (ativo) => { botao.textContent = ativo ? '⏹ Parar ditado' : '🎤 Ditar'; botao.classList.toggle('prim', ativo); botao.setAttribute('aria-pressed', ativo ? 'true' : 'false'); };
+    const rotulo = (ativo) => { botao.textContent = ativo ? '⏹ Parar' : '🎤 Ditar o laudo'; botao.classList.toggle('prim', ativo); botao.classList.toggle('ouvindo', ativo); if (!ativo) nivelMic(0); botao.setAttribute('aria-pressed', ativo ? 'true' : 'false'); };
     rotulo(false);
 
     botao.addEventListener('click', async () => {
@@ -73,7 +82,7 @@ export function ligarDitado({ botao, barra, estado, aoAplicar, aoErro, apelidos 
             recS.on('result', (m) => { filaS.push(palavras(m)); juntar(); });
             recF.on('partialresult', (m) => { const p = m.result?.partial || ''; if (p) msg(`Ouvindo: ${normalizarDitado(p, apelidos())}`); });
             no = ctx.createScriptProcessor(4096, 1, 1);
-            no.onaudioprocess = (ev) => { try { recG.acceptWaveform(ev.inputBuffer); recF.acceptWaveform(ev.inputBuffer); recS.acceptWaveform(ev.inputBuffer); } catch (e) { console.warn('[Ditado] áudio:', e); } };
+            no.onaudioprocess = (ev) => { try { nivelMic(ev.inputBuffer.getChannelData(0)); recG.acceptWaveform(ev.inputBuffer); recF.acceptWaveform(ev.inputBuffer); recS.acceptWaveform(ev.inputBuffer); } catch (e) { console.warn('[Ditado] áudio:', e); } };
             fonte = ctx.createMediaStreamSource(stream);
             fonte.connect(no); no.connect(ctx.destination);
         } catch (e) {
@@ -97,7 +106,7 @@ export function ligarDitadoValor({ botao, estado, aoFala, aoErro, aoParar = () =
     if (!botao) return;
     if (!ditadoDisponivel()) { botao.disabled = true; botao.title = 'Este navegador não permite ditado local.'; return; }
     const msg = (t) => { estado.textContent = t; };
-    const rotulo = (ativo) => { botao.textContent = ativo ? '⏹ Parar valores' : '🎤 Ditar só o valor'; botao.classList.toggle('prim', ativo); botao.setAttribute('aria-pressed', ativo ? 'true' : 'false'); };
+    const rotulo = (ativo) => { botao.textContent = ativo ? '⏹ Parar' : '🎤 Ditar valor por valor'; botao.classList.toggle('prim', ativo); botao.classList.toggle('ouvindo', ativo); if (!ativo) nivelMic(0); botao.setAttribute('aria-pressed', ativo ? 'true' : 'false'); };
     rotulo(false);
     botao.addEventListener('click', async () => {
         if (sessao) { pararDitado(); rotulo(false); msg('Ditado encerrado.'); aoParar(); return; }
@@ -114,7 +123,7 @@ export function ligarDitadoValor({ botao, estado, aoFala, aoErro, aoParar = () =
             rec.on('result', (m) => { const t = (m.result?.text || '').trim(); if (t && t !== '[unk]') aoFala(t); });
             rec.on('partialresult', (m) => { const p = m.result?.partial || ''; if (p) msg(`Ouvindo: ${normalizarDitado(p)}`); });
             no = ctx.createScriptProcessor(4096, 1, 1);
-            no.onaudioprocess = (ev) => { try { rec.acceptWaveform(ev.inputBuffer); } catch (e) { console.warn('[Ditado] áudio:', e); } };
+            no.onaudioprocess = (ev) => { try { nivelMic(ev.inputBuffer.getChannelData(0)); rec.acceptWaveform(ev.inputBuffer); } catch (e) { console.warn('[Ditado] áudio:', e); } };
             fonte = ctx.createMediaStreamSource(stream);
             fonte.connect(no); no.connect(ctx.destination);
         } catch (e) {
@@ -152,7 +161,7 @@ export function ouvirUmaFrase(apelidos = []) {
             try { no.disconnect(); fonte.disconnect(); } catch { /* já solto */ }
             stream.getTracks().forEach((t) => t.stop());
             try { recG.remove(); recF.remove(); recS.remove(); } catch { /* ok */ }
-            ctx.close?.();
+            nivelMic(0); ctx.close?.();
         };
         const resultado = new Promise((ok) => {
             fim = () => { encerrar(); ok(mesclarFala(inserirSiglas(got.g || [], got.s || []), got.f || [])); };
@@ -161,7 +170,7 @@ export function ouvirUmaFrase(apelidos = []) {
             recG.on('result', marca('g')); recF.on('result', marca('f')); recS.on('result', marca('s'));
             tudo = setTimeout(fim, 9000);
         });
-        no.onaudioprocess = (ev) => { try { recG.acceptWaveform(ev.inputBuffer); recF.acceptWaveform(ev.inputBuffer); recS.acceptWaveform(ev.inputBuffer); } catch (e) { console.warn('[Calibração] áudio:', e); } };
+        no.onaudioprocess = (ev) => { try { nivelMic(ev.inputBuffer.getChannelData(0)); recG.acceptWaveform(ev.inputBuffer); recF.acceptWaveform(ev.inputBuffer); recS.acceptWaveform(ev.inputBuffer); } catch (e) { console.warn('[Calibração] áudio:', e); } };
         fonte.connect(no); no.connect(ctx.destination);
         sessao = { parar: cancelar };
         return resultado;

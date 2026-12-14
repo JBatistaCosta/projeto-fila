@@ -193,7 +193,9 @@ await pg.locator('table.tab-res').waitFor();
 // barra de digitação rápida: texto vira cartões
 await pg.click('#btn-res-nova');
 assert.equal(await pg.locator('#btn-res-ditar').count(), 1, 'botão Ditar na barra');
-assert.equal(await pg.locator('#btn-res-ditar-valor').count(), 1, 'botão Ditar só o valor');
+assert.equal(await pg.locator('#btn-res-ditar-valor').count(), 1, 'botão Ditar valor por valor');
+assert.equal(await pg.locator('#btn-calib-convite').count(), 1, 'convite de calibração na primeira vez');
+await pg.locator('summary', { hasText: 'Ajustes do ditado' }).click();
 await pg.locator('summary', { hasText: 'Calibrar o ditado' }).click();
 assert.equal(await pg.locator('#btn-calib-ini').count(), 1, 'calibração: botão Começar');
 await pg.click('#btn-calib-ini');

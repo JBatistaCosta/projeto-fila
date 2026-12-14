@@ -17,7 +17,7 @@ export function htmlCalibracao(est = { passo: -1, resultados: [] }) {
         corpo = `<div class="linhas" style="justify-content:space-between;align-items:center"><b>Frase ${est.passo + 1} de ${n}: ${esc(f.titulo)}</b><span aria-label="Progresso: frase ${est.passo + 1} de ${n}" style="color:#1f6feb;letter-spacing:2px">${bolas}</span></div>
             <p class="ajuda" style="margin:2px 0">Aperte Ouvir e leia a frase abaixo do jeito que você costuma falar, sem se preocupar em pronunciar perfeito.</p>
             <div class="local" style="margin:8px 0;padding:14px;font-size:18px;line-height:1.5;border-left:4px solid #1f6feb" aria-label="Frase para ler">${esc(f.mostra)}</div>
-            <div class="linhas" style="gap:8px;align-items:center"><button type="button" class="btn prim" id="btn-calib-ouvir" ${est.ouvindo ? 'disabled' : ''}>${est.ouvindo ? '🎤 Ouvindo… fale agora' : x ? '🎤 Repetir' : '🎤 Ouvir'}</button><button type="button" class="btn" id="btn-calib-pular" ${est.ouvindo ? 'disabled' : ''}>${x ? 'Próxima →' : 'Pular'}</button><span class="ajuda" role="status" aria-live="polite">${esc(est.msg || '')}</span></div>
+            <div class="linhas" style="gap:8px;align-items:center"><button type="button" class="btn prim${est.ouvindo ? ' ouvindo' : ''}" id="btn-calib-ouvir" ${est.ouvindo ? 'disabled' : ''}>${est.ouvindo ? '🎤 Ouvindo… fale agora' : x ? '🎤 Repetir' : '🎤 Ouvir'}</button><button type="button" class="btn" id="btn-calib-pular" ${est.ouvindo ? 'disabled' : ''}>${x ? 'Próxima →' : 'Pular'}</button><span class="ajuda" role="status" aria-live="polite">${esc(est.msg || '')}</span></div>
             ${x ? htmlResultadoFrase(x) : ''}`;
     } else {
         const sug = est.sugestoes || [];
