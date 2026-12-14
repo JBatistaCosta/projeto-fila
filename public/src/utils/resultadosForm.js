@@ -72,6 +72,7 @@ export function itemDeLeitura(it) {
         ...base, nome: it.nome || base.nome,
         valorTxt: it.valor != null ? `${it.sinal || ''}${numTxt(it.valor)}` : (it.texto || ''),
         unidade: it.unidade || '', tempoH: it.tempoH == null ? '' : numTxt(it.tempoH),
+        refMin: numTxt(it.refMin), refMax: numTxt(it.refMax), refTexto: it.refTexto || '',
         assumida: !!it.unidadeAssumida, aviso: it.aviso || '',
     };
 }

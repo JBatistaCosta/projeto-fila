@@ -10,6 +10,8 @@ import { acharExame } from '../data/examesResultado.js';
 import { REFERENCIAS_INTERNAS } from '../data/referenciasLab.js';
 import { FONTES_REFERENCIA } from '../data/referenciasFontes.js';
 import { buscarTussLab, tussDoExame, nomeTuss } from '../data/examesResultadoTuss.js';
+import { opcoesDeExames, filtrarParaImpressao, resumoDoFiltro } from '../utils/impressaoResultados.js';
+import { normalizar } from '../utils/buscaExames.js';
 import { respostasDoExame, titulacaoDoExame, partesResposta } from '../data/respostasResultado.js';
 
 export const COLUNAS_POR_PAGINA = 6;
@@ -127,7 +129,7 @@ export function htmlImportar(imp, existentes = []) {
         <p class="ajuda">Cole o texto como está no prontuário (vários dias e vários blocos de uma vez). O app mostra o que entendeu; você corrige e só então importa. Nada é enviado a serviço externo.</p>
         <label class="campo">Texto<textarea id="imp-texto" rows="8" maxlength="30000" style="display:block;width:100%;box-sizing:border-box;margin-top:3px;padding:7px 9px;border:1px solid #cbd5e1;border-radius:6px;font-size:13px;font-family:monospace">${esc(imp.texto)}</textarea></label>
         <div class="linhas"><button class="btn prim" id="btn-imp-ler">Ler texto</button><button class="btn" id="btn-imp-pdf" title="Lê o PDF aqui no navegador (o arquivo não é enviado) e mostra a prévia">📄 Importar PDF</button><input type="file" id="imp-pdf" accept="application/pdf,.pdf" style="display:none"></div>
-        <p class="ajuda">PDF de laudo: o texto é extraído no seu navegador (sem enviar o arquivo e sem IA), as colunas de referência do laboratório são ignoradas e você confere na prévia. PDF escaneado (imagem) não funciona.</p></section>`;
+        <p class="ajuda">PDF de laudo: o texto é extraído no seu navegador (sem enviar o arquivo e sem IA), a referência do laboratório (quando é um único intervalo claro) vem junto, e você confere tudo na prévia. PDF escaneado (imagem) não funciona.</p></section>`;
     if (!imp.coletas) return topo;
     if (!imp.coletas.length) return `${topo}<section class="card"><p class="aviso">Não encontrei nenhum exame reconhecido neste texto.${imp.avisos.length ? ' ' + esc(imp.avisos.join(' ')) : ''}</p></section>`;
     const total = imp.coletas.filter((c) => c.incluir).length;
@@ -144,7 +146,7 @@ export function htmlImportar(imp, existentes = []) {
                 <b style="min-width:170px">${esc(it.nome)}${it.tipo === 'livre' ? ' <span class="ajuda">(livre)</span>' : ''}</b>
                 <input data-imp-c="${ci}" data-imp-i="${ii}" data-imp-f="valorTxt" value="${esc(it.valorTxt)}" size="${it.tipo === 'qual' || it.tipo === 'texto' || it.tipo === 'livre' ? 16 : 9}" aria-label="Resultado de ${esc(it.nome)}">
                 <input data-imp-c="${ci}" data-imp-i="${ii}" data-imp-f="unidade" value="${esc(it.unidade)}" size="9" aria-label="Unidade de ${esc(it.nome)}">
-                ${it.tempoH !== '' ? `<span class="ajuda">${esc(it.tempoH)} h</span>` : ''}${it.assumida ? '<span style="font-size:12px;color:#b45309" title="O texto não trazia a unidade: usei a mais comum deste exame.">⚠ unidade sugerida</span>' : ''}</div>`).join('')}</div>`).join('')}
+                ${it.refTexto ? `<span class="ajuda" title="Referência do laboratório lida do PDF/texto: vira a referência deste resultado.">ref. do lab.: ${esc(it.refTexto)}</span>` : ''}${it.tempoH !== '' ? `<span class="ajuda">${esc(it.tempoH)} h</span>` : ''}${it.assumida ? '<span style="font-size:12px;color:#b45309" title="O texto não trazia a unidade: usei a mais comum deste exame.">⚠ unidade sugerida</span>' : ''}</div>`).join('')}</div>`).join('')}
         ${imp.ignorados.length ? `<details style="margin-top:10px"><summary>Texto que não virou resultado (${imp.ignorados.length})</summary><ul style="font-size:12px;color:#475569">${imp.ignorados.map((x) => `<li>${esc(x)}</li>`).join('')}</ul><p class="ajuda">Comentários e interpretações do texto não são importados como resultado.</p></details>` : ''}
         <div class="linhas" style="margin-top:12px"><button class="btn prim" id="btn-imp-confirmar" ${total ? '' : 'disabled'}>Importar ${total} coleta(s)</button><button class="btn" id="btn-imp-cancelar">Cancelar</button></div>
     </section>`;
@@ -224,6 +226,39 @@ export function htmlReferencias(est = {}, tabela = REFERENCIAS_INTERNAS, fontes 
         ${usadas.map((id) => `<p class="ajuda"><b>${esc(fontes[id].citacao)}</b> ${esc(fontes[id].metodo)}. <a href="${esc(fontes[id].url)}" target="_blank" rel="noopener noreferrer">Abrir a fonte</a> (DOI ${esc(fontes[id].doi)}). ${esc(fontes[id].observacao)}</p>`).join('')}</details>`;
 }
 
+
+export const EXAMES_POR_PAGINA_IMP = 10;
+/** Exames da lista do filtro de impressão que passam pela busca por nome/grupo. */
+export const examesDoFiltro = (tabela, busca = '') => { const b = normalizar(busca).trim(); return opcoesDeExames(tabela).filter((o) => !b || normalizar(`${o.nome} ${o.grupo}`).includes(b)); };
+
+/** Painel "Imprimir histórico": intervalo de datas, exames (com busca, grupos e lista paginada) e opção de referência. `imp` = { de, ate, escolhidos:Set|null, busca, referencia }. */
+export function htmlImprimirHistorico(imp, tabela, pagina = 1) {
+    const todos = opcoesDeExames(tabela);
+    const lista = examesDoFiltro(tabela, imp.busca);
+    const pg = paginar(lista, pagina, EXAMES_POR_PAGINA_IMP);
+    const marcado = (chave) => !imp.escolhidos || imp.escolhidos.has(chave);
+    const filtrada = filtrarParaImpressao(tabela, { chaves: imp.escolhidos, de: imp.de, ate: imp.ate });
+    const grupos = [...new Set(todos.map((o) => o.grupo))];
+    return `<div class="local" style="display:block;margin:10px 0;border:1px solid #cbd5e1;border-radius:8px;padding:10px">
+        <div class="linhas" style="align-items:center"><h3 style="margin:0">🖨 Imprimir histórico</h3><button class="btn" id="btn-res-imp-fechar">Fechar</button></div>
+        <p class="ajuda">Escolha o período e os exames. A impressão sai em A4 paisagem, com uma coluna por coleta (mais antiga → mais recente). Nada é gravado nem enviado.</p>
+        <div class="linhas" style="gap:8px;align-items:end">
+            <label class="campo">De <input type="date" id="res-imp-de" value="${esc(imp.de || '')}"></label>
+            <label class="campo">Até <input type="date" id="res-imp-ate" value="${esc(imp.ate || '')}"></label>
+            <button class="btn" data-imp-per="30">Últimos 30 dias</button><button class="btn" data-imp-per="90">Últimos 90 dias</button><button class="btn" data-imp-per="365">Último ano</button><button class="btn" data-imp-per="0">Todo o período</button>
+        </div>
+        <div class="linhas" style="gap:6px;margin-top:8px;align-items:center"><span style="font-weight:600">Exames</span>
+            <input id="res-imp-busca" class="busca" placeholder="Filtrar a lista por nome ou grupo" value="${esc(imp.busca || '')}" style="max-width:260px">
+            <button class="btn" id="btn-imp-todos">Marcar todos</button><button class="btn" id="btn-imp-nenhum">Limpar</button></div>
+        <div class="linhas" style="gap:4px;margin-top:4px">${grupos.map((g) => `<button class="btn" data-imp-grupo="${esc(g)}" style="padding:2px 8px;font-size:12px">${esc(g)}</button>`).join('')}</div>
+        <div style="margin-top:6px">${pg.itens.map((o) => `<label style="display:flex;gap:6px;align-items:center;font-size:13px;padding:2px 0"><input type="checkbox" data-imp-exame="${esc(o.chave)}" ${marcado(o.chave) ? 'checked' : ''}> ${esc(o.nome)}${o.unidade ? ` <span class="ajuda">(${esc(o.unidade)})</span>` : ''} <span class="ajuda">· ${o.n} coleta(s) · ${esc(o.grupo)}</span></label>`).join('') || '<p class="ajuda">Nenhum exame com esse filtro.</p>'}</div>
+        ${nav('resImp', pg)}
+        <label style="display:flex;gap:6px;align-items:center;margin-top:8px"><input type="checkbox" class="sw" id="res-imp-ref" ${imp.referencia !== false ? 'checked' : ''}> Mostrar a referência do laboratório</label>
+        <p class="ajuda" id="res-imp-resumo">${esc(resumoDoFiltro(filtrada, { de: imp.de, ate: imp.ate, todosExames: !imp.escolhidos }))}</p>
+        <div class="linhas"><button class="btn prim" id="btn-res-imp-imprimir" ${filtrada.linhas.length ? '' : 'disabled'}>🖨 Imprimir</button></div>
+    </div>`;
+}
+
 export function htmlAbaResultados(est) {
     const cab = `<section class="card"><h2>Resultados laboratoriais</h2>
         <p class="ajuda">Registre os resultados de cada coleta e acompanhe a evolução. Os dados ficam só na sua conta, e nada é enviado a serviços externos.</p>
@@ -235,7 +270,7 @@ export function htmlAbaResultados(est) {
     if (est.form) return cab + htmlFormulario(est.form, est.paciente?.nascimento || '', est.apelidos || [], est.pag?.apl || 1);
     if (est.carregando) return `${cab}<section class="card"><p class="ajuda">Carregando…</p></section>`;
     const tabela = montarTabela(est.coletas, est.paciente || {});
-    return `${cab}<section class="card"><h2>Evolução</h2>${htmlTabela(tabela, est.pag || {}, est.paciente?.nascimento || '')}${est.linhaSel ? htmlGrafico(tabela, est.linhaSel, est.paciente || {}) : (tabela.linhas.length ? '<p class="ajuda">Clique no nome de um exame para ver o gráfico.</p>' : '')}${htmlColetas(est.coletas, est.pag?.coletas, est.paciente?.nascimento || '')}${htmlReferencias(est)}</section>`;
+    return `${cab}<section class="card"><div class="linhas" style="align-items:center"><h2 style="margin:0">Evolução</h2>${tabela.linhas.length ? '<button class="btn" id="btn-res-imprimir" title="Imprime a tabela de histórico, com filtro de exames e de datas">🖨 Imprimir histórico</button>' : ''}</div>${est.imp && tabela.linhas.length ? htmlImprimirHistorico(est.imp, tabela, est.pag?.imp || 1) : ''}${htmlTabela(tabela, est.pag || {}, est.paciente?.nascimento || '')}${est.linhaSel ? htmlGrafico(tabela, est.linhaSel, est.paciente || {}) : (tabela.linhas.length ? '<p class="ajuda">Clique no nome de um exame para ver o gráfico.</p>' : '')}${htmlColetas(est.coletas, est.pag?.coletas, est.paciente?.nascimento || '')}${htmlReferencias(est)}</section>`;
 }
 
 export { fmt, textoReferencia };

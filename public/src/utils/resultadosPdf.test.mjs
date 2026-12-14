@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { linhasDaPagina, prepararTextoLaudo, nomeDoPaciente, mesmoPaciente } from './resultadosPdf.js';
+import { linhasDaPagina, prepararTextoLaudo, nomeDoPaciente, mesmoPaciente, refDeTexto } from './resultadosPdf.js';
 import { lerTextoResultados } from './resultadosTexto.js';
 
 const it = (str, x, y) => ({ str, transform: [1, 0, 0, 1, x, y] });
@@ -17,7 +17,8 @@ test('laudo típico: data da coleta, referência fora, cabeçalho fora', () => {
     const { texto, data } = prepararTextoLaudo(pdf);
     assert.equal(data, '05/12/2026');
     assert.ok(texto.startsWith('(05/12/2026): '));
-    assert.ok(!/Fulana|CRM|Página|Método|12,0 a 16,0|< 190|até 5,0|36 - 46/.test(texto), texto);
+    assert.ok(!/Fulana|CRM|Página|Método/.test(texto) && !/12,0 a 16,0|< 190|até 5,0|36 - 46/.test(texto.replace(/‹ref=[^›]*›/g, '')), texto);
+    assert.ok(texto.includes('‹ref= 12,0 a 16,0›') && texto.includes('‹ref= < 190›') && texto.includes('‹ref= < 5,0›'), texto);
     const r = lerTextoResultados(texto, { hoje: '2026-12-13' });
     assert.equal(r.coletas.length, 1);
     assert.equal(r.coletas[0].data, '2026-12-05');
@@ -41,8 +42,11 @@ test('layout em blocos "TÍTULO / Data Coleta / RESULTADO", referência e histó
     assert.equal(r.modo, 'blocos');
     assert.equal(nomeDoPaciente(pdf), 'MARIA TESTE DA SILVA');
     assert.ok(r.texto.startsWith('(30/05/2025): '));
-    assert.ok(!/135|2,6|CRF|Método/.test(r.texto), r.texto);
-    assert.equal(lerItens(r.texto).length, 2, r.texto);
+    assert.ok(!/CRF|Método/.test(r.texto), r.texto);
+    assert.ok(/SÓDIO|Sódio|NA/i.test(r.texto) && r.texto.includes('‹ref= 135 a 145›') && r.texto.includes('‹ref= 1,6 a 2,6›'), r.texto);
+    const it = lerTextoResultados(r.texto, { hoje: '2026-12-13' }).coletas[0].itens;
+    assert.equal(it.length, 2, r.texto);
+    assert.deepEqual([it[0].refMin, it[0].refMax, it[0].refTexto], [135, 145, '135 a 145']);
 });
 
 test('layout com título depois da data, histórico e carimbo ignorados, sigla entre parênteses', () => {
@@ -59,7 +63,7 @@ test('tabela com rótulos pontilhados e leucograma', () => {
         'Linfócitos Tipicos.:   6,0 %   372 /mm³   20,0 a 45,0 %', 'PLAQUETAS........:   157.000 /mm³   150.000 a 450.000 /mm3', 'Observação.: Anisocitose'].join('\n');
     const r = prepararTextoLaudo(pdf);
     assert.ok(/Hemoglobina 11,6 g\/dL/.test(r.texto) && /Leucócitos Global 6\.200/.test(r.texto) && /Linfócitos 6,0 %/.test(r.texto) && /PLAQUETAS 157\.000/.test(r.texto), r.texto);
-    assert.ok(!/4,70|20,0 a|Anisocitose/.test(r.texto), r.texto);
+    assert.ok(!/Anisocitose/.test(r.texto) && r.texto.includes('‹ref= 4,70 a 6,00›') && r.texto.includes('‹ref= 20,0 a 45,0›') && r.texto.includes('‹ref= 4.000 a 10.500›') && r.texto.includes('‹ref= 150.000 a 450.000›'), r.texto);
 });
 
 test('tabela por colunas com nome quebrado em várias linhas (usa a sigla) e data na linha de baixo', () => {
@@ -68,7 +72,7 @@ test('tabela por colunas com nome quebrado em várias linhas (usa a sigla) e dat
     const r = prepararTextoLaudo(pdf);
     assert.ok(r.texto.startsWith('(23/05/2025): '), r.texto);
     assert.ok(/Fósforo 2,1 mg\/dL/.test(r.texto) && /TSH 0,60 microUI\/mL/.test(r.texto), r.texto);
-    assert.ok(!/970000|2,4 a 5,1/.test(r.texto), r.texto);
+    assert.ok(!/970000/.test(r.texto) && r.texto.includes('‹ref= 2,4 a 5,1›') && r.texto.includes('‹ref= 0,40 a 5,80›'), r.texto);
     assert.equal(nomeDoPaciente(pdf), 'Fulano de Tal Teste');
 });
 
@@ -76,4 +80,17 @@ test('nome do PDF x paciente escolhido', () => {
     assert.equal(mesmoPaciente('MARIA TESTE DA SILVA', 'Maria Teste'), true);
     assert.equal(mesmoPaciente('José de Melo Rodrigues', 'Ana Souza'), false);
     assert.equal(mesmoPaciente('', 'Ana Souza'), null);
+});
+
+test('referência do laboratório: limites "< x" e "> x" e texto livre', () => {
+    const r = lerTextoResultados('(10/12/2026): PCR 29,5 mg/L ‹ref= < 5,0›\nVitamina D 18 ng/mL ‹ref= > 30›', { hoje: '2026-12-13' }).coletas[0].itens;
+    assert.deepEqual([r[0].refMax, r[0].refMin ?? null, r[0].refTexto], [5, null, '< 5,0']);
+    assert.deepEqual([r[1].refMin, r[1].refMax ?? null], [30, null]);
+});
+test('refDeTexto: aceita intervalo e limite com a unidade certa, recusa unidade diferente e data', () => {
+    assert.equal(refDeTexto('13,5 a 18,0 g/dL', 'g/dL'), '13,5 a 18,0');
+    assert.equal(refDeTexto('De 135 a 145 mEq/L', 'mEq/L'), '135 a 145');
+    assert.equal(refDeTexto('Inferior a 6,0 mg/L - NÃO REAGENTE', 'mg/L'), '< 6,0');
+    assert.equal(refDeTexto('Até 1.000 céls/mm3', '%'), '');
+    assert.equal(refDeTexto('20/08/2026 - 11/08/2026', ''), '');
 });

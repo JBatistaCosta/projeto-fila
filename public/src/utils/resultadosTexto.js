@@ -149,8 +149,20 @@ function lerParenteses(conteudo, pai, ctx, saida, ignorados, avisos) {
     else ignorados.push(...sobras);
 }
 
+/** Referência do laboratório escrita como "‹ref= 13,5 a 18,0›" (o importador de PDF acrescenta): "a a b" → mín/máx; "< x" → máx; "> x" → mín. */
+function lerRef(txt) {
+    const t = String(txt || '').trim();
+    let m = /^([\d.,]+)\s+a\s+([\d.,]+)$/.exec(t);
+    if (m) { const a = lerNumero(m[1]), b = lerNumero(m[2]); if (a && b && a.valor <= b.valor) return { refMin: a.valor, refMax: b.valor, refTexto: t }; }
+    m = /^<\s*([\d.,]+)$/.exec(t); if (m && lerNumero(m[1])) return { refMax: lerNumero(m[1]).valor, refTexto: t };
+    m = /^>\s*([\d.,]+)$/.exec(t); if (m && lerNumero(m[1])) return { refMin: lerNumero(m[1]).valor, refTexto: t };
+    return null;
+}
+
 /** Um trecho "NOME valor unidade (…)" → itens. */
 function lerSegmento(seg, ctx, saida, ignorados, avisos) {
+    const mref = /\s*‹ref=\s*([^›]*)›/.exec(seg);
+    if (mref) { const antesRef = saida.length; lerSegmento(seg.replace(mref[0], ''), ctx, saida, ignorados, avisos); const r = lerRef(mref[1]); if (r && saida[antesRef]) Object.assign(saida[antesRef], r); return; }
     let t = limparFim(seg.replace(/\s+/g, ' ')).replace(/^[-*•\s]+/, '');
     if (!t) return;
     // Toxoplasmose IgG REAGENTE / IgM NÃO REAGENTE → dois exames
@@ -375,7 +387,7 @@ export function lerTextoResultados(texto, { hoje = hojeISO() } = {}) {
             if (!/\d/.test(linha) || !achar(linha.replace(/\(.*$/, '').trim(), false)) { if (!/\d/.test(linha) || !dividir(linha).some((s) => achar(s))) { ignorados.push(linha); continue; } }
         }
         const alvo = [];
-        for (const seg of dividir(corpo).flatMap((x) => dividirPorExame(x, ctx.urina))) lerSegmento(seg, ctx, alvo, ignorados, avisos);
+        for (const seg of dividir(corpo).flatMap((x) => x.split(/(?<=›)\s+(?=\S)/)).flatMap((x) => dividirPorExame(x, ctx.urina))) lerSegmento(seg, ctx, alvo, ignorados, avisos);
         if (!alvo.length) { if (corpo) ignorados.push(corpo); continue; }
         if (dataAtual === null && !sentinela) { sentinela = true; avisos.push('O texto não traz a data da coleta: informe a data na prévia.'); }
         for (const it of alvo) {
