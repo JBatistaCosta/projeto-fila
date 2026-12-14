@@ -59,3 +59,17 @@ test('nome do paciente com HTML é escapado', () => {
     const h = htmlImpressaoHistorico({ paciente: { nome: '<img src=x onerror=1>' }, tabela: filtrarParaImpressao(tab, {}) });
     assert.ok(!h.includes('<img src=x'));
 });
+
+test('referência interna: só aparece quando pedida (marcada como interna, a conferir)', () => {
+    const cs = [col('2026-12-01', [it('hb', 'Hemoglobina', 9, 'g/dL')])];
+    const pac = { sexo: 'Masculino', nascimento: '1980-01-01' };
+    const com = filtrarParaImpressao(montarTabela(cs, { ...pac, incluirAConferir: true }), {});
+    const sem = filtrarParaImpressao(montarTabela(cs, { ...pac, incluirAConferir: false }), {});
+    const a = htmlImpressaoHistorico({ paciente: pac, tabela: com, refInterna: true });
+    const b = htmlImpressaoHistorico({ paciente: pac, tabela: sem, refInterna: false });
+    assert.equal(com.linhas[0].celulas[0].refFonte, 'interna');
+    assert.ok(a.includes('(interna)') && a.includes('a conferir') && a.includes('class="v fora"'));
+    assert.ok(!b.includes('(interna)') && !b.includes('class="v fora"'));
+    assert.ok(a.includes('inclui referências internas do sistema'));
+    assert.ok(!b.includes('inclui referências internas do sistema'));
+});
