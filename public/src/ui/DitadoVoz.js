@@ -128,3 +128,43 @@ export function ligarDitadoValor({ botao, estado, aoFala, aoErro, aoParar = () =
         botao.disabled = false; rotulo(true); msg('Ouvindo… fale só o valor do exame marcado (ex.: "treze vírgula dois"). Diga "próximo", "volta", "apagar" ou "pronto".');
     });
 }
+
+/**
+ * Ouve UMA frase pelo mesmo caminho do ditado (restrito + livre + letras, junta com `mesclarFala`/`inserirSiglas`) e devolve o texto BRUTO (antes dos apelidos).
+ * Usado pela calibração de voz. Para sozinho depois da frase (ou em 9 s). Devolve { promessa, cancelar }; a promessa resolve com '' se nada foi ouvido.
+ */
+export function ouvirUmaFrase(apelidos = []) {
+    let cancelar = () => {};
+    const promessa = (async () => {
+        if (!ditadoDisponivel()) throw new Error('Este navegador não permite ditado local.');
+        pararDitado();
+        const modelo = await carregarModelo();
+        const stream = await navigator.mediaDevices.getUserMedia({ video: false, audio: { echoCancellation: true, noiseSuppression: true, channelCount: 1 } });
+        const AC = window.AudioContext || window.webkitAudioContext;
+        const ctx = new AC();
+        const recG = new modelo.KaldiRecognizer(ctx.sampleRate, gramaticaDitado(apelidos)), recF = new modelo.KaldiRecognizer(ctx.sampleRate), recS = new modelo.KaldiRecognizer(ctx.sampleRate, gramaticaSiglas());
+        [recG, recF, recS].forEach((r) => r.setWords(true));
+        const palavras = (m) => (m.result?.result || []).map((x) => ({ w: x.word, c: x.conf, s: x.start, e: x.end }));
+        const got = {}; let fim = null, timer = null, tudo = null;
+        const no = ctx.createScriptProcessor(4096, 1, 1), fonte = ctx.createMediaStreamSource(stream);
+        const encerrar = () => {
+            clearTimeout(timer); clearTimeout(tudo);
+            try { no.disconnect(); fonte.disconnect(); } catch { /* já solto */ }
+            stream.getTracks().forEach((t) => t.stop());
+            try { recG.remove(); recF.remove(); recS.remove(); } catch { /* ok */ }
+            ctx.close?.();
+        };
+        const resultado = new Promise((ok) => {
+            fim = () => { encerrar(); ok(mesclarFala(inserirSiglas(got.g || [], got.s || []), got.f || [])); };
+            cancelar = () => { encerrar(); ok(''); };
+            const marca = (k) => (m) => { if (got[k]) return; got[k] = palavras(m); if (got.g && got.f && got.s) fim(); else { clearTimeout(timer); timer = setTimeout(fim, 2000); } };
+            recG.on('result', marca('g')); recF.on('result', marca('f')); recS.on('result', marca('s'));
+            tudo = setTimeout(fim, 9000);
+        });
+        no.onaudioprocess = (ev) => { try { recG.acceptWaveform(ev.inputBuffer); recF.acceptWaveform(ev.inputBuffer); recS.acceptWaveform(ev.inputBuffer); } catch (e) { console.warn('[Calibração] áudio:', e); } };
+        fonte.connect(no); no.connect(ctx.destination);
+        sessao = { parar: cancelar };
+        return resultado;
+    })();
+    return { promessa, cancelar: () => cancelar() };
+}
