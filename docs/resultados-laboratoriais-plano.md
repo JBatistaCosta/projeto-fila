@@ -169,3 +169,11 @@ O catálogo de Resultados tem 136 exames escolhidos à mão; o TUSS de laborató
 
 ### Imprimir histórico: referência interna do sistema (opcional)
 - Interruptor "Mostrar também a referência interna do sistema (a conferir)" no painel de impressão (desligado por padrão). Ligado, os resultados sem referência do laboratório mostram a referência interna (por sexo e idade, de `data/referenciasLab.js`, só linhas já cadastradas), marcada "(interna)" e a nota "a conferir"; os ↑/↓ passam a considerar essa referência também. A referência do laboratório sempre vence. Não muda a tela da aba nem grava nada.
+
+## Pedidos de exames x resultados
+
+Liga os pedidos de laboratório feitos pelo sistema (`user_profiles/{uid}/exames_emitidos`) aos resultados lançados (`coletas`). Nada novo é gravado: a ligação é feita ao ler, por **TUSS** (`data/examesResultadoTuss.js`) ou pelo nome inteiro do exame (`reconhecerExame`); resultado só conta se a data da coleta for igual ou posterior ao dia do pedido. Lógica em `utils/pedidosResultados.js` (testes `pedidosResultados.test.mjs`).
+1. Aba Resultados: cartão "Exames solicitados pelo sistema" (3 por página), com ✓ resultado, ⏳ pendente, • sem ligação; botão "Lançar resultados pendentes" abre o formulário já com os exames que faltam.
+2. Pedido novo (LabExamModal): ao lado de cada exame escolhido aparece "↺ último: valor em data (há N dias)". Só informa.
+3. Importar laudo: a prévia diz "Parece responder ao pedido de dd/mm/aaaa" (pedido com mais exames em comum, emitido até a data da coleta).
+Exames de imagem ficam de fora. Exame que não casa por TUSS nem por nome fica "sem ligação" (nunca inventa).

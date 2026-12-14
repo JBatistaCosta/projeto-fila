@@ -44,6 +44,7 @@ import { perguntar, avisarErro } from './ui/dialogos.js';
 import { comporResposta } from './data/respostasResultado.js';
 import { buscarTussLab, nomeTuss } from './data/examesResultadoTuss.js';
 import { htmlAbaResultados, htmlSugestoes, examesDoFiltro } from './ui/ResultadosView.js';
+import { situacaoDosPedidos, ultimoResultadoDoExame, textoUltimoResultado } from './utils/pedidosResultados.js';
 import { filtrarParaImpressao, htmlImpressaoHistorico, resumoDoFiltro } from './utils/impressaoResultados.js';
 import { ligarDitado, ligarDitadoValor, pararDitado, ouvirUmaFrase } from './ui/DitadoVoz.js';
 import { htmlCalibracao } from './ui/CalibrarVozView.js';
@@ -81,7 +82,7 @@ const imgForm = () => ({ esquerda: { file: null, remover: false }, direita: { fi
 const LIMITE_HISTORICO = 500;   // receitas carregadas por vez; a tela mostra 10 por página
 const app = {
     user: null, profissional: {}, locais: [], localId: '', editandoId: null,
-    aba: 'receita', imgForm: imgForm(), pacientes: [], busca: '', buscaAplicada: '', revelar: false, verArquivados: false, dup: null, resultados: null, buscando: false, pacienteSel: null, ucEditando: null, historico: [], recentes: [], pag: { pacientes: 1, recentes: 1, historico: 1, atestados: 1, atestadosPac: 1, docs: 1, modelosDoc: 1, exames: 1, examesPac: 1, envios: 1, enviosPac: 1, medidas: 1, clinicos: 1, resCol: 1, resLin: 1, resImp: 1, resColetas: 1, resRef: 1, resApl: 1, calc: 1, locais: 1, uc: 1, dup: 1 },
+    aba: 'receita', imgForm: imgForm(), pacientes: [], busca: '', buscaAplicada: '', revelar: false, verArquivados: false, dup: null, resultados: null, buscando: false, pacienteSel: null, ucEditando: null, historico: [], recentes: [], pag: { pacientes: 1, recentes: 1, historico: 1, atestados: 1, atestadosPac: 1, docs: 1, modelosDoc: 1, exames: 1, examesPac: 1, envios: 1, enviosPac: 1, medidas: 1, clinicos: 1, resCol: 1, resLin: 1, resImp: 1, resPed: 1, resColetas: 1, resRef: 1, resApl: 1, calc: 1, locais: 1, uc: 1, dup: 1 },
     docs: [], doc: null, modelosDoc: [], edModelo: null, errosModelo: [],
     res: resVazio(),   // aba Resultados: só na memória; fecha por inatividade e ao trocar de aba
     atestados: [], atestadosPac: [], exames: [], examesPac: [], enviosPac: [], envios: [], envStatus: {}, envFiltro: 'todos', envBusca: '', envCarregando: false,
@@ -955,7 +956,7 @@ function desenhar() {
         atestado: htmlAtestado,
         exames: htmlExames,
         documentos: htmlAbaDocumentos,
-        resultados: () => htmlAbaResultados({ ...app.res, pag: { col: app.pag.resCol, lin: app.pag.resLin, coletas: app.pag.resColetas, ref: app.pag.resRef, apl: app.pag.resApl, imp: app.pag.resImp }, apelidos: carregarApelidos() }),
+        resultados: () => htmlAbaResultados({ ...app.res, pag: { col: app.pag.resCol, lin: app.pag.resLin, coletas: app.pag.resColetas, ref: app.pag.resRef, apl: app.pag.resApl, imp: app.pag.resImp, ped: app.pag.resPed }, apelidos: carregarApelidos() }),
         calculadoras: htmlAbaCalculadoras,
         envios: htmlAbaEnvios,
         pacientes: htmlPacientes,
@@ -1099,6 +1100,7 @@ async function escolherPacienteResultados(p) {
     app.pag.resCol = 1; app.pag.resLin = 1; app.pag.resColetas = 1;
     desenhar();
     const id = p.id;
+    listarExamesDoPaciente(app.user.uid, id).then((ps) => { if (app.res.pacienteId === id) { app.res.pedidos = ps; desenhar(); } }).catch((e) => console.warn('[Resultados] pedidos não carregados:', e));
     try { const coletas = await listarColetas(app.user.uid, id); if (app.res.pacienteId === id) { app.res.coletas = coletas; app.res.carregando = false; desenhar(); } }
     catch (e) { console.warn('[Resultados] coletas não carregadas:', e); if (app.res.pacienteId === id) { app.res.carregando = false; desenhar(); } Toast.error('Não foi possível carregar os resultados deste paciente.'); }
 }
@@ -1186,6 +1188,18 @@ function ligarResultados() {
             w.document.write(html); w.document.close(); w.onload = () => { w.focus(); w.print(); };
         });
     }
+    document.querySelectorAll('[data-res-lancar]').forEach(b => b.addEventListener('click', () => {
+        const sit = situacaoDosPedidos(app.res.pedidos || [], app.res.coletas || []).find((x) => x.id === b.dataset.resLancar);
+        if (!sit) return;
+        const form = formVazio(hojeISOres());
+        for (const e of sit.exames.filter((x) => x.estado !== 'resultado')) {
+            if (/hemograma/i.test(e.nome)) adicionarPainel(form, 'hemograma');
+            else if (e.ids.length) e.ids.forEach((id) => adicionarItem(form, { exameId: id }));
+            else adicionarItem(form, { nome: e.nome, tuss: e.tuss });
+        }
+        app.res.form = form; desenhar();
+        Toast.info('Exames pendentes do pedido já estão nos cartões: preencha os resultados e salve.', 6000);
+    }));
     document.querySelectorAll('[data-res-grafico]').forEach(b => b.addEventListener('click', () => { app.res.linhaSel = b.dataset.resGrafico; desenhar(); }));
     document.querySelectorAll('[data-res-copiar]').forEach(b => b.addEventListener('click', async () => {
         const c = app.res.coletas.find(x => x.id === b.dataset.resCopiar);
@@ -1951,6 +1965,13 @@ async function novoExameImpl({ tipo = 'lab', cadastrado = null, nome = '', pedid
     const modal = tipo === 'imagem' ? new ExamModal(app.user.uid) : new LabExamModal(app.user.uid);
     modal.soloMode = true;
     modal.printNameMode = modoNomeImpressao(app.profissional);
+    if (tipo !== 'imagem' && cadastrado?.id) {
+        // "pedir de novo": mostra o último resultado do exame (só informa)
+        try {
+            const coletas = await listarColetas(app.user.uid, cadastrado.id);
+            modal.ultimoResultado = (e) => textoUltimoResultado(ultimoResultadoDoExame({ name: e.name, tuss: e.tuss }, coletas));
+        } catch (e) { console.warn('Sem resultados anteriores:', e); }
+    }
     modal.onSave = (request) => aoSalvarExame(tipo, request, paciente, idLinha)
         .catch(e => { console.error(e); Toast.error('Salvei o pedido, mas não consegui gravar no histórico.'); });
     app.examModal = modal;   // guardado para o teste de navegador

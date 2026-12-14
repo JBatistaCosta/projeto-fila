@@ -86,3 +86,11 @@ test('quadro de referências internas mostra fonte, situação e a chave de test
     assert.match(h, /Referências internas/); assert.match(h, /Rosenfeld/); assert.match(h, /a conferir/); assert.match(h, /res-ref-teste/);
     assert.match(h, /Abrir a fonte/); assert.match(h, /data-pag="ref:2"/);
 });
+
+test('cartão de pedidos: mostra pendente, resultado e botão de lançar', async () => {
+    const { htmlPedidosSolicitados } = await import('./ResultadosView.js');
+    const pedidos = [{ id: 'p1', tipo: 'lab', emitida_em_ms: Date.UTC(2026, 11, 10, 15), localNome: 'Consultório', pedido: { exams: [{ name: 'TSH', tuss: '40316521' }, { name: 'Exame que ninguém conhece' }] } }];
+    const h = htmlPedidosSolicitados(pedidos, [], 1);
+    assert.match(h, /Exames solicitados pelo sistema/);
+    assert.match(h, /data-res-lancar="p1"/);
+});
