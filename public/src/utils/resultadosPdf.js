@@ -62,10 +62,34 @@ export function nomeDoPaciente(texto) {
     const t = String(texto || '');
     const a = /paciente\s*:\s*([^\n]+?)(?:\s{2,}|\s+(?:protocolo|atendimento)\b|$)/i.exec(t);
     if (a) return a[1].trim();
-    const b = /^\s*nome\b[^\n]*\n+\s*([A-ZÀ-Ú][A-ZÀ-Ú ]{4,}?)(?:\s{2,}|\s+\d|\s*$)/m.exec(t);
+    const b = /^\s*nome\b[^\n]*\n+\s*([A-Za-zÀ-ÿ][A-Za-zÀ-ÿ' ]{4,}?)(?:\s{2,}|\s+\d|\s*$)/im.exec(t);
     if (b) return b[1].trim();
     const c = /^\s*([^\n]{5,60})\n\s*dn:\s*\d/im.exec(t);
     return c ? c[1].split(/\s{2,}/)[0].trim() : '';
+}
+
+/**
+ * Nome do laboratório que consta no PDF: `{ nome, origem }`. Origem: 'texto' (escrito no laudo), 'site' ou 'email' (adivinhado pelo endereço; costuma ser só a logo,
+ * por isso é sugestão para o médico conferir) ou '' (não achou).
+ */
+export function laboratorioDoLaudo(texto) {
+    const t = String(texto || '');
+    const topo = t.split('\n').map((l) => l.trim()).filter(Boolean).slice(0, 14);
+    const RUIM_LAB = /registrad|executor|de apoio|respons|sob o n|sofrem|resultados?\b|interpreta|dos exames|coleta|n[aã]o realizad/i;
+    for (const l of topo) {
+        const m = /^(?:laborat[óo]rio|lab\.?|cl[ií]nica|centro|instituto)\b[:\s-]*([A-Za-zÀ-ÿ0-9][^\n]{2,60})$/i.exec(l);
+        if (m && !RUIM_LAB.test(l) && !/\d{5,}/.test(l) && !/[:]\s*$/.test(l)) return { nome: l.replace(/\s{2,}.*$/, '').replace(/^lab\.?\s/i, 'Laboratório ').trim(), origem: 'texto' };
+    }
+    const bonito = (x) => x.replace(/[-_.]+/g, ' ').replace(/\d+$/, '').trim().replace(/\b\p{L}/gu, (c) => c.toUpperCase());
+    const GRANDES = /^(?:google|gmail|outlook|hotmail|yahoo|facebook|instagram|whatsapp|bol|uol|icloud|live|msn|terra|ig|globo|gov|saude)$/i;
+    const site = /www\.([a-z0-9-]+)\.(?:com|org|net|med)(?:\.br)?/i.exec(t);
+    if (site && !GRANDES.test(site[1])) return { nome: bonito(site[1]), origem: 'site' };
+    const em = /([a-z0-9._-]+)@([a-z0-9-]+)\.[a-z.]+/i.exec(t);
+    if (em) {
+        if (!GRANDES.test(em[2])) return { nome: bonito(em[2]), origem: 'email' };
+        if (/^(?:lab|diagn|cli|analis)/i.test(em[1])) return { nome: bonito(em[1]), origem: 'email' };
+    }
+    return { nome: '', origem: '' };
 }
 
 /** Os dois nomes são da mesma pessoa? (todas as palavras do menor estão no maior; ignora acento e maiúscula). Sem nome em um dos lados: `null`. */
@@ -207,12 +231,13 @@ function lerBlocos(linhas, sexo = '') {
 export function prepararTextoLaudo(textoPdf, { sexo = '' } = {}) {
     const bruto = String(textoPdf || '').replace(/\f/g, '\n').replace(/\r/g, '');
     const paciente = nomeDoPaciente(bruto);
+    const laboratorio = laboratorioDoLaudo(bruto);
     const linhas = bruto.split('\n').map((l) => l.replace(/[ \t]+$/, '').replace(/^\s+/, '')).filter(Boolean);
     const estruturado = /^resultado\s*(?:quantitativo|qualitativo|num[eé]rico)?\s*:/im.test(bruto) || /\.{3,}\s*:/.test(bruto) || /\S {3,}\S/.test(bruto);
     const blocos = estruturado ? lerBlocos(linhas, sexo) : '';
     if (blocos && /\d/.test(blocos)) {
         const m = /\((\d{2}\/\d{2}\/\d{4})\)/.exec(blocos);
-        return { texto: blocos, data: m ? m[1] : '', paciente, modo: 'blocos' };
+        return { texto: blocos, data: m ? m[1] : '', paciente, laboratorio, modo: 'blocos' };
     }
     // modo simples: "Exame valor unidade referência" em cada linha, uma data de coleta para o documento
     const m = DATA_COLETA.exec(bruto);
@@ -232,5 +257,5 @@ export function prepararTextoLaudo(textoPdf, { sexo = '' } = {}) {
         if (ref && /\d/.test(linha)) linha += comRef(ref);
         if (linha.length >= 3) saida.push(linha);
     }
-    return { texto: `${data ? `(${data}): ` : ''}${saida.join('\n')}`, data, paciente, modo: 'simples' };
+    return { texto: `${data ? `(${data}): ` : ''}${saida.join('\n')}`, data, paciente, laboratorio, modo: 'simples' };
 }

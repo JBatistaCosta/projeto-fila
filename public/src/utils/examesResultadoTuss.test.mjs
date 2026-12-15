@@ -43,5 +43,5 @@ test('exame livre escolhido no TUSS guarda o código e volta na edição', () =>
 
 test('só estes exames ficam sem código TUSS (calculados ou sem item equivalente no catálogo)', () => {
     const sem = EXAMES_RESULTADO.filter((e) => !TUSS_POR_EXAME[e.id]).map((e) => e.id).sort();
-    assert.deepEqual(sem, ['folato', 'igg4', 'ige', 'nao-hdl', 'pf', 'proteinuria-24h', 'rac', 'tfg'].sort());
+    assert.deepEqual(sem, ['folato', 'igg4', 'ige', 'nao-hdl', 'pf', 'proteinuria-24h', 'rac', 'tfg', 'tfg-afro', 'tfg-caucas'].sort());
 });

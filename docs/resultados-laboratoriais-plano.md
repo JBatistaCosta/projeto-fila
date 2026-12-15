@@ -180,3 +180,8 @@ Exames de imagem ficam de fora. Exame que não casa por TUSS nem por nome fica "
 
 ## Conjuntos evidentes (EAS e outros grupos)
 Quando 2 ou mais exames seguidos são do mesmo grupo do catálogo (ex.: Urina = EAS, Hemograma), o formulário e a tabela de evolução mostram um cabeçalho azul do conjunto ("▸ Urina (EAS)") e uma barra lateral nos parâmetros. Na tabela o prefixo "Urina:" some debaixo do cabeçalho. Exame sozinho de um grupo (ex.: só TSH) aparece como antes. Só apresentação: nada muda nos dados (`indicesEmConjunto` em `ui/ResultadosView.js`; `grupo` vem de `montarTabela`).
+
+## Importar PDF: conferência do paciente, laboratório e novos nomes
+- **Paciente:** o nome do PDF agora é achado também no layout "Nome / Data de Nascimento" (maiúsculas ou misto; antes não era achado e o aviso nunca aparecia). A prévia SEMPRE mostra um quadro: verde (confere), vermelho (diferente; ao importar pede confirmação) ou âmbar (não achei o nome no PDF). O nome do PDF não é guardado.
+- **Laboratório** (`laboratorioDoLaudo` em `utils/resultadosPdf.js`): lido do texto quando escrito ("Laboratório X", "Clínica X"...); como o nome costuma ser só a logo (imagem), na falta dele é sugerido pelo site ou e-mail do laudo (marcado "sugestão: confira"); sem nada, a prévia avisa para digitar. Campo "Laboratório" editável na prévia; vai em todas as coletas importadas.
+- **Leitor:** "Inferior a 200" / "Superior a 10" / "menor que" / "maior que" viram o sinal < ou >; novo exame ASO/ASLO (antiestreptolisina O, TUSS 40306445); TFG por etnia ("RFG Afro Americanos", "RFG Caucasianos") são dois exames separados, para não se sobrescreverem.

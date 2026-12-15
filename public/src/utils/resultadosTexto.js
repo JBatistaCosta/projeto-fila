@@ -108,6 +108,8 @@ function lerValor(it, resto, avisos) {
     const tipo = e?.tipo || 'livre';
     if (!r) return null;
     if (tipo === 'qual' || tipo === 'texto') { it.texto = maiusculaInicial(r); return ''; }
+    // "Inferior a 200" / "Superior a 10" / "menor que 5" / "maior que 90": vira o sinal < ou >
+    r = r.replace(/^(?:inferior|menor)(?:\s+(?:a|que|do que))?\s*=?\s*(?=\d)/i, '< ').replace(/^(?:superior|maior)(?:\s+(?:a|que|do que))?\s*=?\s*(?=\d)/i, '> ');
     // palavra(s) entre o nome e o número ("LACTATO ARTERIAL 3,4"): qualificador do exame, não resultado
     const q = r.match(/^((?:[A-Za-zÀ-ú]+\s+){1,3})([<>]?=?\s*[+-]?\d[\d.,]*.*)$/);
     if (q && tipo === 'num' && !QUAL.test(norm(q[1]))) { r = q[2]; it.qualificador = q[1].trim(); }

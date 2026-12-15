@@ -102,3 +102,17 @@ test('referência por sexo: vale a linha do sexo do paciente; sem sexo, fica sem
     assert.ok(!prepararTextoLaudo(pdf).texto.includes('‹ref='));
     assert.ok(!prepararTextoLaudo(pdf, { sexo: 'Indeterminado' }).texto.includes('‹ref='));
 });
+
+test('nome do paciente: layout "Nome / Data de Nascimento" com nome em maiúsculas ou misto', () => {
+    assert.equal(nomeDoPaciente('Central Atendimento: (85) 3000-0000\nNome   Data de Nascimento\nMARIA DA SILVA   01/01/1980 (40 anos)\nSolicitante'), 'MARIA DA SILVA');
+    assert.equal(nomeDoPaciente('Nome   Data de Nascimento\nMaria da Silva   01/01/1980 (40 anos)'), 'Maria da Silva');
+});
+
+test('laboratório: lido do texto, ou sugerido pelo site/e-mail, ou vazio', async () => {
+    const { laboratorioDoLaudo } = await import('./resultadosPdf.js');
+    assert.deepEqual(laboratorioDoLaudo('Laboratório Exemplo Saúde\nRua A, 10\nPaciente: Fulano'), { nome: 'Laboratório Exemplo Saúde', origem: 'texto' });
+    assert.equal(laboratorioDoLaudo('Laboratório registrado no CRM/SP sob o número 123').nome, '');
+    assert.deepEqual(laboratorioDoLaudo('Fone: (85) 3000-0000   www.centroexemplo.com.br'), { nome: 'Centroexemplo', origem: 'site' });
+    assert.deepEqual(laboratorioDoLaudo('E-mail: labexemplo12@outlook.com'), { nome: 'Labexemplo', origem: 'email' });
+    assert.deepEqual(laboratorioDoLaudo('nada aqui'), { nome: '', origem: '' });
+});

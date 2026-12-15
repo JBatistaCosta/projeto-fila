@@ -140,6 +140,14 @@ export function htmlSugestoes(termo) {
         <button class="btn" data-res-livre="${esc(t)}">+ "${esc(t)}" como exame livre</button></div>`;
 }
 
+/** Quadro de conferência do paciente na importação de PDF: confere (verde), diferente (vermelho) ou não achei o nome (âmbar). */
+export function htmlConferenciaPdf(imp) {
+    const c = imp?.conferencia; if (!c) return '';
+    if (c.ok === true) return `<div class="conf-pdf" style="margin:8px 0;padding:8px 10px;border-radius:6px;background:#ecfdf5;color:#065f46">✓ Nome do PDF confere com o paciente: <b>${esc(c.nomePdf)}</b></div>`;
+    if (c.ok === false) return `<div class="conf-pdf" style="margin:8px 0;padding:8px 10px;border-radius:6px;background:#fef2f2;color:#991b1b;font-weight:600">⚠ O nome no PDF (<b>${esc(c.nomePdf)}</b>) é DIFERENTE do paciente escolhido (<b>${esc(c.nomeTela)}</b>). Confira antes de importar; o nome do PDF não é guardado.</div>`;
+    return `<div class="conf-pdf" style="margin:8px 0;padding:8px 10px;border-radius:6px;background:#fffbeb;color:#92400e">⚠ Não achei o nome do paciente no PDF: confira se é o paciente certo (${esc(c.nomeTela || 'nenhum escolhido')}).</div>`;
+}
+
 /** Prévia da importação de texto: uma caixa por coleta lida, tudo editável; nada é gravado antes de "Importar". */
 export function htmlImportar(imp, existentes = [], pedidos = []) {
     const datasExistentes = new Set(existentes.map((c) => c.data));
@@ -152,7 +160,9 @@ export function htmlImportar(imp, existentes = [], pedidos = []) {
     if (!imp.coletas.length) return `${topo}<section class="card"><p class="aviso">Não encontrei nenhum exame reconhecido neste texto.${imp.avisos.length ? ' ' + esc(imp.avisos.join(' ')) : ''}</p></section>`;
     const total = imp.coletas.filter((c) => c.incluir).length;
     return `${topo}<section class="card"><h2>Prévia: confira antes de importar</h2>
+        ${htmlConferenciaPdf(imp)}
         ${imp.avisos.length ? `<div class="aviso">${imp.avisos.map(esc).join('<br>')}</div>` : ''}
+        ${imp.conferencia ? `<label class="campo" style="max-width:420px;margin-top:8px">Laboratório (vai em todas as coletas importadas)<input id="imp-lab" maxlength="80" value="${esc(imp.laboratorio || '')}" placeholder="nome do laboratório">${imp.labOrigem === 'texto' ? '<span class="ajuda">lido do PDF</span>' : imp.labOrigem ? '<span class="ajuda">sugestão pelo site/e-mail do laudo: confira</span>' : ''}</label>` : ''}
         ${imp.coletas.map((c, ci) => `<div class="local" style="display:block;margin-top:10px">
             <div class="linhas" style="align-items:center"><label style="font-weight:600"><input type="checkbox" class="sw" data-imp-c="${ci}" data-imp-f="incluir" ${c.incluir ? 'checked' : ''}> Coleta</label>
                 <input type="date" id="imp-data-${ci}" data-imp-c="${ci}" data-imp-f="data" value="${esc(c.data)}">
