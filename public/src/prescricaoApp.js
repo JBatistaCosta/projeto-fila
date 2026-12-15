@@ -41,6 +41,7 @@ import { idadeParaTexto } from './utils/idade.js';
 import { normalizarMedida, registrarMedida, removerMedida, imc } from './utils/medidasPaciente.js';
 import { TIPOS_DADO, SITUACOES, sincronizarDadosClinicos, registrarDado, mudarSituacao, removerDado, alergiasEmTexto, normalizarDado } from './utils/dadosClinicos.js';
 import { perguntar, avisarErro } from './ui/dialogos.js';
+import { criarRoteador, lerRota } from './utils/rotaUrl.js';
 import { comporResposta } from './data/respostasResultado.js';
 import { buscarTussLab, nomeTuss } from './data/examesResultadoTuss.js';
 import { htmlAbaResultados, htmlSugestoes, examesDoFiltro } from './ui/ResultadosView.js';
@@ -965,7 +966,45 @@ function desenhar() {
         cadastro: htmlProfissional,
     }[app.aba]();
     el('conteudo').innerHTML = htmlAbas() + corpo;
+    app.sujo = false;   // tela nova: nada digitado ainda
     ligar();
+    sincronizarUrl();
+}
+
+// ── Navegação por endereço (docs/navegacao-url.md) ──
+// #receita, #pacientes, #pacientes/<id>, #resultados/<id>… Só ids internos: o nome do paciente nunca vai para o endereço (LGPD).
+let rota = null;
+function rotaDaTela() {
+    if (app.aba === 'pacientes' && app.pacienteSel) return ['pacientes', app.pacienteSel];
+    if (app.aba === 'resultados' && app.res.pacienteId) return ['resultados', app.res.pacienteId];
+    return [app.aba];
+}
+function sincronizarUrl() {
+    if (!rota || app.aplicandoRota) return;
+    rota.ir(rotaDaTela());
+}
+/** Abre a tela do endereço. Aba desconhecida ou paciente inacessível: cai na aba (ou na inicial). */
+async function aplicarRota(partes) {
+    app.aplicandoRota = true;
+    try {
+        const aba = ABAS.some(([k]) => k === partes[0]) ? partes[0] : 'receita';
+        const id = partes[1] || '';
+        await abrirAba(aba);
+        if (id && aba === 'pacientes') {
+            if (id === 'novo') await abrirPaciente('novo');
+            else if (await atualizarPacienteCache(id).catch(() => null)) await abrirPaciente(id);
+        } else if (id && aba === 'resultados') {
+            const p = await atualizarPacienteCache(id).catch(() => null);   // sem acesso ao id: fica na aba, sem paciente
+            if (p) await escolherPacienteResultados(p);
+        }
+    } finally {
+        app.aplicandoRota = false;
+        rota?.ir(rotaDaTela(), { substituir: true });
+    }
+}
+async function trocarAba(aba) {
+    if (!(await rota?.podeSair())) return;
+    await abrirAba(aba);
 }
 
 async function abrirAba(aba) {
@@ -1541,7 +1580,7 @@ function ligarImportacaoTexto() {
 function ligar() {
     ligarCamposNumericos();
     ligarCalculadoras();
-    document.querySelectorAll('[data-aba]').forEach(b => b.addEventListener('click', () => abrirAba(b.dataset.aba)));
+    document.querySelectorAll('[data-aba]').forEach(b => b.addEventListener('click', () => trocarAba(b.dataset.aba)));
     [...document.querySelectorAll('[data-pag]')].filter(b => !b.closest('#quadro-medidas, #quadro-clinicos')).forEach(b => b.addEventListener('click', () => {
         const [chave, n] = b.dataset.pag.split(':');
         app.pag[chave] = Number(n);
@@ -1679,7 +1718,7 @@ function ligar() {
     el('dup-arquivados')?.addEventListener('change', (ev) => { app.dup.arquivados = ev.target.checked; recalcularDuplicados(); });
     el('dup-historico')?.addEventListener('change', (ev) => { app.dup.soComHistorico = ev.target.checked; recalcularDuplicados(); });
     el('btn-novo-pac')?.addEventListener('click', () => abrirPaciente('novo'));
-    el('btn-fechar-pac')?.addEventListener('click', () => { app.pacienteSel = null; desenhar(); });
+    el('btn-fechar-pac')?.addEventListener('click', async () => { if (!(await rota?.podeSair())) return; app.pacienteSel = null; desenhar(); });
     ligarMedidas();
     el('btn-salvar-pac')?.addEventListener('click', async () => {
         const dataRuim = primeiraDataInvalida(el('conteudo'));
@@ -1756,7 +1795,8 @@ function ligar() {
     el('btn-resultados-pac')?.addEventListener('click', async () => {
         const p = app.pacientes.find(x => x.id === app.pacienteSel);
         if (!p) return;
-        await abrirAba('resultados');
+        app.aplicandoRota = true;   // um só passo no histórico: #resultados/<id>
+        try { await abrirAba('resultados'); } finally { app.aplicandoRota = false; }
         await escolherPacienteResultados(p);
     });
     el('btn-nova-receita')?.addEventListener('click', () => novaReceita());
@@ -2118,6 +2158,10 @@ PrintUtils.envioHandler = async (html, ctx) => {
     });
 };
 
+// Dado digitado e ainda não salvo (ficha do paciente, Meu cadastro): sair da tela pede confirmação.
+el('conteudo').addEventListener('input', () => { if (el('btn-salvar-pac') || el('btn-salvar-prof')) app.sujo = true; });
+window.addEventListener('beforeunload', (e) => { if (app.sujo) { e.preventDefault(); e.returnValue = ''; } });
+
 el('btn-sair').addEventListener('click', async () => { await signOut(auth); window.location.href = 'index.html'; });
 
 onAuthStateChanged(auth, async (user) => {
@@ -2136,7 +2180,13 @@ onAuthStateChanged(auth, async (user) => {
         app.recentes = recentes;
         app.localId = escolherLocal(locais, localSalvo || lerStorage(CHAVE_LOCAL))?.id || '';
         if (validarProfissional(prof).length === 0) sincronizarDoctorSettings(prof);
-        desenhar();
+        rota = criarRoteador({
+            aoMudar: (partes) => aplicarRota(partes),
+            precisaConfirmar: () => app.sujo === true,
+            confirmar: () => perguntar('Sair sem salvar?', 'Há dados digitados que ainda não foram salvos. Se sair agora, eles se perdem.', { confirmar: 'Sair sem salvar', cancelar: 'Ficar aqui', perigo: true }),
+        });
+        const inicial = lerRota(location.hash);
+        if (inicial.length) await aplicarRota(inicial); else desenhar();
     } catch (e) {
         console.error(e);
         el('conteudo').innerHTML = '<div class="card"><div class="aviso">Não foi possível carregar seus dados. Verifique a conexão e recarregue a página.</div></div>';

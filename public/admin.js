@@ -1,6 +1,7 @@
 import { db, auth, functions, storage } from './src/config/firebase.js';
 import { collection, getDocs, doc, getDoc, setDoc, updateDoc, deleteDoc, onSnapshot, query, where } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
 import { onAuthStateChanged, signInWithEmailAndPassword, signOut } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+import { criarRoteador, lerRota } from './src/utils/rotaUrl.js';
 import { httpsCallable } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-functions.js";
 import { ref as storageRef, uploadBytes, getDownloadURL } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-storage.js";
 
@@ -224,6 +225,17 @@ window.switchTab = function (tabId) {
 
     if (window.lucide) window.lucide.createIcons();
 };
+
+// Navegação por endereço (admin.html#roles…): cada aba é uma entrada do histórico; Voltar, F5 e link levam à mesma aba (docs/navegacao-url.md).
+// 'ai-review' fica fora: depende de uma versão aberta na memória.
+const ABAS_ADMIN = ['dashboard', 'auditoria', 'roles', 'official-files', 'catalog-explorer', 'catalog-cid10', 'audit-log', 'archived-institutions'];
+const _trocarAbaAdmin = window.switchTab;
+const rotaAdmin = criarRoteador({ aoMudar: (partes) => window.switchTab(ABAS_ADMIN.includes(partes[0]) ? partes[0] : 'dashboard', { daUrl: true }) });
+window.switchTab = function (tabId, { daUrl = false } = {}) {
+    _trocarAbaAdmin(tabId);
+    if (ABAS_ADMIN.includes(tabId)) rotaAdmin.ir([tabId], { substituir: daUrl });
+};
+window.abrirAbaDoEndereco = function () { const a = lerRota(location.hash)[0]; if (ABAS_ADMIN.includes(a) && a !== 'dashboard') window.switchTab(a, { daUrl: true }); };
 
 // MODULO GESTAO GLOBAL RESOLVED
 // ─── Arquivo Morto ───────────────────────────────────────────────────────────
@@ -728,6 +740,7 @@ onAuthStateChanged(auth, async (user) => {
 
                 // ─ RBAC: Reveal the System Settings button (Super Admin only)
                 document.getElementById('btn-system-settings')?.classList.remove('hidden');
+                window.abrirAbaDoEndereco();   // F5 ou link com #aba abre a mesma aba
             } else {
                 await signOut(auth);
                 dom.loginError.textContent = "Acesso negado. Apenas Contas Master.";

@@ -24,6 +24,7 @@ import { RevisaoCalculadorasPage } from '../ui/RevisaoCalculadorasPage.js';
 import { RevisaoModelosPage } from '../ui/RevisaoModelosPage.js';
 import { PosologiasBulaPage } from '../ui/PosologiasBulaPage.js';
 import { listPendingReview } from '../services/medicationProfileService.js';
+import { criarRoteador, lerRota } from '../utils/rotaUrl.js';
 
 // ─── Estrutura de navegação em grupos ────────────────────────────────────────
 const NAV_GROUPS = [
@@ -77,6 +78,9 @@ const NAV_GROUPS = [
 
 // Estado local persistido em localStorage
 let currentTab       = 'medications';
+// Cada aba é uma entrada do histórico (super_admin.html#medications): Voltar, F5 e link levam à mesma aba (docs/navegacao-url.md).
+const abaExiste = (k) => NAV_GROUPS.some(g => g.tabs.some(t => t.key === k));
+const rota = criarRoteador({ aoMudar: (partes) => switchTab(abaExiste(partes[0]) ? partes[0] : 'medications', { daUrl: true }) });
 let currentPage      = null;
 let sidebarCollapsed = localStorage.getItem('sa_sidebar_collapsed') === '1';
 const groupCollapsed = JSON.parse(localStorage.getItem('sa_group_collapsed') || '{}');
@@ -113,7 +117,7 @@ async function init() {
         }
 
         renderShell(user);
-        switchTab('medications');
+        switchTab(abaExiste(lerRota(location.hash)[0]) ? lerRota(location.hash)[0] : 'medications', { daUrl: true });
         refreshPendingBadge();
     });
 }
@@ -253,8 +257,9 @@ function _applySidebarCollapse() {
 // ─────────────────────────────────────────────────────────────────────────────
 // Troca de tab
 // ─────────────────────────────────────────────────────────────────────────────
-function switchTab(tabKey) {
+function switchTab(tabKey, { daUrl = false } = {}) {
     currentTab = tabKey;
+    rota.ir([tabKey], { substituir: daUrl });   // clique = nova entrada; abertura/Voltar = só alinha o endereço
 
     document.querySelectorAll('.sa-nav-btn').forEach(btn => {
         const active = btn.dataset.tab === tabKey;

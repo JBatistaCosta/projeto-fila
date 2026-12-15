@@ -8,6 +8,7 @@ import { carregarPerfilClinica, carregarClinica, criarClinica, gerenciarMembro, 
 import { htmlCaixa, htmlFormDespesa, htmlFormRecibo, htmlReciboImpressao, htmlCaixaImpressao } from './ui/CaixaClinicaView.js';
 import { validarRecibo, validarDespesa, csvDespesas, csvCaixa, notaFiscalValida, PAPEIS_FINANCEIRO, diaBR as diaBRCaixa } from './utils/clinicaFinanceiro.js';
 import { htmlAbas, abasVisiveis, abaValida } from './ui/AbasClinicaView.js';
+import { criarRoteador, lerRota } from './utils/rotaUrl.js';
 import { htmlAtendimento } from './ui/AtendimentoClinicaView.js';
 import { htmlRelatorio } from './ui/RelatorioClinicaView.js';
 import { resumoPeriodo, inicioPeriodo } from './utils/relatorioClinica.js';
@@ -51,12 +52,16 @@ async function recarregar() {
     desenhar();
 }
 
-function irParaAba(id) {
+// Cada aba é uma entrada do histórico (#agenda, #pacientes…): Voltar, Avançar, F5 e link aberto levam à mesma aba (docs/navegacao-url.md).
+const rota = criarRoteador({ aoMudar: (partes) => irParaAba(partes[0] || 'agenda', { daUrl: true }) });
+
+function irParaAba(id, { daUrl = false } = {}) {
     if (id === app.aba) return;
     app.aba = id;
     if (id === 'atendimento' && app.dia !== hojeISO()) { app.dia = hojeISO(); atualizarAgenda(true); }   // a fila é sempre a de hoje
-    history.replaceState(null, '', '#' + id);   // recarregar a página volta para a mesma aba
+    if (!daUrl) rota.ir([id]);
     desenhar();
+    if (daUrl) rota.ir([app.aba], { substituir: true });   // aba não permitida cai na Agenda: corrige o endereço sem empilhar
     window.scrollTo({ top: 0 });
 }
 
@@ -72,6 +77,7 @@ function desenhar() {
     const souProfissional = perfisDisponiveis(papeisEu()).length > 0;
     const souFinanceiro = papeisEu().some((p) => PAPEIS_FINANCEIRO.includes(p));
     app.aba = abaValida(app.aba, { souAdmin, souProfissional, souFinanceiro });
+    rota.ir([app.aba], { substituir: true });   // endereço sempre igual à aba mostrada (aba inválida ou sem permissão vira Agenda)
     el('titulo-clinica').textContent = app.clinica.nome || 'Clínica';
     el('subtitulo-clinica').textContent = (app.clinica.eu?.papeis || []).map((p) => ROTULO_PAPEL[p] || p).join(' · ') || (app.perfil.superAdmin ? 'Super administrador' : '');
     const filaHoje = ordenarFila(visiveisPara(app.agendamentos, papeisEu(), app.user.uid)).length;

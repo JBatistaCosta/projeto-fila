@@ -1845,6 +1845,53 @@ assert.ok(mVis && Number(mVis[2]) - Number(mVis[1]) === 1, 'uma oculta vinda do 
 }
 step('calculadoras: busca, resultado ao vivo, preenchimento pelo cadastro, copiar texto sem nome, nada gravado');
 
+// --- Navegação por endereço: aba/paciente no #, Voltar/Avançar, link aberto, LGPD e dado não salvo ---
+{
+  const hash = () => pg.evaluate(() => location.hash);
+  const abaAtiva = () => pg.evaluate(() => window.__prescricao.aba);
+  const irPeloEndereco = (h) => pg.evaluate((x) => { history.pushState(null, '', x); dispatchEvent(new PopStateEvent('popstate')); }, h);
+  await aba('Receita'); await aba('Pacientes');
+  assert.equal(await hash(), '#pacientes', 'aba no endereço');
+  await aba('Atestado');
+  assert.equal(await hash(), '#atestado');
+  await pg.goBack(); await pg.waitForFunction(() => window.__prescricao.aba === 'pacientes');
+  assert.equal(await hash(), '#pacientes', 'Voltar volta à aba anterior');
+  await pg.goForward(); await pg.waitForFunction(() => window.__prescricao.aba === 'atestado');
+  // link com paciente: só o id interno
+  await irPeloEndereco('#resultados/pg1');
+  await pg.waitForFunction(() => window.__prescricao.aba === 'resultados' && window.__prescricao.res.pacienteId === 'pg1');
+  assert.equal(await hash(), '#resultados/pg1');
+  assert.doesNotMatch(await hash(), /Paginacao|Teste/i, 'o nome do paciente nunca vai para o endereço');
+  await irPeloEndereco('#pacientes/pg1');
+  await pg.waitForFunction(() => window.__prescricao.aba === 'pacientes' && window.__prescricao.pacienteSel === 'pg1');
+  assert.ok(await pg.locator('#btn-salvar-pac').count(), 'ficha aberta pelo endereço');
+  // id que não existe: fica na aba, sem paciente
+  await irPeloEndereco('#resultados/nao-existe');
+  await pg.waitForFunction(() => window.__prescricao.aba === 'resultados');
+  assert.equal(await pg.evaluate(() => window.__prescricao.res.pacienteId), '', 'sem acesso ao id: nenhum paciente');
+  // endereço com nome (inseguro) ou aba desconhecida: cai na aba válida, sem erro
+  await irPeloEndereco('#resultados/Maria%20Silva');
+  await pg.waitForFunction(() => window.__prescricao.aba === 'resultados');
+  await irPeloEndereco('#qualquer-coisa');
+  await pg.waitForFunction(() => window.__prescricao.aba === 'receita');
+  // dado não salvo: recusar a pergunta mantém a ficha e o endereço
+  await irPeloEndereco('#pacientes/pg1');
+  await pg.waitForFunction(() => window.__prescricao.pacienteSel === 'pg1');
+  await pg.fill('#pc-mae', 'Mae Alterada');
+  globalThis.__recusar = 1;
+  await aba('Atestado');
+  assert.equal(await abaAtiva(), 'pacientes', 'recusou: continua na ficha');
+  assert.equal(await pg.inputValue('#pc-mae'), 'Mae Alterada', 'o que foi digitado continua');
+  globalThis.__recusar = 1;
+  await pg.goBack().catch(() => {});
+  await pg.waitForTimeout(300);
+  assert.equal(await hash(), '#pacientes/pg1', 'o endereço volta a ser o da ficha que continua aberta');
+  assert.equal(await abaAtiva(), 'pacientes', 'Voltar com dado não salvo e resposta "ficar": nada muda');
+  await aba('Atestado');   // aceita: sai
+  assert.equal(await abaAtiva(), 'atestado');
+}
+step('navegação por endereço: aba e paciente no #, Voltar/Avançar, link, id inexistente, nome fora do endereço, dado não salvo');
+
 assert.deepEqual(errors, []);
 await browser.close(); srv.close();
 console.log(`${n} verificações ok`);
