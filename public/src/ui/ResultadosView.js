@@ -43,6 +43,20 @@ export function htmlNascimento(est = {}) {
 }
 
 /** Tabela comparativa: uma coluna por data (6 por página; a página 1 tem as mais recentes) e 20 exames por página. */
+/** Nome sem o prefixo do conjunto ("Urina: glicose" → "glicose"), usado debaixo do cabeçalho do grupo. */
+const semPrefixoGrupo = (nome, grupo) => (grupo === 'Urina' ? String(nome).replace(/^Urina:\s*/i, '') : nome);
+/** Grupos (conjuntos) com 2 ou mais exames seguidos: Set com os índices que ficam dentro de um conjunto. */
+function indicesEmConjunto(grupos) {
+    const dentro = new Set();
+    for (let i = 0; i < grupos.length;) {
+        let j = i; while (j < grupos.length && grupos[j] && grupos[j] === grupos[i]) j++;
+        if (j - i >= 2) for (let k = i; k < j; k++) dentro.add(k);
+        i = Math.max(j, i + 1);
+    }
+    return dentro;
+}
+const NOME_CONJUNTO = { Urina: 'Urina (EAS)' };
+
 export function htmlTabela(tabela, pag = {}, pacNasc = '') {
     if (!tabela.linhas.length) return '<p class="ajuda">Nenhuma coleta registrada para este paciente ainda.</p>';
     // página 1 = as 6 coletas mais recentes (cheia); "Próxima" vai para as mais antigas. Dentro da página, da mais antiga para a mais recente.
@@ -52,7 +66,9 @@ export function htmlTabela(tabela, pag = {}, pacNasc = '') {
     const pgL = paginar(tabela.linhas, pag.lin || 1, LINHAS_POR_PAGINA);
     return `<div style="overflow-x:auto"><table class="tab-res" style="border-collapse:collapse;font-size:13px;min-width:100%">
         <thead><tr><th style="text-align:left;padding:4px 8px">Exame</th><th style="text-align:left;padding:4px 8px">Unid.</th>${pgC.itens.map((i) => `<th style="text-align:right;padding:4px 8px">${esc(dataBR(tabela.datas[i]))}${idadeNaData(pacNasc, tabela.datas[i])}</th>`).join('')}</tr></thead>
-        <tbody>${pgL.itens.map((l) => `<tr style="border-top:1px solid #e2e8f0"><td style="padding:4px 8px"><button class="btn" data-res-grafico="${esc(l.chave)}" style="padding:2px 8px;border:0;background:none;text-decoration:underline;cursor:pointer" title="Ver gráfico da evolução">${esc(l.nome)}</button></td><td style="padding:4px 8px;color:#475569">${esc(l.unidade)}</td>${pgC.itens.map((i) => celula(l.celulas[i])).join('')}</tr>`).join('')}</tbody></table></div>
+        <tbody>${pgL.itens.map((l, k) => { const dentro = indicesEmConjunto(pgL.itens.map((x) => x.grupo)); const em = dentro.has(k); const abre = em && (k === 0 || pgL.itens[k - 1].grupo !== l.grupo);
+            const cab = abre ? `<tr class="conj-cab"><td colspan="${2 + pgC.itens.length}" style="padding:5px 8px;background:#e0f2fe;font-weight:700;color:#075985;border-top:2px solid #38bdf8">▸ ${esc(NOME_CONJUNTO[l.grupo] || l.grupo)}</td></tr>` : '';
+            return cab + `<tr style="border-top:1px solid #e2e8f0"><td style="padding:4px 8px${em ? ';padding-left:22px;border-left:4px solid #38bdf8' : ''}"><button class="btn" data-res-grafico="${esc(l.chave)}" style="padding:2px 8px;border:0;background:none;text-decoration:underline;cursor:pointer" title="Ver gráfico da evolução${em ? ` (${esc(NOME_CONJUNTO[l.grupo] || l.grupo)})` : ''}">${esc(em ? semPrefixoGrupo(l.nome, l.grupo) : l.nome)}</button></td><td style="padding:4px 8px;color:#475569">${esc(l.unidade)}</td>${pgC.itens.map((i) => celula(l.celulas[i])).join('')}</tr>`; }).join('')}</tbody></table></div>
         ${nav('resCol', pgC)}${nav('resLin', pgL)}
         <p class="ajuda">↑ e ↓ só informam que o valor está fora da referência (a do laboratório, ou a interna "i", a conferir). Não são conduta.</p>`;
 }
@@ -93,12 +109,13 @@ function linhaTuss(it) {
     return `<br><span class="ajuda" style="font-weight:400;font-size:11px" title="${esc(m?.t === 'pacote' ? `Sai do pedido: ${nomes}` : nomes)}">TUSS ${esc(codigos.join('/'))}${m?.t === 'pacote' ? ' (pedido)' : ''}</span>`;
 }
 
-function linhaItem(it, i) {
+function linhaItem(it, i, conj = null) {
     const ex = acharExame(it.exameId);
     const qual = it.tipo === 'qual' || it.tipo === 'texto';
     const unids = it.unidades?.length > 1 ? `<input data-res-i="${i}" data-res-f="unidade" list="res-un-${i}" value="${esc(it.unidade)}" size="9" aria-label="Unidade de ${esc(it.nome)}"><datalist id="res-un-${i}">${it.unidades.map((u) => `<option value="${esc(u)}">`).join('')}</datalist>`
         : `<input data-res-i="${i}" data-res-f="unidade" value="${esc(it.unidade)}" size="9" aria-label="Unidade de ${esc(it.nome)}">`;
-    return `<div class="local" style="display:block;padding:6px 0"><div class="linhas" style="align-items:center;gap:8px">
+    const cab = conj?.abre ? `<div class="conj-cab" style="margin-top:10px;padding:5px 8px;background:#e0f2fe;color:#075985;font-weight:700;border-top:2px solid #38bdf8">▸ ${esc(NOME_CONJUNTO[conj.grupo] || conj.grupo)} <span class="ajuda" style="font-weight:400">· parâmetros do mesmo exame</span></div>` : '';
+    return `${cab}<div class="local" style="display:block;padding:6px 0${conj ? ';border-left:4px solid #38bdf8;padding-left:10px;background:#f8fcff' : ''}"><div class="linhas" style="align-items:center;gap:8px">
         <div style="min-width:170px"><b>${esc(it.nome)}${it.tipo === 'livre' ? ' <span class="ajuda" title="Fora do catálogo: entra como exame livre">(livre)</span>' : ''}</b>${linhaTuss(it)}</div>
         <input data-res-i="${i}" data-res-f="valorTxt" ${qual ? `list="res-q-${i}"` : 'inputmode="decimal"'} value="${esc(it.valorTxt)}" size="${qual ? (titulacaoDoExame(it.exameId) ? 44 : 18) : 9}" placeholder="${qual ? 'resultado' : 'valor'}" aria-label="Resultado de ${esc(it.nome)}">
         ${qual ? `<datalist id="res-q-${i}">${respostasDoExame(it.exameId).map((s) => `<option value="${esc(s)}">`).join('')}</datalist>` : unids}
@@ -170,6 +187,12 @@ export function htmlApelidos(lista = [], pagina = 1) {
         ${pg.itens.length ? `<ul style="margin:6px 0 0 18px;padding:0">${pg.itens.map((a) => `<li><b>${esc(a.exibir || a.fala)}</b> → ${esc(a.escrito)} <button type="button" class="btn" data-apl-del="${esc(a.fala)}" style="padding:0 8px" aria-label="Remover apelido ${esc(a.exibir || a.fala)}">✕</button></li>`).join('')}</ul>${nav('resApl', pg)}` : ''}</details>`;
 }
 
+function itensDoForm(itens) {
+    const grupos = itens.map((it) => acharExame(it.exameId)?.grupo || '');
+    const dentro = indicesEmConjunto(grupos);
+    return itens.map((it, i) => linhaItem(it, i, dentro.has(i) ? { grupo: grupos[i], abre: i === 0 || grupos[i - 1] !== grupos[i] } : null)).join('');
+}
+
 export function htmlFormulario(form, pacNasc = '', apelidos = [], paginaApl = 1) {
     const grupos = [...new Set(PAINEIS.map((p) => p.grupo))];
     return `<section class="card">
@@ -191,7 +214,7 @@ export function htmlFormulario(form, pacNasc = '', apelidos = [], paginaApl = 1)
             <div id="res-calib"></div></details>
         <div id="res-barra-aviso" role="status">${htmlPreviaBarra(form.barra)}</div>
         <label class="campo" style="margin-top:12px">Acrescentar exame (nome ou sigla: TSH, Hb, creatinina…)<input id="res-busca" class="busca" autocomplete="off" placeholder="Digite e aperte Enter ou escolha"></label><div id="res-sug">${htmlSugestoes('')}</div>
-        <div id="res-itens" class="res-itens" style="margin-top:8px">${form.itens.length ? form.itens.map(linhaItem).join('') : '<p class="ajuda">Nenhum exame ainda. Use um painel ou a busca acima.</p>'}</div>
+        <div id="res-itens" class="res-itens" style="margin-top:8px">${form.itens.length ? itensDoForm(form.itens) : '<p class="ajuda">Nenhum exame ainda. Use um painel ou a busca acima.</p>'}</div>
         <label class="campo" style="margin-top:12px">Observação da coleta (opcional)<textarea id="res-obs" rows="2" maxlength="600" style="display:block;width:100%;box-sizing:border-box;margin-top:3px;padding:7px 9px;border:1px solid #cbd5e1;border-radius:6px;font-size:13px">${esc(form.observacao)}</textarea></label>
         <p class="ajuda">A unidade fica como você digitar (sem conversão automática). Sem referência do laboratório, o app usa a interna só se existir uma revisada para aquele exame; senão não alerta.</p>
         <div class="linhas"><button class="btn prim" id="btn-res-salvar">Salvar coleta</button><button class="btn" id="btn-res-cancelar">Cancelar</button></div>

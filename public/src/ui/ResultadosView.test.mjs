@@ -94,3 +94,18 @@ test('cartão de pedidos: mostra pendente, resultado e botão de lançar', async
     assert.match(h, /Exames solicitados pelo sistema/);
     assert.match(h, /data-res-lancar="p1"/);
 });
+
+test('conjunto (EAS): parâmetros da urina aparecem sob um cabeçalho do grupo, no formulário e na tabela', async () => {
+    const { htmlFormulario, htmlTabela } = await import('./ResultadosView.js');
+    const { formVazio, adicionarItem } = await import('../utils/resultadosForm.js');
+    const { montarTabela } = await import('../utils/resultadosLab.js');
+    const f = formVazio('2026-12-10');
+    adicionarItem(f, { exameId: 'urina-glicose' }); adicionarItem(f, { exameId: 'urina-ph' }); adicionarItem(f, { exameId: 'tsh' });
+    const h = htmlFormulario(f);
+    assert.equal((h.match(/class="conj-cab"/g) || []).length, 1);
+    assert.match(h, /Urina \(EAS\)/);
+    const t = montarTabela([{ id: 'a', data: '2026-12-10', itens: [{ exameId: 'urina-glicose', nome: 'Urina: glicose', valorTxt: 'Ausente', tipo: 'texto' }, { exameId: 'urina-ph', nome: 'Urina: pH', valorTxt: '6', tipo: 'num' }, { exameId: 'tsh', nome: 'TSH', valorTxt: '2', tipo: 'num' }] }]);
+    const ht = htmlTabela(t);
+    assert.equal((ht.match(/class="conj-cab"/g) || []).length, 1);
+    assert.doesNotMatch(ht, />Urina: glicose</);
+});
