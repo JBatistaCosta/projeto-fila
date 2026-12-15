@@ -54,6 +54,7 @@ import { passoDitadoValor, itemDitavel } from './utils/ditadoValor.js';
 import { sugerirApelidos, contarDitado } from './utils/aprenderCorrecao.js';
 import { respostasDoExame } from './data/respostasResultado.js';
 import { pdfParaTexto } from './utils/pdfTexto.js';
+import { lerImagem, liberarOcr } from './utils/ocrImagem.js';
 import { prepararTextoLaudo, textoDaPaginaComEspacos, mesmoPaciente } from './utils/resultadosPdf.js';
 import { carregarApelidos, salvarApelidos, validarApelidos, semAcentoVoz } from './utils/apelidosVoz.js';
 import { textoColeta, validarColeta, buscarExamesResultado, textoIdadeCompleta, montarTabela as montarTabelaRes } from './utils/resultadosLab.js';
@@ -1470,8 +1471,8 @@ function ligarImportacaoTexto() {
     const imp = app.res.importar;
     if (!imp) return;
     el('imp-texto')?.addEventListener('input', (e) => { imp.texto = e.target.value; });
-    el('btn-imp-voltar')?.addEventListener('click', () => { app.res.importar = null; desenhar(); });
-    el('btn-imp-cancelar')?.addEventListener('click', () => { app.res.importar = null; desenhar(); });
+    el('btn-imp-voltar')?.addEventListener('click', () => { app.res.importar = null; liberarOcr(); desenhar(); });
+    el('btn-imp-cancelar')?.addEventListener('click', () => { app.res.importar = null; liberarOcr(); desenhar(); });
     el('imp-lab')?.addEventListener('input', (e) => { imp.laboratorio = e.target.value; });
     const lerImportacao = (avisoInicial = []) => {
         const r = lerTextoResultados(imp.texto);
@@ -1479,7 +1480,7 @@ function ligarImportacaoTexto() {
         imp.avisos = [...avisoInicial, ...r.avisos]; imp.ignorados = r.ignorados;
         desenhar();
     };
-    el('btn-imp-ler')?.addEventListener('click', () => { imp.texto = el('imp-texto').value; imp.conferencia = null; imp.laboratorio = ''; imp.labOrigem = ''; lerImportacao(); });
+    el('btn-imp-ler')?.addEventListener('click', () => { imp.texto = el('imp-texto').value; imp.conferencia = null; imp.laboratorio = ''; imp.labOrigem = ''; imp.paginas = []; lerImportacao(); });
     el('btn-imp-pdf')?.addEventListener('click', () => el('imp-pdf')?.click());
     el('imp-pdf')?.addEventListener('change', async (e) => {
         const arq = e.target.files?.[0];
@@ -1489,23 +1490,64 @@ function ligarImportacaoTexto() {
         Toast.info('Lendo o PDF…', 3000);
         try {
             const bruto = await pdfParaTexto(await arq.arrayBuffer(), null, { paginaParaTexto: textoDaPaginaComEspacos });
-            const { texto, data, paciente: nomePdf, laboratorio } = prepararTextoLaudo(bruto, { sexo: app.res.paciente?.sexo || '' });
-            const avisos = [`Texto lido do PDF "${arq.name}". Confira cada valor na prévia: o arquivo não é enviado e não há IA.`];
-            if (texto.length > 30000) avisos.push('O PDF é longo: só os primeiros 30.000 caracteres foram lidos.');
-            // conferência do paciente: sempre mostrada na prévia (confere / diferente / não achei)
-            imp.conferencia = { nomePdf: nomePdf || '', nomeTela: app.res.nome || '', ok: mesmoPaciente(nomePdf, app.res.nome) };
-            // laboratório: texto do laudo, ou sugestão pelo site/e-mail (editável na prévia)
-            imp.laboratorio = laboratorio?.nome || ''; imp.labOrigem = laboratorio?.origem || '';
-            if (!imp.laboratorio) avisos.push('Não achei o nome do laboratório no PDF (costuma ser só a logo): digite no campo "Laboratório" da prévia.');
-            else if (imp.labOrigem !== 'texto') avisos.push(`O nome do laboratório não está escrito no PDF; sugeri "${imp.laboratorio}" pelo ${imp.labOrigem === 'site' ? 'site' : 'e-mail'} do laudo. Confira e corrija no campo "Laboratório".`);
-            if (!data) avisos.push('Não achei "Data da coleta" no PDF: informe a data de cada coleta abaixo.');
-            imp.texto = texto.slice(0, 30000);
-            lerImportacao(avisos);
+            imp.paginas = [];
+            aplicarLaudoBruto(bruto, `do PDF "${arq.name}"`, 'PDF');
         } catch (err) {
             console.warn('[Resultados] PDF não lido:', err);
-            Toast.error(/sem texto/i.test(err?.message || '') ? 'Este PDF parece escaneado (imagem): não consigo ler sem OCR. Digite ou cole o texto.' : 'Não foi possível ler este PDF.', 8000);
+            Toast.error(/sem texto/i.test(err?.message || '') ? 'Este PDF parece escaneado (imagem): use "📷 Importar imagem" para ler como foto, ou digite/cole o texto.' : 'Não foi possível ler este PDF.', 8000);
         }
     });
+    // texto bruto (PDF ou OCR de imagens) → conferência do paciente, laboratório, avisos e prévia
+    function aplicarLaudoBruto(bruto, rotulo, tipo, avisosExtra = []) {
+        const { texto, data, paciente: nomePdf, laboratorio } = prepararTextoLaudo(bruto, { sexo: app.res.paciente?.sexo || '' });
+        const avisos = [`Texto lido ${rotulo}. Confira cada valor na prévia: ${tipo === 'imagem' ? 'a leitura de imagem (OCR) erra mais que a de PDF, ' : ''}o arquivo não é enviado e não há IA.`, ...avisosExtra];
+        if (texto.length > 30000) avisos.push('O texto é longo: só os primeiros 30.000 caracteres foram lidos.');
+        // conferência do paciente: sempre mostrada na prévia (confere / diferente / não achei)
+        imp.conferencia = { nomePdf: nomePdf || '', nomeTela: app.res.nome || '', ok: mesmoPaciente(nomePdf, app.res.nome), origem: tipo };
+        // laboratório: texto do laudo, ou sugestão pelo site/e-mail (editável na prévia)
+        imp.laboratorio = laboratorio?.nome || ''; imp.labOrigem = laboratorio?.origem || '';
+        if (!imp.laboratorio) avisos.push(`Não achei o nome do laboratório no ${tipo} (costuma ser só a logo): digite no campo "Laboratório" da prévia.`);
+        else if (imp.labOrigem !== 'texto') avisos.push(`O nome do laboratório não está escrito no ${tipo}; sugeri "${imp.laboratorio}" pelo ${imp.labOrigem === 'site' ? 'site' : 'e-mail'} do laudo. Confira e corrija no campo "Laboratório".`);
+        if (!data) avisos.push('Não achei "Data da coleta": informe a data de cada coleta abaixo.');
+        imp.texto = texto.slice(0, 30000);
+        lerImportacao(avisos);
+    }
+    // várias imagens (páginas do laudo): OCR no navegador, uma por vez; as páginas se acumulam e se juntam num só texto
+    const textoDasPaginas = () => imp.paginas.map(pg => pg.texto).join('\n\f\n');
+    const avisosDasPaginas = () => imp.paginas.filter(pg => pg.conf < 70).map(pg => `A página "${pg.nome}" saiu com confiança baixa (${pg.conf}%): refaça a foto (reta, sem sombra, mais perto) ou confira cada valor.`);
+    el('btn-imp-img')?.addEventListener('click', () => el('imp-img')?.click());
+    el('imp-img')?.addEventListener('change', async (e) => {
+        const arqs = [...(e.target.files || [])];
+        e.target.value = '';
+        if (!arqs.length) return;
+        imp.paginas = imp.paginas || [];
+        if (arqs.some(a => !/^image\//.test(a.type))) { Toast.error('Escolha só imagens (JPG, PNG, WEBP...).'); return; }
+        if (arqs.some(a => a.size > 25 * 1024 * 1024)) { Toast.error('Imagem grande demais (máximo 25 MB cada).'); return; }
+        if (imp.paginas.length + arqs.length > 30) { Toast.error('No máximo 30 páginas por importação.'); return; }
+        const estado = el('imp-ocr-estado');
+        const dizer = (t) => { const x = el('imp-ocr-estado'); if (x) x.textContent = t; };
+        document.querySelectorAll('#btn-imp-img, #btn-imp-pdf, #btn-imp-ler').forEach(b => { b.disabled = true; });
+        try {
+            for (let i = 0; i < arqs.length; i++) {
+                dizer(`Lendo a imagem ${i + 1} de ${arqs.length} (${arqs[i].name})… a primeira vez demora mais (carrega o leitor).`);
+                const r = await lerImagem(arqs[i], (pr) => dizer(`Lendo a imagem ${i + 1} de ${arqs.length}: ${Math.round(pr * 100)}%`));
+                imp.paginas.push({ nome: arqs[i].name, texto: r.texto, conf: r.confianca });
+            }
+            const bruto = textoDasPaginas();
+            if (bruto.replace(/\s+/g, '').length < 20) { Toast.error('Não consegui ler texto nessa(s) imagem(ns). Tente uma foto reta, com boa luz e legível.', 8000); dizer(''); document.querySelectorAll('#btn-imp-img, #btn-imp-pdf, #btn-imp-ler').forEach(b => { b.disabled = false; }); return; }
+            aplicarLaudoBruto(bruto, `de ${imp.paginas.length} imagem(ns)`, 'imagem', avisosDasPaginas());
+        } catch (err) {
+            console.warn('[Resultados] imagem não lida:', err);
+            Toast.error('Não foi possível ler a imagem. Tente outra foto ou digite o texto.', 8000);
+            if (estado) estado.textContent = '';
+            document.querySelectorAll('#btn-imp-img, #btn-imp-pdf, #btn-imp-ler').forEach(b => { b.disabled = false; });
+        }
+    });
+    document.querySelectorAll('[data-imp-pag-rem]').forEach(b => b.addEventListener('click', () => {
+        imp.paginas.splice(Number(b.dataset.impPagRem), 1);
+        if (!imp.paginas.length) { imp.coletas = null; imp.conferencia = null; imp.texto = ''; desenhar(); return; }
+        aplicarLaudoBruto(textoDasPaginas(), `de ${imp.paginas.length} imagem(ns)`, 'imagem', avisosDasPaginas());
+    }));
     (imp.coletas || []).forEach((_, ci) => aprimorarCampoData(el(`imp-data-${ci}`)));
     document.querySelectorAll('[data-imp-c]').forEach(inp => {
         const ci = Number(inp.dataset.impC), ii = inp.dataset.impI, campoF = inp.dataset.impF;

@@ -265,6 +265,30 @@ step('importar texto: 2 coletas, correção na prévia valeu, comentário não v
 }
 step('importar PDF: texto lido no navegador, referência do laboratório capturada, data da coleta, prévia editável');
 
+// importar IMAGEM (OCR no navegador) de 2 páginas fictícias: acumula páginas, junta os resultados, confere paciente e laboratório
+{
+    const dir = new URL('./fixtures/', import.meta.url);
+    const pag = (n) => ({ name: `pag${n}.png`, mimeType: 'image/png', buffer: fs.readFileSync(new URL(`laudo-exemplo-pag${n}.png`, dir)) });
+    await pg.click('#btn-res-importar');
+    await pg.setInputFiles('#imp-img', [pag(1)]);
+    await pg.locator('#btn-imp-confirmar').waitFor({ timeout: 120000 });
+    assert.match(await pg.textContent('body'), /Texto lido de 1 imagem\(ns\)/);
+    assert.match(await pg.textContent('body'), /Páginas lidas \(1\)/);
+    await pg.setInputFiles('#imp-img', [pag(2)]);
+    await pg.waitForFunction(() => /Páginas lidas \(2\)/.test(document.body.textContent), null, { timeout: 120000 });
+    const corpo = await pg.textContent('body');
+    assert.match(corpo, /Texto lido de 2 imagem\(ns\)/);
+    assert.ok(await pg.locator('[data-imp-c="0"][data-imp-f="incluir"][data-imp-i]').count() >= 6, 'exames das duas páginas');   // hemoglobina, hematócrito, colesterol... + TSH, glicose, creatinina
+    assert.match(await pg.inputValue('#imp-lab'), /Laborat/i);   // nome do laboratório lido da imagem
+    assert.match(corpo, /DIFERENTE do paciente escolhido/);   // nome da página 2 (PACIENTE DE TESTE) ≠ Ana Souza
+    await pg.screenshot({ path: process.env.CAPTURAIMG || '/tmp/resultados-imagem.png', fullPage: true });
+    await pg.click('[data-imp-pag-rem="1"]');   // tirar a página 2
+    await pg.waitForFunction(() => /Páginas lidas \(1\)/.test(document.body.textContent));
+    await pg.click('#btn-imp-cancelar');
+    await pg.locator('table.tab-res').waitFor();
+}
+step('importar imagem: OCR no navegador, páginas acumuladas, laboratório lido, página removível');
+
 // grupos com chaves e parênteses na barra: EAS { ... }, Leucograma ( ... )
 await pg.click('#btn-res-nova');
 await pg.locator('#res-barra').fill('(08/12/2026): EAS { densidade 1.020, ph 6,0, glicose negativo, cetonas ausentes } Leucograma (leuc 9.800 seg 70 linf 20)');
