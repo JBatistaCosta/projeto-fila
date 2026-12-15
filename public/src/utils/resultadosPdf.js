@@ -60,7 +60,7 @@ const eTitulo = (l) => /[A-Za-zÀ-ú]{3}/.test(l) && !/[#|=]/.test(l) && maiuscu
 /** Nome do paciente que consta no PDF (para conferir com o paciente escolhido na tela); '' se não achar. */
 export function nomeDoPaciente(texto) {
     const t = String(texto || '');
-    const a = /paciente\s*:\s*([^\n]+?)(?:\s{2,}|\s+(?:protocolo|atendimento)\b|$)/i.exec(t);
+    const a = /paciente\s*:\s*([^\n]+?)(?:\s{2,}|\s+(?:protocolo|atendimento)\b|(?=\n)|$)/i.exec(t);
     if (a) return a[1].trim();
     const b = /^\s*nome\b[^\n]*\n+\s*([A-Za-zÀ-ÿ][A-Za-zÀ-ÿ' ]{4,}?)(?:\s{2,}|\s+\d|\s*$)/im.exec(t);
     if (b) return b[1].trim();
@@ -152,6 +152,7 @@ function refPorSexo(linhas, ini, sexo, unidade) {
 }
 
 /** Laudo em blocos ("TÍTULO / Data Coleta / Resultado: valor unidade / Valor de referência…") e em tabelas com rótulo pontilhado ("HEMOGLOBINA....: 13,2 g/dL"). */
+const QUEBRA_PAGINA = '‹pág›';   // marca a troca de página (do PDF ou das imagens): o rótulo de um exame nunca continua na página seguinte
 function lerBlocos(linhas, sexo = '') {
     const secoes = [], porData = new Map();
     let data = '', titulo = '', candidato = '', quant = false, emRef = false;
@@ -168,6 +169,7 @@ function lerBlocos(linhas, sexo = '') {
     };
     for (let i = 0; i < linhas.length; i++) {
         const l = linhas[i];
+        if (l === QUEBRA_PAGINA) continue;
         const dc = DATA_COLETA.exec(l) || (/^data\s+(?:da\s+)?coleta\s*:/i.test(l) && !DATA_RE.test(l) && DATA_RE.exec(linhas[i + 1] || ''));
         if (dc) { data = isoBR(dc); titulo = candidato || titulo; candidato = ''; quant = false; emRef = false; continue; }
         if (/^data\s+(?:de\s+)?coleta\b/i.test(l) && DATA_RE.test(l)) { data = isoBR(DATA_RE.exec(l)); titulo = candidato; quant = false; continue; }
@@ -216,7 +218,7 @@ function lerBlocos(linhas, sexo = '') {
             const vu = qual ? { valor: qual[0], unidade: '' } : valorEUnidade(col[1]);
             if (vu) {
                 let nome = col[0].replace(/[.\s:]+$/, '');
-                for (let k = i + 1; k <= i + 2 && k < linhas.length; k++) { const q = linhas[k]; if (q && !/\d/.test(q) && !/^[(]/.test(q) && !RUIM.test(q) && q.split(/\s{3,}/).length === 1 && q.length < 60) { nome += ` ${q}`; } else break; }
+                for (let k = i + 1; k <= i + 2 && k < linhas.length; k++) { const q = linhas[k]; if (q && q !== QUEBRA_PAGINA && !/\d/.test(q) && !/^[(]/.test(q) && !RUIM.test(q) && q.split(/\s{3,}/).length === 1 && q.length < 60) { nome += ` ${q}`; } else break; }
                 const un2 = vu.unidade || (col[2] && /^[^\d]{1,12}$/.test(col[2]) ? col[2] : '');
                 emitir(nome, vu.valor, un2, qual ? '' : refDeTexto(col.slice(2).filter((x) => x !== un2).join(' '), un2));
                 continue;
@@ -229,7 +231,7 @@ function lerBlocos(linhas, sexo = '') {
 
 /** Texto do PDF → texto para `lerTextoResultados`: "(dd/mm/aaaa):" no começo de cada data e uma linha "Exame valor unidade" por resultado. */
 export function prepararTextoLaudo(textoPdf, { sexo = '' } = {}) {
-    const bruto = String(textoPdf || '').replace(/\f/g, '\n').replace(/\r/g, '');
+    const bruto = String(textoPdf || '').replace(/\f/g, `\n${QUEBRA_PAGINA}\n`).replace(/\r/g, '');
     const paciente = nomeDoPaciente(bruto);
     const laboratorio = laboratorioDoLaudo(bruto);
     const linhas = bruto.split('\n').map((l) => l.replace(/[ \t]+$/, '').replace(/^\s+/, '')).filter(Boolean);
@@ -245,7 +247,7 @@ export function prepararTextoLaudo(textoPdf, { sexo = '' } = {}) {
     const saida = [];
     for (let linha of linhas) {
         linha = linha.replace(/\s+/g, ' ').trim();
-        if (!linha || RUIM.test(linha) || DATA_COLETA.test(linha)) continue;
+        if (!linha || linha === QUEBRA_PAGINA || RUIM.test(linha) || DATA_COLETA.test(linha)) continue;
         const corte = CORTE_REF.exec(linha);
         let ref = corte ? refDeTexto(corte[0].replace(/^[^:]*:?/, '')) : '';
         linha = linha.replace(CORTE_REF, '').trim();

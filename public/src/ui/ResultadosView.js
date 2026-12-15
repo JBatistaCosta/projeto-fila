@@ -140,12 +140,19 @@ export function htmlSugestoes(termo) {
         <button class="btn" data-res-livre="${esc(t)}">+ "${esc(t)}" como exame livre</button></div>`;
 }
 
+/** Páginas (imagens) já lidas na importação: nome, confiança do OCR e botão para tirar a página. */
+export function htmlPaginasImagem(imp) {
+    const pgs = imp?.paginas || [];
+    if (!pgs.length) return '';
+    return `<div class="ajuda" style="margin-top:6px"><b>Páginas lidas (${pgs.length}):</b> ${pgs.map((pg, i) => `<span style="display:inline-block;margin:2px 8px 2px 0;padding:2px 8px;border:1px solid #cbd5e1;border-radius:12px">${i + 1}. ${esc(pg.nome)} · <span style="color:${pg.conf < 70 ? '#b91c1c' : '#065f46'}">${esc(pg.conf)}%</span> <button type="button" class="btn" data-imp-pag-rem="${i}" aria-label="Tirar a página ${i + 1}" style="padding:0 6px;border:0;background:none;cursor:pointer">✕</button></span>`).join('')}</div>`;
+}
+
 /** Quadro de conferência do paciente na importação de PDF: confere (verde), diferente (vermelho) ou não achei o nome (âmbar). */
 export function htmlConferenciaPdf(imp) {
     const c = imp?.conferencia; if (!c) return '';
     if (c.ok === true) return `<div class="conf-pdf" style="margin:8px 0;padding:8px 10px;border-radius:6px;background:#ecfdf5;color:#065f46">✓ Nome do PDF confere com o paciente: <b>${esc(c.nomePdf)}</b></div>`;
-    if (c.ok === false) return `<div class="conf-pdf" style="margin:8px 0;padding:8px 10px;border-radius:6px;background:#fef2f2;color:#991b1b;font-weight:600">⚠ O nome no PDF (<b>${esc(c.nomePdf)}</b>) é DIFERENTE do paciente escolhido (<b>${esc(c.nomeTela)}</b>). Confira antes de importar; o nome do PDF não é guardado.</div>`;
-    return `<div class="conf-pdf" style="margin:8px 0;padding:8px 10px;border-radius:6px;background:#fffbeb;color:#92400e">⚠ Não achei o nome do paciente no PDF: confira se é o paciente certo (${esc(c.nomeTela || 'nenhum escolhido')}).</div>`;
+    if (c.ok === false) return `<div class="conf-pdf" style="margin:8px 0;padding:8px 10px;border-radius:6px;background:#fef2f2;color:#991b1b;font-weight:600">⚠ O nome ${c.origem === 'imagem' ? 'na imagem' : 'no PDF'} (<b>${esc(c.nomePdf)}</b>) é DIFERENTE do paciente escolhido (<b>${esc(c.nomeTela)}</b>). Confira antes de importar; o nome do PDF não é guardado.</div>`;
+    return `<div class="conf-pdf" style="margin:8px 0;padding:8px 10px;border-radius:6px;background:#fffbeb;color:#92400e">⚠ Não achei o nome do paciente ${c.origem === 'imagem' ? 'na imagem' : 'no PDF'}: confira se é o paciente certo (${esc(c.nomeTela || 'nenhum escolhido')}).</div>`;
 }
 
 /** Prévia da importação de texto: uma caixa por coleta lida, tudo editável; nada é gravado antes de "Importar". */
@@ -154,8 +161,10 @@ export function htmlImportar(imp, existentes = [], pedidos = []) {
     const topo = `<section class="card"><div class="linhas"><button class="btn" id="btn-imp-voltar">← Voltar</button><h2 style="margin:0">Importar texto de resultados</h2></div>
         <p class="ajuda">Cole o texto como está no prontuário (vários dias e vários blocos de uma vez). O app mostra o que entendeu; você corrige e só então importa. Nada é enviado a serviço externo.</p>
         <label class="campo">Texto<textarea id="imp-texto" rows="8" maxlength="30000" style="display:block;width:100%;box-sizing:border-box;margin-top:3px;padding:7px 9px;border:1px solid #cbd5e1;border-radius:6px;font-size:13px;font-family:monospace">${esc(imp.texto)}</textarea></label>
-        <div class="linhas"><button class="btn prim" id="btn-imp-ler">Ler texto</button><button class="btn" id="btn-imp-pdf" title="Lê o PDF aqui no navegador (o arquivo não é enviado) e mostra a prévia">📄 Importar PDF</button><input type="file" id="imp-pdf" accept="application/pdf,.pdf" style="display:none"></div>
-        <p class="ajuda">PDF de laudo: o texto é extraído no seu navegador (sem enviar o arquivo e sem IA), a referência do laboratório (quando é um único intervalo claro) vem junto, e você confere tudo na prévia. PDF escaneado (imagem) não funciona.</p></section>`;
+        <div class="linhas"><button class="btn prim" id="btn-imp-ler">Ler texto</button><button class="btn" id="btn-imp-pdf" title="Lê o PDF aqui no navegador (o arquivo não é enviado) e mostra a prévia">📄 Importar PDF</button><input type="file" id="imp-pdf" accept="application/pdf,.pdf" style="display:none"><button class="btn" id="btn-imp-img" title="Lê fotos ou capturas de tela do laudo (várias páginas) aqui no navegador, por reconhecimento de texto (OCR). A imagem não é enviada a ninguém e não há IA.">📷 ${(imp.paginas || []).length ? '+ Mais páginas (imagem)' : 'Importar imagem(ns)'}</button><input type="file" id="imp-img" accept="image/*" multiple style="display:none"></div>
+        <div id="imp-ocr-estado" class="ajuda" role="status" aria-live="polite"></div>
+        ${htmlPaginasImagem(imp)}
+        <p class="ajuda">PDF de laudo: o texto é extraído no seu navegador (sem enviar o arquivo e sem IA), a referência do laboratório (quando é um único intervalo claro) vem junto, e você confere tudo na prévia. Foto ou captura de tela do laudo: use \"Importar imagem(ns)\" (várias páginas de uma vez ou aos poucos); o reconhecimento de texto roda no navegador, sem IA, e erra mais que o PDF: confira cada valor. Foto reta, com boa luz, funciona melhor.</p></section>`;
     if (!imp.coletas) return topo;
     if (!imp.coletas.length) return `${topo}<section class="card"><p class="aviso">Não encontrei nenhum exame reconhecido neste texto.${imp.avisos.length ? ' ' + esc(imp.avisos.join(' ')) : ''}</p></section>`;
     const total = imp.coletas.filter((c) => c.incluir).length;

@@ -118,3 +118,13 @@ test('importação de PDF: quadro de conferência do paciente (confere, diferent
     const h = htmlImportar({ texto: 'x', coletas: [{ data: '2026-12-10', observacao: '', incluir: true, itens: [] }], avisos: [], ignorados: [], conferencia: { nomePdf: 'A', nomeTela: 'B', ok: false }, laboratorio: 'Lab X', labOrigem: 'site' }, []);
     assert.match(h, /id="imp-lab"[^>]*value="Lab X"/);
 });
+
+test('importar imagem: botão, lista de páginas lidas com confiança e botão para tirar a página', async () => {
+    const { htmlImportar, htmlPaginasImagem } = await import('./ResultadosView.js');
+    assert.match(htmlImportar({ texto: '', coletas: null, avisos: [], ignorados: [] }, []), /id="btn-imp-img"[^>]*>📷 Importar imagem\(ns\)/);
+    const h = htmlPaginasImagem({ paginas: [{ nome: 'a.jpg', texto: 'x', conf: 91 }, { nome: 'b.jpg', texto: 'y', conf: 50 }] });
+    assert.match(h, /Páginas lidas \(2\)/);
+    assert.match(h, /data-imp-pag-rem="1"/);
+    assert.match(h, /#b91c1c[^>]*>50%/);   // confiança baixa em vermelho
+    assert.match(htmlImportar({ texto: '', coletas: null, avisos: [], ignorados: [], paginas: [{ nome: 'a', texto: '', conf: 90 }] }, []), /\+ Mais páginas \(imagem\)/);
+});
