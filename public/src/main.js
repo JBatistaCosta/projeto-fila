@@ -344,8 +344,29 @@ window.updateAppURL = function (mod, id = null) {
             url.searchParams.delete('id');
         }
     }
+    if (window.__seguindoEndereco || url.toString() === window.location.href) return;   // Voltar/Avançar não empilham de novo
     window.history.pushState(null, '', url.toString());
 };
+
+// Botão Voltar/Avançar do navegador: redesenha a tela do endereço (?module=…&id=<id interno>; nunca nome de paciente: LGPD).
+window.addEventListener('popstate', async () => {
+    if (!state.permissions && !state.currentView) return;   // ainda não entrou no app
+    window.__seguindoEndereco = true;
+    try {
+        const sp = new URLSearchParams(window.location.search);
+        const mod = sp.get('module'), id = sp.get('id');
+        const aberto = window.selectedDoctorPatientId || null;
+        if (mod === 'doctor') {
+            if (state.currentView !== 'doctor') navigateTo('doctor');
+            if (id && id !== aberto) window.selectDoctorPatient?.(id);       // abre (ou troca) a ficha
+            else if (!id && aberto) window.selectDoctorPatient?.(aberto);    // fecha a ficha aberta
+        } else {
+            if (aberto) window.selectDoctorPatient?.(aberto);
+            if (mod) navigateTo(mod);
+        }
+    } catch (e) { console.warn('[URL] não foi possível seguir o endereço:', e); }
+    finally { window.__seguindoEndereco = false; }
+});
 
 
 // Splash Screen Utils
