@@ -1433,13 +1433,14 @@ function ligarImportacaoTexto() {
     el('imp-texto')?.addEventListener('input', (e) => { imp.texto = e.target.value; });
     el('btn-imp-voltar')?.addEventListener('click', () => { app.res.importar = null; desenhar(); });
     el('btn-imp-cancelar')?.addEventListener('click', () => { app.res.importar = null; desenhar(); });
+    el('imp-lab')?.addEventListener('input', (e) => { imp.laboratorio = e.target.value; });
     const lerImportacao = (avisoInicial = []) => {
         const r = lerTextoResultados(imp.texto);
         imp.coletas = r.coletas.map(c => ({ data: c.data, observacao: c.observacao, incluir: true, itens: c.itens.map(i => ({ ...itemDeLeitura(i), incluir: true })) }));
         imp.avisos = [...avisoInicial, ...r.avisos]; imp.ignorados = r.ignorados;
         desenhar();
     };
-    el('btn-imp-ler')?.addEventListener('click', () => { imp.texto = el('imp-texto').value; lerImportacao(); });
+    el('btn-imp-ler')?.addEventListener('click', () => { imp.texto = el('imp-texto').value; imp.conferencia = null; imp.laboratorio = ''; imp.labOrigem = ''; lerImportacao(); });
     el('btn-imp-pdf')?.addEventListener('click', () => el('imp-pdf')?.click());
     el('imp-pdf')?.addEventListener('change', async (e) => {
         const arq = e.target.files?.[0];
@@ -1449,10 +1450,15 @@ function ligarImportacaoTexto() {
         Toast.info('Lendo o PDF…', 3000);
         try {
             const bruto = await pdfParaTexto(await arq.arrayBuffer(), null, { paginaParaTexto: textoDaPaginaComEspacos });
-            const { texto, data, paciente: nomePdf } = prepararTextoLaudo(bruto, { sexo: app.res.paciente?.sexo || '' });
+            const { texto, data, paciente: nomePdf, laboratorio } = prepararTextoLaudo(bruto, { sexo: app.res.paciente?.sexo || '' });
             const avisos = [`Texto lido do PDF "${arq.name}". Confira cada valor na prévia: o arquivo não é enviado e não há IA.`];
             if (texto.length > 30000) avisos.push('O PDF é longo: só os primeiros 30.000 caracteres foram lidos.');
-            if (mesmoPaciente(nomePdf, app.res.nome) === false) avisos.push('ATENÇÃO: o nome que consta no PDF não parece ser o do paciente escolhido nesta aba. Confira antes de salvar (o nome do PDF não é guardado).');
+            // conferência do paciente: sempre mostrada na prévia (confere / diferente / não achei)
+            imp.conferencia = { nomePdf: nomePdf || '', nomeTela: app.res.nome || '', ok: mesmoPaciente(nomePdf, app.res.nome) };
+            // laboratório: texto do laudo, ou sugestão pelo site/e-mail (editável na prévia)
+            imp.laboratorio = laboratorio?.nome || ''; imp.labOrigem = laboratorio?.origem || '';
+            if (!imp.laboratorio) avisos.push('Não achei o nome do laboratório no PDF (costuma ser só a logo): digite no campo "Laboratório" da prévia.');
+            else if (imp.labOrigem !== 'texto') avisos.push(`O nome do laboratório não está escrito no PDF; sugeri "${imp.laboratorio}" pelo ${imp.labOrigem === 'site' ? 'site' : 'e-mail'} do laudo. Confira e corrija no campo "Laboratório".`);
             if (!data) avisos.push('Não achei "Data da coleta" no PDF: informe a data de cada coleta abaixo.');
             imp.texto = texto.slice(0, 30000);
             lerImportacao(avisos);
@@ -1471,10 +1477,11 @@ function ligarImportacaoTexto() {
     });
     el('btn-imp-confirmar')?.addEventListener('click', async () => {
         const invalida = primeiraDataInvalida(); if (invalida) return Toast.error(invalida);
+        if (imp.conferencia?.ok === false && !(await perguntar('Nome diferente do paciente', `O nome no PDF (${imp.conferencia.nomePdf}) não parece ser o do paciente escolhido (${imp.conferencia.nomeTela}). Importar mesmo assim?`, { confirmar: 'Importar mesmo assim', perigo: true }))) return;
         const hoje = hojeISOres();
         const prontas = [];
         for (const c of imp.coletas.filter(x => x.incluir)) {
-            const coleta = coletaDoForm({ data: c.data, laboratorio: '', observacao: c.observacao, origem: 'texto', itens: c.itens.filter(i => i.incluir) });
+            const coleta = coletaDoForm({ data: c.data, laboratorio: (imp.laboratorio || '').trim().slice(0, 80), observacao: c.observacao, origem: 'texto', itens: c.itens.filter(i => i.incluir) });
             const erros = validarColeta(coleta, hoje);
             if (erros.length) return Toast.error(`${c.data ? c.data.split('-').reverse().join('/') : 'Coleta sem data'}: ${erros[0]}`);
             prontas.push(coleta);

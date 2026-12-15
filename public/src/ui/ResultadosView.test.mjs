@@ -109,3 +109,12 @@ test('conjunto (EAS): parâmetros da urina aparecem sob um cabeçalho do grupo, 
     assert.equal((ht.match(/class="conj-cab"/g) || []).length, 1);
     assert.doesNotMatch(ht, />Urina: glicose</);
 });
+
+test('importação de PDF: quadro de conferência do paciente (confere, diferente, não achei) e campo do laboratório', async () => {
+    const { htmlConferenciaPdf, htmlImportar } = await import('./ResultadosView.js');
+    assert.match(htmlConferenciaPdf({ conferencia: { nomePdf: 'Maria Silva', nomeTela: 'Maria Silva', ok: true } }), /confere/);
+    assert.match(htmlConferenciaPdf({ conferencia: { nomePdf: 'Ana Souza', nomeTela: 'Maria Silva', ok: false } }), /DIFERENTE/);
+    assert.match(htmlConferenciaPdf({ conferencia: { nomePdf: '', nomeTela: 'Maria Silva', ok: null } }), /Não achei o nome do paciente/);
+    const h = htmlImportar({ texto: 'x', coletas: [{ data: '2026-12-10', observacao: '', incluir: true, itens: [] }], avisos: [], ignorados: [], conferencia: { nomePdf: 'A', nomeTela: 'B', ok: false }, laboratorio: 'Lab X', labOrigem: 'site' }, []);
+    assert.match(h, /id="imp-lab"[^>]*value="Lab X"/);
+});

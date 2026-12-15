@@ -31,7 +31,7 @@ export const TUSS_POR_EXAME = {
     hiv: P('40307182'), vdrl: P('40307760'), hbsag: P('40307018'), 'anti-hcv': P('40307026'), 'toxo-igg': P('40307824'), 'toxo-igm': P('40307832'),
     'rubeola-igg': P('40307697'), 'rubeola-igm': P('40307700'), ns1: P('40324192'), 'coombs-ind': P('40304884'), tipagem: P('40304299'),
     fan: P('40306852'), fr: P('40306860'), 'anti-ccp': P('40308804'), c3: P('40306704'), c4: P('40306712'), 'anti-dna': P('40306062'),
-    'anti-ro': P('40306119'), 'anti-la': P('40306089'), anca: P(['40306402', '40306410']),
+    'anti-ro': P('40306119'), 'anti-la': P('40306089'), anca: P(['40306402', '40306410']), aslo: P('40306445'),
     alfa1: P('40301249'), iga: P('40307220'), 'antitg-iga': P('40308553'), calprotectina: P('40323986'),
 };
 

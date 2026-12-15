@@ -220,3 +220,11 @@ test('grupo com rótulo livre entre chaves e eritrograma em parênteses', () => 
     const d = ler('(10/12/2026): Sumário de urina { dens 1.010 }').coletas[0];
     assert.equal(d.itens[0].exameId, 'urina-densidade');
 });
+
+test('"Inferior a 200" vira sinal <; ASO é o exame ASLO; TFG por etnia são exames separados', () => {
+    const r = lerTextoResultados('(10/12/2026): ASO Inferior a 200,0 UI/mL\nRFG Caucasianos 119.3 ml/min/1,73m² ‹ref= > 90›\nRFG Afro Americanos 137.42 ml/min/1,73m² ‹ref= > 90›');
+    const it = r.coletas[0].itens;
+    assert.equal(it[0].exameId, 'aslo'); assert.equal(it[0].sinal, '<'); assert.equal(it[0].valor, 200);
+    assert.deepEqual(it.slice(1).map((x) => x.exameId), ['tfg-caucas', 'tfg-afro']);
+    assert.equal(it[2].refTexto, '> 90');
+});
