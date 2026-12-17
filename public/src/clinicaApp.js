@@ -546,10 +546,19 @@ async function abrirMarcacao({ encaixe = false, remarcando = null }) {
 
 // ── Expediente, duração e bloqueios ──
 async function abrirConfigAgenda() {
+    let logo = app.clinica.config?.logo || '';   // logo em código (data:), guardado em config.logo
     const r = await window.Swal.fire({
         title: 'Expediente e duração', html: htmlFormConfig({ config: app.clinica.config || {} }), showCancelButton: true, confirmButtonText: 'Salvar', cancelButtonText: 'Cancelar', focusConfirm: false, width: 760,
         didOpen: (d) => {
             ligarCamposNumericos();
+            const mostrarLogo = () => { d.querySelector('#cfg-logo-prev').innerHTML = logo ? `<img src="${logo.replace(/"/g, '%22')}" alt="Logo da clínica" style="max-height:56px;max-width:200px">` : '<span class="ajuda">Sem logo</span>'; };
+            mostrarLogo();
+            d.querySelector('#cfg-logo-btn').addEventListener('click', async () => {
+                const { abrirLogoDialog } = await import('./ui/LogoDialog.js');
+                const novo = await abrirLogoDialog();
+                if (novo) { logo = novo; mostrarLogo(); }
+            });
+            d.querySelector('#cfg-logo-rem').addEventListener('click', () => { logo = ''; mostrarLogo(); });
             const campo = (dia, n, lado) => d.querySelector(`[data-exp="${dia}-${n}-${lado}"]`);
             d.querySelector('#cfg-copiar').addEventListener('click', () => {
                 for (const dia of ['2', '3', '4', '5']) for (const n of [0, 1]) for (const lado of ['i', 'f']) campo(dia, n, lado).value = campo('1', n, lado).value;
@@ -561,13 +570,16 @@ async function abrirConfigAgenda() {
             if (f.duracaoPadraoMin != null && (!Number.isInteger(f.duracaoPadraoMin) || f.duracaoPadraoMin < 5 || f.duracaoPadraoMin > 480)) { window.Swal.showValidationMessage('A duração padrão deve ficar entre 5 e 480 minutos.'); return false; }
             const { expediente, erros } = montarExpediente(f.dados);
             if (erros.length) { window.Swal.showValidationMessage(erros[0]); return false; }
-            return { duracaoPadraoMin: f.duracaoPadraoMin, expediente };
+            return { duracaoPadraoMin: f.duracaoPadraoMin, expediente, logo };
         },
     });
     if (!r.isConfirmed) return;
     const config = {};
     if (r.value.duracaoPadraoMin != null) config.duracaoPadraoMin = r.value.duracaoPadraoMin;
     if (Object.keys(r.value.expediente).length) config.expediente = r.value.expediente;
+    const { logoValido } = await import('./utils/logoVetor.js');
+    const logoOk = logoValido(r.value.logo);
+    if (logoOk && !/^https:/.test(logoOk)) config.logo = logoOk;   // só logo em código; sem link externo
     try { await salvarConfigClinica(app.clinica.id, config); Toast.show('Expediente salvo.', 'success'); await recarregar(); }
     catch (e) { avisarErro('Não foi possível salvar', msgErro(e)); }
 }

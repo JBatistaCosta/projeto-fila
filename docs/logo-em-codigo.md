@@ -22,5 +22,8 @@ Depois "Usar este logo" e "Salvar local". O botão "Escolher (Storage)" (upload)
 - Fonte do logo por texto depende das fontes do computador (Arial/Georgia/Courier ou similares).
 - **Unidades:** o botão 🎨 também está nos logos das configurações da unidade (`main.js`/`ui/templates/settings.js` e `institution_dashboard.html/js`, atributo `data-logo-codigo`). Lá o logo em código **substitui** o `logo1_url`/`logo2_url` ao clicar em "Salvar Configurações" (não há escolha Storage/código por canto; para voltar ao Storage, escolha o arquivo de novo). Os campos continuam sendo lidos como `<img src>`. Super Admin (`admin.js`, `InstitutionsManager.js`) ainda só usa Storage. Sem teste de navegador nessas telas (só `node --check`); João deve testar.
 
+## Clínica particular
+Clínica particular (`clinica.html`): Agenda → Horários → "Editar expediente e duração" agora tem a seção **Logo da clínica** (🎨 Logo em código / Remover). O logo fica em `clinicas/{id}.config.logo` (só `data:`; só admin grava; regra `configClinicaValida` aceita `logo` até 130 mil caracteres e só `data:image/...`; **publicar regras**) e sai no cabeçalho do **recibo** (`CaixaClinicaView.cabecalho`). Impressão do caixa e agenda ainda sem logo. Sem emulador aqui: o teste de regras (`tests/firestore/clinica.rules.test.mjs`) foi escrito mas **não foi executado**.
+
 ## Testes
 `node --test public/src/utils/logoVetor.test.mjs public/src/utils/locaisMedico.test.mjs`; navegador: `tests/browser/prescricaoMedico.e2e.mjs` (passo "logo em código").

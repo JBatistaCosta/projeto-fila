@@ -160,6 +160,9 @@ test('config da clínica: só admin; duração 5–480; sem chaves estranhas', a
     const ref = (u) => doc(as(u), 'clinicas', 'c1');
     await assertSucceeds(updateDoc(ref('dono'), { config: { duracaoPadraoMin: 30, expediente: { 1: [{ ini: 480, fim: 720 }] } } }));
     await assertFails(updateDoc(ref('dono'), { config: { duracaoPadraoMin: 3 } }));
+    await assertSucceeds(updateDoc(ref('dono'), { config: { logo: 'data:image/svg+xml;utf8,%3Csvg%20xmlns=%22http://www.w3.org/2000/svg%22%3E%3C/svg%3E' } }));
+    await assertFails(updateDoc(ref('dono'), { config: { logo: 'https://x.test/a.png' } }));
+    await assertFails(updateDoc(ref('dono'), { config: { logo: 'data:text/html;base64,AAAA' } }));
     await assertFails(updateDoc(ref('dono'), { config: { duracaoPadraoMin: 20, qualquer: 1 } }));
     await assertFails(updateDoc(ref('rec'), { config: { duracaoPadraoMin: 20 } }));
 });
