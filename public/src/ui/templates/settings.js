@@ -111,12 +111,14 @@ export const config = (patients, uid, attendedToday, configData, announcementTem
                 <div>
                     <label for="logo1-upload" class="block text-sm font-medium text-gray-700">Logo 1 (Instituição)</label>
                     <input type="file" id="logo1-upload" accept="image/*" class="mt-1 block w-full text-sm text-gray-500 file:mr-4 file:py-2 file:px-4 file:rounded-full file:border-0 file:text-sm file:font-semibold file:bg-blue-50 file:text-blue-700 hover:file:bg-blue-100">
+                    <button type="button" data-logo-codigo="logo1" class="mt-2 px-3 py-2 text-sm font-semibold rounded-md bg-emerald-50 text-emerald-700 hover:bg-emerald-100" title="Converte a imagem em código (SVG) ou cria um logo com texto; não usa o Storage">🎨 Logo em código</button>
                     <img id="logo1-preview" src="${configData.logo1_url}" class="mt-2 h-20 ${configData.logo1_url ? '' : 'hidden'}">
                 </div>
                         <div>
                             <label for="logo2-upload" class="block text-sm font-medium text-gray-700">Logo 2 (Mantenedora)</label>
                             <input type="file" id="logo2-upload" accept="image/*" class="mt-1 block w-full text-sm text-gray-500 file:mr-4 file:py-2 file:px-4 file:rounded-full file:border-0 file:text-sm file:font-semibold file:bg-blue-50 file:text-blue-700 hover:file:bg-blue-100">
-                                <img id="logo2-preview" src="${configData.logo2_url}" class="mt-2 h-20 ${configData.logo2_url ? '' : 'hidden'}">
+                                <button type="button" data-logo-codigo="logo2" class="mt-2 px-3 py-2 text-sm font-semibold rounded-md bg-emerald-50 text-emerald-700 hover:bg-emerald-100" title="Converte a imagem em código (SVG) ou cria um logo com texto; não usa o Storage">🎨 Logo em código</button>
+                    <img id="logo2-preview" src="${configData.logo2_url}" class="mt-2 h-20 ${configData.logo2_url ? '' : 'hidden'}">
                             </div>
                         </div>
                     </fieldset>

@@ -2213,6 +2213,19 @@ window.loadConfig = async function () {
         };
         setupLogoPreview('cfg-logo1-upload', 'cfg-logo1-preview');
         setupLogoPreview('cfg-logo2-upload', 'cfg-logo2-preview');
+        document.querySelectorAll('[data-logo-codigo]').forEach(b => {
+            if (b._logoBound) return;
+            b._logoBound = true;
+            b.addEventListener('click', async () => {
+                const { abrirLogoDialog } = await import('./src/ui/LogoDialog.js');
+                const codigo = await abrirLogoDialog();
+                if (!codigo) return;
+                (window._logoCodigoAdmin ||= {})[b.dataset.logoCodigo] = codigo;
+                const prev = document.getElementById(`cfg-${b.dataset.logoCodigo}-preview`);
+                if (prev) { prev.src = codigo; prev.classList.remove('hidden'); }
+                showToast('Logo pronto. Clique em "Salvar Configurações" para guardar.');
+            });
+        });
 
         const snap = await getDoc(doc(db, `institutions/${currentInstId}/configurations/main`));
         const cfg  = snap.exists() ? snap.data() : {};
@@ -2301,6 +2314,11 @@ window.saveConfigAdmin = async function () {
         const file2 = document.getElementById('cfg-logo2-upload')?.files[0];
         if (file1) cfg.logo1_url = await _uploadLogoAdmin(file1, 'logo1');
         if (file2) cfg.logo2_url = await _uploadLogoAdmin(file2, 'logo2');
+        if (window._logoCodigoAdmin) {   // logo em código (sem Storage) vale no lugar do arquivo/URL atual
+            const { logoValido } = await import('./src/utils/logoVetor.js');
+            for (const k of ['logo1', 'logo2']) { const v = logoValido(window._logoCodigoAdmin[k]); if (v) cfg[`${k}_url`] = v; }
+            window._logoCodigoAdmin = null;
+        }
 
         // 1. Salva configuração local
         await setDoc(doc(db, `institutions/${currentInstId}/configurations/main`), cfg, { merge: true });
