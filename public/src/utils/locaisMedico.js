@@ -3,6 +3,7 @@
 // não dá acesso a catálogo, fila nem prontuário de nenhuma unidade.
 
 import { normalizarEndereco, ruaDoLocal } from './enderecoMedico.js';
+import { logoValido } from './logoVetor.js';
 
 const txt = (v) => String(v ?? '').replace(/\s+/g, ' ').trim();
 const digitos = (v) => String(v ?? '').replace(/\D/g, '');
@@ -12,10 +13,13 @@ export const CAMPOS_LOCAL = ['nome', 'mantenedora', 'secundaria', 'cnes', 'ender
 /** Endereço em partes (além de `endereco`, `cidade` e `uf`). `endereco` continua sendo a linha "rua, número, complemento — bairro" que a receita lê. */
 export const CAMPOS_ENDERECO_LOCAL = ['cep', 'logradouro', 'numero', 'complemento', 'bairro'];
 
-/** Imagens do cabeçalho: uma em cada canto (URL de download e caminho no Storage, para poder apagar a antiga). */
-export const CAMPOS_IMAGEM = ['logoEsquerda', 'logoEsquerdaPath', 'logoDireita', 'logoDireitaPath'];
+/**
+ * Imagens do cabeçalho: uma em cada canto, com DUAS fontes que podem existir juntas: `logoX` = link https do Storage (caminho em `logoXPath`)
+ * e `logoXCodigo` = logo em código (`data:`, sem Storage; ver logoVetor.js). `logoXUsar` ('storage' | 'codigo') diz qual sai na receita.
+ */
+export const CAMPOS_IMAGEM = ['logoEsquerda', 'logoEsquerdaPath', 'logoEsquerdaCodigo', 'logoEsquerdaUsar', 'logoDireita', 'logoDireitaPath', 'logoDireitaCodigo', 'logoDireitaUsar'];
 export const LADOS_IMAGEM = { esquerda: 'logoEsquerda', direita: 'logoDireita' };
-const urlSegura = (u) => (/^https:\/\/\S+$/.test(String(u ?? '').trim()) ? String(u).trim() : '');
+const urlSegura = (u) => logoValido(u);
 const caminhoSeguro = (c) => (/^medicos\/[\w-]+\/locais\/[\w-]+\/[\w.-]+$/.test(String(c ?? '').trim()) ? String(c).trim() : '');
 
 /** Local limpo: só os campos conhecidos, sem espaços sobrando, UF em maiúsculas. */
@@ -30,11 +34,22 @@ export function normalizarLocal(raw = {}) {
     if (/^[\d.\s-]*$/.test(out.cnes)) out.cnes = digitos(out.cnes);   // só números (tira pontos e traços)
     out.contato1Whats = !!raw.contato1Whats;
     out.contato2Whats = !!raw.contato2Whats;
-    out.logoEsquerda = urlSegura(raw.logoEsquerda);
-    out.logoDireita = urlSegura(raw.logoDireita);
-    out.logoEsquerdaPath = out.logoEsquerda ? caminhoSeguro(raw.logoEsquerdaPath) : '';
-    out.logoDireitaPath = out.logoDireita ? caminhoSeguro(raw.logoDireitaPath) : '';
+    for (const L of ['Esquerda', 'Direita']) {
+        const https = /^https:/.test(urlSegura(raw['logo' + L])) ? urlSegura(raw['logo' + L]) : '';
+        const codigo = /^https:/.test(urlSegura(raw['logo' + L + 'Codigo'])) ? '' : urlSegura(raw['logo' + L + 'Codigo']);
+        out['logo' + L] = https;
+        out['logo' + L + 'Path'] = https ? caminhoSeguro(raw['logo' + L + 'Path']) : '';
+        out['logo' + L + 'Codigo'] = codigo;
+        // Só há escolha quando existem os dois; com um só, vale esse. Sem escolha gravada, o logo em código (mais novo e sem Storage) vence.
+        out['logo' + L + 'Usar'] = https && codigo ? (raw['logo' + L + 'Usar'] === 'storage' ? 'storage' : 'codigo') : (codigo ? 'codigo' : 'storage');
+    }
     return out;
+}
+
+/** Logo que sai no cabeçalho em um canto ('Esquerda' ou 'Direita'): o do Storage ou o em código, conforme `logoXUsar`. */
+export function logoEfetivo(local = {}, canto = 'Esquerda') {
+    const l = normalizarLocal(local);
+    return (l['logo' + canto + 'Usar'] === 'codigo' ? l['logo' + canto + 'Codigo'] : l['logo' + canto]) || '';
 }
 
 /** Lista de problemas (vazia quando está tudo certo). A receita exige nome, endereço e telefone do local. */
@@ -71,8 +86,8 @@ export function localParaConfig(raw = {}) {
         contato1Whats: l.contato1Whats,
         contato2Whats: l.contato2Whats,
         // A receita já lê estes dois nomes: logo2_url fica no canto esquerdo e logo1_url no direito
-        logo2_url: l.logoEsquerda,
-        logo1_url: l.logoDireita,
+        logo2_url: logoEfetivo(l, 'Esquerda'),
+        logo1_url: logoEfetivo(l, 'Direita'),
     };
 }
 

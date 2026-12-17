@@ -87,3 +87,23 @@ test('CNES: tira pontuação, exige 7 números; CEP incompleto é recusado', () 
     assert.match(validarLocal({ ...ok, cnes: '12345' })[0], /CNES/);
     assert.match(validarLocal({ ...ok, cep: '621' })[0], /CEP/);
 });
+
+test('local guarda logo do Storage e logo em código juntos; `Usar` escolhe qual sai na receita', async () => {
+    const { montarLogoTexto, svgParaDataUri } = await import('./logoVetor.js');
+    const { logoEfetivo } = await import('./locaisMedico.js');
+    const uri = svgParaDataUri(montarLogoTexto({ texto: 'Clínica Vida', forma: 'cruz' }));
+    const base = { nome: 'C', logoEsquerda: 'https://x.test/e.png', logoEsquerdaPath: 'medicos/u1/locais/L1/esquerda_1.png', logoEsquerdaCodigo: uri };
+    const l = normalizarLocal(base);
+    assert.equal(l.logoEsquerda, 'https://x.test/e.png'); assert.equal(l.logoEsquerdaCodigo, uri);
+    assert.equal(l.logoEsquerdaUsar, 'codigo');   // sem escolha gravada, o em código vence
+    assert.equal(localParaConfig(base).logo2_url, uri);
+    assert.equal(localParaConfig({ ...base, logoEsquerdaUsar: 'storage' }).logo2_url, 'https://x.test/e.png');
+    assert.equal(logoEfetivo({ ...base, logoEsquerdaUsar: 'storage' }, 'Esquerda'), 'https://x.test/e.png');
+    // só um dos dois: vale esse, mesmo com `Usar` apontando para o outro
+    assert.equal(normalizarLocal({ nome: 'C', logoDireita: 'https://x.test/d.png', logoDireitaUsar: 'codigo' }).logoDireitaUsar, 'storage');
+    assert.equal(localParaConfig({ nome: 'C', logoDireitaCodigo: uri, logoDireitaUsar: 'storage' }).logo1_url, uri);
+    // SVG com script e `data:` no campo do Storage são recusados
+    assert.equal(normalizarLocal({ logoDireitaCodigo: 'data:image/svg+xml;utf8,%3Csvg%20xmlns=%22http://www.w3.org/2000/svg%22%3E%3Cscript%3E%3C/script%3E%3C/svg%3E' }).logoDireitaCodigo, '');
+    assert.equal(normalizarLocal({ logoDireita: uri }).logoDireita, '');
+    assert.equal(normalizarLocal({ logoDireitaCodigo: 'https://x.test/d.png' }).logoDireitaCodigo, '');
+});

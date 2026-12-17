@@ -20,8 +20,9 @@ import {
     enviarImagemLocal, apagarImagem, registrarAtestado, listarAtestadosDoPaciente, listarAtestadosRecentes, registrarDocumento, listarDocumentosRecentes, listarModelosDocumento, salvarModeloDocumento, excluirModeloDocumento,
     listarColetas, salvarColeta, excluirColeta, registrarExame, listarExamesDoPaciente, listarExamesRecentes, idsPacientesComHistorico, registrarEnvioDocumento, listarEnviosDoPaciente, listarEnviosRecentes, marcarEnvioRevogado,
 } from './services/medicoSoloService.js';
-import { validarLocal, validarProfissional, localParaConfig, escolherLocal, normalizarLocal, dadosParaReceita } from './utils/locaisMedico.js';
+import { validarLocal, validarProfissional, localParaConfig, escolherLocal, normalizarLocal, dadosParaReceita, logoEfetivo } from './utils/locaisMedico.js';
 import { validarImagem, reduzirImagem } from './utils/imagemLogo.js';
+import { abrirLogoDialog } from './ui/LogoDialog.js';
 import { ligarBuscaAlergia } from './ui/AlergiaPicker.js';
 import { botaoOlho } from './ui/olhoRevelar.js';
 import { ligarBuscaPacienteNoCampo } from './ui/PacienteLookup.js';
@@ -80,7 +81,7 @@ const lembrarLocal = () => {
 const gravarStorage = (k, v) => { try { localStorage.setItem(k, v); } catch { /* sem armazenamento: segue sem lembrar */ } };
 
 const LADOS = [['esquerda', 'logoEsquerda', 'Canto esquerdo'], ['direita', 'logoDireita', 'Canto direito']];
-const imgForm = () => ({ esquerda: { file: null, remover: false }, direita: { file: null, remover: false } });
+const imgForm = () => ({ esquerda: { file: null, remover: false, codigo: '', removerCodigo: false }, direita: { file: null, remover: false, codigo: '', removerCodigo: false } });   // `codigo` = logo em código (data:), sem Storage; o do Storage (`file`/`remover`) e o em código são independentes
 const LIMITE_HISTORICO = 500;   // receitas carregadas por vez; a tela mostra 10 por página
 const app = {
     user: null, profissional: {}, locais: [], localId: '', editandoId: null,
@@ -131,7 +132,7 @@ function htmlLocais() {
             <div><b>${esc(l.nome)}</b>
                 <span>${esc(l.endereco)}${l.cidade ? ' — ' + esc(l.cidade) : ''}${l.uf ? '/' + esc(l.uf) : ''}</span>
                 <span>${l.cep ? 'CEP ' + esc(mascaraCep(l.cep)) + ' · ' : ''}Tel.: ${esc(l.contato1)}${l.contato1Whats ? ' (WhatsApp)' : ''}${l.contato2 ? ' · ' + esc(l.contato2) + (l.contato2Whats ? ' (WhatsApp)' : '') : ''}${l.cnes ? ' · CNES ' + esc(l.cnes) : ''}</span>
-                ${l.logoEsquerda || l.logoDireita ? `<span class="miniaturas">${[l.logoEsquerda, l.logoDireita].filter(Boolean).map(u => `<img src="${esc(u)}" alt="Imagem do cabeçalho">`).join('')}</span>` : ''}</div>
+                ${logoEfetivo(l, 'Esquerda') || logoEfetivo(l, 'Direita') ? `<span class="miniaturas">${[logoEfetivo(l, 'Esquerda'), logoEfetivo(l, 'Direita')].filter(Boolean).map(u => `<img src="${esc(u)}" alt="Imagem do cabeçalho">`).join('')}</span>` : ''}</div>
             <div class="linhas" style="margin:0">
                 ${l.id === app.localId ? '<b style="color:#1d4ed8;font-size:12px">Em uso</b>' : `<button class="btn" data-usar="${esc(l.id)}">Usar</button>`}
                 <button class="btn" data-editar="${esc(l.id)}">Editar</button>
@@ -156,10 +157,22 @@ function htmlLocais() {
         <div class="grade">${LADOS.map(([lado, campoUrl, rotulo]) => `
             <div class="img-slot" data-lado="${lado}">
                 <b>${rotulo}</b>
-                <div class="img-prev" id="prev-${lado}">${e[campoUrl] ? `<img src="${esc(e[campoUrl])}" alt="${rotulo}">` : '<span>Sem imagem</span>'}</div>
+                <div class="grade" style="gap:8px;margin-top:4px">
+                    <div><span class="ajuda">Imagem do Storage</span><div class="img-prev" id="prev-${lado}">${e[campoUrl] ? `<img src="${esc(e[campoUrl])}" alt="${rotulo}">` : '<span>Sem imagem</span>'}</div></div>
+                    <div><span class="ajuda">Logo em código</span><div class="img-prev" id="prevc-${lado}">${e[`${campoUrl}Codigo`] ? `<img src="${esc(e[`${campoUrl}Codigo`])}" alt="${rotulo} em código">` : '<span>Sem logo</span>'}</div></div>
+                </div>
                 <div class="linhas" style="margin-top:6px">
-                    <label class="btn" style="cursor:pointer">Escolher<input type="file" id="img-${lado}" accept="image/png,image/jpeg,image/webp" class="oculto"></label>
-                    <button class="btn perigo" type="button" data-rem-img="${lado}">Remover</button>
+                    <button class="btn prim" type="button" data-logo-codigo="${lado}" title="Converte a imagem em código (SVG) ou cria um logo com texto; não usa o Storage">🎨 Logo em código</button>
+                    <button class="btn perigo" type="button" data-rem-cod="${lado}">Remover o logo em código</button>
+                </div>
+                <div class="linhas" style="margin-top:6px">
+                    <label class="btn" style="cursor:pointer">Escolher (Storage)<input type="file" id="img-${lado}" accept="image/png,image/jpeg,image/webp" class="oculto"></label>
+                    <button class="btn perigo" type="button" data-rem-img="${lado}">Remover a do Storage</button>
+                </div>
+                <div class="linhas" style="margin-top:8px" id="uso-${lado}">
+                    <span class="ajuda">Usar na receita:</span>
+                    <label style="display:flex;gap:4px;align-items:center"><input type="radio" name="usar-${lado}" value="codigo" ${e[`${campoUrl}Usar`] === 'codigo' ? 'checked' : ''}> Logo em código</label>
+                    <label style="display:flex;gap:4px;align-items:center"><input type="radio" name="usar-${lado}" value="storage" ${e[`${campoUrl}Usar`] !== 'codigo' ? 'checked' : ''}> Imagem do Storage</label>
                 </div>
             </div>`).join('')}
         </div>
@@ -1819,15 +1832,28 @@ function ligar() {
             if (!arquivo) return;
             const erro = validarImagem(arquivo);
             if (erro) { ev.target.value = ''; return Toast.error(erro); }
-            app.imgForm[lado] = { file: arquivo, remover: false };
-            mostrarPrevia(lado, URL.createObjectURL(arquivo));
+            Object.assign(app.imgForm[lado], { file: arquivo, remover: false });
+            mostrarPrevia(lado, URL.createObjectURL(arquivo)); atualizarUso(lado);
         });
     });
+    document.querySelectorAll('[data-logo-codigo]').forEach(b => b.addEventListener('click', async () => {
+        const lado = b.dataset.logoCodigo;
+        const codigo = await abrirLogoDialog();
+        if (!codigo) return;
+        Object.assign(app.imgForm[lado], { codigo, removerCodigo: false });
+        mostrarPrevia(lado, codigo, 'c'); atualizarUso(lado, 'codigo');
+    }));
+    document.querySelectorAll('[data-rem-cod]').forEach(b => b.addEventListener('click', () => {
+        const lado = b.dataset.remCod;
+        Object.assign(app.imgForm[lado], { codigo: '', removerCodigo: true });
+        mostrarPrevia(lado, '', 'c'); atualizarUso(lado);
+    }));
+    LADOS.forEach(([lado]) => atualizarUso(lado));
     document.querySelectorAll('[data-rem-img]').forEach(b => b.addEventListener('click', () => {
         const lado = b.dataset.remImg;
-        app.imgForm[lado] = { file: null, remover: true };
+        Object.assign(app.imgForm[lado], { file: null, remover: true });
         const entrada = el(`img-${lado}`); if (entrada) entrada.value = '';
-        mostrarPrevia(lado, '');
+        mostrarPrevia(lado, ''); atualizarUso(lado);
     }));
     if (el('l-nome')) {   // formulário do local aberto: máscaras de CEP/telefones e CNES só com números
         ligarCamposEndereco(document, 'lc');
@@ -1850,10 +1876,32 @@ function ligar() {
     }));
 }
 
-/** Troca só a prévia da imagem (sem redesenhar a página, para não perder o que já foi digitado no formulário). */
-function mostrarPrevia(lado, url) {
-    const caixa = el(`prev-${lado}`);
-    if (caixa) caixa.innerHTML = url ? `<img src="${esc(url)}" alt="Prévia">` : '<span>Sem imagem</span>';
+/** Troca só a prévia da imagem (sem redesenhar a página, para não perder o que já foi digitado no formulário). `tipo` 'c' = logo em código. */
+function mostrarPrevia(lado, url, tipo = '') {
+    const caixa = el(`prev${tipo}-${lado}`);
+    if (caixa) caixa.innerHTML = url ? `<img src="${esc(url)}" alt="Prévia">` : `<span>${tipo ? 'Sem logo' : 'Sem imagem'}</span>`;
+}
+
+/** Quais fontes de logo o canto tem agora (já com o que foi escolhido/removido na tela, ainda sem salvar). */
+function fontesDoCanto(lado) {
+    const [, campoUrl] = LADOS.find(([l]) => l === lado);
+    const atual = app.editandoId === 'novo' ? {} : (app.locais.find(l => l.id === app.editandoId) || {});
+    const f = app.imgForm[lado];
+    return { storage: !!(f.file || (atual[campoUrl] && !f.remover)), codigo: !!(f.codigo || (atual[`${campoUrl}Codigo`] && !f.removerCodigo)) };
+}
+
+/** Liga os botões "Usar na receita": só há escolha quando existem os dois; com um só, ele vale. `forcar` marca uma opção (ao criar um logo em código). */
+function atualizarUso(lado, forcar = '') {
+    const { storage, codigo } = fontesDoCanto(lado);
+    const [, campoUrl] = LADOS.find(([l]) => l === lado);
+    const atual = app.locais.find(l => l.id === app.editandoId) || {};
+    const radios = document.querySelectorAll(`input[name="usar-${lado}"]`);
+    if (!radios.length) return;
+    const escolhido = forcar || [...radios].find(r => r.checked)?.value || atual[`${campoUrl}Usar`] || 'codigo';
+    radios.forEach(r => {
+        r.disabled = !(storage && codigo);
+        r.checked = (storage && codigo) ? r.value === escolhido : r.value === (codigo ? 'codigo' : 'storage');
+    });
 }
 
 /** Salva os campos do local e, depois, envia/remove as imagens dos cantos (o id do local só existe depois do primeiro salvamento). */
@@ -1870,8 +1918,16 @@ async function salvarLocalDoForm() {
     const novo = app.editandoId === 'novo';
     const atual = novo ? {} : (app.locais.find(l => l.id === app.editandoId) || {});
     // As imagens já gravadas não vêm do formulário: levam-se junto para o salvamento não apagá-las
-    const imagens = { logoEsquerda: atual.logoEsquerda || '', logoEsquerdaPath: atual.logoEsquerdaPath || '', logoDireita: atual.logoDireita || '', logoDireitaPath: atual.logoDireitaPath || '' };
+    const imagens = {};
+    for (const [, campoUrl] of LADOS) for (const sufixo of ['', 'Path', 'Codigo', 'Usar']) imagens[campoUrl + sufixo] = atual[campoUrl + sufixo] || '';
     const botao = el('btn-salvar-local'); botao.disabled = true; botao.textContent = 'Salvando...';
+    for (const [lado, campoUrl] of LADOS) {   // logo em código: vai direto no documento do local, junto dos outros campos (sem Storage)
+        const f = app.imgForm[lado];
+        if (f.codigo) imagens[`${campoUrl}Codigo`] = f.codigo;
+        else if (f.removerCodigo) imagens[`${campoUrl}Codigo`] = '';
+        const marcado = document.querySelector(`input[name="usar-${lado}"]:checked`)?.value;
+        if (marcado) imagens[`${campoUrl}Usar`] = marcado;
+    }
     try {
         const id = await salvarLocal(uid, { ...dados, ...imagens }, novo ? null : app.editandoId);
         let mudou = false;
@@ -1890,11 +1946,11 @@ async function salvarLocalDoForm() {
                 }
             } catch (e) { console.error(e); falhas.push(lado); }
         }
-        if (mudou) await salvarLocal(uid, { ...dados, ...imagens }, id);
+        if (mudou) await salvarLocal(uid, { ...dados, ...imagens }, id);   // (o Storage só entra aqui; o logo em código já foi no primeiro salvamento)
         app.locais = await listarLocais(uid);
         if (!app.localId) { app.localId = id; lembrarLocal(); }
         app.editandoId = null; app.imgForm = imgForm();
-        if (falhas.length) Toast.warning('Local salvo, mas não foi possível enviar a imagem do canto ' + falhas.join(' e ') + '. Tente de novo.', 7000);
+        if (falhas.length) Toast.warning('Local salvo, mas não foi possível enviar a imagem do canto ' + falhas.join(' e ') + '. Use o botão "🎨 Logo em código", que não depende do Storage.', 9000);
         else Toast.success('Local salvo.');
         desenhar();
     } catch (e) { console.error(e); Toast.error('Não foi possível salvar o local.'); botao.disabled = false; botao.textContent = 'Salvar local'; }
