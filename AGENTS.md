@@ -63,3 +63,6 @@ Ver docs/resultados-laboratoriais-plano.md (entrega 1 e barra de digitação/imp
 
 ## Navegação por URL (Voltar, F5 e links em todos os setores)
 Ver docs/navegacao-url.md. Módulo comum `public/src/utils/rotaUrl.js` (`lerRota`, `montarHash`, `criarRoteador`): endereço em `#aba/<id>`, cada troca de tela = `pushState`, `popstate` redesenha. **LGPD: só id interno no endereço, nunca nome ou documento do paciente.** Tela nova ou aba nova = ligar no roteador da página (e conferir `app.sujo`/confirmação se tiver formulário). Ligado em prescricao.html, clinica.html, super_admin.html, admin.html e (popstate) index.html. Testes: `node --test public/src/utils/rotaUrl.test.mjs`; navegador `tests/browser/prescricaoMedico.e2e.mjs`.
+
+## Versão do sistema (aviso de nova versão)
+Ver docs/versao-do-sistema.md. `public/version.json` é gerado no deploy (`scripts/updateVersion.mjs`); `utils/versionChecker.js` avisa e só recarrega com o clique do usuário (nunca automático); páginas interativas novas ligam `src/versaoBanner.js`. Testes: `node --test public/src/utils/versionChecker.test.mjs`; navegador `tests/browser/versaoApp.e2e.mjs`.
