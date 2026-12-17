@@ -1,0 +1,26 @@
+# Logo em código (cabeçalho da receita sem Firebase Storage)
+
+**Por quê:** o Storage ficou indisponível, então o upload de imagem do cabeçalho (PR #134) não funcionava. Agora o logo pode ser guardado **como código dentro do documento do local** (`user_profiles/{uid}/locais_atendimento/{id}`, campos `logoEsquerda` e `logoDireita`), sem enviar arquivo.
+
+## Como usar (módulo do médico)
+Aba **Locais → Editar → Imagens do cabeçalho**: ao lado de "Escolher" há o botão **🎨 Logo em código**. A janela tem duas abas:
+- **📷 Converter imagem**: escolhe PNG/JPEG/WEBP. Modo *Vetor (SVG)*: traça os contornos no navegador e gera um SVG de **uma cor** (cor da imagem, preto ou outra), com sensibilidade do preto (automática por Otsu ou manual), remoção de pontinhos, inverter (logo clara em fundo escuro) e cantos suaves. Modo *Imagem pequena*: para logo colorido ou foto; reduz e guarda PNG/JPEG em base64 (até ~120 KB).
+- **✏️ Criar com texto**: nome + linha menor + forma (só texto, cruz, círculo ou quadrado com iniciais) + letra + cor. A largura do texto é fixa (`textLength`), então sai igual em qualquer computador.
+Depois "Usar este logo" e "Salvar local". O botão "Escolher (Storage)" (upload) continua existindo; se falhar, o aviso manda usar o botão novo.
+
+**Storage ou código (por canto):** os dois logos podem existir juntos. Quando há os dois, aparecem os botões **Usar na receita: Logo em código / Imagem do Storage**; com só um, ele vale. Campos do local: `logoX` (https do Storage) + `logoXPath`, `logoXCodigo` (data:) e `logoXUsar` ('storage' | 'codigo'; sem escolha gravada, o em código vence). `logoEfetivo(local, 'Esquerda'|'Direita')` devolve o que sai no cabeçalho (`localParaConfig` já usa).
+
+## Como funciona
+- `public/src/utils/logoVetor.js` (puro, com teste): `vetorizar` (binariza, traça bordas entre pixels, simplifica com Douglas-Peucker; se passar de 40 KB simplifica mais até caber), `montarLogoTexto`, `sanitizarSvg`, `svgParaDataUri`/`dataUriParaSvg`, `logoValido`.
+- `public/src/utils/logoNavegador.js` (canvas): lê os pixels e gera a imagem pequena. `public/src/ui/LogoDialog.js`: a janela. Ligação em `prescricaoApp.js` (`data-logo-codigo`, estado `imgForm[lado].codigo`).
+- O valor (`logoXCodigo`) vira um endereço `data:image/svg+xml;utf8,...` (ou `data:image/png|jpeg|webp;base64,...`) no mesmo campo de URL que a receita, o atestado e os pedidos de exames já leem em `<img src>`. **Nenhum código de impressão mudou.**
+- **Segurança:** `normalizarLocal` só aceita https, SVG que passe em `sanitizarSvg` (lista fechada de tags e atributos; sem script, estilo, `url()`, imagem externa, `foreignObject`) ou imagem base64 de tipo conhecido. Imagem dentro de `<img>` nunca executa script, e a lista fechada protege ainda assim.
+- Tamanho: cada logo ≤ ~100 KB; o documento do Firestore aceita 1 MiB. Sem mudança em regras nem em Storage (publicar só o **hosting**).
+
+## Limites (a conferir pelo João)
+- Vetor é de uma cor; logo com degradê ou muitas cores deve usar o modo "Imagem pequena" ou o logo por texto.
+- Fonte do logo por texto depende das fontes do computador (Arial/Georgia/Courier ou similares).
+- Ainda **não** ligado aos uploads de logo das unidades (`main.js` configurações, `institution_dashboard.js`): lá continua o Storage. Pode ser feito igual se o João quiser.
+
+## Testes
+`node --test public/src/utils/logoVetor.test.mjs public/src/utils/locaisMedico.test.mjs`; navegador: `tests/browser/prescricaoMedico.e2e.mjs` (passo "logo em código").
