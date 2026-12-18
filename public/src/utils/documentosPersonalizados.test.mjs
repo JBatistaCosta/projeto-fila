@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { TIPOS_DOCUMENTO, acharTipo, valoresPadrao, normalizarValores, validarValores, temposDe, montarGrade, htmlDocumento, textoDocumento, registroDocumento, campoVisivel } from './documentosPersonalizados.js';
 
 test('os dois documentos da 1ª entrega existem e têm campos com padrão', () => {
-    assert.deepEqual(TIPOS_DOCUMENTO.map((t) => t.id), ['curva-glicemica', 'curva-pressorica']);
+    assert.deepEqual(TIPOS_DOCUMENTO.map((t) => t.id), ['curva-glicemica', 'curva-pressorica', 'acompanhamento-glicemia-pa']);
     for (const t of TIPOS_DOCUMENTO) {
         assert.ok(t.titulo && t.rotulo && t.descricao);
         assert.deepEqual(validarValores(t.id, valoresPadrao(t.id)), [], t.id);
@@ -77,4 +77,15 @@ test('glicemia: 1 h ou 2 h após a refeição e horários extras escolhidos pelo
 test('pressão: padrão de 3 medidas por período, uma folha por documento', () => {
     assert.equal(valoresPadrao('curva-pressorica').medidas, 3);
     assert.equal(montarGrade('curva-pressorica', { periodos: ['manha'], medidas: 3 }).colunas.length, 4);
+});
+
+test('glicemia e pressão juntas: cada horário tem Glicemia + PA (+FC); horário só de glicemia não tem PA', () => {
+    const v = { dias: 5, momentos: ['jejum', 'pos-almoco', 'deitar'], apos: '1', outros: '15h', so_glicemia: ['deitar'], fc: true };
+    const g = montarGrade('acompanhamento-glicemia-pa', v);
+    assert.equal(g.linhas, 5);
+    assert.deepEqual(g.colunas.map((c) => `${c.grupo}|${c.rotulo}`), ['Jejum|Glicemia', 'Jejum|PA', 'Jejum|FC', '1 h após o almoço|Glicemia', '1 h após o almoço|PA', '1 h após o almoço|FC', 'Ao deitar|Glicemia', '15h|Glicemia', '15h|PA', '15h|FC']);
+    assert.deepEqual(validarValores('acompanhamento-glicemia-pa', { momentos: [], outros: '' }).length, 1);
+    const h = htmlDocumento('acompanhamento-glicemia-pa', v, { nome: 'ANA' });
+    assert.match(h, /colspan="3"/); assert.equal((h.match(/<tr style="height/g) || []).length, 5);
+    assert.doesNotMatch(h, /140|meta|normal/i);
 });

@@ -11,6 +11,8 @@ Primeira entrega (dezembro/2026). No módulo Prescrição (médico sem unidade) 
 - Botões **Imprimir** e **Copiar texto**; nome do paciente é obrigatório. Cada impressão grava uma linha em `user_profiles/{uid}/documentos_emitidos` (valores do formulário + texto); a lista "Últimos documentos" é paginada (10 por página) e tem **Copiar texto** e **Reimprimir** (reabre o formulário com os mesmos valores).
 - Excluir um paciente apaga também os documentos dele. A tela some o formulário e a lista quando fecha por inatividade (10 minutos).
 
+- **Glicemia e pressão juntas** (`acompanhamento-glicemia-pa`): uma folha só, dias × horários; cada horário tem colunas Glicemia + PA (+ FC, se marcado). O médico escolhe os horários (os mesmos da curva glicêmica, 1 h ou 2 h após a refeição, mais horários digitados) e pode marcar horários em que mede **só a glicemia** (sem PA).
+
 ## Construtor de modelos próprios ("Meus modelos")
 - Na aba Documentos, **+ Novo modelo**: o médico dá um nome, o título impresso, cria os **campos** (texto curto, texto longo, data, número, sim/não, lista de opções) e escreve o **texto** com `{{nome_do_campo}}` (valor do campo) e `@{Nome do paciente}`, `@{Idade}`, `@{CPF}`, `@{CNS}`, `@{Data de hoje}` (dados do paciente). Botões "↧ Inserir no texto" e "Inserir dado do paciente" colocam o código no cursor; **Ver prévia do texto** mostra o resultado.
 - O nome interno do campo nasce do nome (`Motivo da consulta` → `{{motivo_da_consulta}}`) e fica fixo depois de inserido no texto. Salvar valida: nome, título, texto, campos com nome, listas com 2+ opções, `{{campo}}` inexistente e `@{variável}` desconhecida.
