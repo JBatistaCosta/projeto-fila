@@ -10,6 +10,8 @@ Depois "Usar este logo" e "Salvar local". O botão "Escolher (Storage)" (upload)
 
 **Storage ou código (por canto):** os dois logos podem existir juntos. Quando há os dois, aparecem os botões **Usar na receita: Logo em código / Imagem do Storage**; com só um, ele vale. Campos do local: `logoX` (https do Storage) + `logoXPath`, `logoXCodigo` (data:) e `logoXUsar` ('storage' | 'codigo'; sem escolha gravada, o em código vence). `logoEfetivo(local, 'Esquerda'|'Direita')` devolve o que sai no cabeçalho (`localParaConfig` já usa).
 
+**Link (https):** ao lado de "Escolher (Storage)" há o campo **"ou cole o link da imagem"** + botão **🔗 Usar link**. Aceita só `https://` sem espaços (até 500 caracteres). O link é gravado no mesmo campo `logoX` da imagem do Storage (sem `logoXPath`, então nunca tenta apagar nada no Storage) e entra na opção "Imagem (Storage ou link)" de "Usar na receita". Limite: o link precisa abrir a imagem sem login e continuar no ar; se cair, o cabeçalho fica sem o logo (o sistema não confere o link). Só no módulo do médico (locais).
+
 ## Como funciona
 - `public/src/utils/logoVetor.js` (puro, com teste): `vetorizar` (binariza, traça bordas entre pixels, simplifica com Douglas-Peucker; se passar de 40 KB simplifica mais até caber), `montarLogoTexto`, `sanitizarSvg`, `svgParaDataUri`/`dataUriParaSvg`, `logoValido`.
 - `public/src/utils/logoNavegador.js` (canvas): lê os pixels e gera a imagem pequena. `public/src/ui/LogoDialog.js`: a janela. Ligação em `prescricaoApp.js` (`data-logo-codigo`, estado `imgForm[lado].codigo`).
