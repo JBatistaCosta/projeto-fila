@@ -4,7 +4,7 @@
 
 ## Como usar (módulo do médico)
 Aba **Locais → Editar → Imagens do cabeçalho**: ao lado de "Escolher" há o botão **🎨 Logo em código**. A janela tem duas abas:
-- **📷 Converter imagem**: escolhe PNG/JPEG/WEBP. Modo *Vetor (SVG)*: traça os contornos no navegador e gera um SVG de **uma cor** (cor da imagem, preto ou outra), com sensibilidade do preto (automática por Otsu ou manual), remoção de pontinhos, inverter (logo clara em fundo escuro) e cantos suaves. Modo *Imagem pequena*: para logo colorido ou foto; reduz e guarda PNG/JPEG em base64 (até ~120 KB).
+- **📷 Converter imagem**: escolhe PNG/JPEG/WEBP. Modo *Vetor colorido* (padrão): reduz a imagem a 2–8 cores (k-means), traça cada cor e gera um SVG colorido; opções: número de cores, **escala de cinza**, tirar o fundo branco (fica transparente), remover pontinhos e cantos suaves. Modo *Vetor de uma cor*: traça os contornos e gera um SVG de **uma cor** (cor da imagem, preto ou outra), com sensibilidade do preto (automática por Otsu ou manual), remoção de pontinhos, inverter (logo clara em fundo escuro) e cantos suaves. Modo *Imagem pequena*: para logo colorido ou foto; reduz e guarda PNG/JPEG em base64 (até ~120 KB).
 - **✏️ Criar com texto**: nome + linha menor + forma (só texto, cruz, círculo ou quadrado com iniciais) + letra + cor. A largura do texto é fixa (`textLength`), então sai igual em qualquer computador.
 Depois "Usar este logo" e "Salvar local". O botão "Escolher (Storage)" (upload) continua existindo; se falhar, o aviso manda usar o botão novo.
 
@@ -18,7 +18,7 @@ Depois "Usar este logo" e "Salvar local". O botão "Escolher (Storage)" (upload)
 - Tamanho: cada logo ≤ ~100 KB; o documento do Firestore aceita 1 MiB. Sem mudança em regras nem em Storage (publicar só o **hosting**).
 
 ## Limites (a conferir pelo João)
-- Vetor é de uma cor; logo com degradê ou muitas cores deve usar o modo "Imagem pequena" ou o logo por texto.
+- `vetorizarCores` (mesmo arquivo): paleta k-means, um caminho por cor (as maiores primeiro) com traço fino da mesma cor para cobrir emendas; fundo branco/transparente não é pintado. Logo com degradê ou fotos: usar "Imagem pequena" ou aumentar o número de cores.
 - Fonte do logo por texto depende das fontes do computador (Arial/Georgia/Courier ou similares).
 - **Unidades:** o botão 🎨 também está nos logos das configurações da unidade (`main.js`/`ui/templates/settings.js` e `institution_dashboard.html/js`, atributo `data-logo-codigo`). Lá o logo em código **substitui** o `logo1_url`/`logo2_url` ao clicar em "Salvar Configurações" (não há escolha Storage/código por canto; para voltar ao Storage, escolha o arquivo de novo). Os campos continuam sendo lidos como `<img src>`. Super Admin (`admin.js`, `InstitutionsManager.js`) ainda só usa Storage. Sem teste de navegador nessas telas (só `node --check`); João deve testar.
 

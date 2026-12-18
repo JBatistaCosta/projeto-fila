@@ -1,6 +1,6 @@
 // Janela "Logo em código": converte uma imagem em SVG (vetor, uma cor) ou cria um logo com texto e formas.
 // Devolve o endereço `data:` que vai no mesmo campo do logo do local (não usa o Firebase Storage). Ver docs/logo-em-codigo.md.
-import { vetorizar, montarLogoTexto, svgParaDataUri, FONTES_LOGO, FORMAS_LOGO } from '../utils/logoVetor.js';
+import { vetorizar, vetorizarCores, montarLogoTexto, svgParaDataUri, FONTES_LOGO, FORMAS_LOGO } from '../utils/logoVetor.js';
 import { lerPixels, imagemPequenaDataUri } from '../utils/logoNavegador.js';
 import { validarImagem } from '../utils/imagemLogo.js';
 
@@ -44,8 +44,15 @@ export function abrirLogoDialog({ arquivo = null } = {}) {
               <div class="lg-grade"><div>
                 <label>Imagem do logo (PNG, JPEG ou WEBP)<input type="file" id="lg-arq" accept="image/png,image/jpeg,image/webp"></label>
                 <label>Modo
-                  <select id="lg-modo"><option value="vetor">Vetor (SVG): melhor para logos de uma cor, texto e traços</option><option value="img">Imagem pequena: para logo colorido ou foto</option></select></label>
-                <div id="lg-opc-vetor">
+                  <select id="lg-modo"><option value="cores">Vetor colorido (SVG): várias cores ou tons de cinza</option><option value="vetor">Vetor de uma cor (SVG): texto e traços</option><option value="img">Imagem pequena: para foto ou muito detalhe</option></select></label>
+                <div id="lg-opc-cores">
+                  <label>Número de cores <input type="range" id="lg-ncores" min="2" max="8" value="6"><span class="lg-ajuda" id="lg-ncores-txt">6</span></label>
+                  <label><input type="checkbox" id="lg-cinza"> Escala de cinza (tons de cinza em vez de cores)</label>
+                  <label><input type="checkbox" id="lg-semfundo" checked> Tirar o fundo branco</label>
+                  <label>Remover pontinhos menores que <input type="range" id="lg-min2" min="0" max="60" value="8"></label>
+                  <label><input type="checkbox" id="lg-suave2"> Cantos arredondados (mais suave)</label>
+                </div>
+                <div id="lg-opc-vetor" hidden>
                   <label>Cor <select id="lg-cor"><option value="original">Cor da imagem</option><option value="#000000">Preto (melhor para impressão)</option><option value="#1e3a8a">Azul escuro</option><option value="#14532d">Verde escuro</option></select></label>
                   <label>Sensibilidade do preto <input type="range" id="lg-lim" min="40" max="220" value="128"><span class="lg-ajuda" id="lg-lim-txt">automática</span></label>
                   <label><input type="checkbox" id="lg-auto" checked> Escolher a sensibilidade sozinho</label>
@@ -86,13 +93,22 @@ export function abrirLogoDialog({ arquivo = null } = {}) {
             $('lg-erro').textContent = '';
             if (!arq) return;
             try {
-                if ($('lg-modo').value === 'img') {
-                    $('lg-opc-vetor').hidden = true;
+                const modo = $('lg-modo').value;
+                $('lg-opc-cores').hidden = modo !== 'cores';
+                $('lg-opc-vetor').hidden = modo !== 'vetor';
+                if (modo === 'img') {
                     const uri = await imagemPequenaDataUri(arq);
                     return mostrar('conv', uri, `Imagem pequena guardada no banco: ${kb(uri.length)}. Cores mantidas.`);
                 }
-                $('lg-opc-vetor').hidden = false;
                 if (!pixels) pixels = await lerPixels(arq);
+                if (modo === 'cores') {
+                    $('lg-ncores-txt').textContent = $('lg-ncores').value;
+                    const r = vetorizarCores(pixels.rgba, pixels.w, pixels.h, { cores: Number($('lg-ncores').value), cinza: $('lg-cinza').checked, removerFundo: $('lg-semfundo').checked, suave: $('lg-suave2').checked, minArea: Number($('lg-min2').value) });
+                    if (r.vazio) return mostrar('conv', '', 'Não achei desenho nesta imagem. Desmarque "Tirar o fundo branco" ou tente outra imagem.');
+                    const uri = svgParaDataUri(r.svg);
+                    if (!uri) return mostrar('conv', '', 'Não foi possível gerar o logo.');
+                    return mostrar('conv', uri, `${r.cores} cores · ${r.aneis} contornos · ${kb(r.bytes)}${r.grande ? ' (grande: reduza as cores, ou use "Imagem pequena")' : ''}`);
+                }
                 const auto = $('lg-auto').checked;
                 $('lg-lim-txt').textContent = auto ? 'automática' : $('lg-lim').value;
                 $('lg-lim').disabled = auto;
@@ -127,7 +143,7 @@ export function abrirLogoDialog({ arquivo = null } = {}) {
             if (erro) { ev.target.value = ''; $('lg-erro').textContent = erro; return; }
             arq = f; pixels = null; agendar();
         });
-        ['lg-modo', 'lg-cor', 'lg-lim', 'lg-auto', 'lg-min', 'lg-inv', 'lg-suave'].forEach(id => $(id).addEventListener('input', agendar));
+        ['lg-modo', 'lg-cor', 'lg-lim', 'lg-auto', 'lg-min', 'lg-inv', 'lg-suave', 'lg-ncores', 'lg-cinza', 'lg-semfundo', 'lg-min2', 'lg-suave2'].forEach(id => $(id).addEventListener('input', agendar));
         ['lg-t1', 'lg-t2', 'lg-forma', 'lg-fonte', 'lg-cor2'].forEach(id => $(id).addEventListener('input', atualizarTexto));
         $('lg-cancelar').addEventListener('click', () => fechar(null));
         $('lg-usar').addEventListener('click', () => fechar(resultado || null));
