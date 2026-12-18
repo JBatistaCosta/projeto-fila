@@ -82,7 +82,7 @@ const lembrarLocal = () => {
 const gravarStorage = (k, v) => { try { localStorage.setItem(k, v); } catch { /* sem armazenamento: segue sem lembrar */ } };
 
 const LADOS = [['esquerda', 'logoEsquerda', 'Canto esquerdo'], ['direita', 'logoDireita', 'Canto direito']];
-const imgForm = () => ({ esquerda: { file: null, remover: false, codigo: '', removerCodigo: false }, direita: { file: null, remover: false, codigo: '', removerCodigo: false } });   // `codigo` = logo em código (data:), sem Storage; o do Storage (`file`/`remover`) e o em código são independentes
+const imgForm = () => ({ esquerda: { file: null, remover: false, codigo: '', removerCodigo: false, link: '' }, direita: { file: null, remover: false, codigo: '', removerCodigo: false, link: '' } });   // `codigo` = logo em código (data:), sem Storage; o do Storage (`file`/`remover`) e o em código são independentes
 const LIMITE_HISTORICO = 500;   // receitas carregadas por vez; a tela mostra 10 por página
 const app = {
     user: null, profissional: {}, locais: [], localId: '', editandoId: null,
@@ -159,7 +159,7 @@ function htmlLocais() {
             <div class="img-slot" data-lado="${lado}">
                 <b>${rotulo}</b>
                 <div class="grade" style="gap:8px;margin-top:4px">
-                    <div><span class="ajuda">Imagem do Storage</span><div class="img-prev" id="prev-${lado}">${e[campoUrl] ? `<img src="${esc(e[campoUrl])}" alt="${rotulo}">` : '<span>Sem imagem</span>'}</div></div>
+                    <div><span class="ajuda">Imagem (Storage ou link)</span><div class="img-prev" id="prev-${lado}">${e[campoUrl] ? `<img src="${esc(e[campoUrl])}" alt="${rotulo}">` : '<span>Sem imagem</span>'}</div></div>
                     <div><span class="ajuda">Logo em código</span><div class="img-prev" id="prevc-${lado}">${e[`${campoUrl}Codigo`] ? `<img src="${esc(e[`${campoUrl}Codigo`])}" alt="${rotulo} em código">` : '<span>Sem logo</span>'}</div></div>
                 </div>
                 <div class="linhas" style="margin-top:6px">
@@ -168,12 +168,17 @@ function htmlLocais() {
                 </div>
                 <div class="linhas" style="margin-top:6px">
                     <label class="btn" style="cursor:pointer">Escolher (Storage)<input type="file" id="img-${lado}" accept="image/png,image/jpeg,image/webp" class="oculto"></label>
-                    <button class="btn perigo" type="button" data-rem-img="${lado}">Remover a do Storage</button>
+                    <button class="btn perigo" type="button" data-rem-img="${lado}">Remover a imagem</button>
                 </div>
+                <div class="linhas" style="margin-top:6px;align-items:center">
+                    <input type="text" id="link-${lado}" inputmode="url" maxlength="500" placeholder="ou cole o link da imagem: https://…" aria-label="Link da imagem, ${rotulo}" style="flex:1;min-width:180px">
+                    <button class="btn" type="button" data-usar-link="${lado}">🔗 Usar link</button>
+                </div>
+                <p class="ajuda" style="margin:2px 0 0">O link precisa abrir a imagem sem login (https) e continuar no ar: se sair do ar, o cabeçalho fica sem o logo.</p>
                 <div class="linhas" style="margin-top:8px" id="uso-${lado}">
                     <span class="ajuda">Usar na receita:</span>
                     <label style="display:flex;gap:4px;align-items:center"><input type="radio" name="usar-${lado}" value="codigo" ${e[`${campoUrl}Usar`] === 'codigo' ? 'checked' : ''}> Logo em código</label>
-                    <label style="display:flex;gap:4px;align-items:center"><input type="radio" name="usar-${lado}" value="storage" ${e[`${campoUrl}Usar`] !== 'codigo' ? 'checked' : ''}> Imagem do Storage</label>
+                    <label style="display:flex;gap:4px;align-items:center"><input type="radio" name="usar-${lado}" value="storage" ${e[`${campoUrl}Usar`] !== 'codigo' ? 'checked' : ''}> Imagem (Storage ou link)</label>
                 </div>
             </div>`).join('')}
         </div>
@@ -1841,7 +1846,7 @@ function ligar() {
             if (!arquivo) return;
             const erro = validarImagem(arquivo);
             if (erro) { ev.target.value = ''; return Toast.error(erro); }
-            Object.assign(app.imgForm[lado], { file: arquivo, remover: false });
+            Object.assign(app.imgForm[lado], { file: arquivo, remover: false, link: '' });
             mostrarPrevia(lado, URL.createObjectURL(arquivo)); atualizarUso(lado);
         });
     });
@@ -1852,6 +1857,14 @@ function ligar() {
         Object.assign(app.imgForm[lado], { codigo, removerCodigo: false });
         mostrarPrevia(lado, codigo, 'c'); atualizarUso(lado, 'codigo');
     }));
+    document.querySelectorAll('[data-usar-link]').forEach(b => b.addEventListener('click', () => {
+        const lado = b.dataset.usarLink;
+        const url = String(el(`link-${lado}`)?.value ?? '').trim();
+        if (!/^https:\/\/[^\s"'<>]+$/.test(url) || url.length > 500) return Toast.error('Cole um link completo que comece com https:// (sem espaços).');
+        Object.assign(app.imgForm[lado], { link: url, file: null, remover: false });
+        const entrada = el(`img-${lado}`); if (entrada) entrada.value = '';
+        mostrarPrevia(lado, url); atualizarUso(lado, 'storage');
+    }));
     document.querySelectorAll('[data-rem-cod]').forEach(b => b.addEventListener('click', () => {
         const lado = b.dataset.remCod;
         Object.assign(app.imgForm[lado], { codigo: '', removerCodigo: true });
@@ -1860,7 +1873,8 @@ function ligar() {
     LADOS.forEach(([lado]) => atualizarUso(lado));
     document.querySelectorAll('[data-rem-img]').forEach(b => b.addEventListener('click', () => {
         const lado = b.dataset.remImg;
-        Object.assign(app.imgForm[lado], { file: null, remover: true });
+        Object.assign(app.imgForm[lado], { file: null, remover: true, link: '' });
+        if (el(`link-${lado}`)) el(`link-${lado}`).value = '';
         const entrada = el(`img-${lado}`); if (entrada) entrada.value = '';
         mostrarPrevia(lado, ''); atualizarUso(lado);
     }));
@@ -1896,7 +1910,7 @@ function fontesDoCanto(lado) {
     const [, campoUrl] = LADOS.find(([l]) => l === lado);
     const atual = app.editandoId === 'novo' ? {} : (app.locais.find(l => l.id === app.editandoId) || {});
     const f = app.imgForm[lado];
-    return { storage: !!(f.file || (atual[campoUrl] && !f.remover)), codigo: !!(f.codigo || (atual[`${campoUrl}Codigo`] && !f.removerCodigo)) };
+    return { storage: !!(f.file || f.link || (atual[campoUrl] && !f.remover)), codigo: !!(f.codigo || (atual[`${campoUrl}Codigo`] && !f.removerCodigo)) };
 }
 
 /** Liga os botões "Usar na receita": só há escolha quando existem os dois; com um só, ele vale. `forcar` marca uma opção (ao criar um logo em código). */
@@ -1930,15 +1944,21 @@ async function salvarLocalDoForm() {
     const imagens = {};
     for (const [, campoUrl] of LADOS) for (const sufixo of ['', 'Path', 'Codigo', 'Usar']) imagens[campoUrl + sufixo] = atual[campoUrl + sufixo] || '';
     const botao = el('btn-salvar-local'); botao.disabled = true; botao.textContent = 'Salvando...';
+    const antigosParaApagar = [];
     for (const [lado, campoUrl] of LADOS) {   // logo em código: vai direto no documento do local, junto dos outros campos (sem Storage)
         const f = app.imgForm[lado];
         if (f.codigo) imagens[`${campoUrl}Codigo`] = f.codigo;
         else if (f.removerCodigo) imagens[`${campoUrl}Codigo`] = '';
         const marcado = document.querySelector(`input[name="usar-${lado}"]:checked`)?.value;
         if (marcado) imagens[`${campoUrl}Usar`] = marcado;
+        if (f.link) {   // link https escolhido: vale no lugar da imagem do Storage (que, se havia, é apagada depois de salvar)
+            if (imagens[`${campoUrl}Path`]) antigosParaApagar.push(imagens[`${campoUrl}Path`]);
+            imagens[campoUrl] = f.link; imagens[`${campoUrl}Path`] = '';
+        }
     }
     try {
         const id = await salvarLocal(uid, { ...dados, ...imagens }, novo ? null : app.editandoId);
+        await Promise.all(antigosParaApagar.map(apagarImagem));   // não trava se o Storage estiver fora do ar
         let mudou = false;
         const falhas = [];
         for (const [lado, campoUrl] of LADOS) {

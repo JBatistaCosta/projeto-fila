@@ -295,6 +295,27 @@ assert.match(await pg.evaluate(() => window.state.config.logo1_url), /^data:imag
 await pg.click('#btn-close-modal');
 step('escolha entre a imagem do Storage e o logo em código por canto');
 
+// Link https como imagem do cabeçalho
+await aba('Locais');
+await pg.locator('.local', { hasText: 'Consultório Centro' }).locator('[data-editar]').click();
+await pg.fill('#link-direita', 'http://x.test/logo.png');
+await pg.click('[data-usar-link="direita"]');
+assert.equal(await pg.locator('#prev-direita img').count(), 0, 'link sem https é recusado');
+await pg.fill('#link-direita', 'https://exemplo.test/logo-clinica.png');
+await pg.click('[data-usar-link="direita"]');
+assert.equal(await pg.locator('#prev-direita img').count(), 1);
+assert.equal(await pg.locator('input[name="usar-direita"][value="storage"]').isChecked(), true);
+await pg.click('#btn-salvar-local');
+await pg.locator('.miniaturas img').first().waitFor();
+loc = await localAtual();
+assert.equal(loc.logoDireita, 'https://exemplo.test/logo-clinica.png'); assert.equal(loc.logoDireitaPath, '');
+assert.equal(loc.logoDireitaUsar, 'storage'); assert.match(loc.logoDireitaCodigo, /^data:/);
+await aba('Receita'); await pg.click('#btn-nova-receita');
+await pg.locator('#presc-name').waitFor();
+assert.equal(await pg.evaluate(() => window.state.config.logo1_url), 'https://exemplo.test/logo-clinica.png');
+await pg.click('#btn-close-modal');
+step('link https como imagem do cabeçalho: recusa http, salva sem caminho do Storage e sai na receita');
+
 await aba('Pacientes'); await pg.click('#btn-novo-pac');
 await pg.fill('#pc-name', 'José da Conceição'); await pg.fill('#pc-cpf', '123.456.789-00');
 await pg.click('#btn-salvar-pac');
