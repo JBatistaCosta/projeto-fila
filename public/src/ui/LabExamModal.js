@@ -683,6 +683,8 @@ export class LabExamModal {
                 : `<span class="text-gray-400 text-[10px]">${e.category}</span>`;
             const tussLabel = (e.tuss ? `<span class="text-[9px] font-mono text-teal-500 bg-teal-50 border border-teal-200 px-1 rounded ml-1">${esc(e.tuss)}</span>` : '')
                 + (e.sus ? `<span class="text-[9px] font-mono text-blue-600 bg-blue-50 border border-blue-200 px-1 rounded ml-1" title="${esc(e.susNome || '')}">SUS ${esc(e.sus)}</span>` : '');
+            const ult = this.ultimoResultado ? this.ultimoResultado(e) : '';
+            const ultLabel = ult ? `<span class="text-[10px] text-indigo-600 ml-1" title="Resultado já lançado na aba Resultados (só informa)">↺ ${esc(ult)}</span>` : '';
             const obsDisplay = e.observation ? `<div class="text-[10px] text-gray-500 italic mt-0.5 truncate max-w-[320px]">📝 ${e.observation}</div>` : '';
 
             return `
@@ -693,7 +695,7 @@ export class LabExamModal {
                     <button type="button" onclick="window._labMoveItem(${i}, 1)" class="text-[10px] text-gray-400 hover:text-teal-600 leading-none"${i === this.selectedExams.length - 1 ? ' disabled' : ''}>▼</button>
                 </div>
                 <div class="flex-1 min-w-0">
-                    <div class="flex items-baseline gap-1 min-w-0"><span class="text-gray-800 font-medium truncate" title="${esc(e.name)}">${esc(e.name)}</span><span class="flex-none whitespace-nowrap">${tussLabel}</span><span class="flex-none ml-auto pl-1">${catLabel}</span></div>
+                    <div class="flex items-baseline gap-1 min-w-0"><span class="text-gray-800 font-medium truncate" title="${esc(e.name)}">${esc(e.name)}</span><span class="flex-none whitespace-nowrap">${tussLabel}</span>${ultLabel}<span class="flex-none ml-auto pl-1">${catLabel}</span></div>
                     ${obsDisplay}
                 </div>
                 <div class="flex items-center gap-0.5 opacity-0 group-hover:opacity-100 transition">

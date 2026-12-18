@@ -242,6 +242,59 @@ assert.ok(html.includes(loc.logoEsquerda));
 await pg.click('#btn-close-modal');
 step('a imagem do canto esquerdo vai para o cabeçalho da receita impressa');
 
+// Logo em código (sem Storage): criar por texto, converter imagem em vetor, salvar no documento do local e sair na receita
+await aba('Locais');
+await pg.locator('.local', { hasText: 'Consultório Centro' }).locator('[data-editar]').click();
+await pg.click('[data-logo-codigo="direita"]');
+await pg.locator('#lg-caixa').waitFor();
+await pg.click('.lg-aba[data-aba="txt"]');
+await pg.fill('#lg-t1', 'Clínica Vida'); await pg.fill('#lg-t2', 'Cardiologia'); await pg.selectOption('#lg-forma', 'cruz');
+await pg.locator('#lg-prev-txt img').waitFor();
+await pg.click('#lg-usar');
+assert.equal(await pg.locator('#lg-caixa').count(), 0);
+assert.equal(await pg.locator('#prevc-direita img').count(), 1);
+await pg.click('[data-logo-codigo="esquerda"]');
+await pg.setInputFiles('#lg-arq', { name: 'logo.png', mimeType: 'image/png', buffer: await pg.evaluate(async () => {
+  const c = document.createElement('canvas'); c.width = 300; c.height = 200; const x = c.getContext('2d');
+  x.fillStyle = '#fff'; x.fillRect(0, 0, 300, 200); x.fillStyle = '#000'; x.beginPath(); x.arc(100, 100, 70, 0, 7); x.fill();
+  x.fillStyle = '#fff'; x.beginPath(); x.arc(100, 100, 35, 0, 7); x.fill(); x.fillStyle = '#000'; x.fillRect(200, 60, 60, 80);
+  const b = await new Promise(r => c.toBlob(r, 'image/png')); return Array.from(new Uint8Array(await b.arrayBuffer()));
+}).then(a => Buffer.from(a)) });
+await pg.locator('#lg-prev-conv img').waitFor();
+assert.match(await pg.locator('#lg-info-conv').innerText(), /contornos/);
+await pg.click('#lg-usar');
+await pg.click('#btn-salvar-local');
+await pg.locator('.miniaturas img').nth(1).waitFor();
+loc = await localAtual();
+assert.match(loc.logoEsquerdaCodigo, /^data:image\/svg\+xml;utf8,/);
+assert.match(loc.logoDireitaCodigo, /^data:image\/svg\+xml;utf8,/);
+assert.equal(loc.logoDireitaUsar, 'codigo');
+assert.equal((await arquivosArmazenados()).length, 1, 'o logo em código não mexe na imagem do Storage que já existia');
+await aba('Receita'); await pg.click('#btn-nova-receita');
+await pg.locator('#presc-name').waitFor();
+const htmlLogo = await pg.evaluate(async () => { const { PrescriptionView } = await import('/src/ui/PrescriptionView.js'); return PrescriptionView.getPrintDocumentsHTML({ name: 'X', items: [] }, window.state.config, { uid: 'u1' }, [{ items: [], printType: 'comum' }]); });
+assert.ok(htmlLogo.includes('data:image/svg+xml;utf8,'), 'o cabeçalho impresso usa o logo em código');
+const carregou = await pg.evaluate(async (h) => { const d = document.createElement('div'); d.innerHTML = h; const im = [...d.querySelectorAll('img.header-logo')].filter(i => i.src.startsWith('data:image/svg')); await Promise.all(im.map(i => i.decode())); return im.length; }, htmlLogo);
+assert.ok(carregou >= 1, 'o navegador desenha o SVG do cabeçalho');
+step('logo em código: criar por texto, converter imagem em vetor, salvar sem Storage e sair no cabeçalho impresso');
+await pg.click('#btn-close-modal');
+await aba('Locais');
+await pg.locator('.local', { hasText: 'Consultório Centro' }).locator('[data-editar]').click();
+assert.equal(await pg.locator('input[name="usar-esquerda"]:not([disabled])').count(), 2, 'com os dois logos, a escolha fica liberada');
+assert.equal(await pg.locator('input[name="usar-direita"]:not([disabled])').count(), 0, 'só o logo em código: sem escolha');
+await pg.check('input[name="usar-esquerda"][value="storage"]');
+await pg.click('#btn-salvar-local');
+await pg.locator('.miniaturas img').first().waitFor();
+loc = await localAtual();
+assert.equal(loc.logoEsquerdaUsar, 'storage');
+assert.match(loc.logoEsquerda, /^https:/); assert.match(loc.logoEsquerdaCodigo, /^data:/);
+await aba('Receita'); await pg.click('#btn-nova-receita');
+await pg.locator('#presc-name').waitFor();
+assert.match(await pg.evaluate(() => window.state.config.logo2_url), /^https:/, 'a receita usa a imagem do Storage quando foi a escolhida');
+assert.match(await pg.evaluate(() => window.state.config.logo1_url), /^data:image\/svg/);
+await pg.click('#btn-close-modal');
+step('escolha entre a imagem do Storage e o logo em código por canto');
+
 await aba('Pacientes'); await pg.click('#btn-novo-pac');
 await pg.fill('#pc-name', 'José da Conceição'); await pg.fill('#pc-cpf', '123.456.789-00');
 await pg.click('#btn-salvar-pac');
@@ -1849,6 +1902,53 @@ assert.ok(mVis && Number(mVis[2]) - Number(mVis[1]) === 1, 'uma oculta vinda do 
   assert.equal(await pg.evaluate(() => [...globalThis.__fs.keys()].length), antes, 'nada foi gravado no banco');
 }
 step('calculadoras: busca, resultado ao vivo, preenchimento pelo cadastro, copiar texto sem nome, nada gravado');
+
+// --- Navegação por endereço: aba/paciente no #, Voltar/Avançar, link aberto, LGPD e dado não salvo ---
+{
+  const hash = () => pg.evaluate(() => location.hash);
+  const abaAtiva = () => pg.evaluate(() => window.__prescricao.aba);
+  const irPeloEndereco = (h) => pg.evaluate((x) => { history.pushState(null, '', x); dispatchEvent(new PopStateEvent('popstate')); }, h);
+  await aba('Receita'); await aba('Pacientes');
+  assert.equal(await hash(), '#pacientes', 'aba no endereço');
+  await aba('Atestado');
+  assert.equal(await hash(), '#atestado');
+  await pg.goBack(); await pg.waitForFunction(() => window.__prescricao.aba === 'pacientes');
+  assert.equal(await hash(), '#pacientes', 'Voltar volta à aba anterior');
+  await pg.goForward(); await pg.waitForFunction(() => window.__prescricao.aba === 'atestado');
+  // link com paciente: só o id interno
+  await irPeloEndereco('#resultados/pg1');
+  await pg.waitForFunction(() => window.__prescricao.aba === 'resultados' && window.__prescricao.res.pacienteId === 'pg1');
+  assert.equal(await hash(), '#resultados/pg1');
+  assert.doesNotMatch(await hash(), /Paginacao|Teste/i, 'o nome do paciente nunca vai para o endereço');
+  await irPeloEndereco('#pacientes/pg1');
+  await pg.waitForFunction(() => window.__prescricao.aba === 'pacientes' && window.__prescricao.pacienteSel === 'pg1');
+  assert.ok(await pg.locator('#btn-salvar-pac').count(), 'ficha aberta pelo endereço');
+  // id que não existe: fica na aba, sem paciente
+  await irPeloEndereco('#resultados/nao-existe');
+  await pg.waitForFunction(() => window.__prescricao.aba === 'resultados');
+  assert.equal(await pg.evaluate(() => window.__prescricao.res.pacienteId), '', 'sem acesso ao id: nenhum paciente');
+  // endereço com nome (inseguro) ou aba desconhecida: cai na aba válida, sem erro
+  await irPeloEndereco('#resultados/Maria%20Silva');
+  await pg.waitForFunction(() => window.__prescricao.aba === 'resultados');
+  await irPeloEndereco('#qualquer-coisa');
+  await pg.waitForFunction(() => window.__prescricao.aba === 'receita');
+  // dado não salvo: recusar a pergunta mantém a ficha e o endereço
+  await irPeloEndereco('#pacientes/pg1');
+  await pg.waitForFunction(() => window.__prescricao.pacienteSel === 'pg1');
+  await pg.fill('#pc-mae', 'Mae Alterada');
+  globalThis.__recusar = 1;
+  await aba('Atestado');
+  assert.equal(await abaAtiva(), 'pacientes', 'recusou: continua na ficha');
+  assert.equal(await pg.inputValue('#pc-mae'), 'Mae Alterada', 'o que foi digitado continua');
+  globalThis.__recusar = 1;
+  await pg.goBack().catch(() => {});
+  await pg.waitForTimeout(300);
+  assert.equal(await hash(), '#pacientes/pg1', 'o endereço volta a ser o da ficha que continua aberta');
+  assert.equal(await abaAtiva(), 'pacientes', 'Voltar com dado não salvo e resposta "ficar": nada muda');
+  await aba('Atestado');   // aceita: sai
+  assert.equal(await abaAtiva(), 'atestado');
+}
+step('navegação por endereço: aba e paciente no #, Voltar/Avançar, link, id inexistente, nome fora do endereço, dado não salvo');
 
 assert.deepEqual(errors, []);
 await browser.close(); srv.close();

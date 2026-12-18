@@ -4,10 +4,11 @@ import { onAuthStateChanged, signOut } from 'https://www.gstatic.com/firebasejs/
 import { Toast } from './ui/toast.js';
 import { perguntar, avisarErro } from './ui/dialogos.js';
 import { ligarCamposNumericos } from './ui/padroesCampos.js';
-import { carregarPerfilClinica, carregarClinica, criarClinica, gerenciarMembro, listarSalas, criarSala, atualizarSala, alternarSala, buscarPacientesClinica, duplicadosClinica, salvarPacienteClinica, arquivarPacienteClinica, lerPacienteClinica, registrarAbertura, listarAcessos, lerDadosClinicos, salvarDadosClinicos, listarAgendamentos, listarAgendamentosPeriodo, marcarAgendamento, mudarSituacaoAgendamento, salvarConfigClinica, listarBloqueios, criarBloqueio, alternarBloqueio, emitirRecibo, listarRecibos, cancelarRecibo, anotarNotaFiscal } from './services/clinicaService.js';
-import { htmlCaixa, htmlFormRecibo, htmlReciboImpressao, htmlCaixaImpressao } from './ui/CaixaClinicaView.js';
-import { validarRecibo, csvCaixa, notaFiscalValida, PAPEIS_FINANCEIRO, diaBR as diaBRCaixa } from './utils/clinicaFinanceiro.js';
+import { carregarPerfilClinica, carregarClinica, criarClinica, gerenciarMembro, listarSalas, criarSala, atualizarSala, alternarSala, buscarPacientesClinica, duplicadosClinica, salvarPacienteClinica, arquivarPacienteClinica, lerPacienteClinica, registrarAbertura, listarAcessos, lerDadosClinicos, salvarDadosClinicos, listarAgendamentos, listarAgendamentosPeriodo, marcarAgendamento, mudarSituacaoAgendamento, salvarConfigClinica, listarBloqueios, criarBloqueio, alternarBloqueio, emitirRecibo, listarRecibos, cancelarRecibo, anotarNotaFiscal, lancarDespesa, listarDespesas, cancelarDespesa } from './services/clinicaService.js';
+import { htmlCaixa, htmlFormDespesa, htmlFormRecibo, htmlReciboImpressao, htmlCaixaImpressao } from './ui/CaixaClinicaView.js';
+import { validarRecibo, validarDespesa, csvDespesas, csvCaixa, notaFiscalValida, PAPEIS_FINANCEIRO, diaBR as diaBRCaixa } from './utils/clinicaFinanceiro.js';
 import { htmlAbas, abasVisiveis, abaValida } from './ui/AbasClinicaView.js';
+import { criarRoteador, lerRota } from './utils/rotaUrl.js';
 import { htmlAtendimento } from './ui/AtendimentoClinicaView.js';
 import { htmlRelatorio } from './ui/RelatorioClinicaView.js';
 import { resumoPeriodo, inicioPeriodo } from './utils/relatorioClinica.js';
@@ -51,12 +52,16 @@ async function recarregar() {
     desenhar();
 }
 
-function irParaAba(id) {
+// Cada aba é uma entrada do histórico (#agenda, #pacientes…): Voltar, Avançar, F5 e link aberto levam à mesma aba (docs/navegacao-url.md).
+const rota = criarRoteador({ aoMudar: (partes) => irParaAba(partes[0] || 'agenda', { daUrl: true }) });
+
+function irParaAba(id, { daUrl = false } = {}) {
     if (id === app.aba) return;
     app.aba = id;
     if (id === 'atendimento' && app.dia !== hojeISO()) { app.dia = hojeISO(); atualizarAgenda(true); }   // a fila é sempre a de hoje
-    history.replaceState(null, '', '#' + id);   // recarregar a página volta para a mesma aba
+    if (!daUrl) rota.ir([id]);
     desenhar();
+    if (daUrl) rota.ir([app.aba], { substituir: true });   // aba não permitida cai na Agenda: corrige o endereço sem empilhar
     window.scrollTo({ top: 0 });
 }
 
@@ -72,6 +77,7 @@ function desenhar() {
     const souProfissional = perfisDisponiveis(papeisEu()).length > 0;
     const souFinanceiro = papeisEu().some((p) => PAPEIS_FINANCEIRO.includes(p));
     app.aba = abaValida(app.aba, { souAdmin, souProfissional, souFinanceiro });
+    rota.ir([app.aba], { substituir: true });   // endereço sempre igual à aba mostrada (aba inválida ou sem permissão vira Agenda)
     el('titulo-clinica').textContent = app.clinica.nome || 'Clínica';
     el('subtitulo-clinica').textContent = (app.clinica.eu?.papeis || []).map((p) => ROTULO_PAPEL[p] || p).join(' · ') || (app.perfil.superAdmin ? 'Super administrador' : '');
     const filaHoje = ordenarFila(visiveisPara(app.agendamentos, papeisEu(), app.user.uid)).length;
@@ -142,7 +148,7 @@ function htmlAgendaAtual() {
         bloqueios: bloqueiosDoDia(app.bloqueios, app.dia).map((b) => `${b.inicioMin === 0 && b.fimMin === 1440 ? 'dia inteiro' : hhmm(b.inicioMin) + '–' + hhmm(b.fimMin)} ${textoAlvo(b, { salas: Object.fromEntries(app.salas.map((x) => [x.id, x.nome])), nomes: nomesEquipe() })}${b.motivo ? ' (' + b.motivo + ')' : ''}`) });
 }
 // ── Caixa simples (admin e atendente): recibos e fechamento do dia ──
-const caixa = { dia: hojeISO(), modo: 'dia', recibos: null, carregando: false, erro: false, pag: 1 };
+const caixa = { dia: hojeISO(), modo: 'dia', recibos: null, despesas: null, pagDesp: 1, carregando: false, erro: false, pag: 1 };
 function periodoCaixa() {
     if (caixa.modo === 'dia') return { de: caixa.dia, ate: caixa.dia };
     const ate = hojeISO();
@@ -151,18 +157,21 @@ function periodoCaixa() {
 function htmlCaixaAtual() {
     const { de, ate } = periodoCaixa();
     if (!caixa.recibos && !caixa.erro) carregarCaixa();
-    return htmlCaixa({ recibos: caixa.recibos || [], modo: caixa.modo, dia: caixa.dia, de, ate, souAdmin: ehAdmin(app.clinica.eu), pagina: caixa.pag, carregando: !caixa.recibos && !caixa.erro, erro: caixa.erro });
+    return htmlCaixa({ recibos: caixa.recibos || [], modo: caixa.modo, dia: caixa.dia, de, ate, souAdmin: ehAdmin(app.clinica.eu), pagina: caixa.pag, despesas: caixa.despesas, paginaDesp: caixa.pagDesp, carregando: !caixa.recibos && !caixa.erro, erro: caixa.erro });
 }
 async function carregarCaixa() {
     if (caixa.carregando) return;
     caixa.carregando = true; caixa.erro = false;
     const { de, ate } = periodoCaixa();
-    try { caixa.recibos = await listarRecibos(app.clinica.id, de, ate); }
+    try {
+        caixa.despesas = ehAdmin(app.clinica.eu) ? await listarDespesas(app.clinica.id, de, ate) : null;
+        caixa.recibos = await listarRecibos(app.clinica.id, de, ate);
+    }
     catch (e) { console.warn('[Clínica] caixa:', e); caixa.erro = true; }
     caixa.carregando = false;
     if (app.aba === 'caixa') desenhar();
 }
-const recarregarCaixa = () => { caixa.recibos = null; caixa.erro = false; caixa.pag = 1; if (app.aba === 'caixa') desenhar(); };
+const recarregarCaixa = () => { caixa.recibos = null; caixa.despesas = null; caixa.pagDesp = 1; caixa.erro = false; caixa.pag = 1; if (app.aba === 'caixa') desenhar(); };
 function rotuloPeriodoCaixa() { const { de, ate } = periodoCaixa(); return de === ate ? diaBRCaixa(de) : `${diaBRCaixa(de)} a ${diaBRCaixa(ate)}`; }
 function ligarCaixa() {
     const raiz = el('conteudo'); if (!raiz || app.aba !== 'caixa') return;
@@ -177,14 +186,46 @@ function ligarCaixa() {
     el('cx-imprimir-caixa')?.addEventListener('click', () => imprimirHtml(htmlCaixaImpressao({ clinicaNome: app.clinica.nome, recibos: caixa.recibos || [], rotuloPeriodo: rotuloPeriodoCaixa(), emitidoPor: nomesEquipe()[app.user.uid] || '' })));
     raiz.querySelectorAll('[data-cx-imprimir]').forEach((b) => b.addEventListener('click', () => imprimirRecibo(b.dataset.cxImprimir)));
     el('cx-csv')?.addEventListener('click', baixarCsvCaixa);
+    el('dp-novo')?.addEventListener('click', abrirDespesa);
+    el('dp-csv')?.addEventListener('click', () => baixarCsv(csvDespesas(caixa.despesas || []), 'despesas'));
+    raiz.querySelectorAll('[data-dp-pag]').forEach((b) => b.addEventListener('click', () => { caixa.pagDesp = Number(b.dataset.dpPag); desenhar(); }));
+    raiz.querySelectorAll('[data-dp-cancelar]').forEach((b) => b.addEventListener('click', () => cancelarDespesaTela(b.dataset.dpCancelar)));
     raiz.querySelectorAll('[data-cx-nota]').forEach((b) => b.addEventListener('click', () => anotarNotaTela(b.dataset.cxNota)));
     raiz.querySelectorAll('[data-cx-cancelar]').forEach((b) => b.addEventListener('click', () => cancelarReciboTela(b.dataset.cxCancelar)));
 }
-function baixarCsvCaixa() {
+function baixarCsv(texto, prefixo) {
     const { de, ate } = periodoCaixa();
-    const blob = new Blob([csvCaixa(caixa.recibos || [])], { type: 'text/csv;charset=utf-8' });
-    const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = `caixa-${de}${de === ate ? '' : '_a_' + ate}.csv`;
+    const blob = new Blob([texto], { type: 'text/csv;charset=utf-8' });
+    const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = `${prefixo}-${de}${de === ate ? '' : '_a_' + ate}.csv`;
     document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+}
+const baixarCsvCaixa = () => baixarCsv(csvCaixa(caixa.recibos || []), 'caixa');
+async function abrirDespesa() {
+    const r = await window.Swal.fire({
+        title: 'Lançar despesa', html: htmlFormDespesa({ hoje: hojeISO() }), showCancelButton: true, confirmButtonText: 'Lançar', cancelButtonText: 'Voltar', focusConfirm: false, width: 520,
+        didOpen: (d) => { const dia = d.querySelector('#dp-dia'); if (dia) aprimorarCampoData(dia, {}); d.querySelector('#dp-valor')?.focus(); },
+        preConfirm: () => {
+            const c = window.Swal.getHtmlContainer(), v = (id) => c.querySelector('#' + id)?.value ?? '';
+            const entrada = { valor: v('dp-valor'), categoria: v('dp-cat'), descricao: v('dp-desc'), dia: v('dp-dia') };
+            const chk = validarDespesa(entrada);
+            if (!chk.ok) { window.Swal.showValidationMessage(Object.values(chk.erros)[0]); return false; }
+            return entrada;
+        },
+    });
+    if (!r.isConfirmed) return;
+    try { await lancarDespesa(app.clinica.id, app.user.uid, r.value); Toast.show('Despesa lançada.', 'success'); recarregarCaixa(); }
+    catch (e) { console.error(e); Toast.show('Não foi possível lançar agora.', 'error'); }
+}
+async function cancelarDespesaTela(id) {
+    const d = (caixa.despesas || []).find((x) => x.id === id); if (!d) return;
+    const res = await window.Swal.fire({
+        title: 'Cancelar esta despesa?', text: 'Ela continua na lista, marcada como cancelada, e sai do total. Isto não pode ser desfeito.',
+        input: 'text', inputLabel: 'Motivo (obrigatório)', inputAttributes: { maxlength: 200 }, showCancelButton: true, confirmButtonText: 'Cancelar despesa', cancelButtonText: 'Voltar', confirmButtonColor: '#b91c1c',
+        inputValidator: (v) => (String(v || '').trim().length >= 3 ? undefined : 'Escreva o motivo (mínimo 3 letras).'),
+    });
+    if (!res.isConfirmed) return;
+    try { await cancelarDespesa(app.clinica.id, app.user.uid, id, res.value); Toast.show('Despesa cancelada.', 'success'); recarregarCaixa(); }
+    catch (e) { console.error(e); Toast.show('Não foi possível cancelar agora.', 'error'); }
 }
 async function anotarNotaTela(id) {
     const r = (caixa.recibos || []).find((x) => x.id === id); if (!r) return;

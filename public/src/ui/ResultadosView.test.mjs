@@ -86,3 +86,45 @@ test('quadro de referências internas mostra fonte, situação e a chave de test
     assert.match(h, /Referências internas/); assert.match(h, /Rosenfeld/); assert.match(h, /a conferir/); assert.match(h, /res-ref-teste/);
     assert.match(h, /Abrir a fonte/); assert.match(h, /data-pag="ref:2"/);
 });
+
+test('cartão de pedidos: mostra pendente, resultado e botão de lançar', async () => {
+    const { htmlPedidosSolicitados } = await import('./ResultadosView.js');
+    const pedidos = [{ id: 'p1', tipo: 'lab', emitida_em_ms: Date.UTC(2026, 11, 10, 15), localNome: 'Consultório', pedido: { exams: [{ name: 'TSH', tuss: '40316521' }, { name: 'Exame que ninguém conhece' }] } }];
+    const h = htmlPedidosSolicitados(pedidos, [], 1);
+    assert.match(h, /Exames solicitados pelo sistema/);
+    assert.match(h, /data-res-lancar="p1"/);
+});
+
+test('conjunto (EAS): parâmetros da urina aparecem sob um cabeçalho do grupo, no formulário e na tabela', async () => {
+    const { htmlFormulario, htmlTabela } = await import('./ResultadosView.js');
+    const { formVazio, adicionarItem } = await import('../utils/resultadosForm.js');
+    const { montarTabela } = await import('../utils/resultadosLab.js');
+    const f = formVazio('2026-12-10');
+    adicionarItem(f, { exameId: 'urina-glicose' }); adicionarItem(f, { exameId: 'urina-ph' }); adicionarItem(f, { exameId: 'tsh' });
+    const h = htmlFormulario(f);
+    assert.equal((h.match(/class="conj-cab"/g) || []).length, 1);
+    assert.match(h, /Urina \(EAS\)/);
+    const t = montarTabela([{ id: 'a', data: '2026-12-10', itens: [{ exameId: 'urina-glicose', nome: 'Urina: glicose', valorTxt: 'Ausente', tipo: 'texto' }, { exameId: 'urina-ph', nome: 'Urina: pH', valorTxt: '6', tipo: 'num' }, { exameId: 'tsh', nome: 'TSH', valorTxt: '2', tipo: 'num' }] }]);
+    const ht = htmlTabela(t);
+    assert.equal((ht.match(/class="conj-cab"/g) || []).length, 1);
+    assert.doesNotMatch(ht, />Urina: glicose</);
+});
+
+test('importação de PDF: quadro de conferência do paciente (confere, diferente, não achei) e campo do laboratório', async () => {
+    const { htmlConferenciaPdf, htmlImportar } = await import('./ResultadosView.js');
+    assert.match(htmlConferenciaPdf({ conferencia: { nomePdf: 'Maria Silva', nomeTela: 'Maria Silva', ok: true } }), /confere/);
+    assert.match(htmlConferenciaPdf({ conferencia: { nomePdf: 'Ana Souza', nomeTela: 'Maria Silva', ok: false } }), /DIFERENTE/);
+    assert.match(htmlConferenciaPdf({ conferencia: { nomePdf: '', nomeTela: 'Maria Silva', ok: null } }), /Não achei o nome do paciente/);
+    const h = htmlImportar({ texto: 'x', coletas: [{ data: '2026-12-10', observacao: '', incluir: true, itens: [] }], avisos: [], ignorados: [], conferencia: { nomePdf: 'A', nomeTela: 'B', ok: false }, laboratorio: 'Lab X', labOrigem: 'site' }, []);
+    assert.match(h, /id="imp-lab"[^>]*value="Lab X"/);
+});
+
+test('importar imagem: botão, lista de páginas lidas com confiança e botão para tirar a página', async () => {
+    const { htmlImportar, htmlPaginasImagem } = await import('./ResultadosView.js');
+    assert.match(htmlImportar({ texto: '', coletas: null, avisos: [], ignorados: [] }, []), /id="btn-imp-img"[^>]*>📷 Importar imagem\(ns\)/);
+    const h = htmlPaginasImagem({ paginas: [{ nome: 'a.jpg', texto: 'x', conf: 91 }, { nome: 'b.jpg', texto: 'y', conf: 50 }] });
+    assert.match(h, /Páginas lidas \(2\)/);
+    assert.match(h, /data-imp-pag-rem="1"/);
+    assert.match(h, /#b91c1c[^>]*>50%/);   // confiança baixa em vermelho
+    assert.match(htmlImportar({ texto: '', coletas: null, avisos: [], ignorados: [], paginas: [{ nome: 'a', texto: '', conf: 90 }] }, []), /\+ Mais páginas \(imagem\)/);
+});

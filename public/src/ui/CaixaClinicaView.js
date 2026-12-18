@@ -2,7 +2,7 @@
 // Só valores e nomes: nenhum dado clínico entra no recibo (descrição é livre, mas o formulário avisa).
 import { escapeHtml as esc } from '../utils/escapeHtml.js';
 import { paginar } from '../utils/paginacao.js';
-import { FORMAS, ROTULO_FORMA, fmtReais, resumoCaixa, numeroRecibo, valorPorExtenso, fmtCpf, diaBR } from '../utils/clinicaFinanceiro.js';
+import { FORMAS, ROTULO_FORMA, CATEGORIAS_DESPESA, ROTULO_CATEGORIA, resumoDespesas, fmtReais, resumoCaixa, numeroRecibo, valorPorExtenso, fmtCpf, diaBR } from '../utils/clinicaFinanceiro.js';
 
 export const PERIODOS_CAIXA = [{ id: 'dia', rotulo: 'Dia' }, { id: '7', rotulo: '7 dias' }, { id: '30', rotulo: '30 dias' }];
 export const DESCRICOES_SUGERIDAS = ['Consulta médica', 'Consulta odontológica', 'Procedimento', 'Exame', 'Retorno', 'Curativo / aplicação'];
@@ -10,7 +10,7 @@ export const DESCRICOES_SUGERIDAS = ['Consulta médica', 'Consulta odontológica
 const kpi = (valor, rotulo, dica = '', tom = '') => `<div class="rl-kpi ${tom}"><b>${valor}</b><span>${esc(rotulo)}</span>${dica ? `<small>${esc(dica)}</small>` : ''}</div>`;
 
 /** Aba Caixa. `recibos` = lista do período (já carregada); `modo` = 'dia' | '7' | '30'. */
-export function htmlCaixa({ recibos = [], modo = 'dia', dia = '', de = '', ate = '', souAdmin = false, pagina = 1, carregando = false, erro = false } = {}) {
+export function htmlCaixa({ recibos = [], modo = 'dia', dia = '', de = '', ate = '', souAdmin = false, pagina = 1, carregando = false, erro = false, despesas = null, paginaDesp = 1 } = {}) {
     const chips = PERIODOS_CAIXA.map((p) => `<button type="button" class="at-chip" data-cx-modo="${p.id}" aria-pressed="${p.id === modo}">${esc(p.rotulo)}</button>`).join('');
     const nav = modo === 'dia'
         ? `<div class="linhas" style="align-items:center"><button type="button" class="btn" id="cx-ontem" aria-label="Dia anterior">‹</button><input id="cx-dia" type="date" value="${esc(dia)}" aria-label="Dia do caixa"><button type="button" class="btn" id="cx-amanha" aria-label="Próximo dia">›</button><button type="button" class="btn" id="cx-hoje">Hoje</button></div>`
@@ -27,6 +27,8 @@ export function htmlCaixa({ recibos = [], modo = 'dia', dia = '', de = '', ate =
     const profs = souAdmin && r.porProfissional.length
         ? `<h3 class="ag-sub">Por profissional</h3><div class="rl-rolagem"><table class="rl-tab" style="min-width:320px"><thead><tr><th>Profissional</th><th class="rl-num">Recibos</th><th class="rl-num">Total</th></tr></thead><tbody>${r.porProfissional.map((p) => `<tr><td>${esc(p.nome || '—')}</td><td class="rl-num">${p.qtd}</td><td class="rl-num">${esc(fmtReais(p.total))}</td></tr>`).join('')}</tbody></table></div>`
         : '';
+    const comDesp = souAdmin && Array.isArray(despesas), rd = comDesp ? resumoDespesas(despesas, r.total) : null;
+    const kpisDesp = comDesp ? `${kpi(esc(fmtReais(rd.total)), 'despesas', rd.qtd ? `${rd.qtd} lançamento${rd.qtd === 1 ? '' : 's'}` : '')}${kpi(esc(fmtReais(rd.resultado)), 'resultado', 'recebido − despesas', rd.resultado < 0 ? 'rl-alerta' : '')}` : '';
     const ordenados = [...recibos].sort((a, b) => (b.numero || 0) - (a.numero || 0));
     const pg = paginar(ordenados, pagina);
     const linhas = pg.itens.map((x) => {
@@ -43,12 +45,43 @@ export function htmlCaixa({ recibos = [], modo = 'dia', dia = '', de = '', ate =
             ${kpi(esc(fmtReais(r.total)), 'recebido', modo === 'dia' ? 'sem os cancelados' : 'no período, sem os cancelados')}
             ${kpi(r.qtd, r.qtd === 1 ? 'recibo' : 'recibos')}
             ${kpi(esc(fmtReais(r.ticketMedio)), 'valor médio')}
+            ${kpisDesp}
             ${kpi(r.cancelados.qtd, 'cancelados', r.cancelados.qtd ? fmtReais(r.cancelados.total) : '', r.cancelados.qtd ? 'rl-alerta' : '')}
         </div>
         ${formas}${profs}
         <h3 class="ag-sub">Recibos</h3>
         ${recibos.length ? `<div class="cx-lista">${linhas}</div>${paginas}<div class="linhas"><button type="button" class="btn" id="cx-imprimir-caixa">🖨 Imprimir o caixa</button><button type="button" class="btn" id="cx-csv">⬇ Baixar CSV (contador)</button></div>` : '<p class="ag-vazio">Nenhum recibo neste período. Use "+ Emitir recibo" quando o paciente pagar.</p>'}
+        ${comDesp ? htmlDespesas(despesas, rd, paginaDesp) : ''}
         <p class="ajuda" style="margin-top:12px">Recibo não é nota fiscal e o sistema não emite nota: emita no portal da prefeitura/Emissor Nacional (com o contador) e anote aqui o número. Um recibo emitido nunca é apagado nem alterado: se houve erro, o administrador cancela (fica registrado) e você emite outro.</p></div>`;
+}
+
+/** Seção de despesas (só administrador): categorias, lista paginada e botões. */
+function htmlDespesas(lista, rd, pagina) {
+    const max = Math.max(0, ...rd.porCategoria.map((c) => c.total));
+    const cats = rd.porCategoria.length
+        ? `<div class="cx-formas">${rd.porCategoria.map((c) => `<div class="cx-forma"><span>${esc(ROTULO_CATEGORIA[c.categoria] || c.categoria)} <small>${c.qtd}</small></span><b>${esc(fmtReais(c.total))}</b><span class="rl-barra"><i style="width:${max ? Math.round((c.total / max) * 100) : 0}%"></i></span></div>`).join('')}</div>` : '';
+    const ord = [...lista].sort((a, b) => String(b.dia).localeCompare(String(a.dia)));
+    const pg = paginar(ord, pagina);
+    const itens = pg.itens.map((d) => {
+        const canc = d.situacao === 'cancelada';
+        return `<div class="cx-item ${canc ? 'cx-cancelado' : ''}"><div class="cx-num">${esc(diaBR(d.dia))}</div>
+            <div class="cx-meio"><b>${esc(d.descricao)}</b><small>${esc(ROTULO_CATEGORIA[d.categoria] || d.categoria)}${canc ? ` · <b class="cx-tag">CANCELADA</b>${d.motivoCancelamento ? ' (' + esc(d.motivoCancelamento) + ')' : ''}` : ''}</small></div>
+            <div class="cx-valor">${esc(fmtReais(d.valorCentavos))}</div>
+            <div class="cx-acoes">${canc ? '' : `<button type="button" class="btn perigo" data-dp-cancelar="${esc(d.id)}">Cancelar</button>`}</div></div>`;
+    }).join('');
+    const paginas = pg.paginas > 1 ? `<div class="linhas"><button class="btn" data-dp-pag="${pg.pagina - 1}" ${pg.pagina <= 1 ? 'disabled' : ''}>‹ Anterior</button><span class="ajuda">${pg.de}–${pg.ate} de ${pg.total}</span><button class="btn" data-dp-pag="${pg.pagina + 1}" ${pg.pagina >= pg.paginas ? 'disabled' : ''}>Próxima ›</button></div>` : '';
+    return `<div class="linhas" style="justify-content:space-between;align-items:center;margin-top:16px"><h3 class="ag-sub" style="margin:0">Despesas <small>(só o administrador vê)</small></h3><button type="button" class="btn prim" id="dp-novo">+ Lançar despesa</button></div>
+        ${cats}${lista.length ? `<div class="cx-lista">${itens}</div>${paginas}<div class="linhas"><button type="button" class="btn" id="dp-csv">⬇ Baixar CSV das despesas</button></div>` : '<p class="ag-vazio">Nenhuma despesa neste período. Use "+ Lançar despesa" para aluguel, material, salários etc.</p>'}`;
+}
+
+/** Formulário da despesa (dentro do SweetAlert2). */
+export function htmlFormDespesa({ hoje = '' } = {}) {
+    return `<div class="eq-form"><section><h3>Despesa</h3>
+        <label class="eq-campo">Valor (R$)<input id="dp-valor" inputmode="decimal" placeholder="1.200,00" autocomplete="off"></label>
+        <label class="eq-campo">Categoria<select id="dp-cat">${CATEGORIAS_DESPESA.map((c) => `<option value="${c}">${esc(ROTULO_CATEGORIA[c])}</option>`).join('')}</select></label>
+        <label class="eq-campo">Descrição<input id="dp-desc" maxlength="120" placeholder="Aluguel de dezembro" autocomplete="off"></label>
+        <label class="eq-campo">Data<input id="dp-dia" type="date" value="${esc(hoje)}"></label>
+        </section></div>`;
 }
 
 /** Formulário do recibo (dentro do SweetAlert2). `inicial` = { pacienteId, pacienteNome, profissionalUid, agendamentoId, descricao }. */

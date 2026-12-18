@@ -407,3 +407,9 @@ Plano completo de pagamentos e fiscal: ver "Plano: integração financeira e pag
 - **A conferir com contador:** enquadramento (autônomo/MEI/ME/PJ), obrigatoriedade e prazo da NFS-e nacional (Resolução CGSN 191/2026), onde emitir.
 - Publicar: hosting + regras. Testes: `node --test public/src/utils/clinicaFinanceiro.test.mjs`; regras: teste "caixa" em `tests/firestore/clinica.rules.test.mjs` (emulador).
 
+### 31.2 Despesas e resultado do período (F1b, pedido do João em 13/12/2026)
+- Coleção `clinicas/{c}/despesas` (**só administrador** lê, lança e cancela; atendente não vê despesas nem resultado): `dia`, `valorCentavos`, `categoria` (aluguel, salários/repasses, materiais, impostos/taxas, serviços, equipamentos, marketing, outros), `descricao` (≤120), `situacao` (`lancada`/`cancelada`, cancelar exige motivo; nunca apaga). Regra `despesaValida`. Sem contador, sem Function.
+- Aba Caixa (admin): KPIs "despesas" e "resultado" (recebido − despesas, em alerta se negativo), despesas por categoria, lista paginada, "+ Lançar despesa", cancelar, "Baixar CSV das despesas". `resumoDespesas`, `csvDespesas`, `validarDespesa` em `utils/clinicaFinanceiro.js`.
+- "Resultado" é só diferença de caixa (recebido − despesas): **não é lucro contábil nem base de imposto** (a conferir com contador). Salário/repasse lançado como despesa contém dado pessoal de funcionário: só administrador.
+- Publicar: hosting + `firestore:rules`. Testes: `node --test public/src/utils/clinicaFinanceiro.test.mjs public/src/ui/CaixaClinicaView.test.mjs`; regras: teste "despesas" em `tests/firestore/clinica.rules.test.mjs` (emulador).
+

@@ -564,6 +564,16 @@ service cloud.firestore {
         d.situacao == 'emitido' && d.criadoPor == request.auth.uid;
     }
 
+    // Despesa (caixa, só administrador): valor em centavos, nunca apagada; cancelar = situacao 'cancelada' com motivo.
+    function despesaValida(d) {
+      return d.keys().hasOnly(['dia', 'valorCentavos', 'categoria', 'descricao', 'situacao', 'criadoPor', 'criadoEm']) &&
+        d.dia is string && d.dia.size() == 10 &&
+        d.valorCentavos is int && d.valorCentavos >= 1 && d.valorCentavos <= 100000000 &&
+        d.categoria in ['aluguel', 'salarios', 'materiais', 'impostos', 'servicos', 'equipamentos', 'marketing', 'outros'] &&
+        d.descricao is string && d.descricao.size() > 0 && d.descricao.size() <= 120 &&
+        d.situacao == 'lancada' && d.criadoPor == request.auth.uid;
+    }
+
     match /clinicas/{c} {
       allow read: if isSuperAdmin() || ehMembroClinica(c);
       allow create, delete: if false;
@@ -632,6 +642,18 @@ service cloud.firestore {
         allow update: if papelClinica(c, ['admin', 'atendente']) && resource.data.situacao == 'emitido' && !('notaFiscal' in resource.data) &&
           request.resource.data.diff(resource.data).affectedKeys().hasOnly(['notaFiscal']) &&
           request.resource.data.notaFiscal is string && request.resource.data.notaFiscal.size() >= 1 && request.resource.data.notaFiscal.size() <= 30;
+        allow delete: if false;
+      }
+
+      // Despesas: só o administrador lê e lança; só cancela (uma vez, com motivo); ninguém apaga.
+      match /despesas/{despId} {
+        allow read: if papelClinica(c, ['admin']);
+        allow create: if papelClinica(c, ['admin']) && despesaValida(request.resource.data);
+        allow update: if papelClinica(c, ['admin']) && resource.data.situacao == 'lancada' &&
+          request.resource.data.situacao == 'cancelada' &&
+          request.resource.data.diff(resource.data).affectedKeys().hasOnly(['situacao', 'motivoCancelamento', 'canceladoPor', 'canceladoEm']) &&
+          request.resource.data.motivoCancelamento is string && request.resource.data.motivoCancelamento.size() >= 3 && request.resource.data.motivoCancelamento.size() <= 200 &&
+          request.resource.data.canceladoPor == request.auth.uid;
         allow delete: if false;
       }
 

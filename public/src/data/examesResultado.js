@@ -56,6 +56,8 @@ export const EXAMES_RESULTADO = [
     E('ureia', 'Ureia', 'ur|ureia', 'mg/dL', 'num', 'Renal e eletrólitos'),
     E('creatinina', 'Creatinina', 'cr|creat|creatinina', 'mg/dL', 'num', 'Renal e eletrólitos'),
     E('tfg', 'Taxa de filtração glomerular estimada', 'tfg|ckd-epi|vfg', 'mL/min/1,73m²', 'num', 'Renal e eletrólitos'),
+    E('tfg-afro', 'TFG estimada (afro-americanos)', '', 'mL/min/1,73m²', 'num', 'Renal e eletrólitos'),
+    E('tfg-caucas', 'TFG estimada (caucasianos)', '', 'mL/min/1,73m²', 'num', 'Renal e eletrólitos'),
     E('acido-urico', 'Ácido úrico', 'au|acido urico', 'mg/dL', 'num', 'Renal e eletrólitos'),
     E('na', 'Sódio', 'na|na+|sodio', 'mEq/L', 'num', 'Renal e eletrólitos'),
     E('k', 'Potássio', 'k|k+|potassio', 'mEq/L', 'num', 'Renal e eletrólitos'),
@@ -159,6 +161,7 @@ export const EXAMES_RESULTADO = [
     E('anti-ro', 'Anti-Ro/SSA', 'anti-ro|ssa', '', 'qual', 'Reumatologia'),
     E('anti-la', 'Anti-La/SSB', 'anti-la|ssb', '', 'qual', 'Reumatologia'),
     E('anca', 'ANCA', 'anca', '', 'texto', 'Reumatologia'),
+    E('aslo', 'Antiestreptolisina O (ASLO/ASO)', 'aslo|aso', 'UI/mL', 'num', 'Reumatologia'),
     E('igg4', 'IgG4', 'igg4', 'mg/dL', 'num', 'Reumatologia'),
     // Pneumologia e gastro
     E('ige', 'IgE total', 'ige', 'UI/mL', 'num', 'Imunologia'),

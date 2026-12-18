@@ -137,7 +137,7 @@ export const alternarBloqueio = (clinicaId, id, ativo) => updateDoc(doc(db, 'cli
 
 // ── Caixa simples (etapa 5): recibos. A regra do Firestore só deixa admin/atendente emitirem; o número vem do contador na MESMA transação. ──
 import { runTransaction, updateDoc as atualizarDoc } from 'https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js';
-import { montarRecibo } from '../utils/clinicaFinanceiro.js';
+import { montarRecibo, montarDespesa } from '../utils/clinicaFinanceiro.js';
 
 /** Emite o recibo com o próximo número (transação: dois recibos nunca saem com o mesmo número). Devolve { id, ...recibo }. */
 export async function emitirRecibo(clinicaId, uid, entrada, dia) {
@@ -158,6 +158,19 @@ export async function listarRecibos(clinicaId, de, ate) {
     const q = query(collection(db, 'clinicas', clinicaId, 'recibos'), where('dia', '>=', de), where('dia', '<=', ate));
     return (await getDocs(q)).docs.map((d) => ({ id: d.id, ...d.data() }));
 }
+
+/** Despesas (só administrador; as regras conferem). Cancelar não apaga: fica registrado com o motivo. */
+export async function lancarDespesa(clinicaId, uid, entrada) {
+    const d = montarDespesa(entrada, { uid, agora: serverTimestamp() });
+    const ref = await addDoc(collection(db, 'clinicas', clinicaId, 'despesas'), d);
+    return { id: ref.id, ...d, criadoEm: null };
+}
+export async function listarDespesas(clinicaId, de, ate) {
+    const q = query(collection(db, 'clinicas', clinicaId, 'despesas'), where('dia', '>=', de), where('dia', '<=', ate));
+    return (await getDocs(q)).docs.map((d) => ({ id: d.id, ...d.data() }));
+}
+export const cancelarDespesa = (clinicaId, uid, id, motivo) =>
+    atualizarDoc(doc(db, 'clinicas', clinicaId, 'despesas', id), { situacao: 'cancelada', motivoCancelamento: String(motivo).trim().slice(0, 200), canceladoPor: uid, canceladoEm: serverTimestamp() });
 
 /** Anota o nº da nota fiscal (admin ou atendente, uma vez só; as regras impedem mudar depois). O sistema não emite nota. */
 export const anotarNotaFiscal = (clinicaId, id, numero) =>

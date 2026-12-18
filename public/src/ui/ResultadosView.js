@@ -10,6 +10,9 @@ import { acharExame } from '../data/examesResultado.js';
 import { REFERENCIAS_INTERNAS } from '../data/referenciasLab.js';
 import { FONTES_REFERENCIA } from '../data/referenciasFontes.js';
 import { buscarTussLab, tussDoExame, nomeTuss } from '../data/examesResultadoTuss.js';
+import { situacaoDosPedidos, pedidoDoLaudo } from '../utils/pedidosResultados.js';
+import { opcoesDeExames, filtrarParaImpressao, resumoDoFiltro } from '../utils/impressaoResultados.js';
+import { normalizar } from '../utils/buscaExames.js';
 import { respostasDoExame, titulacaoDoExame, partesResposta } from '../data/respostasResultado.js';
 
 export const COLUNAS_POR_PAGINA = 6;
@@ -40,6 +43,20 @@ export function htmlNascimento(est = {}) {
 }
 
 /** Tabela comparativa: uma coluna por data (6 por página; a página 1 tem as mais recentes) e 20 exames por página. */
+/** Nome sem o prefixo do conjunto ("Urina: glicose" → "glicose"), usado debaixo do cabeçalho do grupo. */
+const semPrefixoGrupo = (nome, grupo) => (grupo === 'Urina' ? String(nome).replace(/^Urina:\s*/i, '') : nome);
+/** Grupos (conjuntos) com 2 ou mais exames seguidos: Set com os índices que ficam dentro de um conjunto. */
+function indicesEmConjunto(grupos) {
+    const dentro = new Set();
+    for (let i = 0; i < grupos.length;) {
+        let j = i; while (j < grupos.length && grupos[j] && grupos[j] === grupos[i]) j++;
+        if (j - i >= 2) for (let k = i; k < j; k++) dentro.add(k);
+        i = Math.max(j, i + 1);
+    }
+    return dentro;
+}
+const NOME_CONJUNTO = { Urina: 'Urina (EAS)' };
+
 export function htmlTabela(tabela, pag = {}, pacNasc = '') {
     if (!tabela.linhas.length) return '<p class="ajuda">Nenhuma coleta registrada para este paciente ainda.</p>';
     // página 1 = as 6 coletas mais recentes (cheia); "Próxima" vai para as mais antigas. Dentro da página, da mais antiga para a mais recente.
@@ -49,7 +66,9 @@ export function htmlTabela(tabela, pag = {}, pacNasc = '') {
     const pgL = paginar(tabela.linhas, pag.lin || 1, LINHAS_POR_PAGINA);
     return `<div style="overflow-x:auto"><table class="tab-res" style="border-collapse:collapse;font-size:13px;min-width:100%">
         <thead><tr><th style="text-align:left;padding:4px 8px">Exame</th><th style="text-align:left;padding:4px 8px">Unid.</th>${pgC.itens.map((i) => `<th style="text-align:right;padding:4px 8px">${esc(dataBR(tabela.datas[i]))}${idadeNaData(pacNasc, tabela.datas[i])}</th>`).join('')}</tr></thead>
-        <tbody>${pgL.itens.map((l) => `<tr style="border-top:1px solid #e2e8f0"><td style="padding:4px 8px"><button class="btn" data-res-grafico="${esc(l.chave)}" style="padding:2px 8px;border:0;background:none;text-decoration:underline;cursor:pointer" title="Ver gráfico da evolução">${esc(l.nome)}</button></td><td style="padding:4px 8px;color:#475569">${esc(l.unidade)}</td>${pgC.itens.map((i) => celula(l.celulas[i])).join('')}</tr>`).join('')}</tbody></table></div>
+        <tbody>${pgL.itens.map((l, k) => { const dentro = indicesEmConjunto(pgL.itens.map((x) => x.grupo)); const em = dentro.has(k); const abre = em && (k === 0 || pgL.itens[k - 1].grupo !== l.grupo);
+            const cab = abre ? `<tr class="conj-cab"><td colspan="${2 + pgC.itens.length}" style="padding:5px 8px;background:#e0f2fe;font-weight:700;color:#075985;border-top:2px solid #38bdf8">▸ ${esc(NOME_CONJUNTO[l.grupo] || l.grupo)}</td></tr>` : '';
+            return cab + `<tr style="border-top:1px solid #e2e8f0"><td style="padding:4px 8px${em ? ';padding-left:22px;border-left:4px solid #38bdf8' : ''}"><button class="btn" data-res-grafico="${esc(l.chave)}" style="padding:2px 8px;border:0;background:none;text-decoration:underline;cursor:pointer" title="Ver gráfico da evolução${em ? ` (${esc(NOME_CONJUNTO[l.grupo] || l.grupo)})` : ''}">${esc(em ? semPrefixoGrupo(l.nome, l.grupo) : l.nome)}</button></td><td style="padding:4px 8px;color:#475569">${esc(l.unidade)}</td>${pgC.itens.map((i) => celula(l.celulas[i])).join('')}</tr>`; }).join('')}</tbody></table></div>
         ${nav('resCol', pgC)}${nav('resLin', pgL)}
         <p class="ajuda">↑ e ↓ só informam que o valor está fora da referência (a do laboratório, ou a interna "i", a conferir). Não são conduta.</p>`;
 }
@@ -90,12 +109,13 @@ function linhaTuss(it) {
     return `<br><span class="ajuda" style="font-weight:400;font-size:11px" title="${esc(m?.t === 'pacote' ? `Sai do pedido: ${nomes}` : nomes)}">TUSS ${esc(codigos.join('/'))}${m?.t === 'pacote' ? ' (pedido)' : ''}</span>`;
 }
 
-function linhaItem(it, i) {
+function linhaItem(it, i, conj = null) {
     const ex = acharExame(it.exameId);
     const qual = it.tipo === 'qual' || it.tipo === 'texto';
     const unids = it.unidades?.length > 1 ? `<input data-res-i="${i}" data-res-f="unidade" list="res-un-${i}" value="${esc(it.unidade)}" size="9" aria-label="Unidade de ${esc(it.nome)}"><datalist id="res-un-${i}">${it.unidades.map((u) => `<option value="${esc(u)}">`).join('')}</datalist>`
         : `<input data-res-i="${i}" data-res-f="unidade" value="${esc(it.unidade)}" size="9" aria-label="Unidade de ${esc(it.nome)}">`;
-    return `<div class="local" style="display:block;padding:6px 0"><div class="linhas" style="align-items:center;gap:8px">
+    const cab = conj?.abre ? `<div class="conj-cab" style="margin-top:10px;padding:5px 8px;background:#e0f2fe;color:#075985;font-weight:700;border-top:2px solid #38bdf8">▸ ${esc(NOME_CONJUNTO[conj.grupo] || conj.grupo)} <span class="ajuda" style="font-weight:400">· parâmetros do mesmo exame</span></div>` : '';
+    return `${cab}<div class="local" style="display:block;padding:6px 0${conj ? ';border-left:4px solid #38bdf8;padding-left:10px;background:#f8fcff' : ''}"><div class="linhas" style="align-items:center;gap:8px">
         <div style="min-width:170px"><b>${esc(it.nome)}${it.tipo === 'livre' ? ' <span class="ajuda" title="Fora do catálogo: entra como exame livre">(livre)</span>' : ''}</b>${linhaTuss(it)}</div>
         <input data-res-i="${i}" data-res-f="valorTxt" ${qual ? `list="res-q-${i}"` : 'inputmode="decimal"'} value="${esc(it.valorTxt)}" size="${qual ? (titulacaoDoExame(it.exameId) ? 44 : 18) : 9}" placeholder="${qual ? 'resultado' : 'valor'}" aria-label="Resultado de ${esc(it.nome)}">
         ${qual ? `<datalist id="res-q-${i}">${respostasDoExame(it.exameId).map((s) => `<option value="${esc(s)}">`).join('')}</datalist>` : unids}
@@ -120,43 +140,76 @@ export function htmlSugestoes(termo) {
         <button class="btn" data-res-livre="${esc(t)}">+ "${esc(t)}" como exame livre</button></div>`;
 }
 
+/** Páginas (imagens) já lidas na importação: nome, confiança do OCR e botão para tirar a página. */
+export function htmlPaginasImagem(imp) {
+    const pgs = imp?.paginas || [];
+    if (!pgs.length) return '';
+    return `<div class="ajuda" style="margin-top:6px"><b>Páginas lidas (${pgs.length}):</b> ${pgs.map((pg, i) => `<span style="display:inline-block;margin:2px 8px 2px 0;padding:2px 8px;border:1px solid #cbd5e1;border-radius:12px">${i + 1}. ${esc(pg.nome)} · <span style="color:${pg.conf < 70 ? '#b91c1c' : '#065f46'}">${esc(pg.conf)}%</span> <button type="button" class="btn" data-imp-pag-rem="${i}" aria-label="Tirar a página ${i + 1}" style="padding:0 6px;border:0;background:none;cursor:pointer">✕</button></span>`).join('')}</div>`;
+}
+
+/** Quadro de conferência do paciente na importação de PDF: confere (verde), diferente (vermelho) ou não achei o nome (âmbar). */
+export function htmlConferenciaPdf(imp) {
+    const c = imp?.conferencia; if (!c) return '';
+    if (c.ok === true) return `<div class="conf-pdf" style="margin:8px 0;padding:8px 10px;border-radius:6px;background:#ecfdf5;color:#065f46">✓ Nome do PDF confere com o paciente: <b>${esc(c.nomePdf)}</b></div>`;
+    if (c.ok === false) return `<div class="conf-pdf" style="margin:8px 0;padding:8px 10px;border-radius:6px;background:#fef2f2;color:#991b1b;font-weight:600">⚠ O nome ${c.origem === 'imagem' ? 'na imagem' : 'no PDF'} (<b>${esc(c.nomePdf)}</b>) é DIFERENTE do paciente escolhido (<b>${esc(c.nomeTela)}</b>). Confira antes de importar; o nome do PDF não é guardado.</div>`;
+    return `<div class="conf-pdf" style="margin:8px 0;padding:8px 10px;border-radius:6px;background:#fffbeb;color:#92400e">⚠ Não achei o nome do paciente ${c.origem === 'imagem' ? 'na imagem' : 'no PDF'}: confira se é o paciente certo (${esc(c.nomeTela || 'nenhum escolhido')}).</div>`;
+}
+
 /** Prévia da importação de texto: uma caixa por coleta lida, tudo editável; nada é gravado antes de "Importar". */
-export function htmlImportar(imp, existentes = []) {
+export function htmlImportar(imp, existentes = [], pedidos = []) {
     const datasExistentes = new Set(existentes.map((c) => c.data));
     const topo = `<section class="card"><div class="linhas"><button class="btn" id="btn-imp-voltar">← Voltar</button><h2 style="margin:0">Importar texto de resultados</h2></div>
         <p class="ajuda">Cole o texto como está no prontuário (vários dias e vários blocos de uma vez). O app mostra o que entendeu; você corrige e só então importa. Nada é enviado a serviço externo.</p>
         <label class="campo">Texto<textarea id="imp-texto" rows="8" maxlength="30000" style="display:block;width:100%;box-sizing:border-box;margin-top:3px;padding:7px 9px;border:1px solid #cbd5e1;border-radius:6px;font-size:13px;font-family:monospace">${esc(imp.texto)}</textarea></label>
-        <div class="linhas"><button class="btn prim" id="btn-imp-ler">Ler texto</button><button class="btn" id="btn-imp-pdf" title="Lê o PDF aqui no navegador (o arquivo não é enviado) e mostra a prévia">📄 Importar PDF</button><input type="file" id="imp-pdf" accept="application/pdf,.pdf" style="display:none"></div>
-        <p class="ajuda">PDF de laudo: o texto é extraído no seu navegador (sem enviar o arquivo e sem IA), as colunas de referência do laboratório são ignoradas e você confere na prévia. PDF escaneado (imagem) não funciona.</p></section>`;
+        <div class="linhas"><button class="btn prim" id="btn-imp-ler">Ler texto</button><button class="btn" id="btn-imp-pdf" title="Lê o PDF aqui no navegador (o arquivo não é enviado) e mostra a prévia">📄 Importar PDF</button><input type="file" id="imp-pdf" accept="application/pdf,.pdf" style="display:none"><button class="btn" id="btn-imp-img" title="Lê fotos ou capturas de tela do laudo (várias páginas) aqui no navegador, por reconhecimento de texto (OCR). A imagem não é enviada a ninguém e não há IA.">📷 ${(imp.paginas || []).length ? '+ Mais páginas (imagem)' : 'Importar imagem(ns)'}</button><input type="file" id="imp-img" accept="image/*" multiple style="display:none"></div>
+        <div id="imp-ocr-estado" class="ajuda" role="status" aria-live="polite"></div>
+        ${htmlPaginasImagem(imp)}
+        <p class="ajuda">PDF de laudo: o texto é extraído no seu navegador (sem enviar o arquivo e sem IA), a referência do laboratório (quando é um único intervalo claro) vem junto, e você confere tudo na prévia. Foto ou captura de tela do laudo: use \"Importar imagem(ns)\" (várias páginas de uma vez ou aos poucos); o reconhecimento de texto roda no navegador, sem IA, e erra mais que o PDF: confira cada valor. Foto reta, com boa luz, funciona melhor.</p></section>`;
     if (!imp.coletas) return topo;
     if (!imp.coletas.length) return `${topo}<section class="card"><p class="aviso">Não encontrei nenhum exame reconhecido neste texto.${imp.avisos.length ? ' ' + esc(imp.avisos.join(' ')) : ''}</p></section>`;
     const total = imp.coletas.filter((c) => c.incluir).length;
     return `${topo}<section class="card"><h2>Prévia: confira antes de importar</h2>
+        ${htmlConferenciaPdf(imp)}
         ${imp.avisos.length ? `<div class="aviso">${imp.avisos.map(esc).join('<br>')}</div>` : ''}
+        ${imp.conferencia ? `<label class="campo" style="max-width:420px;margin-top:8px">Laboratório (vai em todas as coletas importadas)<input id="imp-lab" maxlength="80" value="${esc(imp.laboratorio || '')}" placeholder="nome do laboratório">${imp.labOrigem === 'texto' ? '<span class="ajuda">lido do PDF</span>' : imp.labOrigem ? '<span class="ajuda">sugestão pelo site/e-mail do laudo: confira</span>' : ''}</label>` : ''}
         ${imp.coletas.map((c, ci) => `<div class="local" style="display:block;margin-top:10px">
             <div class="linhas" style="align-items:center"><label style="font-weight:600"><input type="checkbox" class="sw" data-imp-c="${ci}" data-imp-f="incluir" ${c.incluir ? 'checked' : ''}> Coleta</label>
                 <input type="date" id="imp-data-${ci}" data-imp-c="${ci}" data-imp-f="data" value="${esc(c.data)}">
                 ${!c.data ? '<span style="color:#b91c1c;font-size:12px">sem data: informe</span>' : ''}${datasExistentes.has(c.data) ? '<span style="color:#b45309;font-size:12px">⚠ já existe uma coleta nesta data (vai ficar uma segunda coluna)</span>' : ''}
                 <span class="ajuda">${c.itens.filter((i) => i.incluir).length} de ${c.itens.length} resultado(s)</span></div>
             ${c.observacao ? `<div class="ajuda">Observação: ${esc(c.observacao)}</div>` : ''}
+            ${(() => { const sg = pedidoDoLaudo({ data: c.data, itens: c.itens.filter((i) => i.incluir) }, pedidos, existentes); return sg ? `<div class="ajuda" style="color:#0f766e">↪ Parece responder ao pedido de ${esc(dataBR(sg.dia))}${sg.local ? ` (${esc(sg.local)})` : ''}: ${sg.comuns} de ${sg.total} exame(s) do pedido.</div>` : ''; })()}
             ${c.itens.map((it, ii) => `<div class="linhas res-itens" style="gap:8px;margin-top:4px;align-items:center">
                 <input type="checkbox" data-imp-c="${ci}" data-imp-i="${ii}" data-imp-f="incluir" ${it.incluir ? 'checked' : ''} aria-label="Importar ${esc(it.nome)}">
                 <b style="min-width:170px">${esc(it.nome)}${it.tipo === 'livre' ? ' <span class="ajuda">(livre)</span>' : ''}</b>
                 <input data-imp-c="${ci}" data-imp-i="${ii}" data-imp-f="valorTxt" value="${esc(it.valorTxt)}" size="${it.tipo === 'qual' || it.tipo === 'texto' || it.tipo === 'livre' ? 16 : 9}" aria-label="Resultado de ${esc(it.nome)}">
                 <input data-imp-c="${ci}" data-imp-i="${ii}" data-imp-f="unidade" value="${esc(it.unidade)}" size="9" aria-label="Unidade de ${esc(it.nome)}">
-                ${it.tempoH !== '' ? `<span class="ajuda">${esc(it.tempoH)} h</span>` : ''}${it.assumida ? '<span style="font-size:12px;color:#b45309" title="O texto não trazia a unidade: usei a mais comum deste exame.">⚠ unidade sugerida</span>' : ''}</div>`).join('')}</div>`).join('')}
+                ${it.refTexto ? `<span class="ajuda" title="Referência do laboratório lida do PDF/texto: vira a referência deste resultado.">ref. do lab.: ${esc(it.refTexto)}</span>` : ''}${it.tempoH !== '' ? `<span class="ajuda">${esc(it.tempoH)} h</span>` : ''}${it.assumida ? '<span style="font-size:12px;color:#b45309" title="O texto não trazia a unidade: usei a mais comum deste exame.">⚠ unidade sugerida</span>' : ''}</div>`).join('')}</div>`).join('')}
         ${imp.ignorados.length ? `<details style="margin-top:10px"><summary>Texto que não virou resultado (${imp.ignorados.length})</summary><ul style="font-size:12px;color:#475569">${imp.ignorados.map((x) => `<li>${esc(x)}</li>`).join('')}</ul><p class="ajuda">Comentários e interpretações do texto não são importados como resultado.</p></details>` : ''}
         <div class="linhas" style="margin-top:12px"><button class="btn prim" id="btn-imp-confirmar" ${total ? '' : 'disabled'}>Importar ${total} coleta(s)</button><button class="btn" id="btn-imp-cancelar">Cancelar</button></div>
     </section>`;
 }
 
 /** Apelidos do ditado (como você fala → o que entra na barra): lista paginada e formulário de novo apelido. */
+/** Convite discreto, só na primeira vez: quem nunca calibrou nem tem apelidos. Some com "Agora não" ou ao terminar a calibração (localStorage res_calib_convite). */
+export function htmlConviteCalibracao(apelidos = []) {
+    let visto = false; try { visto = !!localStorage.getItem('res_calib_convite'); } catch { /* sem armazenamento */ }
+    if (visto || apelidos.length) return '';
+    return '<div class="res-convite" role="note"><b>Quer calibrar o ditado em 2 minutos?</b> <span class="ajuda">Leia 6 frases curtas e o app aprende o seu jeito de falar.</span> <button type="button" class="btn prim" id="btn-calib-convite">Calibrar agora</button> <button type="button" class="btn" id="btn-calib-depois">Agora não</button></div>';
+}
+
 export function htmlApelidos(lista = [], pagina = 1) {
     const pg = paginar(lista, pagina, 8);
     return `<details style="margin:6px 0" ${pagina > 1 ? 'open' : ''}><summary><b>Apelidos do ditado</b> (${lista.length})</summary>
         <p class="ajuda">Ensine como você fala: o que for dito vira o texto da direita na barra. Ex.: "tireoide" → "tsh t4 livre"; "função renal" → "ureia creatinina". Ficam só neste navegador. Se o microfone ouvir uma sigla sempre do mesmo jeito errado, cadastre o jeito errado como apelido.</p>
         <div class="linhas" style="gap:6px;align-items:end"><label class="campo">Falo<input id="apl-fala" maxlength="40" placeholder="tireoide" autocomplete="off"></label><label class="campo">Entra na barra<input id="apl-escrito" maxlength="80" placeholder="tsh t4 livre" autocomplete="off"></label><button type="button" class="btn" id="btn-apl-add">Adicionar</button></div>
         ${pg.itens.length ? `<ul style="margin:6px 0 0 18px;padding:0">${pg.itens.map((a) => `<li><b>${esc(a.exibir || a.fala)}</b> → ${esc(a.escrito)} <button type="button" class="btn" data-apl-del="${esc(a.fala)}" style="padding:0 8px" aria-label="Remover apelido ${esc(a.exibir || a.fala)}">✕</button></li>`).join('')}</ul>${nav('resApl', pg)}` : ''}</details>`;
+}
+
+function itensDoForm(itens) {
+    const grupos = itens.map((it) => acharExame(it.exameId)?.grupo || '');
+    const dentro = indicesEmConjunto(grupos);
+    return itens.map((it, i) => linhaItem(it, i, dentro.has(i) ? { grupo: grupos[i], abre: i === 0 || grupos[i - 1] !== grupos[i] } : null)).join('');
 }
 
 export function htmlFormulario(form, pacNasc = '', apelidos = [], paginaApl = 1) {
@@ -172,11 +225,15 @@ export function htmlFormulario(form, pacNasc = '', apelidos = [], paginaApl = 1)
             ${grupos.map((g) => `<div style="margin:6px 0"><span class="ajuda" style="display:block">${esc(g)}</span><div class="linhas" style="gap:6px">${PAINEIS.filter((p) => p.grupo === g).map((p) => `<button class="btn" data-res-painel="${esc(p.id)}">${esc(p.nome)}</button>`).join('')}</div></div>`).join('')}
             <p class="ajuda">As listas dos painéis são sugestões "a conferir": só dizem quais campos abrir. Exames em branco são descartados ao salvar.</p></details>
         <label class="campo" style="margin-top:12px">Barra de digitação rápida (cole ou digite o texto do laudo; Enter transforma em cartões)<textarea id="res-barra" rows="2" maxlength="6000" placeholder="hb 13,2 ht 40 leuc 9.670 tsh 2,1 pcr 29,5 mg/dl" style="display:block;width:100%;box-sizing:border-box;margin-top:3px;padding:7px 9px;border:1px solid #cbd5e1;border-radius:6px;font-size:13px;font-family:monospace"></textarea></label>
-        <div class="linhas" style="gap:8px;align-items:center"><button type="button" class="btn" id="btn-res-ditar" title="Reconhecimento de voz dentro do navegador: o áudio não sai do computador nem é gravado">🎤 Ditar</button><span class="ajuda" id="res-ditado-estado" role="status" aria-live="polite"></span></div>
-        ${htmlApelidos(apelidos, paginaApl)}
+        ${htmlConviteCalibracao(apelidos)}
+        <div class="linhas" style="gap:8px;align-items:center"><button type="button" class="btn" id="btn-res-ditar" title="Fale o laudo inteiro (nome do exame e valor). O reconhecimento roda dentro do navegador: o áudio não sai do computador nem é gravado.">🎤 Ditar o laudo</button><button type="button" class="btn" id="btn-res-ditar-valor" title="Fale só o resultado do exame marcado (ex.: treze vírgula dois). O nome do exame não precisa ser falado: é o jeito mais preciso. Comandos: próximo, volta, apagar, pronto.">🎤 Ditar valor por valor</button><span class="res-nivel" id="res-nivel" aria-hidden="true"><i></i></span><span class="ajuda" id="res-ditado-estado" role="status" aria-live="polite"></span><span class="ajuda" id="res-valor-estado" role="status" aria-live="polite"></span></div>
+        <p class="ajuda res-ditado-dicas"><span><b>Ditar o laudo:</b> fale o nome e o valor (“hemoglobina treze vírgula dois”). Diga “aplicar” para criar os cartões.</span><span><b>Ditar valor por valor:</b> marque o exame e fale só o número; diga “próximo” para avançar.</span></p>
+        <details id="res-ajustes" style="margin:8px 0" ${form.ajustesAberto ? 'open' : ''}><summary><b>⚙ Ajustes do ditado</b> <span class="res-selo" title="Apelidos guardados">${apelidos.length}</span></summary>
+            ${htmlApelidos(apelidos, paginaApl)}
+            <div id="res-calib"></div></details>
         <div id="res-barra-aviso" role="status">${htmlPreviaBarra(form.barra)}</div>
         <label class="campo" style="margin-top:12px">Acrescentar exame (nome ou sigla: TSH, Hb, creatinina…)<input id="res-busca" class="busca" autocomplete="off" placeholder="Digite e aperte Enter ou escolha"></label><div id="res-sug">${htmlSugestoes('')}</div>
-        <div id="res-itens" class="res-itens" style="margin-top:8px">${form.itens.length ? form.itens.map(linhaItem).join('') : '<p class="ajuda">Nenhum exame ainda. Use um painel ou a busca acima.</p>'}</div>
+        <div id="res-itens" class="res-itens" style="margin-top:8px">${form.itens.length ? itensDoForm(form.itens) : '<p class="ajuda">Nenhum exame ainda. Use um painel ou a busca acima.</p>'}</div>
         <label class="campo" style="margin-top:12px">Observação da coleta (opcional)<textarea id="res-obs" rows="2" maxlength="600" style="display:block;width:100%;box-sizing:border-box;margin-top:3px;padding:7px 9px;border:1px solid #cbd5e1;border-radius:6px;font-size:13px">${esc(form.observacao)}</textarea></label>
         <p class="ajuda">A unidade fica como você digitar (sem conversão automática). Sem referência do laboratório, o app usa a interna só se existir uma revisada para aquele exame; senão não alerta.</p>
         <div class="linhas"><button class="btn prim" id="btn-res-salvar">Salvar coleta</button><button class="btn" id="btn-res-cancelar">Cancelar</button></div>
@@ -213,6 +270,55 @@ export function htmlReferencias(est = {}, tabela = REFERENCIAS_INTERNAS, fontes 
         ${usadas.map((id) => `<p class="ajuda"><b>${esc(fontes[id].citacao)}</b> ${esc(fontes[id].metodo)}. <a href="${esc(fontes[id].url)}" target="_blank" rel="noopener noreferrer">Abrir a fonte</a> (DOI ${esc(fontes[id].doi)}). ${esc(fontes[id].observacao)}</p>`).join('')}</details>`;
 }
 
+
+export const PEDIDOS_POR_PAGINA = 3;
+const ROTULO_SIT = { resultado: ['✓', '#15803d', 'com resultado'], pendente: ['⏳', '#b45309', 'pendente'], 'sem-ligacao': ['•', '#64748b', 'sem ligação com o catálogo de Resultados'] };
+/** "Exames solicitados pelo sistema": pedidos de laboratório do paciente e quais já têm resultado (só leitura; o botão leva os pendentes para uma nova coleta). */
+export function htmlPedidosSolicitados(pedidos = [], coletas = [], pagina = 1) {
+    const lista = situacaoDosPedidos(pedidos, coletas);
+    if (!lista.length) return '';
+    const pg = paginar(lista, pagina, PEDIDOS_POR_PAGINA);
+    return `<section class="card"><h2>Exames solicitados pelo sistema</h2>
+        <p class="ajuda">Pedidos de laboratório emitidos aqui para este paciente. Um exame conta como "com resultado" quando há coleta lançada na data do pedido ou depois. É só uma conferência: nada é alterado.</p>
+        ${pg.itens.map((p) => `<details class="local" style="display:block;margin-top:6px" ${p.pendentes ? 'open' : ''}><summary style="cursor:pointer"><b>${esc(dataBR(p.dia))}</b>${p.local ? ` · ${esc(p.local)}` : ''} · ${p.total} exame(s) · ${p.pendentes ? `<span style="color:#b45309;font-weight:600">${p.pendentes} pendente(s)</span>` : '<span style="color:#15803d;font-weight:600">todos com resultado</span>'}${p.semLigacao ? ` <span class="ajuda">(${p.semLigacao} sem ligação)</span>` : ''}</summary>
+            <ul style="margin:6px 0 4px 0;padding-left:18px;font-size:13px">${p.exames.map((e) => { const r = ROTULO_SIT[e.estado]; return `<li style="color:${r[1]}"><span aria-label="${r[2]}">${r[0]}</span> ${esc(e.nome)}${e.estado === 'resultado' ? ` <span class="ajuda">— ${esc(e.texto)} em ${esc(dataBR(e.data))}</span>` : ` <span class="ajuda">— ${r[2]}</span>`}</li>`; }).join('')}</ul>
+            ${p.pendentes || p.semLigacao ? `<button class="btn" data-res-lancar="${esc(p.id)}" title="Abre uma nova coleta com os exames pendentes já nos cartões">Lançar resultados pendentes</button>` : ''}</details>`).join('')}
+        ${nav('resPed', pg)}</section>`;
+}
+
+export const EXAMES_POR_PAGINA_IMP = 10;
+/** Exames da lista do filtro de impressão que passam pela busca por nome/grupo. */
+export const examesDoFiltro = (tabela, busca = '') => { const b = normalizar(busca).trim(); return opcoesDeExames(tabela).filter((o) => !b || normalizar(`${o.nome} ${o.grupo}`).includes(b)); };
+
+/** Painel "Imprimir histórico": intervalo de datas, exames (com busca, grupos e lista paginada) e opção de referência. `imp` = { de, ate, escolhidos:Set|null, busca, referencia }. */
+export function htmlImprimirHistorico(imp, tabela, pagina = 1) {
+    const todos = opcoesDeExames(tabela);
+    const lista = examesDoFiltro(tabela, imp.busca);
+    const pg = paginar(lista, pagina, EXAMES_POR_PAGINA_IMP);
+    const marcado = (chave) => !imp.escolhidos || imp.escolhidos.has(chave);
+    const filtrada = filtrarParaImpressao(tabela, { chaves: imp.escolhidos, de: imp.de, ate: imp.ate });
+    const grupos = [...new Set(todos.map((o) => o.grupo))];
+    return `<div class="local" style="display:block;margin:10px 0;border:1px solid #cbd5e1;border-radius:8px;padding:10px">
+        <div class="linhas" style="align-items:center"><h3 style="margin:0">🖨 Imprimir histórico</h3><button class="btn" id="btn-res-imp-fechar">Fechar</button></div>
+        <p class="ajuda">Escolha o período e os exames. A impressão sai em A4 paisagem, com uma coluna por coleta (mais antiga → mais recente). Nada é gravado nem enviado.</p>
+        <div class="linhas" style="gap:8px;align-items:end">
+            <label class="campo">De <input type="date" id="res-imp-de" value="${esc(imp.de || '')}"></label>
+            <label class="campo">Até <input type="date" id="res-imp-ate" value="${esc(imp.ate || '')}"></label>
+            <button class="btn" data-imp-per="30">Últimos 30 dias</button><button class="btn" data-imp-per="90">Últimos 90 dias</button><button class="btn" data-imp-per="365">Último ano</button><button class="btn" data-imp-per="0">Todo o período</button>
+        </div>
+        <div class="linhas" style="gap:6px;margin-top:8px;align-items:center"><span style="font-weight:600">Exames</span>
+            <input id="res-imp-busca" class="busca" placeholder="Filtrar a lista por nome ou grupo" value="${esc(imp.busca || '')}" style="max-width:260px">
+            <button class="btn" id="btn-imp-todos">Marcar todos</button><button class="btn" id="btn-imp-nenhum">Limpar</button></div>
+        <div class="linhas" style="gap:4px;margin-top:4px">${grupos.map((g) => `<button class="btn" data-imp-grupo="${esc(g)}" style="padding:2px 8px;font-size:12px">${esc(g)}</button>`).join('')}</div>
+        <div style="margin-top:6px">${pg.itens.map((o) => `<label style="display:flex;gap:6px;align-items:center;font-size:13px;padding:2px 0"><input type="checkbox" data-imp-exame="${esc(o.chave)}" ${marcado(o.chave) ? 'checked' : ''}> ${esc(o.nome)}${o.unidade ? ` <span class="ajuda">(${esc(o.unidade)})</span>` : ''} <span class="ajuda">· ${o.n} coleta(s) · ${esc(o.grupo)}</span></label>`).join('') || '<p class="ajuda">Nenhum exame com esse filtro.</p>'}</div>
+        ${nav('resImp', pg)}
+        <label style="display:flex;gap:6px;align-items:center;margin-top:8px"><input type="checkbox" class="sw" id="res-imp-ref" ${imp.referencia !== false ? 'checked' : ''}> Mostrar a referência do laboratório</label>
+        <label style="display:flex;gap:6px;align-items:center;margin-top:6px" title="Quando o resultado não tem referência do laboratório, mostra a referência interna do sistema (por sexo e idade), marcada como interna e a conferir. Também vale para os ↑/↓."><input type="checkbox" class="sw" id="res-imp-interna" ${imp.refInterna ? 'checked' : ''}> Mostrar também a referência interna do sistema (a conferir)</label>
+        <p class="ajuda" id="res-imp-resumo">${esc(resumoDoFiltro(filtrada, { de: imp.de, ate: imp.ate, todosExames: !imp.escolhidos }))}</p>
+        <div class="linhas"><button class="btn prim" id="btn-res-imp-imprimir" ${filtrada.linhas.length ? '' : 'disabled'}>🖨 Imprimir</button></div>
+    </div>`;
+}
+
 export function htmlAbaResultados(est) {
     const cab = `<section class="card"><h2>Resultados laboratoriais</h2>
         <p class="ajuda">Registre os resultados de cada coleta e acompanhe a evolução. Os dados ficam só na sua conta, e nada é enviado a serviços externos.</p>
@@ -220,11 +326,11 @@ export function htmlAbaResultados(est) {
         ${est.pacienteId ? htmlNascimento(est) : ''}
         ${est.pacienteId && !est.form && !est.importar ? `<div class="linhas"><button class="btn prim" id="btn-res-nova">+ Nova coleta</button><button class="btn" id="btn-res-importar" title="Cola o texto do prontuário e transforma em coletas">Importar texto</button><button class="btn" id="btn-res-importar-pdf" title="Lê um PDF de laudo no navegador e mostra a prévia">📄 Importar PDF</button></div>` : ''}</section>`;
     if (!est.pacienteId) return cab;
-    if (est.importar) return cab + htmlImportar(est.importar, est.coletas);
+    if (est.importar) return cab + htmlImportar(est.importar, est.coletas, est.pedidos || []);
     if (est.form) return cab + htmlFormulario(est.form, est.paciente?.nascimento || '', est.apelidos || [], est.pag?.apl || 1);
     if (est.carregando) return `${cab}<section class="card"><p class="ajuda">Carregando…</p></section>`;
     const tabela = montarTabela(est.coletas, est.paciente || {});
-    return `${cab}<section class="card"><h2>Evolução</h2>${htmlTabela(tabela, est.pag || {}, est.paciente?.nascimento || '')}${est.linhaSel ? htmlGrafico(tabela, est.linhaSel, est.paciente || {}) : (tabela.linhas.length ? '<p class="ajuda">Clique no nome de um exame para ver o gráfico.</p>' : '')}${htmlColetas(est.coletas, est.pag?.coletas, est.paciente?.nascimento || '')}${htmlReferencias(est)}</section>`;
+    return `${cab}${htmlPedidosSolicitados(est.pedidos || [], est.coletas, est.pag?.ped || 1)}<section class="card"><div class="linhas" style="align-items:center"><h2 style="margin:0">Evolução</h2>${tabela.linhas.length ? '<button class="btn" id="btn-res-imprimir" title="Imprime a tabela de histórico, com filtro de exames e de datas">🖨 Imprimir histórico</button>' : ''}</div>${est.imp && tabela.linhas.length ? htmlImprimirHistorico(est.imp, tabela, est.pag?.imp || 1) : ''}${htmlTabela(tabela, est.pag || {}, est.paciente?.nascimento || '')}${est.linhaSel ? htmlGrafico(tabela, est.linhaSel, est.paciente || {}) : (tabela.linhas.length ? '<p class="ajuda">Clique no nome de um exame para ver o gráfico.</p>' : '')}${htmlColetas(est.coletas, est.pag?.coletas, est.paciente?.nascimento || '')}${htmlReferencias(est)}</section>`;
 }
 
 export { fmt, textoReferencia };

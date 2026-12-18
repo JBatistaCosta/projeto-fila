@@ -344,8 +344,29 @@ window.updateAppURL = function (mod, id = null) {
             url.searchParams.delete('id');
         }
     }
+    if (window.__seguindoEndereco || url.toString() === window.location.href) return;   // Voltar/Avançar não empilham de novo
     window.history.pushState(null, '', url.toString());
 };
+
+// Botão Voltar/Avançar do navegador: redesenha a tela do endereço (?module=…&id=<id interno>; nunca nome de paciente: LGPD).
+window.addEventListener('popstate', async () => {
+    if (!state.permissions && !state.currentView) return;   // ainda não entrou no app
+    window.__seguindoEndereco = true;
+    try {
+        const sp = new URLSearchParams(window.location.search);
+        const mod = sp.get('module'), id = sp.get('id');
+        const aberto = window.selectedDoctorPatientId || null;
+        if (mod === 'doctor') {
+            if (state.currentView !== 'doctor') navigateTo('doctor');
+            if (id && id !== aberto) window.selectDoctorPatient?.(id);       // abre (ou troca) a ficha
+            else if (!id && aberto) window.selectDoctorPatient?.(aberto);    // fecha a ficha aberta
+        } else {
+            if (aberto) window.selectDoctorPatient?.(aberto);
+            if (mod) navigateTo(mod);
+        }
+    } catch (e) { console.warn('[URL] não foi possível seguir o endereço:', e); }
+    finally { window.__seguindoEndereco = false; }
+});
 
 
 // Splash Screen Utils
@@ -3651,6 +3672,19 @@ function clearAllListeners() {
 // --- EVENTOS GLOBAIS (CLIQUES) ---
 
 document.body.addEventListener('click', async (e) => {
+    // Logo em código (sem Storage): botão ao lado do upload de logo das configurações da unidade
+    const btnLogoCodigo = e.target.closest?.('[data-logo-codigo]');
+    if (btnLogoCodigo) {
+        const chave = btnLogoCodigo.dataset.logoCodigo;   // logo1 | logo2
+        const { abrirLogoDialog } = await import('./ui/LogoDialog.js');
+        const codigo = await abrirLogoDialog();
+        if (!codigo) return;
+        (state._logoCodigo ||= {})[chave] = codigo;
+        const img = document.getElementById(`${chave}-preview`);
+        if (img) { img.src = codigo; img.classList.remove('hidden'); img.nextElementSibling?.classList.add('hidden'); }
+        Toast.info('Logo pronto. Clique em "Salvar Configurações" para guardar.');
+        return;
+    }
     // 1. Navegação
     const navBtn = e.target.closest('.nav-btn');
     if (navBtn) {
@@ -5252,6 +5286,12 @@ async function handleSaveConfig() {
         const file2 = document.getElementById('logo2-upload').files[0];
         if (file1) newConfig.logo1_url = await uploadLogo(file1, 'logo1');
         if (file2) newConfig.logo2_url = await uploadLogo(file2, 'logo2');
+        // Logo em código (escolhido na janela "🎨 Logo em código") vale no lugar do arquivo/URL atual
+        if (state._logoCodigo) {
+            const { logoValido } = await import('./utils/logoVetor.js');
+            for (const k of ['logo1', 'logo2']) { const v = logoValido(state._logoCodigo[k]); if (v) newConfig[`${k}_url`] = v; }
+            state._logoCodigo = null;
+        }
 
         // 1. Atualiza a configuração local da unidade
         await setDoc(doc(db, `institutions/${state.establishmentId}/configurations/main`), newConfig, { merge: true });

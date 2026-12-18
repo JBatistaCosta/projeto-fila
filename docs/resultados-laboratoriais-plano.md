@@ -153,3 +153,42 @@ O catálogo de Resultados tem 136 exames escolhidos à mão; o TUSS de laborató
 - Erro de uma letra em nome longo (≥ 7 letras, ex.: "Hemoblobina") é aceito **com aviso** "Nome parecido: li como …" e só quando há um único candidato.
 - Leucograma "interno": novos exames Blastos, Promielócitos, Mielócitos, Metamielócitos, Linfócitos atípicos, Células atípicas, Plasmócitos e Neutrófilos totais (só nome/unidade `%|/mm³`, TUSS do hemograma, sem referência). "Linfócitos típicos" = Linfócitos.
 - Para ensinar um nome novo: acrescentar em `SINONIMOS` (id do catálogo → lista de nomes sem acento, minúsculos) e rodar `resultadosSinonimos.test.mjs`. Nome que continua desconhecido entra como exame livre com aviso.
+
+### Referência do laboratório lida do PDF/texto
+- O importador de PDF agora leva a **referência do laboratório** junto de cada resultado, mas só quando é **um intervalo ou limite claro** ("13,5 a 18,0", "De 135 a 145", "Inferior a 6,0", "> 30") e na mesma unidade do resultado (faixa em /mm³ para um resultado em % não vale). Tabelas por idade ou sexo ("Homem.: …", "Adultos: …", várias linhas) ficam de fora: nunca se escolhe uma linha por palpite.
+- Formato interno entre `prepararTextoLaudo` e `lerTextoResultados`: `Exame valor unidade ‹ref= 13,5 a 18,0›` (também funciona no texto digitado). O leitor preenche `refMin`/`refMax`/`refTexto`; "< x" vira só máximo e "> x" só mínimo. Na prévia aparece "ref. do lab.: …"; ao importar, `refFonte` = `laboratorio` (vence a referência interna).
+- Testes: `resultadosPdf.test.mjs` (`refDeTexto`, 4 layouts) e e2e.
+
+### Imprimir histórico (tabela exame × data)
+- Botão **🖨 Imprimir histórico** em "Evolução". Painel com: intervalo de datas (De/Até com `CampoData`, atalhos 30 dias, 90 dias, último ano, todo o período), exames (busca por nome/grupo, atalhos por grupo, lista paginada com marcar/limpar) e interruptor "Mostrar a referência do laboratório".
+- A página (`utils/impressaoResultados.js`, A4 paisagem) tem nome, nascimento, filtro aplicado, uma coluna por coleta (mais antiga → mais recente, com idade na data e ID/laboratório da coleta), exames agrupados por grupo, ↑/↓ informativos, referência mais recente do laboratório e nota "não são conduta". Mais de 9 coletas viram vários blocos de colunas com quebra de página; o cabeçalho se repete. Exame sem resultado no período sai da tabela. Nada é gravado; a janela de impressão só recebe o HTML.
+- Testes: `impressaoResultados.test.mjs`; navegador `tests/browser/resultados.e2e.mjs` (passo "imprimir histórico").
+
+### Referência por sexo no PDF
+- Quando o laudo traz a referência em linhas por sexo ("Homem: …" / "Mulher: …", também "Masculino/Feminino"), `prepararTextoLaudo(texto, { sexo })` usa a linha do sexo **do paciente escolhido na aba** (cadastro: Masculino/Feminino). Sexo vazio ou "Indeterminado" = sem referência (nunca se escolhe por palpite). Tabelas por idade continuam de fora.
+
+### Imprimir histórico: referência interna do sistema (opcional)
+- Interruptor "Mostrar também a referência interna do sistema (a conferir)" no painel de impressão (desligado por padrão). Ligado, os resultados sem referência do laboratório mostram a referência interna (por sexo e idade, de `data/referenciasLab.js`, só linhas já cadastradas), marcada "(interna)" e a nota "a conferir"; os ↑/↓ passam a considerar essa referência também. A referência do laboratório sempre vence. Não muda a tela da aba nem grava nada.
+
+## Pedidos de exames x resultados
+
+Liga os pedidos de laboratório feitos pelo sistema (`user_profiles/{uid}/exames_emitidos`) aos resultados lançados (`coletas`). Nada novo é gravado: a ligação é feita ao ler, por **TUSS** (`data/examesResultadoTuss.js`) ou pelo nome inteiro do exame (`reconhecerExame`); resultado só conta se a data da coleta for igual ou posterior ao dia do pedido. Lógica em `utils/pedidosResultados.js` (testes `pedidosResultados.test.mjs`).
+1. Aba Resultados: cartão "Exames solicitados pelo sistema" (3 por página), com ✓ resultado, ⏳ pendente, • sem ligação; botão "Lançar resultados pendentes" abre o formulário já com os exames que faltam.
+2. Pedido novo (LabExamModal): ao lado de cada exame escolhido aparece "↺ último: valor em data (há N dias)". Só informa.
+3. Importar laudo: a prévia diz "Parece responder ao pedido de dd/mm/aaaa" (pedido com mais exames em comum, emitido até a data da coleta).
+Exames de imagem ficam de fora. Exame que não casa por TUSS nem por nome fica "sem ligação" (nunca inventa).
+
+## Conjuntos evidentes (EAS e outros grupos)
+Quando 2 ou mais exames seguidos são do mesmo grupo do catálogo (ex.: Urina = EAS, Hemograma), o formulário e a tabela de evolução mostram um cabeçalho azul do conjunto ("▸ Urina (EAS)") e uma barra lateral nos parâmetros. Na tabela o prefixo "Urina:" some debaixo do cabeçalho. Exame sozinho de um grupo (ex.: só TSH) aparece como antes. Só apresentação: nada muda nos dados (`indicesEmConjunto` em `ui/ResultadosView.js`; `grupo` vem de `montarTabela`).
+
+## Importar PDF: conferência do paciente, laboratório e novos nomes
+- **Paciente:** o nome do PDF agora é achado também no layout "Nome / Data de Nascimento" (maiúsculas ou misto; antes não era achado e o aviso nunca aparecia). A prévia SEMPRE mostra um quadro: verde (confere), vermelho (diferente; ao importar pede confirmação) ou âmbar (não achei o nome no PDF). O nome do PDF não é guardado.
+- **Laboratório** (`laboratorioDoLaudo` em `utils/resultadosPdf.js`): lido do texto quando escrito ("Laboratório X", "Clínica X"...); como o nome costuma ser só a logo (imagem), na falta dele é sugerido pelo site ou e-mail do laudo (marcado "sugestão: confira"); sem nada, a prévia avisa para digitar. Campo "Laboratório" editável na prévia; vai em todas as coletas importadas.
+- **Leitor:** "Inferior a 200" / "Superior a 10" / "menor que" / "maior que" viram o sinal < ou >; novo exame ASO/ASLO (antiestreptolisina O, TUSS 40306445); TFG por etnia ("RFG Afro Americanos", "RFG Caucasianos") são dois exames separados, para não se sobrescreverem.
+
+## Importar IMAGEM (foto ou captura de tela, várias páginas)
+Botão "📷 Importar imagem(ns)" na tela de importação (vale também "+ Mais páginas": as páginas se acumulam, cada uma com a confiança do OCR e um ✕ para tirar). Leitura por OCR (Tesseract, português) **no navegador**: sem IA generativa e sem enviar a imagem; os arquivos ficam em `public/vendor/tesseract/` (tesseract.js 7 + core LSTM 7.0 + dados `por` "best_int", Apache-2.0, ~15 MB; o cache do dado de idioma é de 30 dias em `firebase.json`). O leitor é carregado só quando se usa o botão e é liberado ao sair da tela.
+- `utils/ocrImagem.js`: prepara a imagem (cinza, contraste esticado, ampliação até 2,2x, lado maior ~3400 px; `createImageBitmap` respeita a rotação do celular), roda o OCR em modo "bloco uniforme" e monta linhas com colunas (vão grande entre palavras = 3 espaços, como no PDF); corrige letras que parecem dígitos só dentro de números (`1O,5` → 10,5; `uUul/mML` → µUI/mL) e rótulos pontilhados lidos como lixo (`V.C.Micccc` → VCM, HCM, CHCM, RDW).
+- O texto das páginas segue o MESMO caminho do PDF (`prepararTextoLaudo`): conferência do paciente, laboratório, referência do laboratório, data da coleta, prévia editável. O aviso diz que o OCR erra mais que o PDF; página com confiança < 70% é apontada. O PDF escaneado (sem texto) agora orienta a usar "Importar imagem".
+- Troca de página (`‹pág›`): o rótulo de um exame nunca continua na página seguinte; o nome do paciente no fim da linha ("Paciente: NOME") agora é achado.
+- Testado com os 13 laudos reais do João rasterizados só no ambiente de teste (nada copiado): o texto sai quase igual ao do PDF em fonte nítida; fotos de celular tortas ou com sombra são o ponto fraco. Teste com fotos reais de celular ainda pendente. Testes: `utils/ocrImagem.test.mjs`, e2e `tests/browser/resultados.e2e.mjs` (2 páginas fictícias em `tests/browser/fixtures/laudo-exemplo-pag*.png`).

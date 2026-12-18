@@ -20,8 +20,9 @@ import {
     enviarImagemLocal, apagarImagem, registrarAtestado, listarAtestadosDoPaciente, listarAtestadosRecentes, registrarDocumento, listarDocumentosRecentes, listarModelosDocumento, salvarModeloDocumento, excluirModeloDocumento,
     listarColetas, salvarColeta, excluirColeta, registrarExame, listarExamesDoPaciente, listarExamesRecentes, idsPacientesComHistorico, registrarEnvioDocumento, listarEnviosDoPaciente, listarEnviosRecentes, marcarEnvioRevogado,
 } from './services/medicoSoloService.js';
-import { validarLocal, validarProfissional, localParaConfig, escolherLocal, normalizarLocal, dadosParaReceita } from './utils/locaisMedico.js';
+import { validarLocal, validarProfissional, localParaConfig, escolherLocal, normalizarLocal, dadosParaReceita, logoEfetivo } from './utils/locaisMedico.js';
 import { validarImagem, reduzirImagem } from './utils/imagemLogo.js';
+import { abrirLogoDialog } from './ui/LogoDialog.js';
 import { ligarBuscaAlergia } from './ui/AlergiaPicker.js';
 import { botaoOlho } from './ui/olhoRevelar.js';
 import { ligarBuscaPacienteNoCampo } from './ui/PacienteLookup.js';
@@ -42,14 +43,23 @@ import { idadeParaTexto } from './utils/idade.js';
 import { normalizarMedida, registrarMedida, removerMedida, imc } from './utils/medidasPaciente.js';
 import { TIPOS_DADO, SITUACOES, sincronizarDadosClinicos, registrarDado, mudarSituacao, removerDado, alergiasEmTexto, normalizarDado } from './utils/dadosClinicos.js';
 import { perguntar, avisarErro } from './ui/dialogos.js';
+import { criarRoteador, lerRota } from './utils/rotaUrl.js';
 import { comporResposta } from './data/respostasResultado.js';
 import { buscarTussLab, nomeTuss } from './data/examesResultadoTuss.js';
-import { htmlAbaResultados, htmlSugestoes } from './ui/ResultadosView.js';
-import { ligarDitado, pararDitado } from './ui/DitadoVoz.js';
+import { htmlAbaResultados, htmlSugestoes, examesDoFiltro } from './ui/ResultadosView.js';
+import { situacaoDosPedidos, ultimoResultadoDoExame, textoUltimoResultado } from './utils/pedidosResultados.js';
+import { filtrarParaImpressao, htmlImpressaoHistorico, resumoDoFiltro } from './utils/impressaoResultados.js';
+import { ligarDitado, ligarDitadoValor, pararDitado, ouvirUmaFrase } from './ui/DitadoVoz.js';
+import { htmlCalibracao } from './ui/CalibrarVozView.js';
+import { FRASES_CALIBRACAO, avaliarFrase, apelidosDasFrases, exportarCalibracao } from './utils/calibrarVoz.js';
+import { passoDitadoValor, itemDitavel } from './utils/ditadoValor.js';
+import { sugerirApelidos, contarDitado } from './utils/aprenderCorrecao.js';
+import { respostasDoExame } from './data/respostasResultado.js';
 import { pdfParaTexto } from './utils/pdfTexto.js';
+import { lerImagem, liberarOcr } from './utils/ocrImagem.js';
 import { prepararTextoLaudo, textoDaPaginaComEspacos, mesmoPaciente } from './utils/resultadosPdf.js';
 import { carregarApelidos, salvarApelidos, validarApelidos, semAcentoVoz } from './utils/apelidosVoz.js';
-import { textoColeta, validarColeta, buscarExamesResultado, textoIdadeCompleta } from './utils/resultadosLab.js';
+import { textoColeta, validarColeta, buscarExamesResultado, textoIdadeCompleta, montarTabela as montarTabelaRes } from './utils/resultadosLab.js';
 import { formVazio, formDeColeta, adicionarItem, adicionarPainel, removerItem, coletaDoForm, aplicarTextoNoForm, itemDeLeitura } from './utils/resultadosForm.js';
 import { lerTextoResultados } from './utils/resultadosTexto.js';
 import { carregarConfigClinica } from './services/configClinicaService.js';
@@ -58,6 +68,8 @@ import { ligarCamposNumericos } from './ui/padroesCampos.js';
 import { htmlListaCalculadoras, htmlCalculadora, estadoCalcInicial } from './ui/CalculadorasView.js';
 import { calculadoraPorId } from './data/calculadoras/index.js';
 import { valoresDoPaciente } from './utils/calculadoras.js';
+
+const calibracao = { passo: -1, resultados: [], sugestoes: [], marcados: new Set(), ouvindo: false, msg: '' };   // estado da calibração do ditado (sobrevive a redesenhos)
 
 const CHAVE_LOCAL = 'prescricao_local_id';
 const el = (id) => document.getElementById(id);
@@ -70,11 +82,11 @@ const lembrarLocal = () => {
 const gravarStorage = (k, v) => { try { localStorage.setItem(k, v); } catch { /* sem armazenamento: segue sem lembrar */ } };
 
 const LADOS = [['esquerda', 'logoEsquerda', 'Canto esquerdo'], ['direita', 'logoDireita', 'Canto direito']];
-const imgForm = () => ({ esquerda: { file: null, remover: false }, direita: { file: null, remover: false } });
+const imgForm = () => ({ esquerda: { file: null, remover: false, codigo: '', removerCodigo: false }, direita: { file: null, remover: false, codigo: '', removerCodigo: false } });   // `codigo` = logo em código (data:), sem Storage; o do Storage (`file`/`remover`) e o em código são independentes
 const LIMITE_HISTORICO = 500;   // receitas carregadas por vez; a tela mostra 10 por página
 const app = {
     user: null, profissional: {}, locais: [], localId: '', editandoId: null,
-    aba: 'receita', imgForm: imgForm(), pacientes: [], busca: '', buscaAplicada: '', revelar: false, verArquivados: false, dup: null, resultados: null, buscando: false, pacienteSel: null, ucEditando: null, historico: [], recentes: [], pag: { pacientes: 1, recentes: 1, historico: 1, atestados: 1, atestadosPac: 1, docs: 1, modelosDoc: 1, exames: 1, examesPac: 1, envios: 1, enviosPac: 1, medidas: 1, clinicos: 1, resCol: 1, resLin: 1, resColetas: 1, resRef: 1, resApl: 1, calc: 1, locais: 1, uc: 1, dup: 1 },
+    aba: 'receita', imgForm: imgForm(), pacientes: [], busca: '', buscaAplicada: '', revelar: false, verArquivados: false, dup: null, resultados: null, buscando: false, pacienteSel: null, ucEditando: null, historico: [], recentes: [], pag: { pacientes: 1, recentes: 1, historico: 1, atestados: 1, atestadosPac: 1, docs: 1, modelosDoc: 1, exames: 1, examesPac: 1, envios: 1, enviosPac: 1, medidas: 1, clinicos: 1, resCol: 1, resLin: 1, resImp: 1, resPed: 1, resColetas: 1, resRef: 1, resApl: 1, calc: 1, locais: 1, uc: 1, dup: 1 },
     docs: [], doc: null, modelosDoc: [], verExemplos: false, edModelo: null, errosModelo: [],
     res: resVazio(),   // aba Resultados: só na memória; fecha por inatividade e ao trocar de aba
     atestados: [], atestadosPac: [], exames: [], examesPac: [], enviosPac: [], envios: [], envStatus: {}, envFiltro: 'todos', envBusca: '', envCarregando: false,
@@ -121,7 +133,7 @@ function htmlLocais() {
             <div><b>${esc(l.nome)}</b>
                 <span>${esc(l.endereco)}${l.cidade ? ' — ' + esc(l.cidade) : ''}${l.uf ? '/' + esc(l.uf) : ''}</span>
                 <span>${l.cep ? 'CEP ' + esc(mascaraCep(l.cep)) + ' · ' : ''}Tel.: ${esc(l.contato1)}${l.contato1Whats ? ' (WhatsApp)' : ''}${l.contato2 ? ' · ' + esc(l.contato2) + (l.contato2Whats ? ' (WhatsApp)' : '') : ''}${l.cnes ? ' · CNES ' + esc(l.cnes) : ''}</span>
-                ${l.logoEsquerda || l.logoDireita ? `<span class="miniaturas">${[l.logoEsquerda, l.logoDireita].filter(Boolean).map(u => `<img src="${esc(u)}" alt="Imagem do cabeçalho">`).join('')}</span>` : ''}</div>
+                ${logoEfetivo(l, 'Esquerda') || logoEfetivo(l, 'Direita') ? `<span class="miniaturas">${[logoEfetivo(l, 'Esquerda'), logoEfetivo(l, 'Direita')].filter(Boolean).map(u => `<img src="${esc(u)}" alt="Imagem do cabeçalho">`).join('')}</span>` : ''}</div>
             <div class="linhas" style="margin:0">
                 ${l.id === app.localId ? '<b style="color:#1d4ed8;font-size:12px">Em uso</b>' : `<button class="btn" data-usar="${esc(l.id)}">Usar</button>`}
                 <button class="btn" data-editar="${esc(l.id)}">Editar</button>
@@ -146,10 +158,22 @@ function htmlLocais() {
         <div class="grade">${LADOS.map(([lado, campoUrl, rotulo]) => `
             <div class="img-slot" data-lado="${lado}">
                 <b>${rotulo}</b>
-                <div class="img-prev" id="prev-${lado}">${e[campoUrl] ? `<img src="${esc(e[campoUrl])}" alt="${rotulo}">` : '<span>Sem imagem</span>'}</div>
+                <div class="grade" style="gap:8px;margin-top:4px">
+                    <div><span class="ajuda">Imagem do Storage</span><div class="img-prev" id="prev-${lado}">${e[campoUrl] ? `<img src="${esc(e[campoUrl])}" alt="${rotulo}">` : '<span>Sem imagem</span>'}</div></div>
+                    <div><span class="ajuda">Logo em código</span><div class="img-prev" id="prevc-${lado}">${e[`${campoUrl}Codigo`] ? `<img src="${esc(e[`${campoUrl}Codigo`])}" alt="${rotulo} em código">` : '<span>Sem logo</span>'}</div></div>
+                </div>
                 <div class="linhas" style="margin-top:6px">
-                    <label class="btn" style="cursor:pointer">Escolher<input type="file" id="img-${lado}" accept="image/png,image/jpeg,image/webp" class="oculto"></label>
-                    <button class="btn perigo" type="button" data-rem-img="${lado}">Remover</button>
+                    <button class="btn prim" type="button" data-logo-codigo="${lado}" title="Converte a imagem em código (SVG) ou cria um logo com texto; não usa o Storage">🎨 Logo em código</button>
+                    <button class="btn perigo" type="button" data-rem-cod="${lado}">Remover o logo em código</button>
+                </div>
+                <div class="linhas" style="margin-top:6px">
+                    <label class="btn" style="cursor:pointer">Escolher (Storage)<input type="file" id="img-${lado}" accept="image/png,image/jpeg,image/webp" class="oculto"></label>
+                    <button class="btn perigo" type="button" data-rem-img="${lado}">Remover a do Storage</button>
+                </div>
+                <div class="linhas" style="margin-top:8px" id="uso-${lado}">
+                    <span class="ajuda">Usar na receita:</span>
+                    <label style="display:flex;gap:4px;align-items:center"><input type="radio" name="usar-${lado}" value="codigo" ${e[`${campoUrl}Usar`] === 'codigo' ? 'checked' : ''}> Logo em código</label>
+                    <label style="display:flex;gap:4px;align-items:center"><input type="radio" name="usar-${lado}" value="storage" ${e[`${campoUrl}Usar`] !== 'codigo' ? 'checked' : ''}> Imagem do Storage</label>
                 </div>
             </div>`).join('')}
         </div>
@@ -956,7 +980,7 @@ function desenhar() {
         atestado: htmlAtestado,
         exames: htmlExames,
         documentos: htmlAbaDocumentos,
-        resultados: () => htmlAbaResultados({ ...app.res, pag: { col: app.pag.resCol, lin: app.pag.resLin, coletas: app.pag.resColetas, ref: app.pag.resRef, apl: app.pag.resApl }, apelidos: carregarApelidos() }),
+        resultados: () => htmlAbaResultados({ ...app.res, pag: { col: app.pag.resCol, lin: app.pag.resLin, coletas: app.pag.resColetas, ref: app.pag.resRef, apl: app.pag.resApl, imp: app.pag.resImp, ped: app.pag.resPed }, apelidos: carregarApelidos() }),
         calculadoras: htmlAbaCalculadoras,
         envios: htmlAbaEnvios,
         pacientes: htmlPacientes,
@@ -964,7 +988,45 @@ function desenhar() {
         cadastro: htmlProfissional,
     }[app.aba]();
     el('conteudo').innerHTML = htmlAbas() + corpo;
+    app.sujo = false;   // tela nova: nada digitado ainda
     ligar();
+    sincronizarUrl();
+}
+
+// ── Navegação por endereço (docs/navegacao-url.md) ──
+// #receita, #pacientes, #pacientes/<id>, #resultados/<id>… Só ids internos: o nome do paciente nunca vai para o endereço (LGPD).
+let rota = null;
+function rotaDaTela() {
+    if (app.aba === 'pacientes' && app.pacienteSel) return ['pacientes', app.pacienteSel];
+    if (app.aba === 'resultados' && app.res.pacienteId) return ['resultados', app.res.pacienteId];
+    return [app.aba];
+}
+function sincronizarUrl() {
+    if (!rota || app.aplicandoRota) return;
+    rota.ir(rotaDaTela());
+}
+/** Abre a tela do endereço. Aba desconhecida ou paciente inacessível: cai na aba (ou na inicial). */
+async function aplicarRota(partes) {
+    app.aplicandoRota = true;
+    try {
+        const aba = ABAS.some(([k]) => k === partes[0]) ? partes[0] : 'receita';
+        const id = partes[1] || '';
+        await abrirAba(aba);
+        if (id && aba === 'pacientes') {
+            if (id === 'novo') await abrirPaciente('novo');
+            else if (await atualizarPacienteCache(id).catch(() => null)) await abrirPaciente(id);
+        } else if (id && aba === 'resultados') {
+            const p = await atualizarPacienteCache(id).catch(() => null);   // sem acesso ao id: fica na aba, sem paciente
+            if (p) await escolherPacienteResultados(p);
+        }
+    } finally {
+        app.aplicandoRota = false;
+        rota?.ir(rotaDaTela(), { substituir: true });
+    }
+}
+async function trocarAba(aba) {
+    if (!(await rota?.podeSair())) return;
+    await abrirAba(aba);
 }
 
 async function abrirAba(aba) {
@@ -1100,6 +1162,7 @@ async function escolherPacienteResultados(p) {
     app.pag.resCol = 1; app.pag.resLin = 1; app.pag.resColetas = 1;
     desenhar();
     const id = p.id;
+    listarExamesDoPaciente(app.user.uid, id).then((ps) => { if (app.res.pacienteId === id) { app.res.pedidos = ps; desenhar(); } }).catch((e) => console.warn('[Resultados] pedidos não carregados:', e));
     try { const coletas = await listarColetas(app.user.uid, id); if (app.res.pacienteId === id) { app.res.coletas = coletas; app.res.carregando = false; desenhar(); } }
     catch (e) { console.warn('[Resultados] coletas não carregadas:', e); if (app.res.pacienteId === id) { app.res.carregando = false; desenhar(); } Toast.error('Não foi possível carregar os resultados deste paciente.'); }
 }
@@ -1144,6 +1207,61 @@ function ligarResultados() {
     el('btn-res-importar')?.addEventListener('click', () => { app.res.importar = { texto: '', coletas: null, avisos: [], ignorados: [] }; desenhar(); el('imp-texto')?.focus(); });
     el('btn-res-importar-pdf')?.addEventListener('click', () => { app.res.importar = { texto: '', coletas: null, avisos: [], ignorados: [] }; desenhar(); el('imp-pdf')?.click(); });
     ligarImportacaoTexto();
+    // imprimir histórico: intervalo de datas + exames escolhidos
+    el('btn-res-imprimir')?.addEventListener('click', () => { app.res.imp = app.res.imp ? null : { de: '', ate: '', escolhidos: null, busca: '', referencia: true, refInterna: false }; app.pag.resImp = 1; desenhar(); });
+    if (app.res.imp) {
+        const imp = app.res.imp, tabelaImp = () => montarTabelaRes(app.res.coletas, { ...(app.res.paciente || {}), incluirAConferir: !!imp.refInterna });
+        const chavesTodas = () => tabelaImp().linhas.map((l) => l.chave);
+        el('btn-res-imp-fechar')?.addEventListener('click', () => { app.res.imp = null; desenhar(); });
+        for (const [id, campo] of [['res-imp-de', 'de'], ['res-imp-ate', 'ate']]) {
+            aprimorarCampoData(el(id));
+            el(id)?.addEventListener('change', (e) => { imp[campo] = e.target.value; desenhar(); });
+        }
+        document.querySelectorAll('[data-imp-per]').forEach(b => b.addEventListener('click', () => {
+            const dias = Number(b.dataset.impPer);
+            imp.ate = ''; imp.de = dias ? new Date(Date.now() - dias * 86400000).toLocaleDateString('en-CA', { timeZone: 'America/Sao_Paulo' }) : '';
+            desenhar();
+        }));
+        el('res-imp-busca')?.addEventListener('change', (e) => { imp.busca = e.target.value; app.pag.resImp = 1; desenhar(); });
+        el('btn-imp-todos')?.addEventListener('click', () => { imp.escolhidos = null; desenhar(); });
+        el('btn-imp-nenhum')?.addEventListener('click', () => { imp.escolhidos = new Set(); desenhar(); });
+        document.querySelectorAll('[data-imp-exame]').forEach(c => c.addEventListener('change', () => {
+            if (!imp.escolhidos) imp.escolhidos = new Set(chavesTodas());
+            if (c.checked) imp.escolhidos.add(c.dataset.impExame); else imp.escolhidos.delete(c.dataset.impExame);
+            if (imp.escolhidos.size === chavesTodas().length) imp.escolhidos = null;
+            desenhar();
+        }));
+        document.querySelectorAll('[data-imp-grupo]').forEach(b => b.addEventListener('click', () => {
+            const doGrupo = examesDoFiltro(tabelaImp(), '').filter((o) => o.grupo === b.dataset.impGrupo).map((o) => o.chave);
+            const atual = imp.escolhidos || new Set(chavesTodas());
+            const todosMarcados = doGrupo.every((k) => atual.has(k));
+            // 1º clique escolhe SÓ o grupo; se o grupo já é o único marcado, volta para "todos"
+            const novo = todosMarcados && atual.size === doGrupo.length ? null : new Set(doGrupo);
+            imp.escolhidos = novo; app.pag.resImp = 1; desenhar();
+        }));
+        el('res-imp-ref')?.addEventListener('change', (e) => { imp.referencia = e.target.checked; });
+        el('res-imp-interna')?.addEventListener('change', (e) => { imp.refInterna = e.target.checked; desenhar(); });
+        el('btn-res-imp-imprimir')?.addEventListener('click', () => {
+            const f = filtrarParaImpressao(tabelaImp(), { chaves: imp.escolhidos, de: imp.de, ate: imp.ate });
+            if (!f.linhas.length) return Toast.error('Nenhum resultado no filtro escolhido.');
+            const html = htmlImpressaoHistorico({ paciente: { nome: app.res.nome, nascimento: app.res.paciente?.nascimento || '', sexo: /^(masculino|feminino)$/i.test(app.res.paciente?.sexo || '') ? app.res.paciente.sexo.toLowerCase() : '' }, tabela: f, referencia: imp.referencia !== false, refInterna: !!imp.refInterna, emitidoEm: new Date().toLocaleDateString('pt-BR'), filtro: resumoDoFiltro(f, { de: imp.de, ate: imp.ate, todosExames: !imp.escolhidos }) });
+            const w = window.open('', '_blank', 'width=1100,height=800');
+            if (!w) return Toast.error('O navegador bloqueou a janela de impressão. Libere pop-ups para este site.');
+            w.document.write(html); w.document.close(); w.onload = () => { w.focus(); w.print(); };
+        });
+    }
+    document.querySelectorAll('[data-res-lancar]').forEach(b => b.addEventListener('click', () => {
+        const sit = situacaoDosPedidos(app.res.pedidos || [], app.res.coletas || []).find((x) => x.id === b.dataset.resLancar);
+        if (!sit) return;
+        const form = formVazio(hojeISOres());
+        for (const e of sit.exames.filter((x) => x.estado !== 'resultado')) {
+            if (/hemograma/i.test(e.nome)) adicionarPainel(form, 'hemograma');
+            else if (e.ids.length) e.ids.forEach((id) => adicionarItem(form, { exameId: id }));
+            else adicionarItem(form, { nome: e.nome, tuss: e.tuss });
+        }
+        app.res.form = form; desenhar();
+        Toast.info('Exames pendentes do pedido já estão nos cartões: preencha os resultados e salve.', 6000);
+    }));
     document.querySelectorAll('[data-res-grafico]').forEach(b => b.addEventListener('click', () => { app.res.linhaSel = b.dataset.resGrafico; desenhar(); }));
     document.querySelectorAll('[data-res-copiar]').forEach(b => b.addEventListener('click', async () => {
         const c = app.res.coletas.find(x => x.id === b.dataset.resCopiar);
@@ -1202,6 +1320,7 @@ function ligarResultados() {
         if (campo) campo.value = b.dataset.v;
         b.parentElement.querySelectorAll('[data-res-resp]').forEach(x => x.classList.toggle('prim', x === b));
     }));
+let ditadoNaBarra = '';   // o que o ditado colocou na barra desde a última aplicação (para aprender com a correção)
     const aplicarBarra = () => {
         const texto = el('res-barra').value.trim();
         if (!texto) return;
@@ -1209,8 +1328,21 @@ function ligarResultados() {
         if (r.bloqueado) { Toast.info(r.bloqueado, 7000); return; }
         f.barra = { lidos: r.lidos, ignorados: r.ignorados, avisos: r.avisos };
         pararDitado();   // a tela é redesenhada: o microfone fecha (o médico toca em Ditar para continuar)
+        // Aprender com a correção (etapa 2): o que o ditado pôs na barra x o que o médico deixou. Só palavras trocadas viram sugestão de apelido.
+        const sugestoes = ditadoNaBarra ? sugerirApelidos(ditadoNaBarra, texto, carregarApelidos()) : [];
+        if (ditadoNaBarra) contarDitado(sugestoes.length > 0);
+        ditadoNaBarra = '';
         desenhar();
         el('res-barra')?.focus();
+        if (sugestoes.length) (async () => {
+            let salvou = false;
+            for (const s of sugestoes) {
+                if (await perguntar('Aprender com a sua correção?', `O microfone ouviu "${s.fala}" e você escreveu "${s.escrito}". Salvar como apelido para as próximas vezes? (fica só neste navegador)`, { confirmar: 'Salvar apelido', cancelar: 'Agora não' })) {
+                    salvarApelidos([...carregarApelidos().filter((x) => x.fala !== semAcentoVoz(s.fala)), { fala: s.fala, escrito: s.escrito }]); salvou = true;
+                }
+            }
+            if (salvou) { Toast.success('Apelido salvo em "Apelidos do ditado".'); desenhar(); }
+        })();
     };
     el('res-barra').addEventListener('keydown', (e) => {
         if (e.key !== 'Enter' || e.shiftKey) return;
@@ -1224,7 +1356,81 @@ function ligarResultados() {
         app.pag.resApl = Math.max(1, Math.ceil(depois.length / 8)); desenhar();
     });
     document.querySelectorAll('[data-apl-del]').forEach(b => b.addEventListener('click', () => { salvarApelidos(carregarApelidos().filter(a => a.fala !== b.dataset.aplDel)); desenhar(); }));
-    ligarDitado({ apelidos: carregarApelidos, botao: el('btn-res-ditar'), barra: el('res-barra'), estado: el('res-ditado-estado'), aoAplicar: aplicarBarra, aoErro: (m) => Toast.error(m, 7000) });
+    ligarDitado({ apelidos: carregarApelidos, botao: el('btn-res-ditar'), barra: el('res-barra'), estado: el('res-ditado-estado'), aoAplicar: aplicarBarra, aoTexto: (t) => { ditadoNaBarra = `${ditadoNaBarra} ${t}`.trim(); }, aoLimpar: () => { ditadoNaBarra = ''; }, aoErro: (m) => Toast.error(m, 7000) });
+    // Ditar só o valor (etapa 1 do projeto de melhoria do ditado): o cartão marcado recebe o número falado e o foco avança.
+    {
+        let idxFoco = -1;
+        const campoDe = (i) => document.querySelector(`[data-res-i="${i}"][data-res-f="valorTxt"]`);
+        const marcar = (i) => {
+            idxFoco = i;
+            document.querySelectorAll('[data-res-f="valorTxt"]').forEach((x) => { x.style.outline = ''; });
+            const c = campoDe(i);
+            if (c) { c.style.outline = '3px solid #1f6feb'; c.scrollIntoView?.({ block: 'center', behavior: 'smooth' }); }
+        };
+        document.querySelectorAll('[data-res-f="valorTxt"]').forEach((inp) => inp.addEventListener('focus', () => { if (idxFoco >= 0) marcar(Number(inp.dataset.resI)); }));
+        const estadoV = el('res-valor-estado');
+        ligarDitadoValor({
+            botao: el('btn-res-ditar-valor'), estado: el('res-valor-estado'), aoErro: (m) => Toast.error(m, 7000),
+            aoParar: () => { idxFoco = -1; document.querySelectorAll('[data-res-f="valorTxt"]').forEach((x) => { x.style.outline = ''; }); },
+            aoFala: (texto) => {
+                if (idxFoco < 0) {
+                    const foco = document.activeElement;
+                    const doFoco = foco?.dataset?.resF === 'valorTxt' ? Number(foco.dataset.resI) : -1;
+                    const primeiroVazio = f.itens.findIndex((it) => itemDitavel(it) && !String(it.valorTxt || '').trim());
+                    idxFoco = doFoco >= 0 ? doFoco : (primeiroVazio >= 0 ? primeiroVazio : f.itens.findIndex(itemDitavel));
+                }
+                const p = passoDitadoValor(f.itens, idxFoco, texto, respostasDoExame);
+                if (p.ajuste) {
+                    const it = f.itens[p.ajuste.i]; it.valorTxt = p.ajuste.valor;
+                    const c = campoDe(p.ajuste.i); if (c) c.value = p.ajuste.valor;
+                    document.querySelectorAll(`[data-res-resp]`).forEach((b) => { if (Number(b.dataset.resResp) === p.ajuste.i) b.classList.toggle('prim', b.dataset.v === p.ajuste.valor); });
+                }
+                marcar(p.idx);
+                if (estadoV) estadoV.textContent = p.msg;
+                if (p.parar) { pararDitado(); if (estadoV) estadoV.textContent = p.msg; }
+            },
+        });
+    }
+    // Calibrar o ditado (etapa 3): 6 frases estratégicas; só texto, nada de áudio. O arquivo exportado alimenta o padrão do sistema.
+    {
+        const alvo = el('res-calib');
+        const est = calibracao;
+        let ouvindo = null;
+        const ajustes = el('res-ajustes');
+        ajustes?.addEventListener('toggle', () => { f.ajustesAberto = ajustes.open; });
+        const marcarVisto = () => { try { localStorage.setItem('res_calib_convite', '1'); } catch { /* sem armazenamento */ } };
+        el('btn-calib-depois')?.addEventListener('click', () => { marcarVisto(); el('btn-calib-depois').closest('.res-convite')?.remove(); });
+        el('btn-calib-convite')?.addEventListener('click', () => { marcarVisto(); f.ajustesAberto = true; if (ajustes) ajustes.open = true; calibracao.passo = 0; calibracao.resultados = []; calibracao.msg = ''; el('btn-calib-convite').closest('.res-convite')?.remove(); pinta(); alvo?.scrollIntoView?.({ block: 'center', behavior: 'smooth' }); });
+        const pinta = () => {
+            if (!alvo) return;
+            alvo.innerHTML = htmlCalibracao(est);
+            const on = (id, fn) => alvo.querySelector(`#${id}`)?.addEventListener('click', fn);
+            on('btn-calib-ini', () => { est.passo = 0; est.resultados = []; est.msg = ''; pinta(); });
+            on('btn-calib-pular', () => { est.passo += 1; est.msg = ''; if (est.passo >= FRASES_CALIBRACAO.length) { est.sugestoes = apelidosDasFrases(est.resultados.filter(Boolean)); est.marcados = new Set(est.sugestoes.map((x) => x.fala)); } pinta(); });
+            on('btn-calib-reiniciar', () => { est.passo = -1; est.resultados = []; est.sugestoes = []; pinta(); });
+            on('btn-calib-baixar', () => {
+                marcarVisto();
+                const url = URL.createObjectURL(new Blob([exportarCalibracao(est.resultados)], { type: 'application/json' }));
+                const a = document.createElement('a'); a.href = url; a.download = 'calibracao-ditado.json'; a.click(); URL.revokeObjectURL(url);
+            });
+            alvo.querySelectorAll('[data-calib-sug]').forEach((c) => c.addEventListener('change', () => { const x = est.sugestoes[Number(c.dataset.calibSug)]; if (c.checked) est.marcados.add(x.fala); else est.marcados.delete(x.fala); }));
+            on('btn-calib-salvar', () => {
+                const novos = est.sugestoes.filter((x) => est.marcados.has(x.fala));
+                const depois = salvarApelidos([...carregarApelidos().filter((a) => !novos.some((x) => semAcentoVoz(x.fala) === a.fala)), ...novos.map((x) => ({ fala: x.fala, escrito: x.escrito }))]);
+                Toast.success(`${novos.length} apelido(s) guardado(s).`); desenhar();
+            });
+            on('btn-calib-ouvir', async () => {
+                est.ouvindo = true; est.msg = ''; pinta();
+                try {
+                    ouvindo = ouvirUmaFrase(carregarApelidos());
+                    const ouvido = await ouvindo.promessa;
+                    est.resultados[est.passo] = avaliarFrase(FRASES_CALIBRACAO[est.passo], ouvido, carregarApelidos());
+                } catch (e) { est.msg = e?.message || 'Não consegui usar o microfone.'; Toast.error(est.msg, 7000); }
+                est.ouvindo = false; ouvindo = null; pinta();
+            });
+        };
+        pinta();
+    }
     const sug = el('res-sug');
     const busca = el('res-busca');
     const ligarSug = () => {
@@ -1287,15 +1493,16 @@ function ligarImportacaoTexto() {
     const imp = app.res.importar;
     if (!imp) return;
     el('imp-texto')?.addEventListener('input', (e) => { imp.texto = e.target.value; });
-    el('btn-imp-voltar')?.addEventListener('click', () => { app.res.importar = null; desenhar(); });
-    el('btn-imp-cancelar')?.addEventListener('click', () => { app.res.importar = null; desenhar(); });
+    el('btn-imp-voltar')?.addEventListener('click', () => { app.res.importar = null; liberarOcr(); desenhar(); });
+    el('btn-imp-cancelar')?.addEventListener('click', () => { app.res.importar = null; liberarOcr(); desenhar(); });
+    el('imp-lab')?.addEventListener('input', (e) => { imp.laboratorio = e.target.value; });
     const lerImportacao = (avisoInicial = []) => {
         const r = lerTextoResultados(imp.texto);
         imp.coletas = r.coletas.map(c => ({ data: c.data, observacao: c.observacao, incluir: true, itens: c.itens.map(i => ({ ...itemDeLeitura(i), incluir: true })) }));
         imp.avisos = [...avisoInicial, ...r.avisos]; imp.ignorados = r.ignorados;
         desenhar();
     };
-    el('btn-imp-ler')?.addEventListener('click', () => { imp.texto = el('imp-texto').value; lerImportacao(); });
+    el('btn-imp-ler')?.addEventListener('click', () => { imp.texto = el('imp-texto').value; imp.conferencia = null; imp.laboratorio = ''; imp.labOrigem = ''; imp.paginas = []; lerImportacao(); });
     el('btn-imp-pdf')?.addEventListener('click', () => el('imp-pdf')?.click());
     el('imp-pdf')?.addEventListener('change', async (e) => {
         const arq = e.target.files?.[0];
@@ -1305,18 +1512,64 @@ function ligarImportacaoTexto() {
         Toast.info('Lendo o PDF…', 3000);
         try {
             const bruto = await pdfParaTexto(await arq.arrayBuffer(), null, { paginaParaTexto: textoDaPaginaComEspacos });
-            const { texto, data, paciente: nomePdf } = prepararTextoLaudo(bruto);
-            const avisos = [`Texto lido do PDF "${arq.name}". Confira cada valor na prévia: o arquivo não é enviado e não há IA.`];
-            if (texto.length > 30000) avisos.push('O PDF é longo: só os primeiros 30.000 caracteres foram lidos.');
-            if (mesmoPaciente(nomePdf, app.res.nome) === false) avisos.push('ATENÇÃO: o nome que consta no PDF não parece ser o do paciente escolhido nesta aba. Confira antes de salvar (o nome do PDF não é guardado).');
-            if (!data) avisos.push('Não achei "Data da coleta" no PDF: informe a data de cada coleta abaixo.');
-            imp.texto = texto.slice(0, 30000);
-            lerImportacao(avisos);
+            imp.paginas = [];
+            aplicarLaudoBruto(bruto, `do PDF "${arq.name}"`, 'PDF');
         } catch (err) {
             console.warn('[Resultados] PDF não lido:', err);
-            Toast.error(/sem texto/i.test(err?.message || '') ? 'Este PDF parece escaneado (imagem): não consigo ler sem OCR. Digite ou cole o texto.' : 'Não foi possível ler este PDF.', 8000);
+            Toast.error(/sem texto/i.test(err?.message || '') ? 'Este PDF parece escaneado (imagem): use "📷 Importar imagem" para ler como foto, ou digite/cole o texto.' : 'Não foi possível ler este PDF.', 8000);
         }
     });
+    // texto bruto (PDF ou OCR de imagens) → conferência do paciente, laboratório, avisos e prévia
+    function aplicarLaudoBruto(bruto, rotulo, tipo, avisosExtra = []) {
+        const { texto, data, paciente: nomePdf, laboratorio } = prepararTextoLaudo(bruto, { sexo: app.res.paciente?.sexo || '' });
+        const avisos = [`Texto lido ${rotulo}. Confira cada valor na prévia: ${tipo === 'imagem' ? 'a leitura de imagem (OCR) erra mais que a de PDF, ' : ''}o arquivo não é enviado e não há IA.`, ...avisosExtra];
+        if (texto.length > 30000) avisos.push('O texto é longo: só os primeiros 30.000 caracteres foram lidos.');
+        // conferência do paciente: sempre mostrada na prévia (confere / diferente / não achei)
+        imp.conferencia = { nomePdf: nomePdf || '', nomeTela: app.res.nome || '', ok: mesmoPaciente(nomePdf, app.res.nome), origem: tipo };
+        // laboratório: texto do laudo, ou sugestão pelo site/e-mail (editável na prévia)
+        imp.laboratorio = laboratorio?.nome || ''; imp.labOrigem = laboratorio?.origem || '';
+        if (!imp.laboratorio) avisos.push(`Não achei o nome do laboratório no ${tipo} (costuma ser só a logo): digite no campo "Laboratório" da prévia.`);
+        else if (imp.labOrigem !== 'texto') avisos.push(`O nome do laboratório não está escrito no ${tipo}; sugeri "${imp.laboratorio}" pelo ${imp.labOrigem === 'site' ? 'site' : 'e-mail'} do laudo. Confira e corrija no campo "Laboratório".`);
+        if (!data) avisos.push('Não achei "Data da coleta": informe a data de cada coleta abaixo.');
+        imp.texto = texto.slice(0, 30000);
+        lerImportacao(avisos);
+    }
+    // várias imagens (páginas do laudo): OCR no navegador, uma por vez; as páginas se acumulam e se juntam num só texto
+    const textoDasPaginas = () => imp.paginas.map(pg => pg.texto).join('\n\f\n');
+    const avisosDasPaginas = () => imp.paginas.filter(pg => pg.conf < 70).map(pg => `A página "${pg.nome}" saiu com confiança baixa (${pg.conf}%): refaça a foto (reta, sem sombra, mais perto) ou confira cada valor.`);
+    el('btn-imp-img')?.addEventListener('click', () => el('imp-img')?.click());
+    el('imp-img')?.addEventListener('change', async (e) => {
+        const arqs = [...(e.target.files || [])];
+        e.target.value = '';
+        if (!arqs.length) return;
+        imp.paginas = imp.paginas || [];
+        if (arqs.some(a => !/^image\//.test(a.type))) { Toast.error('Escolha só imagens (JPG, PNG, WEBP...).'); return; }
+        if (arqs.some(a => a.size > 25 * 1024 * 1024)) { Toast.error('Imagem grande demais (máximo 25 MB cada).'); return; }
+        if (imp.paginas.length + arqs.length > 30) { Toast.error('No máximo 30 páginas por importação.'); return; }
+        const estado = el('imp-ocr-estado');
+        const dizer = (t) => { const x = el('imp-ocr-estado'); if (x) x.textContent = t; };
+        document.querySelectorAll('#btn-imp-img, #btn-imp-pdf, #btn-imp-ler').forEach(b => { b.disabled = true; });
+        try {
+            for (let i = 0; i < arqs.length; i++) {
+                dizer(`Lendo a imagem ${i + 1} de ${arqs.length} (${arqs[i].name})… a primeira vez demora mais (carrega o leitor).`);
+                const r = await lerImagem(arqs[i], (pr) => dizer(`Lendo a imagem ${i + 1} de ${arqs.length}: ${Math.round(pr * 100)}%`));
+                imp.paginas.push({ nome: arqs[i].name, texto: r.texto, conf: r.confianca });
+            }
+            const bruto = textoDasPaginas();
+            if (bruto.replace(/\s+/g, '').length < 20) { Toast.error('Não consegui ler texto nessa(s) imagem(ns). Tente uma foto reta, com boa luz e legível.', 8000); dizer(''); document.querySelectorAll('#btn-imp-img, #btn-imp-pdf, #btn-imp-ler').forEach(b => { b.disabled = false; }); return; }
+            aplicarLaudoBruto(bruto, `de ${imp.paginas.length} imagem(ns)`, 'imagem', avisosDasPaginas());
+        } catch (err) {
+            console.warn('[Resultados] imagem não lida:', err);
+            Toast.error('Não foi possível ler a imagem. Tente outra foto ou digite o texto.', 8000);
+            if (estado) estado.textContent = '';
+            document.querySelectorAll('#btn-imp-img, #btn-imp-pdf, #btn-imp-ler').forEach(b => { b.disabled = false; });
+        }
+    });
+    document.querySelectorAll('[data-imp-pag-rem]').forEach(b => b.addEventListener('click', () => {
+        imp.paginas.splice(Number(b.dataset.impPagRem), 1);
+        if (!imp.paginas.length) { imp.coletas = null; imp.conferencia = null; imp.texto = ''; desenhar(); return; }
+        aplicarLaudoBruto(textoDasPaginas(), `de ${imp.paginas.length} imagem(ns)`, 'imagem', avisosDasPaginas());
+    }));
     (imp.coletas || []).forEach((_, ci) => aprimorarCampoData(el(`imp-data-${ci}`)));
     document.querySelectorAll('[data-imp-c]').forEach(inp => {
         const ci = Number(inp.dataset.impC), ii = inp.dataset.impI, campoF = inp.dataset.impF;
@@ -1327,10 +1580,11 @@ function ligarImportacaoTexto() {
     });
     el('btn-imp-confirmar')?.addEventListener('click', async () => {
         const invalida = primeiraDataInvalida(); if (invalida) return Toast.error(invalida);
+        if (imp.conferencia?.ok === false && !(await perguntar('Nome diferente do paciente', `O nome no PDF (${imp.conferencia.nomePdf}) não parece ser o do paciente escolhido (${imp.conferencia.nomeTela}). Importar mesmo assim?`, { confirmar: 'Importar mesmo assim', perigo: true }))) return;
         const hoje = hojeISOres();
         const prontas = [];
         for (const c of imp.coletas.filter(x => x.incluir)) {
-            const coleta = coletaDoForm({ data: c.data, laboratorio: '', observacao: c.observacao, origem: 'texto', itens: c.itens.filter(i => i.incluir) });
+            const coleta = coletaDoForm({ data: c.data, laboratorio: (imp.laboratorio || '').trim().slice(0, 80), observacao: c.observacao, origem: 'texto', itens: c.itens.filter(i => i.incluir) });
             const erros = validarColeta(coleta, hoje);
             if (erros.length) return Toast.error(`${c.data ? c.data.split('-').reverse().join('/') : 'Coleta sem data'}: ${erros[0]}`);
             prontas.push(coleta);
@@ -1348,7 +1602,7 @@ function ligarImportacaoTexto() {
 function ligar() {
     ligarCamposNumericos();
     ligarCalculadoras();
-    document.querySelectorAll('[data-aba]').forEach(b => b.addEventListener('click', () => abrirAba(b.dataset.aba)));
+    document.querySelectorAll('[data-aba]').forEach(b => b.addEventListener('click', () => trocarAba(b.dataset.aba)));
     [...document.querySelectorAll('[data-pag]')].filter(b => !b.closest('#quadro-medidas, #quadro-clinicos')).forEach(b => b.addEventListener('click', () => {
         const [chave, n] = b.dataset.pag.split(':');
         app.pag[chave] = Number(n);
@@ -1486,7 +1740,7 @@ function ligar() {
     el('dup-arquivados')?.addEventListener('change', (ev) => { app.dup.arquivados = ev.target.checked; recalcularDuplicados(); });
     el('dup-historico')?.addEventListener('change', (ev) => { app.dup.soComHistorico = ev.target.checked; recalcularDuplicados(); });
     el('btn-novo-pac')?.addEventListener('click', () => abrirPaciente('novo'));
-    el('btn-fechar-pac')?.addEventListener('click', () => { app.pacienteSel = null; desenhar(); });
+    el('btn-fechar-pac')?.addEventListener('click', async () => { if (!(await rota?.podeSair())) return; app.pacienteSel = null; desenhar(); });
     ligarMedidas();
     el('btn-salvar-pac')?.addEventListener('click', async () => {
         const dataRuim = primeiraDataInvalida(el('conteudo'));
@@ -1563,7 +1817,8 @@ function ligar() {
     el('btn-resultados-pac')?.addEventListener('click', async () => {
         const p = app.pacientes.find(x => x.id === app.pacienteSel);
         if (!p) return;
-        await abrirAba('resultados');
+        app.aplicandoRota = true;   // um só passo no histórico: #resultados/<id>
+        try { await abrirAba('resultados'); } finally { app.aplicandoRota = false; }
         await escolherPacienteResultados(p);
     });
     el('btn-nova-receita')?.addEventListener('click', () => novaReceita());
@@ -1586,15 +1841,28 @@ function ligar() {
             if (!arquivo) return;
             const erro = validarImagem(arquivo);
             if (erro) { ev.target.value = ''; return Toast.error(erro); }
-            app.imgForm[lado] = { file: arquivo, remover: false };
-            mostrarPrevia(lado, URL.createObjectURL(arquivo));
+            Object.assign(app.imgForm[lado], { file: arquivo, remover: false });
+            mostrarPrevia(lado, URL.createObjectURL(arquivo)); atualizarUso(lado);
         });
     });
+    document.querySelectorAll('[data-logo-codigo]').forEach(b => b.addEventListener('click', async () => {
+        const lado = b.dataset.logoCodigo;
+        const codigo = await abrirLogoDialog();
+        if (!codigo) return;
+        Object.assign(app.imgForm[lado], { codigo, removerCodigo: false });
+        mostrarPrevia(lado, codigo, 'c'); atualizarUso(lado, 'codigo');
+    }));
+    document.querySelectorAll('[data-rem-cod]').forEach(b => b.addEventListener('click', () => {
+        const lado = b.dataset.remCod;
+        Object.assign(app.imgForm[lado], { codigo: '', removerCodigo: true });
+        mostrarPrevia(lado, '', 'c'); atualizarUso(lado);
+    }));
+    LADOS.forEach(([lado]) => atualizarUso(lado));
     document.querySelectorAll('[data-rem-img]').forEach(b => b.addEventListener('click', () => {
         const lado = b.dataset.remImg;
-        app.imgForm[lado] = { file: null, remover: true };
+        Object.assign(app.imgForm[lado], { file: null, remover: true });
         const entrada = el(`img-${lado}`); if (entrada) entrada.value = '';
-        mostrarPrevia(lado, '');
+        mostrarPrevia(lado, ''); atualizarUso(lado);
     }));
     if (el('l-nome')) {   // formulário do local aberto: máscaras de CEP/telefones e CNES só com números
         ligarCamposEndereco(document, 'lc');
@@ -1617,10 +1885,32 @@ function ligar() {
     }));
 }
 
-/** Troca só a prévia da imagem (sem redesenhar a página, para não perder o que já foi digitado no formulário). */
-function mostrarPrevia(lado, url) {
-    const caixa = el(`prev-${lado}`);
-    if (caixa) caixa.innerHTML = url ? `<img src="${esc(url)}" alt="Prévia">` : '<span>Sem imagem</span>';
+/** Troca só a prévia da imagem (sem redesenhar a página, para não perder o que já foi digitado no formulário). `tipo` 'c' = logo em código. */
+function mostrarPrevia(lado, url, tipo = '') {
+    const caixa = el(`prev${tipo}-${lado}`);
+    if (caixa) caixa.innerHTML = url ? `<img src="${esc(url)}" alt="Prévia">` : `<span>${tipo ? 'Sem logo' : 'Sem imagem'}</span>`;
+}
+
+/** Quais fontes de logo o canto tem agora (já com o que foi escolhido/removido na tela, ainda sem salvar). */
+function fontesDoCanto(lado) {
+    const [, campoUrl] = LADOS.find(([l]) => l === lado);
+    const atual = app.editandoId === 'novo' ? {} : (app.locais.find(l => l.id === app.editandoId) || {});
+    const f = app.imgForm[lado];
+    return { storage: !!(f.file || (atual[campoUrl] && !f.remover)), codigo: !!(f.codigo || (atual[`${campoUrl}Codigo`] && !f.removerCodigo)) };
+}
+
+/** Liga os botões "Usar na receita": só há escolha quando existem os dois; com um só, ele vale. `forcar` marca uma opção (ao criar um logo em código). */
+function atualizarUso(lado, forcar = '') {
+    const { storage, codigo } = fontesDoCanto(lado);
+    const [, campoUrl] = LADOS.find(([l]) => l === lado);
+    const atual = app.locais.find(l => l.id === app.editandoId) || {};
+    const radios = document.querySelectorAll(`input[name="usar-${lado}"]`);
+    if (!radios.length) return;
+    const escolhido = forcar || [...radios].find(r => r.checked)?.value || atual[`${campoUrl}Usar`] || 'codigo';
+    radios.forEach(r => {
+        r.disabled = !(storage && codigo);
+        r.checked = (storage && codigo) ? r.value === escolhido : r.value === (codigo ? 'codigo' : 'storage');
+    });
 }
 
 /** Salva os campos do local e, depois, envia/remove as imagens dos cantos (o id do local só existe depois do primeiro salvamento). */
@@ -1637,8 +1927,16 @@ async function salvarLocalDoForm() {
     const novo = app.editandoId === 'novo';
     const atual = novo ? {} : (app.locais.find(l => l.id === app.editandoId) || {});
     // As imagens já gravadas não vêm do formulário: levam-se junto para o salvamento não apagá-las
-    const imagens = { logoEsquerda: atual.logoEsquerda || '', logoEsquerdaPath: atual.logoEsquerdaPath || '', logoDireita: atual.logoDireita || '', logoDireitaPath: atual.logoDireitaPath || '' };
+    const imagens = {};
+    for (const [, campoUrl] of LADOS) for (const sufixo of ['', 'Path', 'Codigo', 'Usar']) imagens[campoUrl + sufixo] = atual[campoUrl + sufixo] || '';
     const botao = el('btn-salvar-local'); botao.disabled = true; botao.textContent = 'Salvando...';
+    for (const [lado, campoUrl] of LADOS) {   // logo em código: vai direto no documento do local, junto dos outros campos (sem Storage)
+        const f = app.imgForm[lado];
+        if (f.codigo) imagens[`${campoUrl}Codigo`] = f.codigo;
+        else if (f.removerCodigo) imagens[`${campoUrl}Codigo`] = '';
+        const marcado = document.querySelector(`input[name="usar-${lado}"]:checked`)?.value;
+        if (marcado) imagens[`${campoUrl}Usar`] = marcado;
+    }
     try {
         const id = await salvarLocal(uid, { ...dados, ...imagens }, novo ? null : app.editandoId);
         let mudou = false;
@@ -1657,11 +1955,11 @@ async function salvarLocalDoForm() {
                 }
             } catch (e) { console.error(e); falhas.push(lado); }
         }
-        if (mudou) await salvarLocal(uid, { ...dados, ...imagens }, id);
+        if (mudou) await salvarLocal(uid, { ...dados, ...imagens }, id);   // (o Storage só entra aqui; o logo em código já foi no primeiro salvamento)
         app.locais = await listarLocais(uid);
         if (!app.localId) { app.localId = id; lembrarLocal(); }
         app.editandoId = null; app.imgForm = imgForm();
-        if (falhas.length) Toast.warning('Local salvo, mas não foi possível enviar a imagem do canto ' + falhas.join(' e ') + '. Tente de novo.', 7000);
+        if (falhas.length) Toast.warning('Local salvo, mas não foi possível enviar a imagem do canto ' + falhas.join(' e ') + '. Use o botão "🎨 Logo em código", que não depende do Storage.', 9000);
         else Toast.success('Local salvo.');
         desenhar();
     } catch (e) { console.error(e); Toast.error('Não foi possível salvar o local.'); botao.disabled = false; botao.textContent = 'Salvar local'; }
@@ -1821,6 +2119,13 @@ async function novoExameImpl({ tipo = 'lab', cadastrado = null, nome = '', pedid
     const modal = tipo === 'imagem' ? new ExamModal(app.user.uid) : new LabExamModal(app.user.uid);
     modal.soloMode = true;
     modal.printNameMode = modoNomeImpressao(app.profissional);
+    if (tipo !== 'imagem' && cadastrado?.id) {
+        // "pedir de novo": mostra o último resultado do exame (só informa)
+        try {
+            const coletas = await listarColetas(app.user.uid, cadastrado.id);
+            modal.ultimoResultado = (e) => textoUltimoResultado(ultimoResultadoDoExame({ name: e.name, tuss: e.tuss }, coletas));
+        } catch (e) { console.warn('Sem resultados anteriores:', e); }
+    }
     modal.onSave = (request) => aoSalvarExame(tipo, request, paciente, idLinha)
         .catch(e => { console.error(e); Toast.error('Salvei o pedido, mas não consegui gravar no histórico.'); });
     app.examModal = modal;   // guardado para o teste de navegador
@@ -1918,6 +2223,10 @@ PrintUtils.envioHandler = async (html, ctx) => {
     });
 };
 
+// Dado digitado e ainda não salvo (ficha do paciente, Meu cadastro): sair da tela pede confirmação.
+el('conteudo').addEventListener('input', () => { if (el('btn-salvar-pac') || el('btn-salvar-prof')) app.sujo = true; });
+window.addEventListener('beforeunload', (e) => { if (app.sujo) { e.preventDefault(); e.returnValue = ''; } });
+
 el('btn-sair').addEventListener('click', async () => { await signOut(auth); window.location.href = 'index.html'; });
 
 onAuthStateChanged(auth, async (user) => {
@@ -1936,7 +2245,13 @@ onAuthStateChanged(auth, async (user) => {
         app.recentes = recentes;
         app.localId = escolherLocal(locais, localSalvo || lerStorage(CHAVE_LOCAL))?.id || '';
         if (validarProfissional(prof).length === 0) sincronizarDoctorSettings(prof);
-        desenhar();
+        rota = criarRoteador({
+            aoMudar: (partes) => aplicarRota(partes),
+            precisaConfirmar: () => app.sujo === true,
+            confirmar: () => perguntar('Sair sem salvar?', 'Há dados digitados que ainda não foram salvos. Se sair agora, eles se perdem.', { confirmar: 'Sair sem salvar', cancelar: 'Ficar aqui', perigo: true }),
+        });
+        const inicial = lerRota(location.hash);
+        if (inicial.length) await aplicarRota(inicial); else desenhar();
     } catch (e) {
         console.error(e);
         el('conteudo').innerHTML = '<div class="card"><div class="aviso">Não foi possível carregar seus dados. Verifique a conexão e recarregue a página.</div></div>';

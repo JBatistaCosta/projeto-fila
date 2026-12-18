@@ -219,7 +219,7 @@ export function montarTabela(coletas, paciente = {}) {
         const it = normalizarItem(raw);
         const nome = it.tempoH != null ? `${it.nome} (${fmt(it.tempoH)} h)` : it.nome;
         const chave = `${it.exameId || it.nome}|${it.tempoH ?? ''}|${it.unidade}`;
-        if (!linhas.has(chave)) linhas.set(chave, { chave, exameId: it.exameId, nome, unidade: it.unidade, ordem: ordemDoExame(it.exameId), celulas: new Array(cols.length).fill(null) });
+        if (!linhas.has(chave)) linhas.set(chave, { chave, exameId: it.exameId, nome, unidade: it.unidade, ordem: ordemDoExame(it.exameId), grupo: EXAMES_RESULTADO.find((e) => e.id === it.exameId)?.grupo || '', celulas: new Array(cols.length).fill(null) });
         const ref = referenciaDoItem(it, { ...paciente, dataColeta: c.data });
         linhas.get(chave).celulas[ci] = { valor: it.valor, sinal: it.sinal, texto: textoValor(it), complemento: it.complemento || '', estado: classificar(it, ref), refTexto: textoReferencia(ref), refFonte: ref?.fonte || '', coletaId: c.id || '' };
     }));
