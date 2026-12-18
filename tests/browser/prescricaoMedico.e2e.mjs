@@ -806,7 +806,7 @@ step('reimprimir reabre a receita emitida (paciente e itens) pronta para imprimi
 await pg.evaluate(() => { window.__aberturas = []; window.open = (...a) => { window.__aberturas.push(a); return { document: { open() {}, write(h) { window.__ultimoHtml = h; }, close() {} }, focus() {}, print() {}, close() {} }; }; });
 // Documentos personalizados: curva glicêmica e curva pressórica (grade em branco, histórico, reimprimir)
 await aba('Documentos');
-assert.equal(await pg.locator('[data-doc-novo]').count(), 2);
+assert.equal(await pg.locator('[data-doc-novo]').count(), 3);
 await pg.click('[data-doc-novo="curva-glicemica"]');
 await pg.fill('#doc-paciente', 'Maria Souza');
 await pg.fill('#doc-dias', '3');
@@ -828,6 +828,14 @@ await pg.locator('[data-reimprimir-doc]').first().click();
 await pg.locator('#doc-paciente').waitFor();
 assert.equal(await pg.inputValue('#doc-paciente'), 'Maria Souza');
 step('documentos: curva pressórica emitida, histórico com 2 e reimprimir reabre o formulário');
+await pg.click('#btn-doc-voltar');
+await pg.click('[data-doc-novo="acompanhamento-glicemia-pa"]');
+await pg.fill('#doc-paciente', 'Maria Souza');
+await pg.fill('#doc-dias', '4');
+await pg.click('#btn-doc-imprimir');
+await pg.waitForFunction(() => /ACOMPANHAMENTO DE GLICEMIA E PRESSÃO ARTERIAL/.test(window.__ultimoHtml || ''));
+assert.equal(((await pg.evaluate(() => window.__ultimoHtml)).match(/<tr style="height/g) || []).length, 4);
+step('documentos: folha de glicemia e pressão juntas imprime a grade de 4 dias');
 await pg.evaluate(() => { window.__ultimoHtml = ''; window.__aberturas = []; });   // o passo do atestado espera uma impressão nova
 // Construtor de modelos próprios: criar, validar, usar, imprimir, duplicar, excluir
 await aba('Documentos');
