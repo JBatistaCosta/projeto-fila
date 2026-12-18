@@ -859,6 +859,11 @@ await pg.click('#btn-doc-voltar');
 await pg.click('[data-modelo-duplicar]');
 await pg.waitForFunction(() => [...globalThis.__fs.keys()].filter(k => k.startsWith('user_profiles/u1/modelos_documento/')).length === 2);
 step('documentos: duplicar modelo');
+await pg.click('#btn-modelo-exemplos');
+await pg.click('[data-modelo-inicial="0"]');
+await pg.waitForFunction(() => [...globalThis.__fs.values()].some(v => v.nome === 'Declaração de comparecimento' && v.campos));
+assert.equal(await pg.locator('[data-modelo-inicial="0"]').isDisabled(), true);
+step('documentos: modelo de exemplo é copiado para os meus modelos (e não duplica)');
 await pg.evaluate(() => { window.__ultimoHtml = ''; window.__aberturas = []; });
 
 await aba('Atestado');

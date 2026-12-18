@@ -35,7 +35,8 @@ import { ligarMascara } from './ui/MascaraCampo.js';
 import { mascaraCep } from './utils/enderecoMedico.js';
 import { paginar } from './utils/paginacao.js';
 import { acharTipo, valoresPadrao, normalizarValores, validarValores, htmlDocumento, textoDocumento, registroDocumento } from './utils/documentosPersonalizados.js';
-import { htmlListaTipos, htmlFormulario, htmlLinhasModelos, htmlEditorModelo, htmlFormularioModelo } from './ui/DocumentosView.js';
+import { htmlListaTipos, htmlFormulario, htmlLinhasModelos, htmlEditorModelo, htmlFormularioModelo, htmlModelosIniciais } from './ui/DocumentosView.js';
+import { MODELOS_INICIAIS } from './data/modelosDocumentoIniciais.js';
 import { normalizarModelo, validarModelo, valoresIniciais, normalizarValoresModelo, htmlModelo, textoModelo, registroModelo, duplicarModelo, idDeRotulo } from './utils/modelosDocumento.js';
 import { CertificateView } from './ui/CertificateView.js';
 import { idadeParaTexto } from './utils/idade.js';
@@ -86,7 +87,7 @@ const LIMITE_HISTORICO = 500;   // receitas carregadas por vez; a tela mostra 10
 const app = {
     user: null, profissional: {}, locais: [], localId: '', editandoId: null,
     aba: 'receita', imgForm: imgForm(), pacientes: [], busca: '', buscaAplicada: '', revelar: false, verArquivados: false, dup: null, resultados: null, buscando: false, pacienteSel: null, ucEditando: null, historico: [], recentes: [], pag: { pacientes: 1, recentes: 1, historico: 1, atestados: 1, atestadosPac: 1, docs: 1, modelosDoc: 1, exames: 1, examesPac: 1, envios: 1, enviosPac: 1, medidas: 1, clinicos: 1, resCol: 1, resLin: 1, resImp: 1, resPed: 1, resColetas: 1, resRef: 1, resApl: 1, calc: 1, locais: 1, uc: 1, dup: 1 },
-    docs: [], doc: null, modelosDoc: [], edModelo: null, errosModelo: [],
+    docs: [], doc: null, modelosDoc: [], verExemplos: false, edModelo: null, errosModelo: [],
     res: resVazio(),   // aba Resultados: só na memória; fecha por inatividade e ao trocar de aba
     atestados: [], atestadosPac: [], exames: [], examesPac: [], enviosPac: [], envios: [], envStatus: {}, envFiltro: 'todos', envBusca: '', envCarregando: false,
     calc: estadoCalcInicial(),   // aba Calculadoras: só na memória, nada é gravado
@@ -299,7 +300,8 @@ function htmlAbaDocumentos() {
         <h2>Documentos</h2>
         <p class="ajuda">Formulários personalizados que viram uma folha impressa, com o cabeçalho do seu local de atendimento. Escolha um e preencha. Sem unidade não há QR de verificação: a folha sai para assinatura manuscrita.</p>
         ${htmlListaTipos()}
-        <div class="linhas" style="margin-top:18px"><h2 style="margin:0">Meus modelos</h2><button class="btn prim" id="btn-modelo-novo">+ Novo modelo</button></div>
+        <div class="linhas" style="margin-top:18px"><h2 style="margin:0">Meus modelos</h2><button class="btn prim" id="btn-modelo-novo">+ Novo modelo</button><button class="btn" id="btn-modelo-exemplos">${app.verExemplos ? 'Esconder exemplos' : 'Modelos de exemplo'}</button></div>
+        ${app.verExemplos ? `<p class="ajuda">Exemplos administrativos, sem texto clínico. Adicione à sua lista e edite como quiser; o texto é um ponto de partida.</p>${htmlModelosIniciais(MODELOS_INICIAIS, new Set(app.modelosDoc.map(m => m.nome)))}` : ''}
         <p class="ajuda">Crie seus próprios documentos e formulários: escreva o texto, defina os campos (texto, data, número, sim/não, lista) e use quando precisar.</p>
         ${htmlLinhasModelos(paginar(app.modelosDoc, app.pag.modelosDoc).itens, prontoParaReceita())}
         ${navPaginas('modelosDoc', paginar(app.modelosDoc, app.pag.modelosDoc))}
@@ -326,6 +328,13 @@ function lerEditorModelo() {
 }
 
 function ligarModelosDocumento() {
+    el('btn-modelo-exemplos')?.addEventListener('click', () => { app.verExemplos = !app.verExemplos; desenhar(); });
+    document.querySelectorAll('[data-modelo-inicial]').forEach(b => b.addEventListener('click', async () => {
+        const m = MODELOS_INICIAIS[Number(b.dataset.modeloInicial)];
+        if (!m || app.modelosDoc.some(x => x.nome === m.nome)) return;
+        try { await salvarModeloDocumento(app.user.uid, normalizarModelo(m)); app.modelosDoc = await listarModelosDocumento(app.user.uid); Toast.success('Modelo adicionado à sua lista.'); desenhar(); }
+        catch (e) { console.warn(e); Toast.error('Não foi possível adicionar o modelo.'); }
+    }));
     el('btn-modelo-novo')?.addEventListener('click', () => { app.edModelo = modeloVazio(); app.errosModelo = []; desenhar(); });
     const achar = (id) => app.modelosDoc.find(m => m.id === id);
     document.querySelectorAll('[data-modelo-usar]').forEach(b => b.addEventListener('click', () => {
