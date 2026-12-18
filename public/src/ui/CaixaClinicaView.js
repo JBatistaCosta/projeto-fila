@@ -2,6 +2,7 @@
 // Só valores e nomes: nenhum dado clínico entra no recibo (descrição é livre, mas o formulário avisa).
 import { escapeHtml as esc } from '../utils/escapeHtml.js';
 import { paginar } from '../utils/paginacao.js';
+import { logoValido } from '../utils/logoVetor.js';
 import { FORMAS, ROTULO_FORMA, CATEGORIAS_DESPESA, ROTULO_CATEGORIA, resumoDespesas, fmtReais, resumoCaixa, numeroRecibo, valorPorExtenso, fmtCpf, diaBR } from '../utils/clinicaFinanceiro.js';
 
 export const PERIODOS_CAIXA = [{ id: 'dia', rotulo: 'Dia' }, { id: '7', rotulo: '7 dias' }, { id: '30', rotulo: '30 dias' }];
@@ -114,8 +115,9 @@ const CSS = `body{font:13px/1.45 Arial,sans-serif;color:#0f172a;margin:0;padding
 .valor{font-size:22px;font-weight:700;margin:8px 0 2px}.ext{margin:0 0 12px;color:#334155}.ass{margin-top:46px;border-top:1px solid #0f172a;width:70%;padding-top:4px;font-size:12px}
 .rodape{margin-top:16px;color:#64748b;font-size:11px}.cancelado{color:#b91c1c;font-weight:700;border:2px solid #b91c1c;display:inline-block;padding:2px 8px;margin-bottom:8px}
 table{width:100%;border-collapse:collapse;margin:8px 0 14px}th{text-align:left;font-size:11px;text-transform:uppercase;color:#475569;border-bottom:2px solid #cbd5e1;padding:4px 6px}td{padding:5px 6px;border-bottom:1px solid #e2e8f0}.n{text-align:right;font-variant-numeric:tabular-nums}
-@page{size:A4;margin:0}`;
-const cabecalho = (c) => `<h1>${esc(c.nome || 'Clínica')}</h1><p class="sub">${[c.cnpj ? 'CNPJ ' + esc(c.cnpj) : '', c.endereco ? esc(typeof c.endereco === 'string' ? c.endereco : '') : '', c.telefone ? esc(c.telefone) : ''].filter(Boolean).join(' · ')}</p>`;
+@page{size:A4;margin:0}.logo{display:block;max-height:18mm;max-width:55mm;margin-bottom:6px}`;
+const logoClinica = (c) => { const l = logoValido(c.config?.logo); return l && !/^https:/.test(l) ? l : ''; };
+const cabecalho = (c) => `${logoClinica(c) ? `<img class="logo" src="${logoClinica(c)}" alt="Logo">` : ''}<h1>${esc(c.nome || 'Clínica')}</h1><p class="sub">${[c.cnpj ? 'CNPJ ' + esc(c.cnpj) : '', c.endereco ? esc(typeof c.endereco === 'string' ? c.endereco : '') : '', c.telefone ? esc(c.telefone) : ''].filter(Boolean).join(' · ')}</p>`;
 
 /** Recibo para imprimir (A4, metade superior; cabe também em A5). */
 export function htmlReciboImpressao({ clinica = {}, recibo = {}, emitidoPor = '' } = {}) {

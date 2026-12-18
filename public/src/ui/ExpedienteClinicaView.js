@@ -25,6 +25,11 @@ export function htmlFormConfig({ config = {} } = {}) {
         <section><h3>Duração padrão</h3>
             <label class="eq-campo">Minutos por atendimento<input id="cfg-dur" data-num="int" inputmode="numeric" placeholder="${DURACAO_PADRAO_MIN}" value="${esc(config.duracaoPadraoMin || '')}"></label>
         </section>
+        <section><h3>Logo da clínica <small>(aparece nos recibos)</small></h3>
+            <div class="linhas" style="align-items:center"><div id="cfg-logo-prev" style="min-width:120px;min-height:56px;border:1px dashed #94a3b8;border-radius:8px;padding:6px;display:flex;align-items:center;justify-content:center"></div>
+            <button type="button" class="btn" id="cfg-logo-btn">🎨 Logo em código</button><button type="button" class="btn perigo" id="cfg-logo-rem">Remover</button></div>
+            <p class="ajuda" style="margin:4px 0 0">Converta uma imagem em desenho (SVG) ou crie um logo com texto. Não usa envio de arquivo.</p>
+        </section>
         <section><h3>Expediente semanal</h3>
             <p class="ajuda" style="margin:0 0 6px">Preencha até 2 períodos por dia (ex.: manhã e tarde). Dia sem horário = fechado. Tudo vazio = sem restrição.</p>
             <div class="eq-atalhos"><button type="button" class="btn" id="cfg-copiar">Repetir segunda-feira de terça a sexta</button> <button type="button" class="btn" id="cfg-limpar">Limpar tudo</button></div>

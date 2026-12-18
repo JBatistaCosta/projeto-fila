@@ -46,3 +46,12 @@ test('despesas: só o administrador vê; resultado, vazio, cancelada, escapa HTM
     assert.match(htmlCaixa({ recibos: [], despesas: [], souAdmin: true }), /Nenhuma despesa neste período/);
     assert.match(htmlFormDespesa({ hoje: '2026-12-13' }), /id="dp-valor"/);
 });
+
+test('recibo mostra o logo em código da clínica; link externo e SVG com script não entram', async () => {
+    const { montarLogoTexto, svgParaDataUri } = await import('../utils/logoVetor.js');
+    const uri = svgParaDataUri(montarLogoTexto({ texto: 'Clínica X', forma: 'cruz' }));
+    assert.ok(htmlReciboImpressao({ clinica: { nome: 'X', config: { logo: uri } }, recibo: R({}) }).includes(`<img class="logo" src="${uri}"`));
+    assert.ok(!htmlReciboImpressao({ clinica: { nome: 'X', config: { logo: 'https://x.test/a.png' } }, recibo: R({}) }).includes('class="logo"'));
+    assert.ok(!htmlReciboImpressao({ clinica: { nome: 'X', config: { logo: 'data:image/svg+xml;utf8,%3Csvg%20onload%3D%22x%22%3E%3C/svg%3E' } }, recibo: R({}) }).includes('class="logo"'));
+    assert.ok(!htmlReciboImpressao({ clinica: { nome: 'X' }, recibo: R({}) }).includes('class="logo"'));
+});
