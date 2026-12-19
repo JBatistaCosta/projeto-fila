@@ -99,7 +99,7 @@ const fs_ = (p) => pg.evaluate((p) => [...globalThis.__fs.keys()].filter(k => k.
 
 await pg.goto(`http://localhost:${PORT}/prescricao.html`);
 await pg.locator('nav.abas').waitFor();
-assert.deepEqual(await pg.locator('button.aba').allTextContents(), ['Receita', 'Atestado', 'Exames', 'Resultados', 'Documentos', 'Calculadoras', 'Envios', 'Pacientes', 'Locais', 'Meu cadastro']);
+assert.deepEqual(await pg.locator('button.aba').allTextContents(), ['Receita', 'Atestado', 'Exames', 'Resultados', 'Laudos US', 'Documentos', 'Calculadoras', 'Envios', 'Pacientes', 'Locais', 'Meu cadastro']);
 assert.ok(await pg.locator('#btn-nova-receita').isDisabled());
 step('abre sem cadastro: 4 abas e "Nova receita" bloqueada');
 
@@ -850,6 +850,35 @@ await pg.locator('#doc-paciente').waitFor();
 assert.equal(await pg.inputValue('#doc-paciente'), 'Maria Souza');
 step('documentos: curva pressórica emitida, histórico com 2 e reimprimir reabre o formulário');
 await pg.evaluate(() => { window.__ultimoHtml = ''; window.__aberturas = []; });   // o passo do atestado espera uma impressão nova
+// Laudos de ultrassonografia: abrir exame, marcar alterado, medidas, sugerir impressão, imprimir, histórico, reimprimir
+await aba('Laudos US');
+await pg.click('[data-us-novo="tireoide"]');
+await pg.click('#btn-us-imprimir');   // sem nome: avisa e não imprime
+assert.equal(await pg.evaluate(() => window.__ultimoHtml), '');
+await pg.fill('#us-paciente', 'Maria Souza');
+await pg.click('#btn-us-imprimir');   // sem impressão diagnóstica
+assert.ok((await pg.locator('.aviso').first().textContent()).includes('impressão diagnóstica'));
+await pg.click('[data-us-estado="lobo_direito"][value="alterado"]');
+await pg.check('[data-us-opcao="lobo_direito:nodulo"]');
+await pg.fill('[data-us-medida="lobo_direito:comp"]', '5');
+await pg.fill('[data-us-medida="lobo_direito:larg"]', '2');
+await pg.fill('[data-us-medida="lobo_direito:ap"]', '2');
+assert.match(await pg.locator('[data-us-calc]').first().textContent(), /10,4 mL/);
+assert.equal(await pg.inputValue('#us-paciente'), 'Maria Souza');
+await pg.click('#btn-us-sugerir');
+assert.match(await pg.inputValue('#us-impressao'), /Nódulo no lobo direito/);
+await pg.click('#btn-us-imprimir');
+await pg.waitForFunction(() => [...globalThis.__fs.keys()].some(k => k.startsWith('user_profiles/u1/laudos_us/')));
+const htmlUs = await pg.evaluate(() => window.__ultimoHtml);
+assert.match(htmlUs, /ULTRASSONOGRAFIA DE TIREOIDE/i); assert.match(htmlUs, /MARIA SOUZA/); assert.match(htmlUs, /IMPRESSÃO DIAGNÓSTICA/);
+await pg.click('#btn-us-voltar');
+await pg.locator('details.hist > summary').first().click();
+await pg.locator('[data-reimprimir-us]').first().click();
+await pg.locator('#us-paciente').waitFor();
+assert.equal(await pg.inputValue('#us-paciente'), 'Maria Souza');
+assert.equal(await pg.isChecked('[data-us-opcao="lobo_direito:nodulo"]'), true);
+step('laudos US: tireoide com nódulo e volume calculado, impressão sugerida, imprime, grava e reimprime');
+await pg.evaluate(() => { window.__ultimoHtml = ''; window.__aberturas = []; });
 // Construtor de modelos próprios: criar, validar, usar, imprimir, duplicar, excluir
 await aba('Documentos');
 await pg.click('#btn-modelo-novo');
