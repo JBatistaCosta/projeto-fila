@@ -84,3 +84,14 @@ test('volume da bexiga, da próstata e do útero usa o elipsoide', () => {
     e2.orgaos.ovario_direito = { estado: 'alterado', opcoes: ['cisto', 'solida'], medidas: {}, livre: '' };
     assert.deepEqual(sugerirImpressao(pe, e2), ['Cisto simples.', 'Imagem sólida no ovário direito (ver descrição).']);
 });
+
+test('etapa 3: segmentares existem, são válidos e a concordância de gênero está certa', () => {
+    const ids = ['partes-moles', 'mamas', 'bolsa-escrotal', 'cervical', 'musculoesqueletico', 'doppler-venoso-mi', 'doppler-carotidas'];
+    for (const id of ids) { const m = acharModeloLaudo(id); assert.ok(m, id); assert.deepEqual(validarModelo(m), []); assert.equal(m.grupo, 'segmentar'); }
+    const json = JSON.stringify(MODELOS_LAUDO_US);
+    assert.doesNotMatch(json, /\b(Mama|mama|Parótida|parótida|Túnica vaginal|Artéria vertebral|Região axilar|submandibular|pampiniforme|carótidas) (direito|esquerdo)\b/);
+    const bolsa = acharModeloLaudo('bolsa-escrotal');
+    const est = estadoInicial(bolsa);
+    est.orgaos.testiculo_esquerdo.medidas = { comp: '4', larg: '5', ap: '3' };
+    assert.match(montarAchados(bolsa, est).find((a) => a.orgao === 'Testículo esquerdo').texto, /volume estimado 31,2 mL/);
+});
