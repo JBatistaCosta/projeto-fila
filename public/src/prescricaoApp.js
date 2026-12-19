@@ -17,7 +17,7 @@ import { LabExamModal } from './ui/LabExamModal.js';
 import {
     carregarProfissional, salvarProfissional, carregarLocalAtivo, salvarLocalAtivo, listarLocais, salvarLocal, excluirLocal,
     listarPacientes, carregarPaciente, buscarCandidatosPacientes, garantirIndicePacientes, salvarPaciente, excluirPaciente, registrarReceita, listarReceitasDoPaciente, listarReceitasRecentes,
-    enviarImagemLocal, apagarImagem, registrarAtestado, listarAtestadosDoPaciente, listarAtestadosRecentes, registrarDocumento, listarDocumentosRecentes, listarModelosDocumento, salvarModeloDocumento, excluirModeloDocumento,
+    enviarImagemLocal, apagarImagem, registrarAtestado, listarAtestadosDoPaciente, listarAtestadosRecentes, registrarDocumento, listarDocumentosRecentes, registrarLaudoUs, listarLaudosUsRecentes, listarModelosDocumento, salvarModeloDocumento, excluirModeloDocumento,
     listarColetas, salvarColeta, excluirColeta, registrarExame, listarExamesDoPaciente, listarExamesRecentes, idsPacientesComHistorico, registrarEnvioDocumento, listarEnviosDoPaciente, listarEnviosRecentes, marcarEnvioRevogado,
 } from './services/medicoSoloService.js';
 import { validarLocal, validarProfissional, localParaConfig, escolherLocal, normalizarLocal, dadosParaReceita, logoEfetivo } from './utils/locaisMedico.js';
@@ -35,6 +35,9 @@ import { ligarMascara } from './ui/MascaraCampo.js';
 import { mascaraCep } from './utils/enderecoMedico.js';
 import { paginar } from './utils/paginacao.js';
 import { acharTipo, valoresPadrao, normalizarValores, validarValores, htmlDocumento, textoDocumento, registroDocumento } from './utils/documentosPersonalizados.js';
+import { MODELOS_LAUDO_US, acharModeloLaudo } from './data/laudosUs.js';
+import { normalizarEstado, validarLaudo, sugerirImpressao, textoLaudo, htmlLaudo, registroLaudo, estadoInicial as estadoLaudoInicial } from './utils/laudoUs.js';
+import { htmlListaModelosLaudo, htmlFormularioLaudo, htmlCalculo } from './ui/LaudoUsView.js';
 import { htmlListaTipos, htmlFormulario, htmlLinhasModelos, htmlEditorModelo, htmlFormularioModelo, htmlModelosIniciais } from './ui/DocumentosView.js';
 import { MODELOS_INICIAIS } from './data/modelosDocumentoIniciais.js';
 import { normalizarModelo, validarModelo, valoresIniciais, normalizarValoresModelo, htmlModelo, textoModelo, registroModelo, duplicarModelo, idDeRotulo } from './utils/modelosDocumento.js';
@@ -82,18 +85,18 @@ const lembrarLocal = () => {
 const gravarStorage = (k, v) => { try { localStorage.setItem(k, v); } catch { /* sem armazenamento: segue sem lembrar */ } };
 
 const LADOS = [['esquerda', 'logoEsquerda', 'Canto esquerdo'], ['direita', 'logoDireita', 'Canto direito']];
-const imgForm = () => ({ esquerda: { file: null, remover: false, codigo: '', removerCodigo: false }, direita: { file: null, remover: false, codigo: '', removerCodigo: false } });   // `codigo` = logo em código (data:), sem Storage; o do Storage (`file`/`remover`) e o em código são independentes
+const imgForm = () => ({ esquerda: { file: null, remover: false, codigo: '', removerCodigo: false, link: '' }, direita: { file: null, remover: false, codigo: '', removerCodigo: false, link: '' } });   // `codigo` = logo em código (data:), sem Storage; o do Storage (`file`/`remover`) e o em código são independentes
 const LIMITE_HISTORICO = 500;   // receitas carregadas por vez; a tela mostra 10 por página
 const app = {
     user: null, profissional: {}, locais: [], localId: '', editandoId: null,
-    aba: 'receita', imgForm: imgForm(), pacientes: [], busca: '', buscaAplicada: '', revelar: false, verArquivados: false, dup: null, resultados: null, buscando: false, pacienteSel: null, ucEditando: null, historico: [], recentes: [], pag: { pacientes: 1, recentes: 1, historico: 1, atestados: 1, atestadosPac: 1, docs: 1, modelosDoc: 1, exames: 1, examesPac: 1, envios: 1, enviosPac: 1, medidas: 1, clinicos: 1, resCol: 1, resLin: 1, resImp: 1, resPed: 1, resColetas: 1, resRef: 1, resApl: 1, calc: 1, locais: 1, uc: 1, dup: 1 },
-    docs: [], doc: null, modelosDoc: [], verExemplos: false, edModelo: null, errosModelo: [],
+    aba: 'receita', imgForm: imgForm(), pacientes: [], busca: '', buscaAplicada: '', revelar: false, verArquivados: false, dup: null, resultados: null, buscando: false, pacienteSel: null, ucEditando: null, historico: [], recentes: [], pag: { pacientes: 1, recentes: 1, historico: 1, atestados: 1, atestadosPac: 1, docs: 1, modelosDoc: 1, laudos: 1, exames: 1, examesPac: 1, envios: 1, enviosPac: 1, medidas: 1, clinicos: 1, resCol: 1, resLin: 1, resImp: 1, resPed: 1, resColetas: 1, resRef: 1, resApl: 1, calc: 1, locais: 1, uc: 1, dup: 1 },
+    docs: [], doc: null, laudos: [], us: null, modelosDoc: [], verExemplos: false, edModelo: null, errosModelo: [],
     res: resVazio(),   // aba Resultados: só na memória; fecha por inatividade e ao trocar de aba
     atestados: [], atestadosPac: [], exames: [], examesPac: [], enviosPac: [], envios: [], envStatus: {}, envFiltro: 'todos', envBusca: '', envCarregando: false,
     calc: estadoCalcInicial(),   // aba Calculadoras: só na memória, nada é gravado
 };
 window.__prescricao = app;   // alça de depuração e de teste; não é usada pela página
-const ABAS = [['receita', 'Receita'], ['atestado', 'Atestado'], ['exames', 'Exames'], ['resultados', 'Resultados'], ['documentos', 'Documentos'], ['calculadoras', 'Calculadoras'], ['envios', 'Envios'], ['pacientes', 'Pacientes'], ['locais', 'Locais'], ['cadastro', 'Meu cadastro']];
+const ABAS = [['receita', 'Receita'], ['atestado', 'Atestado'], ['exames', 'Exames'], ['resultados', 'Resultados'], ['laudosus', 'Laudos US'], ['documentos', 'Documentos'], ['calculadoras', 'Calculadoras'], ['envios', 'Envios'], ['pacientes', 'Pacientes'], ['locais', 'Locais'], ['cadastro', 'Meu cadastro']];
 
 /** O motor de receita lê o profissional de "doctorSettings"; aqui ele vem do perfil do médico (vale em qualquer computador). */
 function sincronizarDoctorSettings(p) {
@@ -159,7 +162,7 @@ function htmlLocais() {
             <div class="img-slot" data-lado="${lado}">
                 <b>${rotulo}</b>
                 <div class="grade" style="gap:8px;margin-top:4px">
-                    <div><span class="ajuda">Imagem do Storage</span><div class="img-prev" id="prev-${lado}">${e[campoUrl] ? `<img src="${esc(e[campoUrl])}" alt="${rotulo}">` : '<span>Sem imagem</span>'}</div></div>
+                    <div><span class="ajuda">Imagem (Storage ou link)</span><div class="img-prev" id="prev-${lado}">${e[campoUrl] ? `<img src="${esc(e[campoUrl])}" alt="${rotulo}">` : '<span>Sem imagem</span>'}</div></div>
                     <div><span class="ajuda">Logo em código</span><div class="img-prev" id="prevc-${lado}">${e[`${campoUrl}Codigo`] ? `<img src="${esc(e[`${campoUrl}Codigo`])}" alt="${rotulo} em código">` : '<span>Sem logo</span>'}</div></div>
                 </div>
                 <div class="linhas" style="margin-top:6px">
@@ -168,12 +171,17 @@ function htmlLocais() {
                 </div>
                 <div class="linhas" style="margin-top:6px">
                     <label class="btn" style="cursor:pointer">Escolher (Storage)<input type="file" id="img-${lado}" accept="image/png,image/jpeg,image/webp" class="oculto"></label>
-                    <button class="btn perigo" type="button" data-rem-img="${lado}">Remover a do Storage</button>
+                    <button class="btn perigo" type="button" data-rem-img="${lado}">Remover a imagem</button>
                 </div>
+                <div class="linhas" style="margin-top:6px;align-items:center">
+                    <input type="text" id="link-${lado}" inputmode="url" maxlength="500" placeholder="ou cole o link da imagem: https://…" aria-label="Link da imagem, ${rotulo}" style="flex:1;min-width:180px">
+                    <button class="btn" type="button" data-usar-link="${lado}">🔗 Usar link</button>
+                </div>
+                <p class="ajuda" style="margin:2px 0 0">O link precisa abrir a imagem sem login (https) e continuar no ar: se sair do ar, o cabeçalho fica sem o logo.</p>
                 <div class="linhas" style="margin-top:8px" id="uso-${lado}">
                     <span class="ajuda">Usar na receita:</span>
                     <label style="display:flex;gap:4px;align-items:center"><input type="radio" name="usar-${lado}" value="codigo" ${e[`${campoUrl}Usar`] === 'codigo' ? 'checked' : ''}> Logo em código</label>
-                    <label style="display:flex;gap:4px;align-items:center"><input type="radio" name="usar-${lado}" value="storage" ${e[`${campoUrl}Usar`] !== 'codigo' ? 'checked' : ''}> Imagem do Storage</label>
+                    <label style="display:flex;gap:4px;align-items:center"><input type="radio" name="usar-${lado}" value="storage" ${e[`${campoUrl}Usar`] !== 'codigo' ? 'checked' : ''}> Imagem (Storage ou link)</label>
                 </div>
             </div>`).join('')}
         </div>
@@ -310,6 +318,33 @@ function htmlAbaDocumentos() {
     </section>`;
 }
 
+/** Laudos de ultrassonografia emitidos, 10 por página. */
+function htmlHistoricoLaudos(lista, chave) {
+    if (!lista.length) return '<p class="ajuda">Nenhum laudo emitido ainda.</p>';
+    const pg = paginar(lista, app.pag[chave]);
+    return pg.itens.map(r => `
+        <details class="hist">
+            <summary><b>${esc(dataHora(r.emitida_em_ms))}</b> · ${esc(r.titulo || 'Laudo')} · ${esc(r.pacienteNome || 'Sem paciente')}
+                ${r.localNome ? `<span>${esc(r.localNome)}</span>` : ''}</summary>
+            <pre>${esc(r.texto || '')}</pre>
+            <div class="linhas" style="margin:6px 0 0"><button class="btn" data-copiar-us="${esc(r.id)}">Copiar texto</button>
+                <button class="btn prim" data-reimprimir-us="${esc(r.id)}" title="Abre o laudo com os mesmos dados, para conferir e imprimir de novo" ${prontoParaReceita() ? '' : 'disabled'}>🖨 Reimprimir</button></div>
+        </details>`).join('') + navPaginas(chave, pg);
+}
+
+/** Aba Laudos US: lista de exames e laudos emitidos, ou o formulário aberto. */
+function htmlAbaLaudosUs() {
+    const m = app.us && acharModeloLaudo(app.us.modeloId);
+    if (m) return htmlFormularioLaudo(m, app.us.estado, { paciente: app.us.nome, pronto: prontoParaReceita(), erros: app.us.erros || [] });
+    return `<section class="card">
+        <h2>Laudos de ultrassonografia</h2>
+        <p class="ajuda">Ajuda a montar o laudo: cada estrutura já vem com a frase de "normal" e você muda só o que for diferente. As frases são <b>texto de partida a conferir</b>; a impressão diagnóstica é sua. Sai impresso com o cabeçalho do seu local de atendimento, para assinatura manuscrita.</p>
+        ${htmlListaModelosLaudo(MODELOS_LAUDO_US)}
+        <h2 style="margin-top:18px">Últimos laudos</h2>
+        ${htmlHistoricoLaudos(app.laudos, 'laudos')}
+    </section>`;
+}
+
 const modeloVazio = () => ({ id: null, modelo: { nome: '', titulo: '', campos: [], corpo: '' } });
 
 /** Lê o editor de modelo da tela para `app.edModelo` (antes de redesenhar ou salvar). */
@@ -427,6 +462,109 @@ async function imprimirDocumento() {
     const id = `dc_${registro.emitida_em_ms}_${Math.random().toString(36).slice(2, 8)}`;
     try { await registrarDocumento(app.user.uid, registro, id); app.docs = [{ id, ...registro }, ...app.docs]; Toast.success('Documento gravado no histórico.'); }
     catch (e) { console.warn('[Documentos] histórico não gravado:', e); }
+}
+
+/** Eventos da aba Laudos US. */
+function ligarLaudosUs() {
+    document.querySelectorAll('[data-us-novo]').forEach(b => b.addEventListener('click', () => {
+        const m = acharModeloLaudo(b.dataset.usNovo);
+        if (m) { app.us = { modeloId: m.id, estado: estadoLaudoInicial(m), nome: '', erros: [] }; desenhar(); }
+    }));
+    document.querySelectorAll('[data-copiar-us]').forEach(b => b.addEventListener('click', async () => {
+        const r = app.laudos.find(x => x.id === b.dataset.copiarUs);
+        try { await navigator.clipboard.writeText(r?.texto || ''); Toast.success('Laudo copiado em texto.'); }
+        catch { Toast.error('Não foi possível copiar. Selecione o texto e copie à mão.'); }
+    }));
+    document.querySelectorAll('[data-reimprimir-us]').forEach(b => b.addEventListener('click', () => {
+        const r = app.laudos.find(x => x.id === b.dataset.reimprimirUs);
+        const m = r && acharModeloLaudo(r.modeloId);
+        if (m) { app.us = { modeloId: m.id, estado: normalizarEstado(m, r.estado), nome: r.pacienteNome || '', erros: [] }; desenhar(); }
+    }));
+    const u = app.us; const m = u && acharModeloLaudo(u.modeloId);
+    if (!m) return;
+    aprimorarCampoData(el('us-data'));
+    ligarBuscaPaciente('us-paciente');
+    // Lê a tela para o estado (a cada mudança confirmada, não a cada tecla).
+    const ler = () => {
+        const e = u.estado;
+        for (const o of m.orgaos) {
+            const x = e.orgaos[o.id];
+            const marcado = document.querySelector(`[data-us-estado="${o.id}"]:checked`);
+            if (marcado) x.estado = marcado.value;
+            const ops = [...document.querySelectorAll('[data-us-opcao]')].filter(c => c.dataset.usOpcao.startsWith(o.id + ':'));
+            if (ops.length) x.opcoes = ops.filter(c => c.checked).map(c => c.dataset.usOpcao.slice(o.id.length + 1));
+            const livre = document.querySelector(`[data-us-livre="${o.id}"]`); if (livre) x.livre = livre.value;
+            document.querySelectorAll('[data-us-medida]').forEach(c => { const [oid, mid] = c.dataset.usMedida.split(':'); if (oid === o.id) x.medidas[mid] = c.value; });
+        }
+        e.indicacao = el('us-indicacao').value; e.dataExame = el('us-data').value; e.comentarios = el('us-comentarios').value; e.impressao = el('us-impressao').value;
+        u.nome = el('us-paciente').value;
+    };
+    const redesenhar = () => { ler(); u.estado = normalizarEstado(m, u.estado); desenhar(); };
+    document.querySelectorAll('[data-us-estado]').forEach(c => c.addEventListener('change', redesenhar));
+    // Medida: atualiza só o cálculo na tela (redesenhar tiraria o foco do campo seguinte).
+    document.querySelectorAll('[data-us-medida]').forEach(c => c.addEventListener('input', () => {
+        ler();
+        const est = normalizarEstado(m, u.estado);
+        document.querySelectorAll('[data-us-calc]').forEach(sp => {
+            const [oid, cid] = sp.dataset.usCalc.split(':');
+            const o = m.orgaos.find(x => x.id === oid);
+            sp.innerHTML = htmlCalculo(o, est.orgaos[oid], o.calculos.find(x => x.id === cid));
+        });
+    }));
+    document.querySelectorAll('[data-us-opcao]').forEach(c => c.addEventListener('change', () => {
+        // Opções do mesmo grupo se excluem: a última marcada vale.
+        const [oid, opid] = c.dataset.usOpcao.split(':');
+        const grupo = m.orgaos.find(o => o.id === oid)?.opcoes.find(x => x.id === opid)?.grupo;
+        if (c.checked && grupo) {
+            m.orgaos.find(o => o.id === oid).opcoes.filter(x => x.grupo === grupo && x.id !== opid)
+                .forEach(x => { const o2 = document.querySelector(`[data-us-opcao="${oid}:${x.id}"]`); if (o2) o2.checked = false; });
+        }
+        redesenhar();
+    }));
+    el('btn-us-voltar')?.addEventListener('click', () => { app.us = null; desenhar(); });
+    el('btn-us-sugerir')?.addEventListener('click', async () => {
+        ler();
+        const atual = el('us-impressao').value.trim();
+        if (atual && !(await perguntar('Substituir a impressão?', 'O texto atual da impressão diagnóstica será trocado pela sugestão.', { confirmar: 'Substituir' }))) return;
+        el('us-impressao').value = sugerirImpressao(m, u.estado).join('\n');
+        redesenhar();
+    });
+    el('btn-us-imprimir')?.addEventListener('click', () => { ler(); imprimirLaudo(); });
+    el('btn-us-copiar')?.addEventListener('click', async () => {
+        ler();
+        const f = await folhaDoLaudo();
+        if (!f) return;
+        try { await navigator.clipboard.writeText(f.texto); Toast.success('Laudo copiado em texto.'); }
+        catch { Toast.error('Não foi possível copiar. Selecione o texto e copie à mão.'); }
+    });
+}
+
+/** Folha do laudo aberto (HTML pronto para a janela de impressão) ou `null` com aviso. */
+async function folhaDoLaudo() {
+    const u = app.us; const modelo = acharModeloLaudo(u.modeloId);
+    const nome = (el('us-paciente')?.value || '').trim();
+    if (!nome) { el('us-paciente')?.focus(); Toast.error('Informe o nome do paciente.'); return null; }
+    const dataRuim = primeiraDataInvalida(document);
+    if (dataRuim) { Toast.error(dataRuim); return null; }
+    u.erros = validarLaudo(modelo, u.estado);
+    if (u.erros.length) { Toast.error(u.erros[0]); desenhar(); return null; }
+    if (!prepararEmitente()) { Toast.error('Preencha seus dados profissionais e cadastre um local de atendimento.'); return null; }
+    const c = await acharCadastrado(nome);
+    const nomeImpresso = nomeParaImpressao(nome, modoNomeImpressao(app.profissional));
+    const dadosPac = { nome: nomeImpresso, idade: c?.birthdate ? idadeParaTexto(c.birthdate) : '' };
+    const html = CertificateView.getPrintHTML({ patientName: nomeImpresso, text: htmlLaudo(modelo, u.estado, dadosPac), title: modelo.titulo, institution: state.config, isHTML: true }, state.config, state.user);
+    return { html, c, nome, modelo, texto: textoLaudo(modelo, u.estado, dadosPac) };
+}
+
+async function imprimirLaudo() {
+    const f = await folhaDoLaudo();
+    if (!f) return;
+    PrintUtils.openPrintWindow(f.html, null);
+    const registro = registroLaudo({ modelo: f.modelo, estado: app.us.estado, paciente: { id: f.c ? f.c.id : '', name: f.nome }, local: escolherLocal(app.locais, app.localId) });
+    registro.texto = f.texto;
+    const id = `us_${registro.emitida_em_ms}_${Math.random().toString(36).slice(2, 8)}`;
+    try { await registrarLaudoUs(app.user.uid, registro, id); app.laudos = [{ id, ...registro }, ...app.laudos]; Toast.success('Laudo gravado no histórico.'); }
+    catch (e) { console.warn('[Laudos US] histórico não gravado:', e); }
 }
 
 /** Pedidos de exames emitidos (laboratório e imagem), 10 por página. */
@@ -980,6 +1118,7 @@ function desenhar() {
         atestado: htmlAtestado,
         exames: htmlExames,
         documentos: htmlAbaDocumentos,
+        laudosus: htmlAbaLaudosUs,
         resultados: () => htmlAbaResultados({ ...app.res, pag: { col: app.pag.resCol, lin: app.pag.resLin, coletas: app.pag.resColetas, ref: app.pag.resRef, apl: app.pag.resApl, imp: app.pag.resImp, ped: app.pag.resPed }, apelidos: carregarApelidos() }),
         calculadoras: htmlAbaCalculadoras,
         envios: htmlAbaEnvios,
@@ -1037,6 +1176,8 @@ async function abrirAba(aba) {
     app.pag.docs = 1;
     app.pag.modelosDoc = 1;
     app.doc = null;
+    app.us = null;
+    app.pag.laudos = 1;
     app.edModelo = null;
     app.res = resVazio();
     app.pag.resCol = 1; app.pag.resLin = 1; app.pag.resColetas = 1;
@@ -1048,6 +1189,7 @@ async function abrirAba(aba) {
         if (aba === 'calculadoras') { app.cfgClinica = await carregarConfigClinica(); app.revisoes = await carregarRevisoes(); if (app.aba === 'calculadoras' && !app.calc.id) desenhar(); }
         if (aba === 'atestado') { app.atestados = await listarAtestadosRecentes(app.user.uid, LIMITE_HISTORICO); if (app.aba === 'atestado') desenhar(); }
         if (aba === 'documentos') { app.docs = await listarDocumentosRecentes(app.user.uid, LIMITE_HISTORICO); app.modelosDoc = await listarModelosDocumento(app.user.uid).catch(() => []); if (app.aba === 'documentos') desenhar(); }
+        if (aba === 'laudosus') { app.laudos = await listarLaudosUsRecentes(app.user.uid, LIMITE_HISTORICO); if (app.aba === 'laudosus') desenhar(); }
         if (aba === 'exames') { app.exames = await listarExamesRecentes(app.user.uid, LIMITE_HISTORICO); if (app.aba === 'exames') desenhar(); }
         if (aba === 'envios') { await carregarEnvios(); }
         if (aba === 'receita') { app.recentes = await listarReceitasRecentes(app.user.uid, LIMITE_HISTORICO); if (app.aba === 'receita') desenhar(); }
@@ -1659,6 +1801,7 @@ function ligar() {
     // Meus modelos de documento
     ligarModelosDocumento();
     ligarResultados();
+    ligarLaudosUs();
     // Documentos personalizados
     document.querySelectorAll('[data-doc-novo]').forEach(b => b.addEventListener('click', () => {
         app.doc = { tipoId: b.dataset.docNovo, valores: valoresPadrao(b.dataset.docNovo), nome: '' };
@@ -1841,7 +1984,7 @@ function ligar() {
             if (!arquivo) return;
             const erro = validarImagem(arquivo);
             if (erro) { ev.target.value = ''; return Toast.error(erro); }
-            Object.assign(app.imgForm[lado], { file: arquivo, remover: false });
+            Object.assign(app.imgForm[lado], { file: arquivo, remover: false, link: '' });
             mostrarPrevia(lado, URL.createObjectURL(arquivo)); atualizarUso(lado);
         });
     });
@@ -1852,6 +1995,14 @@ function ligar() {
         Object.assign(app.imgForm[lado], { codigo, removerCodigo: false });
         mostrarPrevia(lado, codigo, 'c'); atualizarUso(lado, 'codigo');
     }));
+    document.querySelectorAll('[data-usar-link]').forEach(b => b.addEventListener('click', () => {
+        const lado = b.dataset.usarLink;
+        const url = String(el(`link-${lado}`)?.value ?? '').trim();
+        if (!/^https:\/\/[^\s"'<>]+$/.test(url) || url.length > 500) return Toast.error('Cole um link completo que comece com https:// (sem espaços).');
+        Object.assign(app.imgForm[lado], { link: url, file: null, remover: false });
+        const entrada = el(`img-${lado}`); if (entrada) entrada.value = '';
+        mostrarPrevia(lado, url); atualizarUso(lado, 'storage');
+    }));
     document.querySelectorAll('[data-rem-cod]').forEach(b => b.addEventListener('click', () => {
         const lado = b.dataset.remCod;
         Object.assign(app.imgForm[lado], { codigo: '', removerCodigo: true });
@@ -1860,7 +2011,8 @@ function ligar() {
     LADOS.forEach(([lado]) => atualizarUso(lado));
     document.querySelectorAll('[data-rem-img]').forEach(b => b.addEventListener('click', () => {
         const lado = b.dataset.remImg;
-        Object.assign(app.imgForm[lado], { file: null, remover: true });
+        Object.assign(app.imgForm[lado], { file: null, remover: true, link: '' });
+        if (el(`link-${lado}`)) el(`link-${lado}`).value = '';
         const entrada = el(`img-${lado}`); if (entrada) entrada.value = '';
         mostrarPrevia(lado, ''); atualizarUso(lado);
     }));
@@ -1896,7 +2048,7 @@ function fontesDoCanto(lado) {
     const [, campoUrl] = LADOS.find(([l]) => l === lado);
     const atual = app.editandoId === 'novo' ? {} : (app.locais.find(l => l.id === app.editandoId) || {});
     const f = app.imgForm[lado];
-    return { storage: !!(f.file || (atual[campoUrl] && !f.remover)), codigo: !!(f.codigo || (atual[`${campoUrl}Codigo`] && !f.removerCodigo)) };
+    return { storage: !!(f.file || f.link || (atual[campoUrl] && !f.remover)), codigo: !!(f.codigo || (atual[`${campoUrl}Codigo`] && !f.removerCodigo)) };
 }
 
 /** Liga os botões "Usar na receita": só há escolha quando existem os dois; com um só, ele vale. `forcar` marca uma opção (ao criar um logo em código). */
@@ -1930,15 +2082,21 @@ async function salvarLocalDoForm() {
     const imagens = {};
     for (const [, campoUrl] of LADOS) for (const sufixo of ['', 'Path', 'Codigo', 'Usar']) imagens[campoUrl + sufixo] = atual[campoUrl + sufixo] || '';
     const botao = el('btn-salvar-local'); botao.disabled = true; botao.textContent = 'Salvando...';
+    const antigosParaApagar = [];
     for (const [lado, campoUrl] of LADOS) {   // logo em código: vai direto no documento do local, junto dos outros campos (sem Storage)
         const f = app.imgForm[lado];
         if (f.codigo) imagens[`${campoUrl}Codigo`] = f.codigo;
         else if (f.removerCodigo) imagens[`${campoUrl}Codigo`] = '';
         const marcado = document.querySelector(`input[name="usar-${lado}"]:checked`)?.value;
         if (marcado) imagens[`${campoUrl}Usar`] = marcado;
+        if (f.link) {   // link https escolhido: vale no lugar da imagem do Storage (que, se havia, é apagada depois de salvar)
+            if (imagens[`${campoUrl}Path`]) antigosParaApagar.push(imagens[`${campoUrl}Path`]);
+            imagens[campoUrl] = f.link; imagens[`${campoUrl}Path`] = '';
+        }
     }
     try {
         const id = await salvarLocal(uid, { ...dados, ...imagens }, novo ? null : app.editandoId);
+        await Promise.all(antigosParaApagar.map(apagarImagem));   // não trava se o Storage estiver fora do ar
         let mudou = false;
         const falhas = [];
         for (const [lado, campoUrl] of LADOS) {
@@ -1981,13 +2139,13 @@ app.inativoMs = 10 * 60 * 1000;
 app.avisoInativoMs = 60 * 1000;   // quanto tempo antes de fechar o aviso aparece (o teste de navegador encurta os dois)
 let _tempoInativo = null;
 let _tempoAviso = null;
-const haAlgoAberto = () => !!(app.buscaAplicada || app.busca || app.pacienteSel || app.res.pacienteId);
+const haAlgoAberto = () => !!(app.buscaAplicada || app.busca || app.pacienteSel || app.res.pacienteId || app.us);
 function tirarAvisoInatividade() { document.getElementById('aviso-inatividade')?.remove(); }
 function reiniciarInatividade() {
     clearTimeout(_tempoInativo); clearTimeout(_tempoAviso);
     tirarAvisoInatividade();
     _tempoAviso = setTimeout(() => {
-        if (!haAlgoAberto() || (app.aba !== 'pacientes' && app.aba !== 'resultados')) return;
+        if (!haAlgoAberto() || (app.aba !== 'pacientes' && app.aba !== 'resultados' && app.aba !== 'laudosus')) return;
         const caixa = document.createElement('div');
         caixa.id = 'aviso-inatividade';
         caixa.setAttribute('role', 'alert');
@@ -1998,8 +2156,9 @@ function reiniciarInatividade() {
     _tempoInativo = setTimeout(() => {
         tirarAvisoInatividade();
         if (!haAlgoAberto()) return;
-        app.busca = ''; app.buscaAplicada = ''; app.resultados = null; app.dup = null; app.revelar = false; app.pacienteSel = null; app.historico = []; app.atestadosPac = []; app.examesPac = []; app.enviosPac = []; app.envios = []; app.envStatus = {}; app.doc = null; app.docs = []; app.edModelo = null; app.modelosDoc = []; app.edModelo = null; app.modelosDoc = [];
+        app.us = null; app.busca = ''; app.buscaAplicada = ''; app.resultados = null; app.dup = null; app.revelar = false; app.pacienteSel = null; app.historico = []; app.atestadosPac = []; app.examesPac = []; app.enviosPac = []; app.envios = []; app.envStatus = {}; app.doc = null; app.docs = []; app.edModelo = null; app.modelosDoc = []; app.edModelo = null; app.modelosDoc = [];
         if (app.aba === 'resultados') { desenhar(); Toast.info('Tela encerrada por inatividade, para proteger os dados dos pacientes.', 6000); }
+        if (app.aba === 'laudosus') { desenhar(); Toast.info('Laudo encerrado por inatividade, para proteger os dados dos pacientes.', 6000); }
         if (app.aba === 'pacientes') { desenhar(); Toast.info('Busca encerrada por inatividade, para proteger os dados dos pacientes.', 6000); }
     }, app.inativoMs);
 }

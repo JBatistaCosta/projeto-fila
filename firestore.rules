@@ -72,6 +72,11 @@ service cloud.firestore {
         allow read, write: if request.auth != null && request.auth.uid == userId;
       }
 
+      // Laudos de ultrassonografia emitidos (aba Laudos US): só o próprio médico
+      match /laudos_us/{laudoId} {
+        allow read, write: if request.auth != null && request.auth.uid == userId;
+      }
+
       // Modelos de documento criados pelo médico (aba Documentos): só o próprio médico
       match /modelos_documento/{modeloId} {
         allow read, write: if request.auth != null && request.auth.uid == userId;
@@ -518,9 +523,11 @@ service cloud.firestore {
     // Pacientes da clínica (etapa 3): identificação e contato. Dados clínicos ficam em subcoleção própria (3b).
     // Configuração da clínica (etapa 4b): duração padrão do atendimento e expediente semanal.
     function configClinicaValida(cfg) {
-      return cfg is map && cfg.keys().hasOnly(['duracaoPadraoMin', 'expediente']) &&
+      return cfg is map && cfg.keys().hasOnly(['duracaoPadraoMin', 'expediente', 'logo']) &&
         (!('duracaoPadraoMin' in cfg) || (cfg.duracaoPadraoMin is int && cfg.duracaoPadraoMin >= 5 && cfg.duracaoPadraoMin <= 480)) &&
-        (!('expediente' in cfg) || (cfg.expediente is map && cfg.expediente.size() <= 7));
+        (!('expediente' in cfg) || (cfg.expediente is map && cfg.expediente.size() <= 7)) &&
+        // Logo em código (data:image/svg+xml ou imagem pequena em base64), usado no recibo; o cliente só aceita o que passa em logoValido
+        (!('logo' in cfg) || (cfg.logo is string && ((cfg.logo.size() <= 130000 && cfg.logo.matches('^data:image/(svg[+]xml;utf8,|png;base64,|jpeg;base64,|webp;base64,).*')) || (cfg.logo.size() <= 500 && cfg.logo.matches('^https://[^\\s<>]+$')))));
     }
     // Bloqueio de horário (etapa 4b): a clínica toda, uma sala ou um profissional. Nunca apaga: ativo=false.
     function bloqueioValido(d) {

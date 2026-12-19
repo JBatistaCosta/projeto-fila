@@ -15,3 +15,10 @@ test('agenda impressa: ordena por hora, escapa texto, risca cancelados, separa e
     assert.ok(!h.includes('dor no peito'));   // observação livre pode ter dado clínico: não imprime
     assert.match(h, /2 horários marcados/); assert.match(h, /1 na fila/);
 });
+
+test('agenda impressa mostra o logo da clínica (https ou código) e ignora logo inválido', async () => {
+    const { htmlAgendaImpressao } = await import('./agendaImpressao.js');
+    assert.ok(htmlAgendaImpressao({ clinicaNome: 'X', logo: 'https://x.test/a.png', dia: '2026-12-10' }).includes('<img class="logo" src="https://x.test/a.png"'));
+    assert.ok(!htmlAgendaImpressao({ clinicaNome: 'X', logo: 'javascript:alert(1)', dia: '2026-12-10' }).includes('class="logo"'));
+    assert.ok(!htmlAgendaImpressao({ clinicaNome: 'X', dia: '2026-12-10' }).includes('class="logo"'));
+});

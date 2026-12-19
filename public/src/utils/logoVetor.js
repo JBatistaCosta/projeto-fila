@@ -113,7 +113,7 @@ export function tracarAneis(m, w, h, x0 = 0, y0 = 0, x1 = w, y1 = h) {
     return aneis;
 }
 
-const area = (pts) => { let a = 0; for (let i = 0; i < pts.length; i++) { const [x1, y1] = pts[i], [x2, y2] = pts[(i + 1) % pts.length]; a += x1 * y2 - x2 * y1; } return a / 2; };
+const polArea = (pts) => { let a = 0; for (let i = 0; i < pts.length; i++) { const [x1, y1] = pts[i], [x2, y2] = pts[(i + 1) % pts.length]; a += x1 * y2 - x2 * y1; } return a / 2; };
 
 function distSeg(p, a, b) {
     const dx = b[0] - a[0], dy = b[1] - a[1];
@@ -179,13 +179,105 @@ export function vetorizar(rgba, w, h, { limiar = null, inverter = false, suave =
     const cx = caixaDaTinta(m, w, h);
     if (!cx) return { svg: '', bytes: 0, tolerancia: 0, aneis: 0, vazio: true, grande: false };
     const fill = HEX.test(cor) ? cor.toLowerCase() : corMediaDaTinta(rgba, m);
-    const bruto = tracarAneis(m, w, h, cx.x0, cx.y0, cx.x1, cx.y1).filter(a => Math.abs(area(a)) >= minArea);
+    const bruto = tracarAneis(m, w, h, cx.x0, cx.y0, cx.x1, cx.y1).filter(a => Math.abs(polArea(a)) >= minArea);
     const larg = cx.x1 - cx.x0, alt = cx.y1 - cx.y0;
     let melhor = null;
     for (const tol of [0.7, 1.1, 1.6, 2.4, 3.4, 5]) {
         const aneis = bruto.map(a => simplificarAnel(a, tol).map(([x, y]) => [x - cx.x0, y - cx.y0])).filter(a => a.length >= 3);
         const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${larg} ${alt}" width="${larg}" height="${alt}"><path fill="${fill}" fill-rule="evenodd" d="${caminhoDosAneis(aneis, suave)}"/></svg>`;
         melhor = { svg, bytes: svg.length, tolerancia: tol, aneis: aneis.length, vazio: false, grande: svg.length > maxBytes };
+        if (svg.length <= maxBytes) break;
+    }
+    return melhor;
+}
+
+// ---------- 1b. Imagem colorida → várias cores ----------
+
+const hex2 = (v) => Math.max(0, Math.min(255, Math.round(v))).toString(16).padStart(2, '0');
+const corHex = (c) => '#' + hex2(c[0]) + hex2(c[1]) + hex2(c[2]);
+
+/** Pixels que contam como desenho: opacos e, se `removerFundo`, não quase brancos (o fundo branco some e o papel aparece). */
+export function mascaraPintavel(rgba, w, h, { removerFundo = true, limiteBranco = 235 } = {}) {
+    const m = new Uint8Array(w * h);
+    for (let i = 0, p = 0; i < w * h; i++, p += 4) {
+        if (rgba[p + 3] < 128) continue;
+        if (removerFundo && rgba[p] >= limiteBranco && rgba[p + 1] >= limiteBranco && rgba[p + 2] >= limiteBranco) continue;
+        m[i] = 1;
+    }
+    return m;
+}
+
+/** K-means simples (cores de partida pelo ponto mais distante, sempre o mesmo resultado para a mesma imagem). Devolve a paleta [[r,g,b],...]. */
+export function paletaKMeans(rgba, mascara, k = 6, iteracoes = 10) {
+    const idx = [];
+    for (let i = 0; i < mascara.length; i++) if (mascara[i]) idx.push(i);
+    if (!idx.length) return [];
+    const passo = Math.max(1, Math.floor(idx.length / 20000));
+    const amostra = [];
+    for (let j = 0; j < idx.length; j += passo) { const p = idx[j] * 4; amostra.push([rgba[p], rgba[p + 1], rgba[p + 2]]); }
+    const d2 = (a, b) => (a[0] - b[0]) ** 2 + (a[1] - b[1]) ** 2 + (a[2] - b[2]) ** 2;
+    // Primeira cor: a mais comum (média); as outras: a amostra mais longe das já escolhidas
+    const media = amostra.reduce((a, c) => [a[0] + c[0], a[1] + c[1], a[2] + c[2]], [0, 0, 0]).map(v => v / amostra.length);
+    let cent = [amostra.reduce((m, c) => (d2(c, media) < d2(m, media) ? c : m), amostra[0]).slice()];
+    while (cent.length < Math.min(k, amostra.length)) {
+        let melhor = null, dm = -1;
+        for (const c of amostra) { const d = Math.min(...cent.map(x => d2(c, x))); if (d > dm) { dm = d; melhor = c; } }
+        if (dm <= 0) break;
+        cent.push(melhor.slice());
+    }
+    for (let it = 0; it < iteracoes; it++) {
+        const soma = cent.map(() => [0, 0, 0, 0]);
+        for (const c of amostra) {
+            let b = 0, bd = Infinity;
+            for (let q = 0; q < cent.length; q++) { const d = d2(c, cent[q]); if (d < bd) { bd = d; b = q; } }
+            soma[b][0] += c[0]; soma[b][1] += c[1]; soma[b][2] += c[2]; soma[b][3]++;
+        }
+        cent = cent.map((c, q) => (soma[q][3] ? [soma[q][0] / soma[q][3], soma[q][1] / soma[q][3], soma[q][2] / soma[q][3]] : c));
+    }
+    return cent;
+}
+
+/**
+ * Imagem colorida → SVG com várias cores (uma forma por cor da paleta). O fundo branco/transparente não é desenhado.
+ * Opções: `cores` (2-8), `removerFundo`, `cinza` (escala de cinza), `suave`, `minArea`, `maxBytes`. Devolve `{ svg, bytes, tolerancia, aneis, cores, vazio, grande }`.
+ */
+export function vetorizarCores(rgba0, w, h, { cores = 6, removerFundo = true, suave = false, minArea = 6, maxBytes = MAX_BYTES_SVG, cinza = false } = {}) {
+    let rgba = rgba0;
+    if (cinza) {   // escala de cinza: cada pixel vira o tom de cinza equivalente (a paleta passa a ter só tons de cinza)
+        rgba = new Uint8ClampedArray(rgba0.length);
+        for (let p = 0; p < rgba0.length; p += 4) { const l = Math.round(luz(rgba0[p], rgba0[p + 1], rgba0[p + 2])); rgba[p] = rgba[p + 1] = rgba[p + 2] = l; rgba[p + 3] = rgba0[p + 3]; }
+    }
+    const pint = mascaraPintavel(rgba, w, h, { removerFundo });
+    const cx = caixaDaTinta(pint, w, h);
+    if (!cx) return { svg: '', bytes: 0, tolerancia: 0, aneis: 0, cores: 0, vazio: true, grande: false };
+    const k = Math.max(2, Math.min(8, Math.round(cores)));
+    const paleta = paletaKMeans(rgba, pint, k);
+    const rotulo = new Int8Array(w * h).fill(-1);
+    const d2 = (p, c) => (rgba[p] - c[0]) ** 2 + (rgba[p + 1] - c[1]) ** 2 + (rgba[p + 2] - c[2]) ** 2;
+    const area = new Array(paleta.length).fill(0);
+    for (let i = 0; i < w * h; i++) if (pint[i]) {
+        let b = 0, bd = Infinity;
+        for (let q = 0; q < paleta.length; q++) { const d = d2(i * 4, paleta[q]); if (d < bd) { bd = d; b = q; } }
+        rotulo[i] = b; area[b]++;
+    }
+    const ordem = paleta.map((_, q) => q).filter(q => area[q] > 0).sort((a, b) => area[b] - area[a]);   // cores maiores primeiro
+    const brutos = ordem.map((q) => {
+        const m = new Uint8Array(w * h);
+        for (let i = 0; i < m.length; i++) if (rotulo[i] === q) m[i] = 1;
+        return { cor: corHex(paleta[q]), aneis: tracarAneis(m, w, h, cx.x0, cx.y0, cx.x1, cx.y1).filter(a => Math.abs(polArea(a)) >= minArea) };
+    }).filter(g => g.aneis.length);
+    const larg = cx.x1 - cx.x0, alt = cx.y1 - cx.y0;
+    let melhor = null;
+    for (const tol of [0.7, 1.1, 1.6, 2.4, 3.4, 5]) {
+        let n = 0;
+        const partes = brutos.map((g) => {
+            const aneis = g.aneis.map(a => simplificarAnel(a, tol).map(([x, y]) => [x - cx.x0, y - cx.y0])).filter(a => a.length >= 3);
+            n += aneis.length;
+            // contorno fino da mesma cor tampa as frestas entre regiões vizinhas
+            return `<path fill="${g.cor}" stroke="${g.cor}" stroke-width="0.6" stroke-linejoin="round" fill-rule="evenodd" d="${caminhoDosAneis(aneis, suave)}"/>`;
+        });
+        const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${larg} ${alt}" width="${larg}" height="${alt}">${partes.join('')}</svg>`;
+        melhor = { svg, bytes: svg.length, tolerancia: tol, aneis: n, cores: brutos.length, vazio: false, grande: svg.length > maxBytes };
         if (svg.length <= maxBytes) break;
     }
     return melhor;

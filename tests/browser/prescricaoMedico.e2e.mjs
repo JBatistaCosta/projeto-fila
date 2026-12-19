@@ -99,7 +99,7 @@ const fs_ = (p) => pg.evaluate((p) => [...globalThis.__fs.keys()].filter(k => k.
 
 await pg.goto(`http://localhost:${PORT}/prescricao.html`);
 await pg.locator('nav.abas').waitFor();
-assert.deepEqual(await pg.locator('button.aba').allTextContents(), ['Receita', 'Atestado', 'Exames', 'Resultados', 'Documentos', 'Calculadoras', 'Envios', 'Pacientes', 'Locais', 'Meu cadastro']);
+assert.deepEqual(await pg.locator('button.aba').allTextContents(), ['Receita', 'Atestado', 'Exames', 'Resultados', 'Laudos US', 'Documentos', 'Calculadoras', 'Envios', 'Pacientes', 'Locais', 'Meu cadastro']);
 assert.ok(await pg.locator('#btn-nova-receita').isDisabled());
 step('abre sem cadastro: 4 abas e "Nova receita" bloqueada');
 
@@ -294,6 +294,27 @@ assert.match(await pg.evaluate(() => window.state.config.logo2_url), /^https:/, 
 assert.match(await pg.evaluate(() => window.state.config.logo1_url), /^data:image\/svg/);
 await pg.click('#btn-close-modal');
 step('escolha entre a imagem do Storage e o logo em código por canto');
+
+// Link https como imagem do cabeçalho
+await aba('Locais');
+await pg.locator('.local', { hasText: 'Consultório Centro' }).locator('[data-editar]').click();
+await pg.fill('#link-direita', 'http://x.test/logo.png');
+await pg.click('[data-usar-link="direita"]');
+assert.equal(await pg.locator('#prev-direita img').count(), 0, 'link sem https é recusado');
+await pg.fill('#link-direita', 'https://exemplo.test/logo-clinica.png');
+await pg.click('[data-usar-link="direita"]');
+assert.equal(await pg.locator('#prev-direita img').count(), 1);
+assert.equal(await pg.locator('input[name="usar-direita"][value="storage"]').isChecked(), true);
+await pg.click('#btn-salvar-local');
+await pg.locator('.miniaturas img').first().waitFor();
+loc = await localAtual();
+assert.equal(loc.logoDireita, 'https://exemplo.test/logo-clinica.png'); assert.equal(loc.logoDireitaPath, '');
+assert.equal(loc.logoDireitaUsar, 'storage'); assert.match(loc.logoDireitaCodigo, /^data:/);
+await aba('Receita'); await pg.click('#btn-nova-receita');
+await pg.locator('#presc-name').waitFor();
+assert.equal(await pg.evaluate(() => window.state.config.logo1_url), 'https://exemplo.test/logo-clinica.png');
+await pg.click('#btn-close-modal');
+step('link https como imagem do cabeçalho: recusa http, salva sem caminho do Storage e sai na receita');
 
 await aba('Pacientes'); await pg.click('#btn-novo-pac');
 await pg.fill('#pc-name', 'José da Conceição'); await pg.fill('#pc-cpf', '123.456.789-00');
@@ -837,6 +858,35 @@ await pg.waitForFunction(() => /ACOMPANHAMENTO DE GLICEMIA E PRESSÃO ARTERIAL/.
 assert.equal(((await pg.evaluate(() => window.__ultimoHtml)).match(/<tr style="height/g) || []).length, 4);
 step('documentos: folha de glicemia e pressão juntas imprime a grade de 4 dias');
 await pg.evaluate(() => { window.__ultimoHtml = ''; window.__aberturas = []; });   // o passo do atestado espera uma impressão nova
+// Laudos de ultrassonografia: abrir exame, marcar alterado, medidas, sugerir impressão, imprimir, histórico, reimprimir
+await aba('Laudos US');
+await pg.click('[data-us-novo="tireoide"]');
+await pg.click('#btn-us-imprimir');   // sem nome: avisa e não imprime
+assert.equal(await pg.evaluate(() => window.__ultimoHtml), '');
+await pg.fill('#us-paciente', 'Maria Souza');
+await pg.click('#btn-us-imprimir');   // sem impressão diagnóstica
+assert.ok((await pg.locator('.aviso').first().textContent()).includes('impressão diagnóstica'));
+await pg.click('[data-us-estado="lobo_direito"][value="alterado"]');
+await pg.check('[data-us-opcao="lobo_direito:nodulo"]');
+await pg.fill('[data-us-medida="lobo_direito:comp"]', '5');
+await pg.fill('[data-us-medida="lobo_direito:larg"]', '2');
+await pg.fill('[data-us-medida="lobo_direito:ap"]', '2');
+assert.match(await pg.locator('[data-us-calc]').first().textContent(), /10,4 mL/);
+assert.equal(await pg.inputValue('#us-paciente'), 'Maria Souza');
+await pg.click('#btn-us-sugerir');
+assert.match(await pg.inputValue('#us-impressao'), /Nódulo no lobo direito/);
+await pg.click('#btn-us-imprimir');
+await pg.waitForFunction(() => [...globalThis.__fs.keys()].some(k => k.startsWith('user_profiles/u1/laudos_us/')));
+const htmlUs = await pg.evaluate(() => window.__ultimoHtml);
+assert.match(htmlUs, /ULTRASSONOGRAFIA DE TIREOIDE/i); assert.match(htmlUs, /MARIA SOUZA/); assert.match(htmlUs, /IMPRESSÃO DIAGNÓSTICA/);
+await pg.click('#btn-us-voltar');
+await pg.locator('details.hist > summary').first().click();
+await pg.locator('[data-reimprimir-us]').first().click();
+await pg.locator('#us-paciente').waitFor();
+assert.equal(await pg.inputValue('#us-paciente'), 'Maria Souza');
+assert.equal(await pg.isChecked('[data-us-opcao="lobo_direito:nodulo"]'), true);
+step('laudos US: tireoide com nódulo e volume calculado, impressão sugerida, imprime, grava e reimprime');
+await pg.evaluate(() => { window.__ultimoHtml = ''; window.__aberturas = []; });
 // Construtor de modelos próprios: criar, validar, usar, imprimir, duplicar, excluir
 await aba('Documentos');
 await pg.click('#btn-modelo-novo');
