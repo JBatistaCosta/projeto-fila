@@ -14,7 +14,8 @@ test('os modelos são válidos e todos "a conferir"', () => {
 test('número aceita vírgula e rejeita lixo; volume do elipsoide', () => {
     assert.equal(numero('4,5'), 4.5); assert.equal(numero('abc'), null); assert.equal(numero('-2'), null); assert.equal(numero(''), null);
     assert.equal(fmt(12.34), '12,3'); assert.equal(fmt(5), '5');
-    assert.ok(Math.abs(volumeElipsoide(5, 2, 2) - 10.4) < 1e-9);
+    assert.ok(Math.abs(volumeElipsoide(5, 2, 2) - 20 * Math.PI / 6) < 1e-9);
+    assert.ok(Math.abs(volumeElipsoide(5, 2, 2, 0.479) - 9.58) < 1e-9);
     assert.equal(volumeElipsoide(5, 0, 2), null);
 });
 
@@ -38,7 +39,7 @@ test('medidas e volume calculado da tireoide aparecem no texto', () => {
     const est = estadoInicial(tir);
     est.orgaos.lobo_direito.medidas = { comp: '5', larg: '2', ap: '2' };
     const t = montarAchados(tir, est)[0].texto;
-    assert.match(t, /comprimento 5 cm/); assert.match(t, /volume estimado 10,4 mL \(calculado\)/);
+    assert.match(t, /comprimento 5 cm/); assert.match(t, /volume estimado 9,6 mL \(calculado\)/);
 });
 
 test('não avaliado, validação e impressão obrigatória', () => {
@@ -78,7 +79,7 @@ test('volume da bexiga, da próstata e do útero usa o elipsoide', () => {
     const vu = acharModeloLaudo('vias-urinarias');
     const est = estadoInicial(vu);
     est.orgaos.prostata.medidas = { comp: '4', larg: '5', ap: '3' };
-    assert.match(montarAchados(vu, est).find((a) => a.orgao.startsWith('Próstata')).texto, /volume estimado 31,2 mL \(calculado\)/);
+    assert.match(montarAchados(vu, est).find((a) => a.orgao.startsWith('Próstata')).texto, /volume estimado 31,4 mL \(calculado\)/);
     const pe = acharModeloLaudo('pelve-feminina');
     const e2 = estadoInicial(pe);
     e2.orgaos.ovario_direito = { estado: 'alterado', opcoes: ['cisto', 'solida'], medidas: {}, livre: '' };
@@ -93,7 +94,7 @@ test('etapa 3: segmentares existem, são válidos e a concordância de gênero e
     const bolsa = acharModeloLaudo('bolsa-escrotal');
     const est = estadoInicial(bolsa);
     est.orgaos.testiculo_esquerdo.medidas = { comp: '4', larg: '5', ap: '3' };
-    assert.match(montarAchados(bolsa, est).find((a) => a.orgao === 'Testículo esquerdo').texto, /volume estimado 31,2 mL/);
+    assert.match(montarAchados(bolsa, est).find((a) => a.orgao === 'Testículo esquerdo').texto, /volume estimado 31,4 mL/);
 });
 
 test('etapa 4: IG por CRL (INTERGROWTH), IG e peso de Hadlock e ILA', () => {
@@ -124,4 +125,12 @@ test('etapa 4: modelos obstétricos válidos e cálculos aparecem no laudo', () 
     const t = montarAchados(o2, e2);
     assert.match(t.find((a) => a.orgao === 'Biometria fetal').texto, /peso fetal estimado \d+ g \(calculado\)/);
     assert.match(t.find((a) => a.orgao === 'Líquido amniótico').texto, /soma dos 4 quadrantes\) 13 cm \(calculado\)/);
+});
+
+test('referências: ids existem, links https e nenhum modelo cita referência desconhecida', async () => {
+    const { REFERENCIAS_LAUDO_US } = await import('../data/laudosUs.js');
+    const ids = new Set(REFERENCIAS_LAUDO_US.map((r) => r.id));
+    assert.equal(ids.size, REFERENCIAS_LAUDO_US.length);
+    for (const r of REFERENCIAS_LAUDO_US) { assert.match(r.url, /^https:\/\//); assert.ok(r.citacao && r.uso); }
+    for (const m of MODELOS_LAUDO_US) for (const id of m.referencias) assert.ok(ids.has(id), `${m.id}: ${id}`);
 });

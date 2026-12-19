@@ -10,6 +10,9 @@
 //     calculos?: [{ id, rotulo, unid, tipo: 'elipsoide', de: [idMedida, idMedida, idMedida] }],
 //     opcoes?: [{ id, rotulo, grupo?, achado, impressao? }] }   // opções do "Alterado"; mesmo `grupo` = escolhe só uma
 
+// Tireoide: fator 0,479 de Brunn et al. (1981), adotado pela OMS; os demais órgãos usam π/6 (≈ 0,524).
+const VOLUME_TIREOIDE = [{ id: 'volume', rotulo: 'Volume estimado', unid: 'mL', tipo: 'elipsoide', fator: 0.479, de: ['comp', 'larg', 'ap'] }];
+
 const cisto = { id: 'cisto', rotulo: 'Cisto simples', achado: 'Imagem anecoica, de paredes finas e reforço acústico posterior, compatível com cisto simples (descrever local e medida nos comentários).', impressao: 'Cisto simples.' };
 
 const rim = (lado) => ({
@@ -119,7 +122,7 @@ const MODELOS_BASE = [
                     { id: 'larg', rotulo: 'Largura', unid: 'cm', dec: true },
                     { id: 'ap', rotulo: 'Diâmetro anteroposterior', unid: 'cm', dec: true },
                 ],
-                calculos: [{ id: 'volume', rotulo: 'Volume estimado', unid: 'mL', tipo: 'elipsoide', de: ['comp', 'larg', 'ap'] }],
+                calculos: VOLUME_TIREOIDE,
                 opcoes: [
                     { id: 'nodulo', rotulo: 'Nódulo (descrever)', achado: `Nódulo no lobo ${lado} (descrever local, medidas, ecogenicidade, contornos, calcificações e vascularização nos comentários).`, impressao: `Nódulo no lobo ${lado} da tireoide (ver descrição).` },
                     { id: 'cisto', ...cisto },
@@ -568,6 +571,30 @@ MODELOS_BASE.push(
         ],
     },
 );
+
+
+// --- Referências bibliográficas (mostradas na tela de cada laudo e em docs/laudos-ultrassonografia.md) ---
+// Só entram fontes cuja existência foi conferida em página aberta. As FRASES dos modelos são texto de partida "a conferir"
+// e não têm fonte própria; as referências abaixo sustentam as fórmulas e a estrutura dos exames.
+export const REFERENCIAS_LAUDO_US = [
+    { id: 'papageorghiou2014', citacao: 'Papageorghiou AT, Kennedy SH, Salomon LJ, et al. International standards for early fetal size and pregnancy dating based on ultrasound measurement of crown-rump length in the first trimester of pregnancy. Ultrasound Obstet Gynecol. 2014 (INTERGROWTH-21st).', url: 'https://media.tghn.org/articles/CRL_standards.pdf', uso: 'Idade gestacional pelo comprimento cabeça-nádega.' },
+    { id: 'hadlock1984', citacao: 'Hadlock FP, Deter RL, Harrist RB, Park SK. Estimating fetal age: computer-assisted analysis of multiple fetal growth parameters. Radiology. 1984;152(2):497-501.', url: 'https://obgyn.utoronto.ca/sites/default/files/Hadlock%20Radiology%201984.pdf', uso: 'Idade gestacional pela biometria (DBP, CC, CA, fêmur).' },
+    { id: 'hadlock1985', citacao: 'Hadlock FP, Harrist RB, Sharman RS, Deter RL, Park SK. Estimation of fetal weight with the use of head, body, and femur measurements: a prospective study. Am J Obstet Gynecol. 1985;151(3):333-337. (Fórmula conferida na ficha do LOINC.)', url: 'https://www.findacode.com/loinc/11735-8--efw-from-acbpdflhadlock85.html', uso: 'Peso fetal estimado.' },
+    { id: 'brunn1981', citacao: 'Brunn J, Block U, Ruf G, Bos I, Kunze WP, Scriba PC. Volumetrie der Schilddrüsenlappen mittels Real-time-Sonographie. Dtsch Med Wochenschr. 1981;106(41):1338-1340. (Citação conferida só em fonte secundária.)', url: 'https://epub.ub.uni-muenchen.de/8412/', uso: 'Fator 0,479 do volume da tireoide.' },
+    { id: 'aium_abdome', citacao: 'AIUM, ACR, SPR, SRU. Practice Parameter for the Performance of an Ultrasound Examination of the Abdomen or Retroperitoneum (2021).', url: 'https://AIUM.ORG/resources/practice-parameters', uso: 'Estrutura dos exames de abdome e vias urinárias.' },
+    { id: 'aium_escrotal', citacao: 'AIUM. Practice Parameter for the Performance of a Scrotal Ultrasound Examination.', url: 'https://www.aium.org/resources/practice-parameters/scrotal', uso: 'Estrutura do exame de bolsa escrotal.' },
+    { id: 'aium_obstetrico', citacao: 'AIUM. Practice Parameter for the Performance of Detailed Second- and Third-Trimester Diagnostic Obstetric Ultrasound Examinations (2019).', url: 'https://aium.org/resources/practice-parameters/obstetric-(detailed-2nd-3rd-trimester-anatomy)', uso: 'Estrutura do exame obstétrico do 2º/3º trimestres.' },
+    { id: 'isuog_1t', citacao: 'Salomon LJ, Alfirevic Z, Bilardo CM, et al. ISUOG practice guidelines: performance of first-trimester fetal ultrasound scan. Ultrasound Obstet Gynecol. 2013;41:102-113.', url: 'https://ub01.uni-tuebingen.de/xmlui/handle/10900/120725', uso: 'Estrutura do exame obstétrico do 1º trimestre.' },
+    { id: 'isuog_3t', citacao: 'Khalil A, Sotiriadis A, D\'Antonio F, et al. ISUOG Practice Guidelines: performance of third-trimester obstetric ultrasound scan. Ultrasound Obstet Gynecol. 2024;63:131-147. DOI 10.1002/uog.27538.', url: 'https://doi.org/10.1002/uog.27538', uso: 'Estrutura do exame obstétrico do 3º trimestre (apresentação, placenta, líquido, biometria).' },
+];
+
+const REFS_POR_MODELO = {
+    'abdome-total': ['aium_abdome'], 'abdome-superior': ['aium_abdome'], 'vias-urinarias': ['aium_abdome'],
+    'bolsa-escrotal': ['aium_escrotal'], tireoide: ['brunn1981'],
+    'obstetrico-1-trimestre': ['isuog_1t', 'papageorghiou2014'],
+    'obstetrico-2-3-trimestre': ['isuog_3t', 'aium_obstetrico', 'hadlock1984', 'hadlock1985'],
+};
+MODELOS_BASE.forEach((m) => { m.referencias = REFS_POR_MODELO[m.id] || []; });
 
 export const MODELOS_LAUDO_US = MODELOS_BASE;
 

@@ -5,7 +5,7 @@ Etapa 1 (dezembro/2026, PR #380) etapa 2 (abdome superior, vias urinárias e pel
 ## Como funciona
 - Aba **Laudos US** (ao lado de Resultados). Lista de exames: *gerais* (abdome total, abdome superior, vias urinárias, pelve feminina) e *segmentares* (tireoide, partes moles, mamas, bolsa escrotal, cervical, musculoesquelético, Doppler venoso de membros inferiores, Doppler de carótidas e vertebrais). **Novo laudo** abre o formulário.
 - Cada estrutura (fígado, rim direito, lobo direito da tireoide...) começa como **Normal**, com a frase padrão. O médico pode marcar **Alterado** (aparecem opções com frase pronta e um campo de descrição livre) ou **Não avaliado** ("Não avaliado." no laudo). Opções do mesmo `grupo` (ex.: grau da esteatose) se excluem.
-- **Medidas** numéricas por estrutura (aceita vírgula). Cálculo mostrado na tela e no laudo, marcado "(calculado)": **volume do elipsoide** = comprimento × largura × diâmetro AP × 0,52 (tireoide). Só fórmula geométrica: **nenhum valor de referência** e nenhuma classificação.
+- **Medidas** numéricas por estrutura (aceita vírgula). Cálculo mostrado na tela e no laudo, marcado "(calculado)": **volume do elipsoide** = comprimento × largura × diâmetro AP × fator: π/6 (≈ 0,524) nos órgãos em geral e **0,479 na tireoide** (Brunn et al. 1981, adotado pela OMS). Só fórmula geométrica: **nenhum valor de referência** e nenhuma classificação.
 - **Impressão diagnóstica** escrita pelo médico (uma conclusão por linha, obrigatória). O botão "Sugerir a partir dos achados" só copia as frases das opções marcadas (ou "sem alterações significativas"); nunca vira conduta nem recomendação.
 - Campos: paciente (busca padrão, **nome obrigatório**), data do exame (`CampoData`), indicação clínica, comentários.
 - **Imprimir** (cabeçalho do local, como o atestado; sem QR, assinatura manuscrita), **Copiar texto** e histórico paginado (10 por página, Copiar texto e Reimprimir, que reabre o formulário com os mesmos dados). A tela fecha por inatividade (10 min).
@@ -33,3 +33,18 @@ Todas as frases (normal, achados, impressões) em `public/src/data/laudosUs.js` 
    Ficam fora: morfológico detalhado, Doppler obstétrico (precisa de tabelas), percentis (INTERGROWTH/Hadlock) e DPP/IG pela DUM.
 5. Modelos próprios do médico (editor de frases) e importar/exportar JSON.
 Depois, se o João pedir: envio ao paciente por link, ditado por voz, assinatura digital.
+
+## Referências bibliográficas
+Cada laudo mostra, na tela, o bloco recolhível **Referências bibliográficas** (não vai para a impressão), com citação, link e para que serve. Lista única em `REFERENCIAS_LAUDO_US` (`data/laudosUs.js`); cada modelo aponta as suas em `referencias`; o teste confere que os ids existem e que os links são https. **As frases dos modelos (normal, achados, impressões) são texto de partida "a conferir" e não têm fonte própria**; as referências sustentam as fórmulas e a estrutura dos exames. Só entram fontes cuja existência foi conferida em página aberta.
+
+- Papageorghiou AT, Kennedy SH, Salomon LJ, et al. International standards for early fetal size and pregnancy dating based on ultrasound measurement of crown-rump length in the first trimester of pregnancy. Ultrasound Obstet Gynecol. 2014 (INTERGROWTH-21st). https://media.tghn.org/articles/CRL_standards.pdf
+- Hadlock FP, Deter RL, Harrist RB, Park SK. Estimating fetal age: computer-assisted analysis of multiple fetal growth parameters. Radiology. 1984;152(2):497-501. https://obgyn.utoronto.ca/sites/default/files/Hadlock%20Radiology%201984.pdf
+- Hadlock FP, Harrist RB, Sharman RS, Deter RL, Park SK. Estimation of fetal weight with the use of head, body, and femur measurements: a prospective study. Am J Obstet Gynecol. 1985;151(3):333-337 (fórmula conferida no LOINC: https://www.findacode.com/loinc/11735-8--efw-from-acbpdflhadlock85.html).
+- Brunn J, Block U, Ruf G, Bos I, Kunze WP, Scriba PC. Volumetrie der Schilddrüsenlappen mittels Real-time-Sonographie. Dtsch Med Wochenschr. 1981;106(41):1338-1340 (citação conferida só em fonte secundária: https://epub.ub.uni-muenchen.de/8412/).
+- AIUM, ACR, SPR, SRU. Practice Parameter for the Performance of an Ultrasound Examination of the Abdomen or Retroperitoneum (2021). https://AIUM.ORG/resources/practice-parameters
+- AIUM. Practice Parameter for the Performance of a Scrotal Ultrasound Examination. https://www.aium.org/resources/practice-parameters/scrotal
+- AIUM. Practice Parameter for the Performance of Detailed Second- and Third-Trimester Diagnostic Obstetric Ultrasound Examinations (2019). https://aium.org/resources/practice-parameters/obstetric-(detailed-2nd-3rd-trimester-anatomy)
+- Salomon LJ, et al. ISUOG practice guidelines: performance of first-trimester fetal ultrasound scan. Ultrasound Obstet Gynecol. 2013;41:102-113. https://ub01.uni-tuebingen.de/xmlui/handle/10900/120725
+- Khalil A, et al. ISUOG Practice Guidelines: performance of third-trimester obstetric ultrasound scan. Ultrasound Obstet Gynecol. 2024;63:131-147. https://doi.org/10.1002/uog.27538
+
+Sem referência própria ainda: mamas, partes moles, cervical, musculoesquelético, Doppler (carótidas e venoso) e pelve feminina (não achei página aberta confirmada; o João pode indicar as diretrizes que prefere, por exemplo as do CBR/Febrasgo/SBACV, e eu incluo).

@@ -20,10 +20,13 @@ export function fmt(n) {
     return String(r).replace('.', ',');
 }
 
-/** Volume do elipsoide: a × b × c × 0,52 (cm × cm × cm = mL). Fórmula geométrica, sem valor de referência. */
-export function volumeElipsoide(a, b, c) {
+/** Fator padrão do elipsoide: π/6 (≈ 0,524). A tireoide usa 0,479 (Brunn 1981), definido no modelo. */
+export const FATOR_ELIPSOIDE = Math.PI / 6;
+
+/** Volume do elipsoide: a × b × c × fator (cm × cm × cm = mL). Fórmula geométrica, sem valor de referência. */
+export function volumeElipsoide(a, b, c, fator = FATOR_ELIPSOIDE) {
     if (![a, b, c].every((x) => Number.isFinite(x) && x > 0)) return null;
-    return a * b * c * 0.52;
+    return a * b * c * fator;
 }
 
 const texto = (x, max) => String(x ?? '').replace(/\s+\n/g, '\n').trim().slice(0, max);
@@ -79,7 +82,7 @@ export const pesoHadlock4 = (bpd, hc, ac, fl) => 10 ** (1.3596 - 0.00386 * ac * 
 export const igPorCrlDias = (crl) => 40.9041 + 3.21585 * Math.sqrt(crl) + 0.348956 * crl;
 
 export const CALCULOS = {
-    elipsoide: ([a, b, c]) => ({ valor: fmt(volumeElipsoide(a, b, c)), unid: 'mL' }),
+    elipsoide: ([a, b, c], calc) => ({ valor: fmt(volumeElipsoide(a, b, c, calc?.fator)), unid: 'mL' }),
     soma: (v) => ({ valor: fmt(v.reduce((x, y) => x + y, 0)), unid: 'cm' }),
     ig_crl: ([crl]) => { const d = igPorCrlDias(crl); return d >= 63 && d <= 97 ? { valor: semanasDias(d), unid: '' } : FORA('9+0 a 13+6 semanas'); },
     peso_hadlock4: ([bpd, hc, ac, fl]) => ({ valor: String(Math.round(pesoHadlock4(bpd, hc, ac, fl))), unid: 'g' }),
@@ -98,7 +101,7 @@ export function medidasPreenchidas(orgao, e) {
         const f = CALCULOS[c.tipo];
         const vals = c.de.map((id) => num[id]);
         if (!f || !vals.every((x) => Number.isFinite(x) && x > 0)) continue;
-        const r = f(vals);
+        const r = f(vals, c);
         if (r) lin.push({ rotulo: c.rotulo, valor: r.valor, unid: r.unid, calculado: true });
     }
     return lin;
