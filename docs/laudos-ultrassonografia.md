@@ -1,9 +1,9 @@
 # Laudos de ultrassonografia (aba "Laudos US", módulo do médico)
 
-Etapa 1 (dezembro/2026, PR #380) e etapa 2 (abdome superior, vias urinárias e pelve feminina). Ajuda o médico a **montar** o laudo de ultrassom. Quem decide, escreve a impressão e assina é o médico.
+Etapa 1 (dezembro/2026, PR #380) etapa 2 (abdome superior, vias urinárias e pelve feminina) e etapa 3 (exames segmentares). Ajuda o médico a **montar** o laudo de ultrassom. Quem decide, escreve a impressão e assina é o médico.
 
 ## Como funciona
-- Aba **Laudos US** (ao lado de Resultados). Lista de exames: *gerais* (abdome total, abdome superior, vias urinárias, pelve feminina) e *segmentares* (tireoide). **Novo laudo** abre o formulário.
+- Aba **Laudos US** (ao lado de Resultados). Lista de exames: *gerais* (abdome total, abdome superior, vias urinárias, pelve feminina) e *segmentares* (tireoide, partes moles, mamas, bolsa escrotal, cervical, musculoesquelético, Doppler venoso de membros inferiores, Doppler de carótidas e vertebrais). **Novo laudo** abre o formulário.
 - Cada estrutura (fígado, rim direito, lobo direito da tireoide...) começa como **Normal**, com a frase padrão. O médico pode marcar **Alterado** (aparecem opções com frase pronta e um campo de descrição livre) ou **Não avaliado** ("Não avaliado." no laudo). Opções do mesmo `grupo` (ex.: grau da esteatose) se excluem.
 - **Medidas** numéricas por estrutura (aceita vírgula). Cálculo mostrado na tela e no laudo, marcado "(calculado)": **volume do elipsoide** = comprimento × largura × diâmetro AP × 0,52 (tireoide). Só fórmula geométrica: **nenhum valor de referência** e nenhuma classificação.
 - **Impressão diagnóstica** escrita pelo médico (uma conclusão por linha, obrigatória). O botão "Sugerir a partir dos achados" só copia as frases das opções marcadas (ou "sem alterações significativas"); nunca vira conduta nem recomendação.
@@ -24,7 +24,7 @@ Todas as frases (normal, achados, impressões) em `public/src/data/laudosUs.js` 
 
 ## Próximas etapas (plano aprovado)
 2. ✔ Feita: abdome superior (fígado, vias biliares, vesícula, pâncreas, baço, líquido livre), vias urinárias (rins, bexiga e próstata com volume calculado) e pelve feminina (útero, endométrio, ovários com volume, fundo de saco, bexiga). Pelve masculina/obstétrica ficam para depois.
-3. Segmentares: partes moles, mamas, bolsa escrotal, cervical, musculoesquelético, Doppler vascular.
+3. ✔ Feita: partes moles, mamas, bolsa escrotal, cervical, musculoesquelético e Doppler vascular (venoso de MMII; carótidas e vertebrais). Doppler guarda só medidas digitadas (velocidades, espessura médio-intimal), sem classificar estenose, e BI-RADS não entra: o médico descreve nos comentários e escreve a conclusão. Região/lado do exame vai na indicação clínica e nos comentários.
 4. Obstetrícia e medidas calculadas (idade gestacional exige tabela de fonte aberta).
 5. Modelos próprios do médico (editor de frases) e importar/exportar JSON.
 Depois, se o João pedir: envio ao paciente por link, ditado por voz, assinatura digital.
