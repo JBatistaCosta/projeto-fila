@@ -435,6 +435,140 @@ MODELOS_BASE.push(
     },
 );
 
+// --- Etapa 4: obstetrícia. Cálculos: IG por CRL (INTERGROWTH-21st), IG por biometria (Hadlock 1984), peso fetal (Hadlock 1985),
+// soma do ILA. Só mostram o número; a comparação com a IG pela DUM e a conclusão são do médico.
+const BCF = { id: 'bcf', rotulo: 'Batimentos cardíacos fetais', unid: 'bpm', dec: false };
+
+MODELOS_BASE.push(
+    {
+        id: 'obstetrico-1-trimestre',
+        titulo: 'Ultrassonografia obstétrica (1º trimestre)',
+        grupo: 'obstetricia',
+        status: 'a_conferir',
+        orgaos: [
+            {
+                id: 'saco', nome: 'Saco gestacional',
+                normal: 'Saco gestacional tópico, de contornos regulares.',
+                opcoes: [{ id: 'atipico', rotulo: 'Localização atípica (descrever)', achado: 'Saco gestacional em localização atípica (descrever local nos comentários).', impressao: 'Saco gestacional em localização atípica (ver descrição).' }],
+            },
+            {
+                id: 'embriao', nome: 'Embrião',
+                normal: 'Embrião único, com atividade cardíaca presente.',
+                medidas: [{ id: 'crl', rotulo: 'Comprimento cabeça-nádega', unid: 'mm', dec: true }, BCF],
+                calculos: [{ id: 'ig', rotulo: 'Idade gestacional pelo comprimento cabeça-nádega', tipo: 'ig_crl', de: ['crl'] }],
+                opcoes: [
+                    { id: 'sem_bcf', rotulo: 'Sem atividade cardíaca', grupo: 'estado', achado: 'Embrião sem atividade cardíaca detectável.', impressao: 'Embrião sem atividade cardíaca detectável ao exame.' },
+                    { id: 'nao_visualizado', rotulo: 'Embrião não visualizado', grupo: 'estado', achado: 'Embrião não visualizado.', impressao: 'Embrião não visualizado ao exame.' },
+                    { id: 'multiplo', rotulo: 'Gestação múltipla (descrever)', achado: 'Gestação múltipla (descrever número de embriões e corionicidade nos comentários).', impressao: 'Gestação múltipla (ver descrição).' },
+                ],
+            },
+            {
+                id: 'vitelina', nome: 'Vesícula vitelínica',
+                normal: 'Vesícula vitelínica de aspecto habitual.',
+                medidas: [{ id: 'diam', rotulo: 'Diâmetro', unid: 'mm', dec: true }],
+                opcoes: [{ id: 'ausente', rotulo: 'Não visualizada', achado: 'Vesícula vitelínica não visualizada.', impressao: 'Vesícula vitelínica não visualizada.' }],
+            },
+            {
+                id: 'utero_gestacional', nome: 'Útero e região subcoriônica',
+                normal: 'Útero aumentado de volume, com contornos regulares. Sem descolamento ou hematoma evidentes.',
+                opcoes: [{ id: 'hematoma', rotulo: 'Hematoma/descolamento (descrever)', achado: 'Imagem anecoica ou hipoecoica subcoriônica compatível com hematoma (descrever medidas nos comentários).', impressao: 'Hematoma subcoriônico (ver descrição).' }, { id: 'mioma', rotulo: 'Nódulo miometrial (descrever)', achado: 'Nódulo miometrial (descrever local e medidas nos comentários).', impressao: 'Nódulo miometrial (ver descrição).' }],
+            },
+            {
+                id: 'anexos', nome: 'Ovários e fundo de saco',
+                normal: 'Ovários sem alterações evidentes ao método. Ausência de líquido livre no fundo de saco.',
+                opcoes: [
+                    { id: 'corpo_luteo', rotulo: 'Corpo lúteo', achado: 'Imagem cística com paredes espessas e vascularização periférica em ovário, compatível com corpo lúteo (descrever lado e medidas nos comentários).', impressao: 'Corpo lúteo.' },
+                    { id: 'liquido', rotulo: 'Líquido livre', achado: 'Líquido livre no fundo de saco (descrever quantidade nos comentários).', impressao: 'Líquido livre pélvico.' },
+                    { id: 'massa', rotulo: 'Imagem anexial (descrever)', achado: 'Imagem anexial (descrever lado, características e medidas nos comentários).', impressao: 'Imagem anexial (ver descrição).' },
+                ],
+            },
+        ],
+    },
+    {
+        id: 'obstetrico-2-3-trimestre',
+        titulo: 'Ultrassonografia obstétrica (2º e 3º trimestres)',
+        grupo: 'obstetricia',
+        status: 'a_conferir',
+        orgaos: [
+            {
+                id: 'feto', nome: 'Feto',
+                normal: 'Feto único, com movimentos corporais e atividade cardíaca presentes.',
+                medidas: [BCF],
+                opcoes: [
+                    { id: 'multiplo', rotulo: 'Gestação múltipla (descrever)', achado: 'Gestação múltipla (descrever número de fetos e corionicidade nos comentários).', impressao: 'Gestação múltipla (ver descrição).' },
+                    { id: 'sem_bcf', rotulo: 'Sem atividade cardíaca', achado: 'Feto sem atividade cardíaca detectável.', impressao: 'Feto sem atividade cardíaca detectável ao exame.' },
+                ],
+            },
+            {
+                id: 'apresentacao', nome: 'Apresentação e situação',
+                normal: 'Situação longitudinal e apresentação cefálica.',
+                opcoes: [
+                    { id: 'pelvica', rotulo: 'Pélvica', grupo: 'apres', achado: 'Situação longitudinal e apresentação pélvica.', impressao: 'Apresentação pélvica.' },
+                    { id: 'transversa', rotulo: 'Situação transversa', grupo: 'apres', achado: 'Situação transversa.', impressao: 'Situação transversa.' },
+                    { id: 'variavel', rotulo: 'Variável (feto móvel)', grupo: 'apres', achado: 'Apresentação variável durante o exame.', impressao: 'Apresentação fetal variável.' },
+                ],
+            },
+            {
+                id: 'biometria', nome: 'Biometria fetal',
+                normal: 'Biometria fetal aferida.',
+                medidas: [
+                    { id: 'bpd', rotulo: 'Diâmetro biparietal', unid: 'cm', dec: true },
+                    { id: 'hc', rotulo: 'Circunferência cefálica', unid: 'cm', dec: true },
+                    { id: 'ac', rotulo: 'Circunferência abdominal', unid: 'cm', dec: true },
+                    { id: 'fl', rotulo: 'Comprimento do fêmur', unid: 'cm', dec: true },
+                ],
+                calculos: [
+                    { id: 'ig_bpd', rotulo: 'Idade gestacional pelo diâmetro biparietal', tipo: 'ig_bpd', de: ['bpd'] },
+                    { id: 'ig_hc', rotulo: 'Idade gestacional pela circunferência cefálica', tipo: 'ig_hc', de: ['hc'] },
+                    { id: 'ig_ac', rotulo: 'Idade gestacional pela circunferência abdominal', tipo: 'ig_ac', de: ['ac'] },
+                    { id: 'ig_fl', rotulo: 'Idade gestacional pelo fêmur', tipo: 'ig_fl', de: ['fl'] },
+                    { id: 'ig_4p', rotulo: 'Idade gestacional pela biometria (4 parâmetros)', tipo: 'ig_4p', de: ['bpd', 'hc', 'ac', 'fl'] },
+                    { id: 'peso', rotulo: 'Peso fetal estimado', tipo: 'peso_hadlock4', de: ['bpd', 'hc', 'ac', 'fl'] },
+                ],
+                opcoes: [{ id: 'comentario', rotulo: 'Há observação sobre a biometria', achado: 'Observação sobre a biometria nos comentários.', impressao: 'Biometria fetal: ver comentários.' }],
+            },
+            {
+                id: 'liquido_amniotico', nome: 'Líquido amniótico',
+                normal: 'Líquido amniótico em quantidade normal.',
+                medidas: [
+                    { id: 'q1', rotulo: 'Maior bolsão, quadrante 1', unid: 'cm', dec: true },
+                    { id: 'q2', rotulo: 'Maior bolsão, quadrante 2', unid: 'cm', dec: true },
+                    { id: 'q3', rotulo: 'Maior bolsão, quadrante 3', unid: 'cm', dec: true },
+                    { id: 'q4', rotulo: 'Maior bolsão, quadrante 4', unid: 'cm', dec: true },
+                ],
+                calculos: [{ id: 'ila', rotulo: 'Índice de líquido amniótico (soma dos 4 quadrantes)', tipo: 'soma', de: ['q1', 'q2', 'q3', 'q4'] }],
+                opcoes: [
+                    { id: 'reduzido', rotulo: 'Reduzido', grupo: 'volume', achado: 'Líquido amniótico em quantidade reduzida.', impressao: 'Redução do líquido amniótico.' },
+                    { id: 'aumentado', rotulo: 'Aumentado', grupo: 'volume', achado: 'Líquido amniótico em quantidade aumentada.', impressao: 'Aumento do líquido amniótico.' },
+                ],
+            },
+            {
+                id: 'placenta', nome: 'Placenta',
+                normal: 'Placenta com espessura e ecotextura habituais, sem sinais de descolamento. Distante do orifício interno do colo.',
+                opcoes: [
+                    { id: 'previa', rotulo: 'Relação com o colo alterada (descrever)', achado: 'Placenta próxima ou recobrindo o orifício interno do colo (descrever distância nos comentários).', impressao: 'Placenta com relação anormal com o orifício interno do colo (ver descrição).' },
+                    { id: 'descolamento', rotulo: 'Sinais de descolamento (descrever)', achado: 'Imagem sugestiva de descolamento placentário (descrever local e medidas nos comentários).', impressao: 'Sinais de descolamento placentário (ver descrição).' },
+                    { id: 'alteracao', rotulo: 'Outra alteração (descrever)', achado: 'Alteração placentária (descrever nos comentários).', impressao: 'Alteração placentária (ver descrição).' },
+                ],
+            },
+            {
+                id: 'cordao', nome: 'Cordão umbilical',
+                normal: 'Cordão umbilical com três vasos.',
+                opcoes: [
+                    { id: 'arteria_unica', rotulo: 'Artéria umbilical única', achado: 'Cordão umbilical com dois vasos (artéria umbilical única).', impressao: 'Artéria umbilical única.' },
+                    { id: 'circular', rotulo: 'Circular de cordão', achado: 'Circular de cordão cervical (descrever número de voltas nos comentários).', impressao: 'Circular de cordão cervical.' },
+                ],
+            },
+            {
+                id: 'colo', nome: 'Colo uterino',
+                normal: 'Colo uterino sem alterações evidentes ao método.',
+                medidas: [{ id: 'comp', rotulo: 'Comprimento do colo', unid: 'mm', dec: true }],
+                opcoes: [{ id: 'alterado', rotulo: 'Alteração (descrever)', achado: 'Alteração do colo uterino (descrever comprimento, funilamento e via de acesso nos comentários).', impressao: 'Alteração do colo uterino (ver descrição).' }],
+            },
+        ],
+    },
+);
+
 export const MODELOS_LAUDO_US = MODELOS_BASE;
 
 export const acharModeloLaudo = (id) => MODELOS_LAUDO_US.find((m) => m.id === id) || null;

@@ -3,7 +3,7 @@
 import { escapeHtml as esc } from '../utils/escapeHtml.js';
 import { ESTADOS, MAX, normalizarEstado, medidasPreenchidas } from '../utils/laudoUs.js';
 
-const ROTULO_GRUPO = { geral: 'Exames gerais', segmentar: 'Exames segmentares' };
+const ROTULO_GRUPO = { geral: 'Exames gerais', segmentar: 'Exames segmentares', obstetricia: 'Obstetrícia' };
 
 export function htmlListaModelosLaudo(modelos) {
     const grupos = Object.keys(ROTULO_GRUPO).filter((g) => modelos.some((m) => m.grupo === g));
@@ -15,7 +15,7 @@ export function htmlListaModelosLaudo(modelos) {
 /** Texto do cálculo (volume...) de um órgão, ou vazio enquanto faltam medidas. */
 export function htmlCalculo(o, e, c) {
     const r = medidasPreenchidas(o, e).find((x) => x.calculado && x.rotulo === c.rotulo);
-    return r ? `${esc(r.rotulo)}: <b>${esc(r.valor)} ${esc(r.unid)}</b> (calculado)` : '';
+    return r ? `${esc(r.rotulo)}: <b>${esc(r.valor)}${r.unid ? ' ' + esc(r.unid) : ''}</b> (calculado)` : '';
 }
 
 function htmlOrgao(o, e) {
