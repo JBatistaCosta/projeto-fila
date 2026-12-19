@@ -116,8 +116,9 @@ const CSS = `body{font:13px/1.45 Arial,sans-serif;color:#0f172a;margin:0;padding
 .rodape{margin-top:16px;color:#64748b;font-size:11px}.cancelado{color:#b91c1c;font-weight:700;border:2px solid #b91c1c;display:inline-block;padding:2px 8px;margin-bottom:8px}
 table{width:100%;border-collapse:collapse;margin:8px 0 14px}th{text-align:left;font-size:11px;text-transform:uppercase;color:#475569;border-bottom:2px solid #cbd5e1;padding:4px 6px}td{padding:5px 6px;border-bottom:1px solid #e2e8f0}.n{text-align:right;font-variant-numeric:tabular-nums}
 @page{size:A4;margin:0}.logo{display:block;max-height:18mm;max-width:55mm;margin-bottom:6px}`;
-const logoClinica = (c) => { const l = logoValido(c.config?.logo); return l && !/^https:/.test(l) ? l : ''; };
-const cabecalho = (c) => `${logoClinica(c) ? `<img class="logo" src="${logoClinica(c)}" alt="Logo">` : ''}<h1>${esc(c.nome || 'Clínica')}</h1><p class="sub">${[c.cnpj ? 'CNPJ ' + esc(c.cnpj) : '', c.endereco ? esc(typeof c.endereco === 'string' ? c.endereco : '') : '', c.telefone ? esc(c.telefone) : ''].filter(Boolean).join(' · ')}</p>`;
+export const logoClinica = (c) => logoValido(c.config?.logo) || '';
+const logoImg = (l) => { const v = logoValido(l); return v ? `<img class="logo" src="${esc(v)}" alt="Logo">` : ''; };
+const cabecalho = (c) => `${logoImg(c.config?.logo)}<h1>${esc(c.nome || 'Clínica')}</h1><p class="sub">${[c.cnpj ? 'CNPJ ' + esc(c.cnpj) : '', c.endereco ? esc(typeof c.endereco === 'string' ? c.endereco : '') : '', c.telefone ? esc(c.telefone) : ''].filter(Boolean).join(' · ')}</p>`;
 
 /** Recibo para imprimir (A4, metade superior; cabe também em A5). */
 export function htmlReciboImpressao({ clinica = {}, recibo = {}, emitidoPor = '' } = {}) {
@@ -133,10 +134,10 @@ export function htmlReciboImpressao({ clinica = {}, recibo = {}, emitidoPor = ''
 }
 
 /** Fechamento do caixa para imprimir (valores por forma e lista de recibos). Contém nomes de pacientes: uso interno. */
-export function htmlCaixaImpressao({ clinicaNome = '', recibos = [], rotuloPeriodo = '', emitidoPor = '' } = {}) {
+export function htmlCaixaImpressao({ clinicaNome = '', logo = '', recibos = [], rotuloPeriodo = '', emitidoPor = '' } = {}) {
     const r = resumoCaixa(recibos), ord = [...recibos].sort((a, b) => (a.numero || 0) - (b.numero || 0));
     return `<!DOCTYPE html><html lang="pt-BR"><head><meta charset="utf-8"><title>Caixa ${esc(rotuloPeriodo)}</title><style>${CSS}</style></head><body>
-        <h1>${esc(clinicaNome || 'Clínica')}</h1><p class="sub">Caixa · ${esc(rotuloPeriodo)} · ${r.qtd} recibo${r.qtd === 1 ? '' : 's'} · total ${esc(fmtReais(r.total))}</p>
+        ${logoImg(logo)}<h1>${esc(clinicaNome || 'Clínica')}</h1><p class="sub">Caixa · ${esc(rotuloPeriodo)} · ${r.qtd} recibo${r.qtd === 1 ? '' : 's'} · total ${esc(fmtReais(r.total))}</p>
         ${r.porForma.length ? `<table><thead><tr><th>Forma</th><th class="n">Recibos</th><th class="n">Total</th></tr></thead><tbody>${r.porForma.map((f) => `<tr><td>${esc(ROTULO_FORMA[f.forma])}</td><td class="n">${f.qtd}</td><td class="n">${esc(fmtReais(f.total))}</td></tr>`).join('')}<tr><td><b>Total</b></td><td class="n"><b>${r.qtd}</b></td><td class="n"><b>${esc(fmtReais(r.total))}</b></td></tr></tbody></table>` : '<p>Sem recibos no período.</p>'}
         ${ord.length ? `<table><thead><tr><th>Nº</th><th>Data</th><th>Paciente</th><th>Referente a</th><th>Forma</th><th>NF</th><th class="n">Valor</th></tr></thead><tbody>${ord.map((x) => `<tr${x.situacao === 'cancelado' ? ' style="text-decoration:line-through;color:#94a3b8"' : ''}><td>${esc(numeroRecibo(x.numero))}</td><td>${esc(diaBR(x.dia))}</td><td>${esc(x.pacienteNome)}</td><td>${esc(x.descricao)}</td><td>${esc(ROTULO_FORMA[x.forma] || x.forma)}</td><td>${esc(x.notaFiscal || '')}</td><td class="n">${esc(fmtReais(x.valorCentavos))}</td></tr>`).join('')}</tbody></table>` : ''}
         ${r.cancelados.qtd ? `<p>Cancelados (fora do total): ${r.cancelados.qtd} recibo${r.cancelados.qtd === 1 ? '' : 's'}, ${esc(fmtReais(r.cancelados.total))}.</p>` : ''}

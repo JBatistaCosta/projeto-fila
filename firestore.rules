@@ -522,7 +522,7 @@ service cloud.firestore {
         (!('duracaoPadraoMin' in cfg) || (cfg.duracaoPadraoMin is int && cfg.duracaoPadraoMin >= 5 && cfg.duracaoPadraoMin <= 480)) &&
         (!('expediente' in cfg) || (cfg.expediente is map && cfg.expediente.size() <= 7)) &&
         // Logo em código (data:image/svg+xml ou imagem pequena em base64), usado no recibo; o cliente só aceita o que passa em logoValido
-        (!('logo' in cfg) || (cfg.logo is string && cfg.logo.size() <= 130000 && cfg.logo.matches('^data:image/(svg[+]xml;utf8,|png;base64,|jpeg;base64,|webp;base64,).*')));
+        (!('logo' in cfg) || (cfg.logo is string && ((cfg.logo.size() <= 130000 && cfg.logo.matches('^data:image/(svg[+]xml;utf8,|png;base64,|jpeg;base64,|webp;base64,).*')) || (cfg.logo.size() <= 500 && cfg.logo.matches('^https://[^\\s<>]+$')))));
     }
     // Bloqueio de horário (etapa 4b): a clínica toda, uma sala ou um profissional. Nunca apaga: ativo=false.
     function bloqueioValido(d) {

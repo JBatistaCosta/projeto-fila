@@ -29,3 +29,6 @@ Clínica particular (`clinica.html`): Agenda → Horários → "Editar expedient
 
 ## Testes
 `node --test public/src/utils/logoVetor.test.mjs public/src/utils/locaisMedico.test.mjs`; navegador: `tests/browser/prescricaoMedico.e2e.mjs` (passo "logo em código").
+
+## Logo da clínica (configuração)
+Em Clínica › "Expediente e duração" › Logo da clínica: logo em código **ou link https** (`clinicas/{id}.config.logo`, regra `configClinicaValida` aceita `data:` até 130 mil caracteres ou https até 500). Aparece no recibo, no caixa impresso e na agenda impressa (`htmlAgendaImpressao({ logo })`, `htmlCaixaImpressao({ logo })`). Publicar hosting + regras.
