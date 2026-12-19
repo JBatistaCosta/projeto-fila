@@ -22,6 +22,13 @@ export const MOMENTOS_GLICEMIA = [
     { id: 'madrugada', rotulo: 'Madrugada (3 h)' },
 ];
 
+/** Nome do momento: "Após o café" vira "1 h após o café" ou "2 h após o café" conforme `apos`. */
+const rotuloMomento = (id, apos) => {
+    const r = MOMENTOS_GLICEMIA.find((m) => m.id === id)?.rotulo || id;
+    return /^Após/.test(r) ? `${apos} h ${r.charAt(0).toLowerCase()}${r.slice(1)}` : r;
+};
+const listaOutros = (texto) => String(texto || '').split(/[,;]+/).map((x) => x.trim()).filter(Boolean).slice(0, 6);
+
 export const PERIODOS_PA = [
     { id: 'manha', rotulo: 'Manhã' },
     { id: 'tarde', rotulo: 'Tarde' },
@@ -56,6 +63,21 @@ export const TIPOS_DOCUMENTO = [
             { id: 'periodos', rotulo: 'Períodos do dia', tipo: 'multi', padrao: ['manha', 'noite'], opcoes: PERIODOS_PA.map((p) => [p.id, p.rotulo]) },
             { id: 'medidas', rotulo: 'Medidas por período', tipo: 'numero', padrao: 3, min: 1, max: 3 },
             { id: 'fc', rotulo: 'Incluir frequência cardíaca (FC)', tipo: 'sim', padrao: false },
+            { id: 'orientacao', rotulo: 'Orientações ao paciente (opcional)', tipo: 'longo', padrao: '' },
+        ],
+    },
+    {
+        id: 'acompanhamento-glicemia-pa',
+        titulo: 'ACOMPANHAMENTO DE GLICEMIA E PRESSÃO ARTERIAL',
+        rotulo: 'Glicemia e pressão juntas',
+        descricao: 'Uma folha só para o paciente anotar glicemia e pressão arterial nos mesmos horários, dia a dia.',
+        campos: [
+            { id: 'dias', rotulo: 'Quantos dias', tipo: 'numero', padrao: 7, min: 1, max: 31 },
+            { id: 'momentos', rotulo: 'Horários das medidas (glicemia e pressão juntas)', tipo: 'multi', padrao: ['jejum', 'pos-almoco', 'deitar'], opcoes: MOMENTOS_GLICEMIA.map((m) => [m.id, m.rotulo]) },
+            { id: 'apos', rotulo: 'Depois da refeição: quanto tempo após', tipo: 'selecao', padrao: '2', opcoes: [['1', '1 hora após'], ['2', '2 horas após']] },
+            { id: 'outros', rotulo: 'Outros horários (opcional, separados por vírgula; ex.: 15h, 22h)', tipo: 'texto', padrao: '' },
+            { id: 'so_glicemia', rotulo: 'Horários em que mede só a glicemia, sem pressão (opcional)', tipo: 'multi', padrao: [], opcoes: MOMENTOS_GLICEMIA.map((m) => [m.id, m.rotulo]) },
+            { id: 'fc', rotulo: 'Incluir frequência cardíaca (FC) junto da pressão', tipo: 'sim', padrao: false },
             { id: 'orientacao', rotulo: 'Orientações ao paciente (opcional)', tipo: 'longo', padrao: '' },
         ],
     },
@@ -97,6 +119,7 @@ export function validarValores(tipoId, brutos = {}) {
         if (v.modelo === 'diario' && !v.momentos.length && !String(v.outros || '').trim()) erros.push('Marque ao menos um momento da medida ou digite um horário.');
         if (v.modelo === 'tolerancia' && !temposDe(v.tempos).length) erros.push('Informe ao menos um tempo em minutos (ex.: 0, 60, 120).');
     }
+    if (tipoId === 'acompanhamento-glicemia-pa' && !v.momentos.length && !listaOutros(v.outros).length) erros.push('Marque ao menos um horário ou digite um horário.');
     if (tipoId === 'curva-pressorica' && !v.periodos.length) erros.push('Marque ao menos um período do dia.');
     return erros;
 }
@@ -119,10 +142,13 @@ export function montarGrade(tipoId, valores) {
         if (v.modelo === 'tolerancia') {
             return { colunas: temposDe(v.tempos).map((t) => ({ grupo: '', rotulo: t === 0 ? 'Jejum (0 min)' : `${t} min` })), linhas: 1, primeira: 'Data', unidade: 'Glicemia em mg/dL' };
         }
-        const depois = (r) => (/^Após/.test(r) ? `${v.apos} h ${r.charAt(0).toLowerCase()}${r.slice(1)}` : r);
-        const outros = String(v.outros || '').split(/[,;]+/).map((x) => x.trim()).filter(Boolean).slice(0, 6);
-        const colunas = [...v.momentos.map((m) => ({ grupo: '', rotulo: depois(rotuloDe(MOMENTOS_GLICEMIA, m)) })), ...outros.map((r) => ({ grupo: '', rotulo: r.slice(0, 30) }))];
+        const colunas = [...v.momentos.map((m) => ({ grupo: '', rotulo: rotuloMomento(m, v.apos) })), ...listaOutros(v.outros).map((r) => ({ grupo: '', rotulo: r.slice(0, 30) }))];
         return { colunas, linhas: v.dias, primeira: 'Dia / data', unidade: 'Glicemia em mg/dL' };
+    }
+    if (tipoId === 'acompanhamento-glicemia-pa') {
+        const horarios = [...v.momentos.map((m) => ({ nome: rotuloMomento(m, v.apos), pa: !v.so_glicemia.includes(m) })), ...listaOutros(v.outros).map((r) => ({ nome: r.slice(0, 30), pa: true }))];
+        const colunas = horarios.flatMap((h) => [{ grupo: h.nome, rotulo: 'Glicemia' }, ...(h.pa ? [{ grupo: h.nome, rotulo: 'PA' }] : []), ...(h.pa && v.fc ? [{ grupo: h.nome, rotulo: 'FC' }] : [])]);
+        return { colunas, linhas: v.dias, primeira: 'Dia / data', unidade: 'Glicemia em mg/dL; PA em mmHg (sistólica/diastólica)' };
     }
     if (tipoId === 'curva-pressorica') {
         const colunas = [];
@@ -138,6 +164,8 @@ export function montarGrade(tipoId, valores) {
 }
 
 const CEL = 'border:1px solid #000;padding:0 3px;text-align:center;font-size:8.5pt;';
+const larg = (c) => (/^PA/.test(c.rotulo) ? 'min-width:64px;' : '');   // cabe "120/80"
+
 
 /** HTML da folha (tabela + orientações), com estilos embutidos. `paciente`: { nome, idade } já formatados. */
 export function htmlDocumento(tipoId, valores, paciente = {}) {
@@ -150,9 +178,9 @@ export function htmlDocumento(tipoId, valores, paciente = {}) {
     g.colunas.forEach((c) => { const ult = grupos[grupos.length - 1]; if (ult && ult.nome === c.grupo) ult.n++; else grupos.push({ nome: c.grupo, n: 1 }); });
     const altura = g.linhas > 14 ? '22px' : g.linhas > 8 ? '28px' : '34px';
     const cab1 = temGrupo
-        ? `<tr><th rowspan="2" style="${CEL}background:#eee;width:62px">${esc(g.primeira)}</th>${grupos.map((x) => `<th colspan="${x.n}" style="${CEL}background:#eee">${esc(x.nome)}</th>`).join('')}</tr><tr>${g.colunas.map((c) => `<th style="${CEL}background:#f6f6f6;font-weight:600">${esc(c.rotulo)}</th>`).join('')}</tr>`
-        : `<tr><th style="${CEL}background:#eee;width:62px">${esc(g.primeira)}</th>${g.colunas.map((c) => `<th style="${CEL}background:#eee">${esc(c.rotulo)}</th>`).join('')}</tr>`;
-    const corpo = Array.from({ length: g.linhas }, (_, i) => `<tr style="height:${altura}"><td style="${CEL}">${g.linhas > 1 ? `${i + 1}º ` : ''}__/__</td>${g.colunas.map(() => `<td style="${CEL}"></td>`).join('')}</tr>`).join('');
+        ? `<tr><th rowspan="2" style="${CEL}background:#eee;width:62px">${esc(g.primeira)}</th>${grupos.map((x) => `<th colspan="${x.n}" style="${CEL}background:#eee">${esc(x.nome)}</th>`).join('')}</tr><tr>${g.colunas.map((c) => `<th style="${CEL}${larg(c)}background:#f6f6f6;font-weight:600">${esc(c.rotulo)}</th>`).join('')}</tr>`
+        : `<tr><th style="${CEL}background:#eee;width:62px">${esc(g.primeira)}</th>${g.colunas.map((c) => `<th style="${CEL}${larg(c)}background:#eee">${esc(c.rotulo)}</th>`).join('')}</tr>`;
+    const corpo = Array.from({ length: g.linhas }, (_, i) => `<tr style="height:${altura}"><td style="${CEL}">${g.linhas > 1 ? `${i + 1}º ` : ''}__/__</td>${g.colunas.map((c) => `<td style="${CEL}${larg(c)}"></td>`).join('')}</tr>`).join('');
     const linhaPac = `<p style="margin:0 0 6px;font-size:10.5pt"><b>Paciente:</b> ${esc(paciente.nome || '__________________________')}${paciente.idade ? ` (${esc(paciente.idade)})` : ''}</p>`;
     const extra = tipoId === 'curva-glicemica' && v.modelo === 'tolerancia' ? `<p style="margin:0 0 6px;font-size:10.5pt"><b>Carga de glicose:</b> ${esc(v.carga) || '______________________'}</p>` : '';
     const orient = v.orientacao ? `<p style="margin:10px 0 0;font-size:10pt"><b>Orientações:</b> ${esc(v.orientacao).replace(/\n/g, '<br/>')}</p>` : '';
