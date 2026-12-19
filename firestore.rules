@@ -72,6 +72,11 @@ service cloud.firestore {
         allow read, write: if request.auth != null && request.auth.uid == userId;
       }
 
+      // Laudos de ultrassonografia emitidos (aba Laudos US): só o próprio médico
+      match /laudos_us/{laudoId} {
+        allow read, write: if request.auth != null && request.auth.uid == userId;
+      }
+
       // Modelos de documento criados pelo médico (aba Documentos): só o próprio médico
       match /modelos_documento/{modeloId} {
         allow read, write: if request.auth != null && request.auth.uid == userId;
