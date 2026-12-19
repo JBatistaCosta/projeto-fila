@@ -871,7 +871,7 @@ await pg.check('[data-us-opcao="lobo_direito:nodulo"]');
 await pg.fill('[data-us-medida="lobo_direito:comp"]', '5');
 await pg.fill('[data-us-medida="lobo_direito:larg"]', '2');
 await pg.fill('[data-us-medida="lobo_direito:ap"]', '2');
-assert.match(await pg.locator('[data-us-calc]').first().textContent(), /10,4 mL/);
+assert.match(await pg.locator('[data-us-calc]').first().textContent(), /9,6 mL/);
 assert.equal(await pg.inputValue('#us-paciente'), 'Maria Souza');
 await pg.click('#btn-us-sugerir');
 assert.match(await pg.inputValue('#us-impressao'), /Nódulo no lobo direito/);

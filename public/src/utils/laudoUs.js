@@ -20,10 +20,13 @@ export function fmt(n) {
     return String(r).replace('.', ',');
 }
 
-/** Volume do elipsoide: a × b × c × 0,52 (cm × cm × cm = mL). Fórmula geométrica, sem valor de referência. */
-export function volumeElipsoide(a, b, c) {
+/** Fator padrão do elipsoide: π/6 (≈ 0,524). A tireoide usa 0,479 (Brunn 1981), definido no modelo. */
+export const FATOR_ELIPSOIDE = Math.PI / 6;
+
+/** Volume do elipsoide: a × b × c × fator (cm × cm × cm = mL). Fórmula geométrica, sem valor de referência. */
+export function volumeElipsoide(a, b, c, fator = FATOR_ELIPSOIDE) {
     if (![a, b, c].every((x) => Number.isFinite(x) && x > 0)) return null;
-    return a * b * c * 0.52;
+    return a * b * c * fator;
 }
 
 const texto = (x, max) => String(x ?? '').replace(/\s+\n/g, '\n').trim().slice(0, max);
@@ -58,6 +61,34 @@ export function normalizarEstado(modelo, est = {}) {
     return base;
 }
 
+// --- Cálculos (registro): cada um recebe os valores numéricos das medidas listadas em `de` e devolve { valor, unid } ou null.
+const semanasDias = (dias) => { const d = Math.round(dias); return `${Math.floor(d / 7)}s ${d % 7}d`; };
+const FORA = (faixa) => ({ valor: `fora do intervalo do método (${faixa})`, unid: '' });
+const igHadlock = (sem) => (sem >= 12 && sem <= 42 ? { valor: semanasDias(sem * 7), unid: '' } : FORA('12 a 42 semanas'));
+
+/** Idade gestacional (semanas) por Hadlock 1984 (Radiology 152:497), Tabela 1; medidas em cm. */
+export const HADLOCK_IG = {
+    ig_bpd: ([bpd]) => 9.54 + 1.482 * bpd + 0.1676 * bpd ** 2,
+    ig_hc: ([hc]) => 8.96 + 0.54 * hc + 0.0003 * hc ** 3,
+    ig_ac: ([ac]) => 8.14 + 0.753 * ac + 0.0036 * ac ** 2,
+    ig_fl: ([fl]) => 10.35 + 2.46 * fl + 0.17 * fl ** 2,
+    ig_4p: ([bpd, hc, ac, fl]) => 10.85 + 0.06 * hc * fl + 0.67 * bpd + 0.168 * ac,
+};
+
+/** Peso fetal estimado, Hadlock 1985 (AJOG 151:333), BPD, HC, AC e FL em cm; resultado em g. */
+export const pesoHadlock4 = (bpd, hc, ac, fl) => 10 ** (1.3596 - 0.00386 * ac * fl + 0.0064 * hc + 0.00061 * bpd * ac + 0.0424 * ac + 0.174 * fl);
+
+/** Idade gestacional (dias) pelo comprimento cabeça-nádega em mm, INTERGROWTH-21st (Papageorghiou 2014, UOG). */
+export const igPorCrlDias = (crl) => 40.9041 + 3.21585 * Math.sqrt(crl) + 0.348956 * crl;
+
+export const CALCULOS = {
+    elipsoide: ([a, b, c], calc) => ({ valor: fmt(volumeElipsoide(a, b, c, calc?.fator)), unid: 'mL' }),
+    soma: (v) => ({ valor: fmt(v.reduce((x, y) => x + y, 0)), unid: 'cm' }),
+    ig_crl: ([crl]) => { const d = igPorCrlDias(crl); return d >= 63 && d <= 97 ? { valor: semanasDias(d), unid: '' } : FORA('9+0 a 13+6 semanas'); },
+    peso_hadlock4: ([bpd, hc, ac, fl]) => ({ valor: String(Math.round(pesoHadlock4(bpd, hc, ac, fl))), unid: 'g' }),
+    ...Object.fromEntries(Object.entries(HADLOCK_IG).map(([k, f]) => [k, (v) => igHadlock(f(v))])),
+};
+
 /** Linhas de medida de um órgão já preenchidas: [{ rotulo, valor, unid }] (inclui os cálculos). */
 export function medidasPreenchidas(orgao, e) {
     const lin = [];
@@ -67,9 +98,11 @@ export function medidasPreenchidas(orgao, e) {
         if (n !== null) { num[m.id] = n; lin.push({ rotulo: m.rotulo, valor: fmt(n), unid: m.unid }); }
     }
     for (const c of orgao.calculos || []) {
-        if (c.tipo !== 'elipsoide') continue;
-        const v = volumeElipsoide(...c.de.map((id) => num[id]));
-        if (v !== null) lin.push({ rotulo: c.rotulo, valor: fmt(v), unid: c.unid, calculado: true });
+        const f = CALCULOS[c.tipo];
+        const vals = c.de.map((id) => num[id]);
+        if (!f || !vals.every((x) => Number.isFinite(x) && x > 0)) continue;
+        const r = f(vals, c);
+        if (r) lin.push({ rotulo: c.rotulo, valor: r.valor, unid: r.unid, calculado: true });
     }
     return lin;
 }
@@ -84,7 +117,7 @@ export function textoOrgao(orgao, e) {
         if (e.livre) partes.push(e.livre.replace(/\s*\n\s*/g, ' '));
     }
     const med = medidasPreenchidas(orgao, e);
-    if (med.length) partes.push(`Medidas: ${med.map((m) => `${m.rotulo.toLowerCase()} ${m.valor} ${m.unid}${m.calculado ? ' (calculado)' : ''}`).join('; ')}.`);
+    if (med.length) partes.push(`Medidas: ${med.map((m) => `${m.rotulo.toLowerCase()} ${m.valor}${m.unid ? ' ' + m.unid : ''}${m.calculado ? ' (calculado)' : ''}`).join('; ')}.`);
     return partes.join(' ');
 }
 
@@ -180,6 +213,7 @@ export function validarModelo(m) {
         const ops = new Set();
         for (const op of o.opcoes || []) { if (ops.has(op.id)) erros.push(`${o.id}: opção repetida ${op.id}`); ops.add(op.id); if (!op.achado) erros.push(`${o.id}/${op.id}: falta o achado`); }
         const ms = new Set((o.medidas || []).map((x) => x.id));
+        for (const c of o.calculos || []) if (!CALCULOS[c.tipo]) erros.push(`${o.id}: cálculo ${c.id} com tipo desconhecido ${c.tipo}`);
         for (const c of o.calculos || []) for (const d of c.de) if (!ms.has(d)) erros.push(`${o.id}: cálculo ${c.id} usa medida inexistente ${d}`);
     }
     return erros;
