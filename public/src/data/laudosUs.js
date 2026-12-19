@@ -30,7 +30,7 @@ const rim = (lado) => ({
     ],
 });
 
-export const MODELOS_LAUDO_US = [
+const MODELOS_BASE = [
     {
         id: 'abdome-total',
         titulo: 'Ultrassonografia de abdome total',
@@ -145,5 +145,91 @@ export const MODELOS_LAUDO_US = [
         ],
     },
 ];
+
+// --- Etapa 2: modelos montados com os órgãos do abdome total e órgãos novos ---
+const org = (id) => MODELOS_BASE[0].orgaos.find((o) => o.id === id);
+const MED3 = [
+    { id: 'comp', rotulo: 'Comprimento', unid: 'cm', dec: true },
+    { id: 'larg', rotulo: 'Largura', unid: 'cm', dec: true },
+    { id: 'ap', rotulo: 'Diâmetro anteroposterior', unid: 'cm', dec: true },
+];
+const VOLUME = [{ id: 'volume', rotulo: 'Volume estimado', unid: 'mL', tipo: 'elipsoide', de: ['comp', 'larg', 'ap'] }];
+const bexigaMedida = { ...org('bexiga'), medidas: MED3, calculos: VOLUME };
+
+const ovario = (l) => ({
+    id: `ovario_${l}`, nome: `Ovário ${l}`,
+    normal: `Ovário ${l} de topografia habitual, com dimensões e ecotextura normais, sem massas.`,
+    medidas: MED3, calculos: VOLUME,
+    opcoes: [
+        { id: 'cisto', ...cisto },
+        { id: 'cistica_complexa', rotulo: 'Imagem cística complexa (descrever)', achado: `Imagem cística com conteúdo ou septos no ovário ${l} (descrever características, medidas e vascularização nos comentários).`, impressao: `Imagem cística complexa no ovário ${l} (ver descrição).` },
+        { id: 'solida', rotulo: 'Imagem sólida (descrever)', achado: `Imagem sólida no ovário ${l} (descrever características e medidas nos comentários).`, impressao: `Imagem sólida no ovário ${l} (ver descrição).` },
+        { id: 'nao_visualizado', rotulo: 'Não visualizado', achado: `Ovário ${l} não visualizado.`, impressao: `Ovário ${l} não visualizado.` },
+    ],
+});
+
+MODELOS_BASE.push(
+    {
+        id: 'abdome-superior',
+        titulo: 'Ultrassonografia de abdome superior',
+        grupo: 'geral',
+        status: 'a_conferir',
+        orgaos: ['figado', 'vias_biliares', 'vesicula', 'pancreas', 'baco', 'liquido_livre'].map(org),
+    },
+    {
+        id: 'vias-urinarias',
+        titulo: 'Ultrassonografia de vias urinárias',
+        grupo: 'geral',
+        status: 'a_conferir',
+        orgaos: [
+            org('rim_direito'), org('rim_esquerdo'), bexigaMedida,
+            {
+                id: 'prostata', nome: 'Próstata (via abdominal)',
+                normal: 'Próstata de contornos regulares e ecotextura homogênea.',
+                medidas: MED3, calculos: VOLUME,
+                opcoes: [
+                    { id: 'aumentada', rotulo: 'Dimensões aumentadas', achado: 'Próstata com dimensões aumentadas.', impressao: 'Aumento do volume prostático.' },
+                    { id: 'nodulo', rotulo: 'Imagem nodular (descrever)', achado: 'Imagem nodular na próstata (descrever local e medidas nos comentários).', impressao: 'Imagem nodular prostática (ver descrição).' },
+                ],
+            },
+        ],
+    },
+    {
+        id: 'pelve-feminina',
+        titulo: 'Ultrassonografia pélvica (feminina)',
+        grupo: 'geral',
+        status: 'a_conferir',
+        orgaos: [
+            {
+                id: 'utero', nome: 'Útero',
+                normal: 'Útero de topografia habitual, contornos regulares e ecotextura miometrial homogênea.',
+                medidas: MED3, calculos: VOLUME,
+                opcoes: [
+                    { id: 'mioma', rotulo: 'Nódulo miometrial (descrever)', achado: 'Nódulo(s) miometrial(is) sugestivo(s) de leiomioma (descrever número, local e medidas nos comentários).', impressao: 'Nódulo(s) miometrial(is) (ver descrição).' },
+                    { id: 'diu', rotulo: 'Dispositivo intrauterino', achado: 'Imagem linear hiperecogênica no interior da cavidade uterina, compatível com dispositivo intrauterino.', impressao: 'Dispositivo intrauterino tópico.' },
+                    { id: 'alterado_outro', rotulo: 'Outra alteração (descrever)', achado: 'Alteração uterina (descrever nos comentários).', impressao: 'Alteração uterina (ver descrição).' },
+                ],
+            },
+            {
+                id: 'endometrio', nome: 'Endométrio',
+                normal: 'Eco endometrial linear e regular.',
+                medidas: [{ id: 'espessura', rotulo: 'Espessura', unid: 'mm', dec: true }],
+                opcoes: [
+                    { id: 'espessado', rotulo: 'Espessado (descrever)', achado: 'Eco endometrial espessado (descrever aspecto nos comentários).', impressao: 'Espessamento endometrial (ver descrição).' },
+                    { id: 'liquido', rotulo: 'Líquido na cavidade', achado: 'Pequena quantidade de líquido na cavidade endometrial.', impressao: 'Líquido na cavidade endometrial.' },
+                ],
+            },
+            ovario('direito'), ovario('esquerdo'),
+            {
+                id: 'fundo_saco', nome: 'Fundo de saco',
+                normal: 'Fundo de saco posterior livre.',
+                opcoes: [{ id: 'liquido', rotulo: 'Líquido livre', achado: 'Líquido livre no fundo de saco posterior (descrever quantidade nos comentários).', impressao: 'Líquido livre pélvico.' }],
+            },
+            bexigaMedida,
+        ],
+    },
+);
+
+export const MODELOS_LAUDO_US = MODELOS_BASE;
 
 export const acharModeloLaudo = (id) => MODELOS_LAUDO_US.find((m) => m.id === id) || null;

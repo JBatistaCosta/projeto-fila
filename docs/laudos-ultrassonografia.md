@@ -1,9 +1,9 @@
 # Laudos de ultrassonografia (aba "Laudos US", módulo do médico)
 
-Etapa 1 (dezembro/2026). Ajuda o médico a **montar** o laudo de ultrassom. Quem decide, escreve a impressão e assina é o médico.
+Etapa 1 (dezembro/2026, PR #380) e etapa 2 (abdome superior, vias urinárias e pelve feminina). Ajuda o médico a **montar** o laudo de ultrassom. Quem decide, escreve a impressão e assina é o médico.
 
 ## Como funciona
-- Aba **Laudos US** (ao lado de Resultados). Lista de exames: *gerais* (abdome total) e *segmentares* (tireoide). **Novo laudo** abre o formulário.
+- Aba **Laudos US** (ao lado de Resultados). Lista de exames: *gerais* (abdome total, abdome superior, vias urinárias, pelve feminina) e *segmentares* (tireoide). **Novo laudo** abre o formulário.
 - Cada estrutura (fígado, rim direito, lobo direito da tireoide...) começa como **Normal**, com a frase padrão. O médico pode marcar **Alterado** (aparecem opções com frase pronta e um campo de descrição livre) ou **Não avaliado** ("Não avaliado." no laudo). Opções do mesmo `grupo` (ex.: grau da esteatose) se excluem.
 - **Medidas** numéricas por estrutura (aceita vírgula). Cálculo mostrado na tela e no laudo, marcado "(calculado)": **volume do elipsoide** = comprimento × largura × diâmetro AP × 0,52 (tireoide). Só fórmula geométrica: **nenhum valor de referência** e nenhuma classificação.
 - **Impressão diagnóstica** escrita pelo médico (uma conclusão por linha, obrigatória). O botão "Sugerir a partir dos achados" só copia as frases das opções marcadas (ou "sem alterações significativas"); nunca vira conduta nem recomendação.
@@ -23,7 +23,7 @@ Todas as frases (normal, achados, impressões) em `public/src/data/laudosUs.js` 
 - Testes: `node --test public/src/utils/laudoUs.test.mjs public/src/ui/LaudoUsView.test.mjs`; navegador `tests/browser/prescricaoMedico.e2e.mjs` (passo "laudos US").
 
 ## Próximas etapas (plano aprovado)
-2. Mais exames gerais: abdome superior, vias urinárias, pelve (e confirmar a lista com o João).
+2. ✔ Feita: abdome superior (fígado, vias biliares, vesícula, pâncreas, baço, líquido livre), vias urinárias (rins, bexiga e próstata com volume calculado) e pelve feminina (útero, endométrio, ovários com volume, fundo de saco, bexiga). Pelve masculina/obstétrica ficam para depois.
 3. Segmentares: partes moles, mamas, bolsa escrotal, cervical, musculoesquelético, Doppler vascular.
 4. Obstetrícia e medidas calculadas (idade gestacional exige tabela de fonte aberta).
 5. Modelos próprios do médico (editor de frases) e importar/exportar JSON.
