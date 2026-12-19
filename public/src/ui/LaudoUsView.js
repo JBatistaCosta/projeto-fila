@@ -10,7 +10,8 @@ export function htmlListaModelosLaudo(modelos) {
     const grupos = Object.keys(ROTULO_GRUPO).filter((g) => modelos.some((m) => m.grupo === g));
     return grupos.map((g) => `<h3 style="margin:14px 0 6px;font-size:13px">${ROTULO_GRUPO[g]}</h3><div class="locais">${modelos.filter((m) => m.grupo === g).map((m) => `
         <div class="local"><div><b>${esc(m.titulo)}</b><span>${m.orgaos.length} estrutura(s)${m.status === 'a_conferir' ? ' · texto a conferir' : ''}</span></div>
-            <button class="btn prim" data-us-novo="${esc(m.id)}">Novo laudo</button></div>`).join('')}</div>`).join('');
+            <div class="linhas" style="margin:0"><button class="btn prim" data-us-novo="${esc(m.id)}">Novo laudo</button>
+                <button class="btn" data-usm-copiar="${esc(m.id)}" title="Cria uma cópia para você editar as frases">Copiar para editar</button></div></div>`).join('')}</div>`).join('');
 }
 
 /** Texto do cálculo (volume...) de um órgão, ou vazio enquanto faltam medidas. */

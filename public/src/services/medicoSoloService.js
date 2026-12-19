@@ -266,6 +266,25 @@ export async function listarLaudosUsRecentes(uid, quantas = 10) {
     return snap.docs.map(d => ({ id: d.id, ...d.data() }));
 }
 
+// --- Modelos pessoais de laudo de ultrassonografia (user_profiles/{uid}/modelos_laudo_us) ---
+const modelosLaudoUsRef = (uid) => collection(db, 'user_profiles', uid, 'modelos_laudo_us');
+
+export async function listarModelosLaudoUs(uid) {
+    const snap = await getDocs(modelosLaudoUsRef(uid));
+    return snap.docs.map(d => ({ ...d.data(), id: d.id })).sort((a, b) => String(a.titulo || '').localeCompare(String(b.titulo || ''), 'pt-BR'));
+}
+
+/** Grava um modelo novo (devolve o id) ou, com `id`, substitui o existente. */
+export async function salvarModeloLaudoUs(uid, modelo, id = null) {
+    if (id) { await setDoc(doc(db, 'user_profiles', uid, 'modelos_laudo_us', id), { ...modelo, atualizado_em: serverTimestamp() }); return id; }
+    const r = await addDoc(modelosLaudoUsRef(uid), { ...modelo, criado_em: serverTimestamp() });
+    return r.id;
+}
+
+export async function excluirModeloLaudoUs(uid, id) {
+    await deleteDoc(doc(db, 'user_profiles', uid, 'modelos_laudo_us', id));
+}
+
 // --- Modelos de documento criados pelo médico (user_profiles/{uid}/modelos_documento) ---
 const modelosDocumentoRef = (uid) => collection(db, 'user_profiles', uid, 'modelos_documento');
 
