@@ -63,3 +63,24 @@ test('texto, HTML escapado e registro do histórico', () => {
     assert.equal(r.modeloId, 'abdome-total'); assert.equal(r.pacienteNome, 'Maria'); assert.equal(r.emitida_em_ms, 5);
     assert.equal(JSON.stringify(r).includes('undefined'), false);
 });
+
+test('etapa 2: abdome superior, vias urinárias e pelve feminina existem e são válidos', () => {
+    for (const id of ['abdome-superior', 'vias-urinarias', 'pelve-feminina']) {
+        const m = acharModeloLaudo(id);
+        assert.ok(m, id); assert.deepEqual(validarModelo(m), []); assert.equal(m.grupo, 'geral');
+    }
+    assert.deepEqual(acharModeloLaudo('abdome-superior').orgaos.map((o) => o.id), ['figado', 'vias_biliares', 'vesicula', 'pancreas', 'baco', 'liquido_livre']);
+    // ids de órgão únicos dentro de cada modelo
+    for (const m of MODELOS_LAUDO_US) assert.equal(new Set(m.orgaos.map((o) => o.id)).size, m.orgaos.length);
+});
+
+test('volume da bexiga, da próstata e do útero usa o elipsoide', () => {
+    const vu = acharModeloLaudo('vias-urinarias');
+    const est = estadoInicial(vu);
+    est.orgaos.prostata.medidas = { comp: '4', larg: '5', ap: '3' };
+    assert.match(montarAchados(vu, est).find((a) => a.orgao.startsWith('Próstata')).texto, /volume estimado 31,2 mL \(calculado\)/);
+    const pe = acharModeloLaudo('pelve-feminina');
+    const e2 = estadoInicial(pe);
+    e2.orgaos.ovario_direito = { estado: 'alterado', opcoes: ['cisto', 'solida'], medidas: {}, livre: '' };
+    assert.deepEqual(sugerirImpressao(pe, e2), ['Cisto simples.', 'Imagem sólida no ovário direito (ver descrição).']);
+});
