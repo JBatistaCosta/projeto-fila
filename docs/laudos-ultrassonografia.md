@@ -1,6 +1,6 @@
 # Laudos de ultrassonografia (aba "Laudos US", módulo do médico)
 
-Etapa 1 (dezembro/2026, PR #380) etapa 2 (abdome superior, vias urinárias e pelve feminina) etapa 3 (exames segmentares) e etapa 4 (obstetrícia). Ajuda o médico a **montar** o laudo de ultrassom. Quem decide, escreve a impressão e assina é o médico.
+Etapa 1 (dezembro/2026, PR #380) etapa 2 (abdome superior, vias urinárias e pelve feminina) etapa 3 (exames segmentares) etapa 4 (obstetrícia) e etapa 5 (meus modelos). Ajuda o médico a **montar** o laudo de ultrassom. Quem decide, escreve a impressão e assina é o médico.
 
 ## Como funciona
 - Aba **Laudos US** (ao lado de Resultados). Lista de exames: *gerais* (abdome total, abdome superior, vias urinárias, pelve feminina) e *segmentares* (tireoide, partes moles, mamas, bolsa escrotal, cervical, musculoesquelético, Doppler venoso de membros inferiores, Doppler de carótidas e vertebrais). **Novo laudo** abre o formulário.
@@ -31,7 +31,7 @@ Todas as frases (normal, achados, impressões) em `public/src/data/laudosUs.js` 
    - **Peso fetal estimado** (Hadlock et al., Am J Obstet Gynecol 1985;151:333; 4 medidas): log10(peso g) = 1,3596 − 0,00386·CA·F + 0,0064·CC + 0,00061·DBP·CA + 0,0424·CA + 0,174·F. Fonte secundária conferida: LOINC (findacode.com/loinc/11735-8). **Sem percentil nem comparação com a IG pela DUM**: não há tabela aberta lida; a conclusão (adequação ao crescimento) é do médico.
    - **ILA**: só a soma dos 4 quadrantes; sem classificação (oligo/polidrâmnio é marcado pelo médico).
    Ficam fora: morfológico detalhado, Doppler obstétrico (precisa de tabelas), percentis (INTERGROWTH/Hadlock) e DPP/IG pela DUM.
-5. Modelos próprios do médico (editor de frases) e importar/exportar JSON.
+5. ✔ Feita: **Meus modelos**. Em "Copiar para editar" (em qualquer exame pronto), "+ Novo modelo" ou "Importar modelo" o médico abre o editor: título, estruturas (nome e frase de "Normal") e opções (nome, frase do achado, frase sugerida na impressão, grupo). Medidas e cálculos do exame copiado são mantidos (não editáveis ali). Usar, Editar, Duplicar, Exportar (arquivo `.json`) e Excluir; lista paginada. Modelos em `user_profiles/{uid}/modelos_laudo_us` (**publicar as regras**). O laudo emitido com modelo pessoal guarda uma **cópia do modelo** no histórico (reimprimir sai igual mesmo se o modelo mudar ou for excluído). Texto do modelo pessoal é do médico e **não é revisado** pelo sistema. Importar abre o arquivo no editor para conferir antes de salvar (nunca grava em silêncio). Código: `utils/modelosLaudoUs.js` (normalizar, validar, copiar, exportar/ler JSON; formato `laudo-us-modelo`, versão 1), `ui/ModelosLaudoUsView.js`, ligação `ligarModelosLaudoUs` em `prescricaoApp.js`; testes `node --test public/src/utils/modelosLaudoUs.test.mjs public/src/ui/ModelosLaudoUsView.test.mjs`.
 Depois, se o João pedir: envio ao paciente por link, ditado por voz, assinatura digital.
 
 ## Referências bibliográficas

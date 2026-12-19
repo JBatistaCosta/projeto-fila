@@ -1,0 +1,50 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { acharModeloLaudo } from '../data/laudosUs.js';
+import { normalizarModeloPessoal, validarModeloPessoal, copiaPessoal, exportarModelo, lerModeloJson, modeloVazioPessoal, nomeArquivoModelo } from './modelosLaudoUs.js';
+import { validarModelo, estadoInicial, montarAchados, registroLaudo } from './laudoUs.js';
+
+test('copia de um modelo pronto é válida, editável e mantém medidas e cálculos', () => {
+    const c = copiaPessoal(acharModeloLaudo('tireoide'));
+    assert.equal(c.titulo, 'Ultrassonografia de tireoide (cópia)'); assert.equal(c.status, 'proprio'); assert.equal(c.baseId, 'tireoide');
+    assert.deepEqual(validarModeloPessoal(c), []); assert.deepEqual(validarModelo(c), []);
+    assert.equal(c.orgaos[0].calculos[0].fator, 0.479);
+    c.orgaos[0].normal = 'Lobo direito sem alterações (minha frase).';
+    assert.match(montarAchados(c, estadoInicial(c))[0].texto, /minha frase/);
+});
+
+test('normalizar limita, gera ids únicos e descarta cálculo inválido', () => {
+    const m = normalizarModeloPessoal({ titulo: ' X ', orgaos: [
+        { id: 'a', nome: 'A', normal: 'n', opcoes: [{ rotulo: 'r', achado: 'a' }, { id: 'op1', rotulo: 'r2', achado: 'a2' }, { id: 'op1', rotulo: 'r3', achado: 'a3' }],
+          medidas: [{ id: 'm1', rotulo: 'M', unid: 'cm' }], calculos: [{ id: 'c1', tipo: 'inexistente', de: ['m1'] }, { id: 'c2', tipo: 'soma', de: ['m9'] }, { id: 'c3', rotulo: 'S', unid: 'cm', tipo: 'soma', de: ['m1'] }] },
+        { id: 'a', nome: 'B', normal: 'n' }] });
+    assert.equal(m.titulo, 'X');
+    assert.equal(new Set(m.orgaos.map((o) => o.id)).size, 2);
+    assert.equal(new Set(m.orgaos[0].opcoes.map((o) => o.id)).size, 3);
+    assert.deepEqual(m.orgaos[0].calculos.map((c) => c.id), ['c3']);
+    assert.deepEqual(validarModelo(m), []);
+});
+
+test('validar: título, estrutura, normal e opção sem achado', () => {
+    assert.ok(validarModeloPessoal(normalizarModeloPessoal(modeloVazioPessoal())).length >= 3);
+    const m = normalizarModeloPessoal({ titulo: 'T', orgaos: [{ nome: 'F', normal: 'n', opcoes: [{ rotulo: 'x' }] }] });
+    assert.deepEqual(validarModeloPessoal(m), ['F, opção 1: falta a frase do achado.']);
+});
+
+test('exportar e importar: ida e volta igual; arquivo errado dá erro claro', () => {
+    const c = copiaPessoal(acharModeloLaudo('abdome-superior'));
+    const txt = exportarModelo(c);
+    const { modelo, erros } = lerModeloJson(txt);
+    assert.deepEqual(erros, []); assert.equal(modelo.titulo, c.titulo); assert.equal(modelo.orgaos.length, c.orgaos.length);
+    assert.match(lerModeloJson('{').erros[0], /JSON/); assert.match(lerModeloJson('{"a":1}').erros[0], /não é um modelo/);
+    assert.ok(lerModeloJson(JSON.stringify({ formato: 'laudo-us-modelo', modelo: { titulo: '', orgaos: [] } })).erros.length >= 1);
+    assert.equal(nomeArquivoModelo({ titulo: 'Abdôme Total (cópia)' }), 'laudo-us-abdome-total-copia.json');
+});
+
+test('o histórico de um laudo com modelo pessoal guarda uma cópia do modelo', () => {
+    const c = copiaPessoal(acharModeloLaudo('tireoide'));
+    const r = registroLaudo({ modelo: c, estado: { impressao: 'ok' }, paciente: { name: 'Ana' }, agora: 1 });
+    assert.equal(r.modelo.titulo, c.titulo);
+    assert.equal(JSON.stringify(r).includes('undefined'), false);
+    assert.equal(registroLaudo({ modelo: acharModeloLaudo('tireoide'), estado: {}, agora: 1 }).modelo, undefined);
+});

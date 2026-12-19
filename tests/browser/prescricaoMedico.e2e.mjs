@@ -887,6 +887,28 @@ assert.equal(await pg.inputValue('#us-paciente'), 'Maria Souza');
 assert.equal(await pg.isChecked('[data-us-opcao="lobo_direito:nodulo"]'), true);
 step('laudos US: tireoide com nódulo e volume calculado, impressão sugerida, imprime, grava e reimprime');
 await pg.evaluate(() => { window.__ultimoHtml = ''; window.__aberturas = []; });
+// Laudos US: modelo pessoal (copiar para editar, validar, salvar, usar, imprimir, histórico guarda cópia, excluir)
+await pg.click('#btn-us-voltar');
+await pg.locator('[data-usm-copiar="tireoide"]').click();
+await pg.fill('#ml-titulo', '');
+await pg.click('#btn-ml-salvar');
+assert.ok((await pg.locator('.aviso').first().textContent()).includes('Dê um título'));
+await pg.fill('#ml-titulo', 'Minha tireoide');
+await pg.fill('[data-ml-orgao="0:normal"]', 'Lobo direito sem particularidades (frase minha).');
+await pg.click('#btn-ml-salvar');
+await pg.waitForFunction(() => [...globalThis.__fs.keys()].some(k => k.startsWith('user_profiles/u1/modelos_laudo_us/')));
+await pg.locator('[data-usm-usar]').first().click();
+await pg.fill('#us-paciente', 'Maria Souza');
+assert.match(await pg.locator('.card').first().textContent(), /Lobo direito sem particularidades \(frase minha\)/);
+await pg.fill('#us-impressao', 'Sem alterações.');
+await pg.click('#btn-us-imprimir');
+await pg.waitForFunction(() => [...globalThis.__fs.entries()].some(([k, v]) => k.startsWith('user_profiles/u1/laudos_us/') && v.modelo?.titulo === 'Minha tireoide'));
+assert.match(await pg.evaluate(() => window.__ultimoHtml), /frase minha/);
+await pg.click('#btn-us-voltar');
+await pg.locator('[data-usm-excluir]').first().click();
+await pg.waitForFunction(() => ![...globalThis.__fs.keys()].some(k => k.startsWith('user_profiles/u1/modelos_laudo_us/')));
+step('laudos US: modelo pessoal copiado, editado, usado e impresso; histórico guarda a cópia; excluir');
+await pg.evaluate(() => { window.__ultimoHtml = ''; window.__aberturas = []; });
 // Construtor de modelos próprios: criar, validar, usar, imprimir, duplicar, excluir
 await aba('Documentos');
 await pg.click('#btn-modelo-novo');

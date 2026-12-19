@@ -199,13 +199,14 @@ export function registroLaudo({ modelo, estado, paciente = {}, local = null, ago
         texto: textoLaudo(modelo, est, { nome: t(paciente.name || paciente.nome) }),
         localNome: t(local?.nome),
         emitida_em_ms: agora,
+        ...(modelo.status === 'proprio' ? { modelo: JSON.parse(JSON.stringify(modelo)) } : {}),   // modelo pessoal: guarda a cópia, para reimprimir igual
     };
 }
 
 /** Confere a estrutura de um modelo (usado no teste): ids únicos, cálculos apontando para medidas existentes. */
 export function validarModelo(m) {
     const erros = [];
-    if (m.status !== 'a_conferir' && m.status !== 'revisado') erros.push(`${m.id}: status inválido`);
+    if (!['a_conferir', 'revisado', 'proprio'].includes(m.status)) erros.push(`${m.id}: status inválido`);
     const ids = new Set();
     for (const o of m.orgaos || []) {
         if (ids.has(o.id)) erros.push(`${m.id}: órgão repetido ${o.id}`); ids.add(o.id);
