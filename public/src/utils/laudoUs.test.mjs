@@ -201,3 +201,28 @@ test('etapa 6: Doppler obstétrico e morfológico (modelos válidos, centis da a
     const mm = acharModeloLaudo('obstetrico-morfologico');
     for (const nome of ['Crânio e encéfalo', 'Face', 'Pescoço', 'Tórax e pulmões', 'Coração', 'Abdome', 'Coluna e membros', 'Placenta', 'Cordão umbilical', 'Colo uterino (opcional)']) assert.ok(mm.orgaos.some((o) => o.nome === nome), nome);
 });
+
+test('etapa 7: modelos novos válidos (inguinal, parede, apêndice, tórax, pelve masculina, transvaginal, transfontanela, quadril, Doppler arterial)', () => {
+    const ids = ['inguinal', 'parede-abdominal', 'fossa-iliaca-direita', 'torax-pleura', 'pelve-masculina', 'transvaginal-seriada', 'transfontanela', 'quadril-lactente', 'doppler-arterial-mi'];
+    for (const id of ids) {
+        const m = acharModeloLaudo(id); assert.ok(m, id); assert.deepEqual(validarModelo(m), [], id); assert.equal(m.status, 'a_conferir');
+        assert.equal(new Set(m.orgaos.map((o) => o.id)).size, m.orgaos.length, `${id}: órgãos repetidos`);
+        // laudo em branco gera texto sem "undefined" e todo órgão tem frase normal
+        assert.doesNotMatch(textoLaudo(m, estadoInicial(m), { nome: 'Ana' }), /undefined/);
+    }
+    // nada de classificação nem conduta nos textos novos
+    const json = JSON.stringify(ids.map((id) => acharModeloLaudo(id)));
+    assert.doesNotMatch(json, /\bconduta\b|encaminh|recomend|cirurgia|tipo (I|II|III|IV)\b/i);
+    // ITB = divisão simples, sem classificação
+    const m = acharModeloLaudo('doppler-arterial-mi');
+    const e = estadoInicial(m); e.orgaos.itb_direito.medidas = { tornozelo: '90', braquial: '120' };
+    assert.match(montarAchados(m, e).find((a) => a.orgao === 'Pressões e índice tornozelo-braquial direita').texto, /índice tornozelo-braquial 0,75 \(calculado\)/);
+    // próstata e bexiga: volumes calculados
+    const pm = acharModeloLaudo('pelve-masculina'); const ep = estadoInicial(pm);
+    ep.orgaos.prostata.medidas = { comp: '4', larg: '5', ap: '3' };
+    assert.match(montarAchados(pm, ep).find((a) => a.orgao === 'Próstata (via abdominal)').texto, /volume estimado 31,4 mL/);
+    // transvaginal: folículos antrais e volume ovariano
+    const tv = acharModeloLaudo('transvaginal-seriada'); const et = estadoInicial(tv);
+    et.orgaos.ovario_direito.medidas = { comp: '3', larg: '2', ap: '2', cfa: '12' };
+    assert.match(montarAchados(tv, et).find((a) => a.orgao === 'Ovário direito').texto, /número de folículos antrais 12.*volume estimado 6,3 mL/);
+});
