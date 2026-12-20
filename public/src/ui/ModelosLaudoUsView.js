@@ -25,8 +25,28 @@ function htmlOpcao(i, j, op) {
         ${c('grupo', 'Grupo (opções do mesmo grupo se excluem; opcional)', LIM.grupo)}</div>`;
 }
 
+const TIPOS_CALC = { elipsoide: ['Volume (3 medidas, fórmula do elipsoide)', 3, 'mL'], razao: ['Razão entre 2 medidas (A ÷ B)', 2, ''] };
+
+/** Medidas, cálculos simples e lista de lesões da estrutura (o médico monta o próprio exame). */
+function htmlMedidasEditor(i, o) {
+    const meds = o.medidas || [], calcs = o.calculos || [];
+    const opMed = (sel) => `<option value="">— medida —</option>${meds.map((m) => `<option value="${esc(m.id)}"${m.id === sel ? ' selected' : ''}>${esc(m.rotulo || m.id)}</option>`).join('')}`;
+    return `<div class="local" style="display:block;background:#f8fafc"><b>Medidas, cálculos e nódulos</b>
+        <label class="campo" style="display:flex;gap:6px;align-items:center"><input type="checkbox" class="sw" data-ml-les="${i}" ${o.lesoes ? 'checked' : ''}> Lista de nódulos/lesões (local, 3 medidas em mm, características)</label>
+        ${meds.map((m, k) => `<div class="linhas" style="margin:4px 0"><input data-ml-med="${i}:${k}:rotulo" maxlength="${LIM.nome}" placeholder="Nome da medida" value="${esc(m.rotulo)}">
+            <input data-ml-med="${i}:${k}:unid" maxlength="10" placeholder="unid." style="width:70px" value="${esc(m.unid || '')}">
+            <label><input type="checkbox" class="sw" data-ml-med-dec="${i}:${k}" ${m.dec ? 'checked' : ''}> decimal</label>
+            <button class="btn" data-ml-med-rem="${i}:${k}">Remover</button></div>`).join('')}
+        <button class="btn" data-ml-med-add="${i}" ${meds.length >= LIM.medidas ? 'disabled' : ''}>+ Medida</button>
+        ${calcs.map((c, k) => `<div class="linhas" style="margin:4px 0"><b>${esc((TIPOS_CALC[c.tipo] || [c.tipo])[0])}</b>
+            <input data-ml-calc="${i}:${k}:rotulo" maxlength="${LIM.nome}" placeholder="Nome do resultado" value="${esc(c.rotulo)}">
+            ${(TIPOS_CALC[c.tipo] ? Array.from({ length: TIPOS_CALC[c.tipo][1] }, (_, n) => `<select data-ml-calc-de="${i}:${k}:${n}">${opMed((c.de || [])[n])}</select>`).join('') : '<span class="ajuda">cálculo do exame original (mantido)</span>')}
+            <button class="btn" data-ml-calc-rem="${i}:${k}">Remover</button></div>`).join('')}
+        <div class="linhas" style="margin-top:4px"><button class="btn" data-ml-calc-add="${i}:elipsoide" ${meds.length < 3 ? 'disabled' : ''}>+ Volume</button><button class="btn" data-ml-calc-add="${i}:razao" ${meds.length < 2 ? 'disabled' : ''}>+ Razão</button></div></div>`;
+}
+
 function htmlOrgao(i, o) {
-    const med = (o.medidas || []).length ? `<p class="ajuda">Medidas deste exame (mantidas): ${o.medidas.map((m) => esc(m.rotulo)).join(', ')}${(o.calculos || []).length ? ` · cálculos: ${o.calculos.map((c) => esc(c.rotulo)).join(', ')}` : ''}.</p>` : '';
+    const med = htmlMedidasEditor(i, o);
     return `<div class="local" style="display:block"><div class="linhas" style="margin:0"><b>Estrutura ${i + 1}</b><button class="btn" data-ml-orgao-rem="${i}">Remover estrutura</button></div>
         <label class="campo">Nome<input data-ml-orgao="${i}:nome" maxlength="${LIM.nome}" value="${esc(o.nome)}"></label>
         <label class="campo largo">Frase quando "Normal"<textarea data-ml-orgao="${i}:normal" rows="2" maxlength="${LIM.normal}" style="${AREA}">${esc(o.normal)}</textarea></label>${med}

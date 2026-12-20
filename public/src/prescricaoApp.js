@@ -492,6 +492,11 @@ function lerEditorModeloLaudo() {
     ed.modelo.titulo = el('ml-titulo').value;
     document.querySelectorAll('[data-ml-orgao]').forEach(c => { const [i, campo] = c.dataset.mlOrgao.split(':'); ed.modelo.orgaos[+i][campo] = c.value; });
     document.querySelectorAll('[data-ml-op]').forEach(c => { const [i, j, campo] = c.dataset.mlOp.split(':'); ed.modelo.orgaos[+i].opcoes[+j][campo] = c.value; });
+    document.querySelectorAll('[data-ml-les]').forEach(c => { ed.modelo.orgaos[+c.dataset.mlLes].lesoes = c.checked; });
+    document.querySelectorAll('[data-ml-med]').forEach(c => { const [i, k, campo] = c.dataset.mlMed.split(':'); ed.modelo.orgaos[+i].medidas[+k][campo] = c.value; });
+    document.querySelectorAll('[data-ml-med-dec]').forEach(c => { const [i, k] = c.dataset.mlMedDec.split(':'); ed.modelo.orgaos[+i].medidas[+k].dec = c.checked; });
+    document.querySelectorAll('[data-ml-calc]').forEach(c => { const [i, k, campo] = c.dataset.mlCalc.split(':'); ed.modelo.orgaos[+i].calculos[+k][campo] = c.value; });
+    document.querySelectorAll('[data-ml-calc-de]').forEach(c => { const [i, k, n] = c.dataset.mlCalcDe.split(':'); ed.modelo.orgaos[+i].calculos[+k].de[+n] = c.value; });
 }
 
 /** "Meus modelos" da aba Laudos US: copiar, criar, editar, duplicar, excluir, exportar e importar. */
@@ -538,6 +543,11 @@ function ligarModelosLaudoUs() {
     el('btn-ml-orgao-add')?.addEventListener('click', () => { lerEditorModeloLaudo(); ed.modelo.orgaos.push({ id: `o${Date.now().toString(36)}`, nome: '', normal: '', opcoes: [] }); desenhar(); });
     document.querySelectorAll('[data-ml-orgao-rem]').forEach(b => b.addEventListener('click', () => { lerEditorModeloLaudo(); ed.modelo.orgaos.splice(+b.dataset.mlOrgaoRem, 1); desenhar(); }));
     document.querySelectorAll('[data-ml-op-add]').forEach(b => b.addEventListener('click', () => { lerEditorModeloLaudo(); ed.modelo.orgaos[+b.dataset.mlOpAdd].opcoes.push({ id: `op${Date.now().toString(36)}`, rotulo: '', achado: '', impressao: '' }); desenhar(); }));
+    document.querySelectorAll('[data-ml-les]').forEach(b => b.addEventListener('change', () => { lerEditorModeloLaudo(); desenhar(); }));
+    document.querySelectorAll('[data-ml-med-add]').forEach(b => b.addEventListener('click', () => { lerEditorModeloLaudo(); const o = ed.modelo.orgaos[+b.dataset.mlMedAdd]; o.medidas = o.medidas || []; o.medidas.push({ id: `m${Date.now().toString(36)}${o.medidas.length}`, rotulo: '', unid: 'mm', dec: false }); desenhar(); }));
+    document.querySelectorAll('[data-ml-med-rem]').forEach(b => b.addEventListener('click', () => { lerEditorModeloLaudo(); const [i, k] = b.dataset.mlMedRem.split(':'); const o = ed.modelo.orgaos[+i]; const [x] = o.medidas.splice(+k, 1); o.calculos = (o.calculos || []).filter(c => !(c.de || []).includes(x.id)); desenhar(); }));
+    document.querySelectorAll('[data-ml-calc-add]').forEach(b => b.addEventListener('click', () => { lerEditorModeloLaudo(); const [i, tipo] = b.dataset.mlCalcAdd.split(':'); const o = ed.modelo.orgaos[+i]; o.calculos = o.calculos || []; o.calculos.push({ id: `c${Date.now().toString(36)}${o.calculos.length}`, rotulo: tipo === 'elipsoide' ? 'Volume' : 'Razão', unid: tipo === 'elipsoide' ? 'mL' : '', tipo, de: tipo === 'elipsoide' ? ['', '', ''] : ['', ''] }); desenhar(); }));
+    document.querySelectorAll('[data-ml-calc-rem]').forEach(b => b.addEventListener('click', () => { lerEditorModeloLaudo(); const [i, k] = b.dataset.mlCalcRem.split(':'); ed.modelo.orgaos[+i].calculos.splice(+k, 1); desenhar(); }));
     document.querySelectorAll('[data-ml-op-rem]').forEach(b => b.addEventListener('click', () => { lerEditorModeloLaudo(); const [i, j] = b.dataset.mlOpRem.split(':'); ed.modelo.orgaos[+i].opcoes.splice(+j, 1); desenhar(); }));
     el('btn-ml-salvar')?.addEventListener('click', async () => {
         lerEditorModeloLaudo();
