@@ -28,7 +28,11 @@ test('critérios de tempo e frequência (SBC 2022)', () => {
     assert.deepEqual(ids(analisarEcg(ecgMs({ fc: '70' }))), []);
     assert.deepEqual(ids(analisarEcg(ecgMs({ pr: '210' }))), ['bav1']);
     assert.deepEqual(ids(analisarEcg(ecgMs({ pr: '200' }))), []);
-    assert.deepEqual(ids(analisarEcg(ecgMs({ pr: '100' }))), ['preex']);
+    assert.deepEqual(ids(analisarEcg(ecgMs({ pr: '100' }))), ['preex_delta']);   // PR curto sem a onda delta avaliada: só avisa
+    assert.equal(analisarEcg(ecgMs({ pr: '100' })).sugestoes[0].opcao, null);
+    assert.deepEqual(ids(analisarEcg(ecgMs({ pr: '100' }, { delta: 'presente' }))), ['preex']);
+    assert.deepEqual(ids(analisarEcg(ecgMs({ pr: '100' }, { delta: 'ausente' }))), []);
+    assert.deepEqual(ids(analisarEcg(ecgMs({ pr: '150' }, { delta: 'presente' }))), ['preex']);
     assert.deepEqual(ids(analisarEcg(ecgMs({ p_dur: '120' }))), ['bia']);
     assert.deepEqual(ids(analisarEcg(ecgMs({ qrs_dur: '130' }))), ['qrs_largo']);
     assert.equal(analisarEcg(ecgMs({ qrs_dur: '130' })).sugestoes[0].opcao, null);   // tipo do bloqueio depende da morfologia
@@ -96,4 +100,17 @@ test('aplicar: grava medidas, marca opções escolhidas, respeita grupo e não t
     // estado do traçado sobrevive à normalização e não aparece em modelos sem traçado
     assert.equal(normalizarEstado(m, novo).ecg.v.fc, '45');
     assert.equal(normalizarEstado(acharModeloLaudo('abdome-total') || m, {}).ecg === undefined, !!acharModeloLaudo('abdome-total'));
+});
+
+test('bloqueios divisionais (SBC 2022, 7.1.3): QRS estreito e medidas de D3 e V2-V3', () => {
+    const f = (v) => ids(analisarEcg(ecgMs(v))).filter((x) => x !== 'eixo');
+    assert.deepEqual(f({ eixo_qrs: '-50', s_d3: '1.5', qrs_dur: '100' }), ['bdas']);
+    assert.deepEqual(f({ eixo_qrs: '-40', s_d3: '1.5', qrs_dur: '100' }), []);       // eixo não chega a -45
+    assert.deepEqual(f({ eixo_qrs: '-50', s_d3: '1.4', qrs_dur: '100' }), []);       // S em D3 < 15 mm
+    assert.deepEqual(f({ eixo_qrs: '-50', s_d3: '1.5', qrs_dur: '130' }), ['qrs_largo']);       // QRS largo: sem divisional
+    assert.deepEqual(f({ eixo_qrs: '100', r_d3: '1.6', qrs_dur: '100' }), ['bdpi']);
+    assert.deepEqual(f({ eixo_qrs: '100', r_d3: '1.5', qrs_dur: '100' }), []);       // precisa ser > 15 mm
+    assert.deepEqual(f({ r_v23: '1.5', qrs_dur: '100' }), ['bdam']);
+    assert.deepEqual(f({ r_v23: '1.4', qrs_dur: '100' }), []);
+    assert.ok(analisarEcg(ecgMs({ r_v23: '1.5' })).avisos.some((a) => /QRS/.test(a)));
 });

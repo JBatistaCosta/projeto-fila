@@ -3,7 +3,7 @@
 // Cada critério cita a seção da diretriz. O resultado é SUGESTÃO "a conferir": o médico escolhe o que aplicar e escreve a impressão.
 // Sem conduta. Sem Firebase. Limites ainda não lidos na fonte (p. ex. bloqueio de ramo incompleto, Brugada) ficam de fora.
 
-export const PADRAO_ECG = { papel: true, vel: '25', ganho: '10', sexo: '', idade: '', v: {} };
+export const PADRAO_ECG = { papel: true, vel: '25', ganho: '10', sexo: '', idade: '', delta: '', v: {} };
 export const VELOCIDADES = ['25', '50'];       // mm/s
 export const GANHOS = ['5', '10', '20'];       // mm/mV
 
@@ -16,6 +16,9 @@ export const CAMPOS_ECG = [
     { id: 'eixo_qrs', rotulo: 'Eixo do QRS', t: 'grau', grupo: 'QRS' },
     { id: 'qrs_dur', rotulo: 'Duração do QRS', t: 'tempo', grupo: 'QRS' },
     { id: 'q_dur', rotulo: 'Maior duração de onda Q', t: 'tempo', grupo: 'QRS' },
+    { id: 's_d3', rotulo: 'Onda S em D3', t: 'amp', grupo: 'QRS' },
+    { id: 'r_d3', rotulo: 'Onda R em D3', t: 'amp', grupo: 'QRS' },
+    { id: 'r_v23', rotulo: 'Maior onda R em V2 ou V3', t: 'amp', grupo: 'QRS' },
     { id: 'qrs_per', rotulo: 'Maior QRS pico a pico (derivações periféricas)', t: 'amp', grupo: 'Voltagem' },
     { id: 'qrs_pre', rotulo: 'Maior QRS pico a pico (precordiais)', t: 'amp', grupo: 'Voltagem' },
     { id: 'r_avl', rotulo: 'Onda R em aVL', t: 'amp', grupo: 'Sobrecarga ventricular' },
@@ -49,6 +52,7 @@ export function normalizarEcg(ecg = {}) {
     if (VELOCIDADES.includes(String(ecg.vel))) e.vel = String(ecg.vel);
     if (GANHOS.includes(String(ecg.ganho))) e.ganho = String(ecg.ganho);
     if (ecg.sexo === 'M' || ecg.sexo === 'F') e.sexo = ecg.sexo;
+    if (ecg.delta === 'presente' || ecg.delta === 'ausente') e.delta = ecg.delta;
     const idade = num(ecg.idade); if (idade !== null && idade <= 120) e.idade = String(Math.floor(idade));
     for (const c of CAMPOS_ECG) { const s = String(ecg.v?.[c.id] ?? '').trim().slice(0, 6); if ((c.t === 'grau' ? numG(s) : num(s)) !== null) e.v[c.id] = s; }
     return e;
@@ -125,13 +129,21 @@ export function analisarEcg(ecgBruto) {
     if (p.p_amp !== undefined && mm('p_amp') > 2.5) sug.push(S('sad', 'onda_p_pr', 'sobrecarga_ad', 'Sobrecarga atrial direita', `Onda P de ${virg(mm('p_amp'))} mm (> 2,5 mm, ou > 0,25 mV).`, 'SBC 2022, seção 6.1.2'));
     if (p.pr !== undefined) {
         if (p.pr > 200) sug.push(S('bav1', 'onda_p_pr', 'bav_1', 'Bloqueio atrioventricular de 1º grau', `PR de ${virg(p.pr, 0)} ms (> 200 ms em adultos, com FC entre 50 e 90 bpm).`, 'SBC 2022, seção 4.1.1.1'));
-        if (p.pr < 120) sug.push(S('preex', 'onda_p_pr', 'pre_excitacao', 'Pré-excitação ventricular', `PR de ${virg(p.pr, 0)} ms (< 120 ms em adultos; < 90 ms em crianças). Procure a onda delta no traçado.`, 'SBC 2022, seção 4.1.2'));
     }
+    // Pré-excitação: PR curto (< 120 ms em adultos, < 90 ms em crianças) com onda delta.
+    if (ecg.delta === 'presente') sug.push(S('preex', 'onda_p_pr', 'pre_excitacao', 'Pré-excitação ventricular', `Onda delta presente${p.pr !== undefined ? `, PR de ${virg(p.pr, 0)} ms (< 120 ms em adultos; < 90 ms em crianças)` : ''}.`, 'SBC 2022, seção 4.1.2'));
+    else if (ecg.delta === '' && p.pr !== undefined && p.pr < 120) sug.push(S('preex_delta', 'onda_p_pr', null, 'PR curto: avalie a onda delta', `PR de ${virg(p.pr, 0)} ms (< 120 ms em adultos; < 90 ms em crianças). Marque se a onda delta está presente ou ausente para decidir sobre pré-excitação.`, 'SBC 2022, seção 4.1.2'));
     if (p.qrs_dur !== undefined && p.qrs_dur >= 120) sug.push(S('qrs_largo', 'qrs', null, 'QRS alargado', `QRS de ${virg(p.qrs_dur, 0)} ms (≥ 120 ms): escolha o tipo de bloqueio de ramo pela morfologia (esquerdo, direito ou outro).`, 'SBC 2022, seções 7.1.1 e 7.1.2'));
     if (p.eixo_qrs !== undefined && (p.eixo_qrs < -30 || p.eixo_qrs > 90)) sug.push(S('eixo', 'eixo', 'desvio_eixo', 'Desvio do eixo', `Eixo do QRS em ${virg(p.eixo_qrs, 0)}° (faixa normal de −30° a +90°).`, 'SBC 2022, seção 5.1.2'));
     if (p.qrs_per !== undefined && p.qrs_pre !== undefined && p.qrs_per < 0.5 && p.qrs_pre < 1.0) sug.push(S('baixa_v', 'qrs', 'baixa_voltagem', 'Baixa voltagem do QRS', `QRS de ${virg(p.qrs_per * 10)} mm nas periféricas (< 0,5 mV) e de ${virg(p.qrs_pre * 10)} mm nas precordiais (< 1,0 mV).`, 'SBC 2022, seção 11.1.14'));
     if (p.q_dur !== undefined && p.q_dur >= 40) sug.push(S('q', 'qrs', 'q_patologica', 'Onda Q patológica', `Onda Q de ${virg(p.q_dur, 0)} ms (≥ 40 ms). O critério pede 2 derivações contíguas: confirme no traçado.`, 'SBC 2022, seção 8.3'));
 
+    // Bloqueios divisionais do ramo esquerdo (QRS < 120 ms).
+    const qrsEstreito = p.qrs_dur === undefined || p.qrs_dur < 120;
+    if (p.qrs_dur === undefined && (mm('s_d3') !== null || mm('r_v23') !== null)) avisos.push('Informe a duração do QRS: os bloqueios divisionais exigem QRS < 120 ms.');
+    if (qrsEstreito && p.eixo_qrs !== undefined && p.eixo_qrs <= -45 && mm('s_d3') !== null && mm('s_d3') >= 15) sug.push(S('bdas', 'qrs', 'bdas', 'Bloqueio divisional anterossuperior esquerdo', `Eixo em ${virg(p.eixo_qrs, 0)}° (≤ −45°) e S em D3 de ${virg(mm('s_d3'))} mm (≥ 15 mm).`, 'SBC 2022, seção 7.1.3.1'));
+    if (qrsEstreito && p.eixo_qrs !== undefined && p.eixo_qrs > 90 && mm('r_d3') !== null && mm('r_d3') > 15) sug.push(S('bdpi', 'qrs', 'bdpi', 'Bloqueio divisional posteroinferior esquerdo', `Eixo em ${virg(p.eixo_qrs, 0)}° (> +90°) e R em D3 de ${virg(mm('r_d3'))} mm (> 15 mm). Confira a deflexão intrinsecoide ≥ 50 ms em aVF, V5 e V6 e afaste sobrecarga ventricular direita.`, 'SBC 2022, seção 7.1.3.3'));
+    if (qrsEstreito && mm('r_v23') !== null && mm('r_v23') >= 15) sug.push(S('bdam', 'qrs', 'bdam', 'Bloqueio divisional ântero-medial esquerdo', `R de ${virg(mm('r_v23'))} mm em V2 ou V3 (≥ 15 mm). É um diagnóstico de exclusão: afaste outras causas de R alta em V2-V3.`, 'SBC 2022, seção 7.1.3.2'));
     // Sobrecarga ventricular esquerda: Sokolow-Lyon, Cornell e Peguero-Lo Presti.
     const ve = [];
     if (mm('s_v1') !== null && mm('r_v56') !== null && mm('s_v1') + mm('r_v56') > 35) ve.push(`Sokolow-Lyon: S em V1 + R em V5/V6 = ${virg(mm('s_v1') + mm('r_v56'))} mm (> 35 mm; não usar em atletas)`);
