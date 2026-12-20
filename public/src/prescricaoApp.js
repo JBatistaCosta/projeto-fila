@@ -604,6 +604,10 @@ function ligarLaudosUs() {
             if (x.estado === 'alterado' && document.querySelector(`[data-us-lesoes="${o.id}"]`)) {
                 const les = (x.lesoes || []).map(l => ({ ...l }));
                 document.querySelectorAll('[data-us-les]').forEach(c => { const [oid, i, k] = c.dataset.usLes.split(':'); if (oid === o.id && les[Number(i)]) les[Number(i)][k] = c.value; });
+                document.querySelectorAll('[data-us-lex]').forEach(c => { const [oid, i, k] = c.dataset.usLex.split(':'); if (oid === o.id && les[Number(i)]) { les[Number(i)].lexico = { ...(les[Number(i)].lexico || {}) }; if (c.value) les[Number(i)].lexico[k] = c.value; else delete les[Number(i)].lexico[k]; } });
+                const margens = {};
+                document.querySelectorAll('[data-us-lex-m]').forEach(c => { const [oid, i, v] = c.dataset.usLexM.split(':'); if (oid === o.id && c.checked) (margens[i] = margens[i] || []).push(v); });
+                les.forEach((l, i) => { if (document.querySelector(`[data-us-lex-m^="${o.id}:${i}:"]`)) { l.lexico = { ...(l.lexico || {}) }; if (margens[i]) l.lexico.margem = margens[i]; else delete l.lexico.margem; } });
                 x.lesoes = les;
             }
         }
@@ -644,6 +648,7 @@ function ligarLaudosUs() {
         ler(); const x = u.estado.orgaos[b.dataset.usTextoReset]; if (x) { delete x.texto; delete x.textoEditado; } desenhar();
     }));
     document.querySelectorAll('[data-us-les], [data-us-livre]').forEach(c => c.addEventListener('input', atualizarCalculos));
+    document.querySelectorAll('[data-us-lex], [data-us-lex-m]').forEach(c => c.addEventListener('change', atualizarCalculos));
     el('us-paciente')?.addEventListener('input', atualizarCalculos);
     el('us-paciente')?.addEventListener('change', atualizarCalculos);
     document.querySelectorAll('[data-us-les-add]').forEach(b => b.addEventListener('click', () => {

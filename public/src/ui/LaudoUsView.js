@@ -3,6 +3,7 @@
 import { escapeHtml as esc } from '../utils/escapeHtml.js';
 import { ESTADOS, MAX, normalizarEstado, medidasPreenchidas, temLesoes, textoOrgao } from '../utils/laudoUs.js';
 import { REFERENCIAS_LAUDO_US } from '../data/laudosUs.js';
+import { LEXICO_BIRADS, temLexico, normalizarLexico } from '../utils/lexicoBirads.js';
 import { TIRADS, BIRADS_US, calcularTirads } from '../utils/classificacaoUs.js';
 
 const ROTULO_GRUPO = { geral: 'Exames gerais', segmentar: 'Exames segmentares', obstetricia: 'Obstetrícia' };
@@ -31,9 +32,17 @@ function htmlMedida(o, e, m) {
 /** Registro estruturado de nódulos/lesões de uma estrutura marcada como alterada (local, 3 medidas em mm e características). */
 export function htmlLesoes(o, e) {
     const campo = (i, k, rot, extra = '') => `<label class="campo" style="${k === 'local' || k === 'carac' ? 'min-width:150px;flex:1' : 'min-width:70px'}">${rot}<input data-us-les="${esc(o.id)}:${i}:${k}" ${extra} value="${esc(e.lesoes[i][k] || '')}" ${k === 'local' || k === 'carac' ? `maxlength="${k === 'local' ? MAX.lesaoLocal : MAX.lesaoCarac}"` : `data-num="dec" inputmode="decimal" maxlength="${MAX.medida}" style="max-width:80px"`}></label>`;
+    const lexico = (i) => {
+        if (!temLexico(o)) return '';
+        const lex = normalizarLexico(e.lesoes[i].lexico);
+        const campos = LEXICO_BIRADS.map((c) => c.multi
+            ? `<fieldset style="border:1px solid #e2e8f0;border-radius:6px;padding:2px 8px;margin:0"><legend style="font-size:11px">${esc(c.nome)}</legend>${c.opcoes.map(([v, r]) => `<label style="margin-right:8px;font-size:12px"><input type="checkbox" data-us-lex-m="${esc(o.id)}:${i}:${v}" ${(lex[c.id] || []).includes(v) ? 'checked' : ''}> ${esc(r)}</label>`).join('')}</fieldset>`
+            : `<label class="campo" style="min-width:120px">${esc(c.nome)}<select data-us-lex="${esc(o.id)}:${i}:${c.id}"><option value="">—</option>${c.opcoes.map(([v, r]) => `<option value="${v}" ${lex[c.id] === v ? 'selected' : ''}>${esc(r)}</option>`).join('')}</select></label>`).join('');
+        return `<div class="linhas" style="gap:8px;margin:0 0 6px 28px;align-items:end;flex-wrap:wrap" title="Léxico de ultrassom do ACR BI-RADS 2013 (só terminologia)">${campos}</div>`;
+    };
     const linhas = (e.lesoes || []).map((l, i) => `<div class="linhas" style="gap:8px;margin:4px 0;align-items:end"><b style="min-width:20px">${i + 1}</b>
         ${campo(i, 'local', 'Local')}${campo(i, 'comp', 'Comp. (mm)')}${campo(i, 'larg', 'Larg. (mm)')}${campo(i, 'ap', 'AP (mm)')}${campo(i, 'carac', 'Características')}
-        <button class="btn" data-us-les-del="${esc(o.id)}:${i}" title="Remover esta lesão">✕</button></div>`).join('');
+        <button class="btn" data-us-les-del="${esc(o.id)}:${i}" title="Remover esta lesão">✕</button></div>${lexico(i)}`).join('');
     return `<div style="margin:8px 0" data-us-lesoes="${esc(o.id)}"><b style="font-size:12px">Nódulos e lesões</b> <span class="ajuda">(a numeração serve para comparar com exames anteriores)</span>${linhas}
         ${(e.lesoes || []).length < MAX.lesoes ? `<button class="btn" data-us-les-add="${esc(o.id)}">+ Lesão</button>` : ''}</div>`;
 }

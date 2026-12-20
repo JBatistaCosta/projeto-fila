@@ -280,3 +280,25 @@ test('classificações: TI-RADS soma pontos (sem conduta) e BI-RADS só a catego
     assert.match(textoLaudo(mam, e2, { nome: 'A' }), /4B - Suspeito/);
     assert.doesNotMatch(textoLaudo(mam, e2, { nome: 'A' }), /biópsia|punção|seguimento/i.source ? /punção|seguimento/i : /x/);
 });
+
+test('léxico BI-RADS 2013 nas mamas: só terminologia, ids conhecidos, margem circunscrita não convive com as outras', async () => {
+    const { normalizarLexico, textoLexico, temLexico, LEXICO_BIRADS } = await import('./lexicoBirads.js');
+    assert.equal(LEXICO_BIRADS.length, 7);
+    assert.deepEqual(normalizarLexico({ forma: 'oval', margem: ['circunscrita', 'angular', 'xx'], eco: 'inventado' }), { forma: 'oval', margem: ['angular'] });
+    assert.equal(textoLexico({ forma: 'irregular', orientacao: 'nao_paralela', margem: ['indistinta', 'espiculada'], posterior: 'sombra' }),
+        'forma irregular, orientação não paralela, margem indistinta e espiculada, características posteriores sombra acústica');
+    const mam = acharModeloLaudo('mamas');
+    assert.ok(mam.orgaos.every((o) => o.id.startsWith('axila') || temLexico(o)));
+    const est = estadoInicial(mam);
+    est.orgaos.mama_direito.estado = 'alterado';
+    est.orgaos.mama_direito.lesoes = [{ local: '10h', comp: '12', larg: '8', ap: '7', carac: 'vascularização periférica', lexico: { forma: 'oval', orientacao: 'paralela', margem: ['circunscrita'], lixo: 'x' } }, { local: '', comp: '', larg: '', ap: '', carac: '', lexico: {} }];
+    const n = normalizarEstado(mam, est);
+    assert.deepEqual(n.orgaos.mama_direito.lesoes[0].lexico, { forma: 'oval', orientacao: 'paralela', margem: ['circunscrita'] });
+    assert.match(textoLaudo(mam, n, { nome: 'A' }), /10h, 12 x 8 x 7 mm, forma oval, orientação paralela \(mais larga que alta\), margem circunscrita, vascularização periférica/);
+    // lesão só com léxico não é descartada; sem léxico declarado no modelo (tireoide), o campo é ignorado
+    const so = normalizarEstado(mam, { orgaos: { mama_esquerdo: { estado: 'alterado', lesoes: [{ lexico: { eco: 'anecoico' } }] } } });
+    assert.equal(so.orgaos.mama_esquerdo.lesoes[0].lexico.eco, 'anecoico');
+    const tir = acharModeloLaudo('tireoide'); const o0 = tir.orgaos.find((o) => o.lesoes || (o.opcoes || []).some((x) => /nodulo/.test(x.id)));
+    const t = normalizarEstado(tir, { orgaos: { [o0.id]: { estado: 'alterado', lesoes: [{ local: 'a', lexico: { forma: 'oval' } }] } } });
+    assert.equal(t.orgaos[o0.id].lesoes[0].lexico, undefined);
+});

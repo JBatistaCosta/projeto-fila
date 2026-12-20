@@ -915,6 +915,18 @@ await pg.fill('[data-us-les="lobo_direito:0:comp"]', '12');
 assert.equal(await pg.inputValue('[data-us-les="lobo_direito:0:local"]'), 'terço médio');
 assert.equal(await pg.inputValue('[data-us-medida="lobo_direito:comp"]'), '6');
 step('laudos US: nódulo estruturado (local e medidas) e comparação com o exame anterior da paciente');
+// Laudos US: mamas com o léxico do BI-RADS 2013 na lista de nódulos
+await pg.click('#btn-us-voltar');
+await pg.locator('[data-us-novo="mamas"]').click();
+await pg.fill('#us-paciente', 'Maria Souza');
+await pg.click('[data-us-estado="mama_direito"][value="alterado"]');
+await pg.click('[data-us-les-add="mama_direito"]');
+await pg.selectOption('[data-us-lex="mama_direito:0:forma"]', 'oval');
+await pg.selectOption('[data-us-lex="mama_direito:0:orientacao"]', 'paralela');
+await pg.check('[data-us-lex-m="mama_direito:0:circunscrita"]');
+await pg.fill('[data-us-les="mama_direito:0:comp"]', '10');
+assert.equal(await pg.inputValue('[data-us-lex="mama_direito:0:forma"]'), 'oval');
+step('laudos US: léxico BI-RADS 2013 (forma, orientação, margem) na lesão da mama');
 await pg.evaluate(() => { window.__ultimoHtml = ''; window.__aberturas = []; });
 // Laudos US: modelo pessoal (copiar para editar, validar, salvar, usar, imprimir, histórico guarda cópia, excluir)
 await pg.click('#btn-us-voltar');

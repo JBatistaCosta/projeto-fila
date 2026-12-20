@@ -5,6 +5,7 @@ import { escapeHtml as esc } from './escapeHtml.js';
 import { CENTIS, CENTIS_NOMES } from '../data/centisIntergrowth.js';
 import { impressaoModeloLaudo } from './revisaoLaudosUs.js';
 import { normalizarClassificacoes, linhasClassificacoes } from './classificacaoUs.js';
+import { temLexico, normalizarLexico, lexicoVazio, textoLexico } from './lexicoBirads.js';
 
 export const ESTADOS = [['normal', 'Normal'], ['alterado', 'Alterado'], ['nao', 'Não avaliado']];
 export const MAX = { indicacao: 300, livre: 800, comentarios: 1500, impressao: 2000, medida: 6, data: 10, lesoes: 10, lesaoLocal: 80, lesaoCarac: 200, textoFinal: 2000 };
@@ -13,7 +14,9 @@ export const MAX = { indicacao: 300, livre: 800, comentarios: 1500, impressao: 2
 const RE_LESAO = /nodulo|lesao|massa|cisto|cistica|solida|mioma|colecao|polipo|calculo|placa/i;
 export const temLesoes = (orgao) => orgao?.lesoes === true || (orgao?.opcoes || []).some((op) => RE_LESAO.test(op.id || ''));
 export const LESAO_VAZIA = () => ({ local: '', comp: '', larg: '', ap: '', carac: '' });
-const lesaoVazia = (l) => !l.local && !l.comp && !l.larg && !l.ap && !l.carac;
+const lesaoVazia = (l) => !l.local && !l.comp && !l.larg && !l.ap && !l.carac && lexicoVazio(l.lexico);
+/** Descritores do léxico (se houver) antes das características livres. */
+const caracLesao = (l) => [textoLexico(l.lexico), l.carac].filter(Boolean).join(', ');
 const ISO = /^\d{4}-\d{2}-\d{2}$/;
 
 /** Número digitado (aceita vírgula) → número finito ≥ 0, ou `null`. */
@@ -81,6 +84,7 @@ export function normalizarEstado(modelo, est = {}) {
         const lesoes = temLesoes(o)
             ? (Array.isArray(e.lesoes) ? e.lesoes : []).slice(0, MAX.lesoes).map((l) => ({
                 local: texto(l?.local, MAX.lesaoLocal), carac: texto(l?.carac, MAX.lesaoCarac),
+                ...(temLexico(o) && !lexicoVazio(l?.lexico) ? { lexico: normalizarLexico(l.lexico) } : {}),
                 ...Object.fromEntries(['comp', 'larg', 'ap'].map((k) => [k, String(l?.[k] ?? '').trim().slice(0, MAX.medida)])),
             }))
             : [];
@@ -210,7 +214,7 @@ export function textoLesoes(lesoes = []) {
     (lesoes || []).forEach((l, i) => {
         if (!l || lesaoVazia(l)) return;
         const dims = ['comp', 'larg', 'ap'].map((k) => numero(l[k])).filter((n) => n !== null);
-        const partes = [l.local, dims.length ? `${dims.map(fmt).join(' x ')} mm` : '', l.carac].filter(Boolean);
+        const partes = [l.local, dims.length ? `${dims.map(fmt).join(' x ')} mm` : '', caracLesao(l)].filter(Boolean);
         itens.push(`${i + 1}) ${partes.join(', ')}`);
     });
     return itens.length ? `Lesões registradas: ${itens.join('; ')}.` : '';
@@ -241,7 +245,7 @@ export function partesOrgao(orgao, e, ctx = {}) {
         (e.lesoes || []).forEach((l, i) => {
             if (!l || lesaoVazia(l)) return;
             const dims = ['comp', 'larg', 'ap'].map((k) => numero(l[k])).filter((n) => n !== null);
-            lesoes.push({ n: i + 1, partes: [l.local, dims.length ? `${dims.map(fmt).join(' x ')} mm` : '', l.carac].filter(Boolean) });
+            lesoes.push({ n: i + 1, partes: [l.local, dims.length ? `${dims.map(fmt).join(' x ')} mm` : '', caracLesao(l)].filter(Boolean) });
         });
     }
     return { naoAvaliado: false, frase: frases.join(' '), lesoes, medidas: medidasPreenchidas(orgao, e, ctx) };
