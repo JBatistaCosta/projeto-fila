@@ -22,6 +22,7 @@ import { ExamesCatalogoPage } from '../ui/ExamesCatalogoPage.js';
 import { GerenciadorClinicoPage } from '../ui/GerenciadorClinicoPage.js';
 import { RevisaoCalculadorasPage } from '../ui/RevisaoCalculadorasPage.js';
 import { RevisaoModelosPage } from '../ui/RevisaoModelosPage.js';
+import { RevisaoLaudosUsPage } from '../ui/RevisaoLaudosUsPage.js';
 import { PosologiasBulaPage } from '../ui/PosologiasBulaPage.js';
 import { listPendingReview } from '../services/medicationProfileService.js';
 import { criarRoteador, lerRota } from '../utils/rotaUrl.js';
@@ -53,6 +54,7 @@ const NAV_GROUPS = [
             { key: 'gerenciador_clinico', label: 'Gerenciador clínico', icon: 'stethoscope' },
             { key: 'revisao_calculadoras', label: 'Revisão das calculadoras', icon: 'clipboard-check' },
             { key: 'modelos_prescricao', label: 'Modelos de prescrição', icon: 'pill' },
+            { key: 'laudos_us_revisao', label: 'Modelos de laudo US', icon: 'pill' },
             { key: 'posologias_bula', label: 'Posologias das bulas', icon: 'book-open-check' },
         ],
     },
@@ -326,6 +328,9 @@ function switchTab(tabKey, { daUrl = false } = {}) {
         currentPage.render();
     } else if (tabKey === 'modelos_prescricao') {
         currentPage = new RevisaoModelosPage(main);
+        currentPage.render();
+    } else if (tabKey === 'laudos_us_revisao') {
+        currentPage = new RevisaoLaudosUsPage(main);
         currentPage.render();
     } else if (tabKey === 'posologias_bula') {
         currentPage = new PosologiasBulaPage(main);

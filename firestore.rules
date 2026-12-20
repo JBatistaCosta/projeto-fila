@@ -400,6 +400,12 @@ service cloud.firestore {
       allow write: if isSuperAdmin();
     }
 
+    // --- 10e1e2. MODELOS DE LAUDO US (revisão por modelo: revisor, data, impressão do conteúdo) ---
+    match /laudos_us_revisao/{id} {
+      allow read: if isAuthenticated();
+      allow write: if isSuperAdmin();
+    }
+
     // --- 10e1f. POSOLOGIAS DAS BULAS (posologias gerais sugeridas a partir de bula_texts; um documento por bula; "a conferir" até o revisor aprovar) ---
     match /posologias_bula/{id} {
       allow read: if isAuthenticated();
