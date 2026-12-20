@@ -36,7 +36,7 @@ import { mascaraCep } from './utils/enderecoMedico.js';
 import { paginar } from './utils/paginacao.js';
 import { acharTipo, valoresPadrao, normalizarValores, validarValores, htmlDocumento, textoDocumento, registroDocumento } from './utils/documentosPersonalizados.js';
 import { MODELOS_LAUDO_US, acharModeloLaudo } from './data/laudosUs.js';
-import { MODALIDADES_LAUDO, acharModalidade, modalidadeDe } from './data/modalidadesLaudo.js';
+import { MODALIDADES_LAUDO, ESPECIALIDADES_LAUDO, acharModalidade, modalidadeDe, especialidadeDe, nomeEspecialidade } from './data/modalidadesLaudo.js';
 import { normalizarEstado, validarLaudo, sugerirImpressao, textoLaudo, htmlLaudo, identificacaoLaudo, textoOrgao, semLesoesVazias, registroLaudo, estadoInicial as estadoLaudoInicial } from './utils/laudoUs.js';
 import { normalizarModeloPessoal, validarModeloPessoal, copiaPessoal, modeloVazioPessoal, exportarModelo, lerModeloJson, nomeArquivoModelo } from './utils/modelosLaudoUs.js';
 import { htmlLinhasModelosLaudo, htmlEditorModeloLaudo } from './ui/ModelosLaudoUsView.js';
@@ -94,7 +94,7 @@ const LIMITE_HISTORICO = 500;   // receitas carregadas por vez; a tela mostra 10
 const app = {
     user: null, profissional: {}, locais: [], localId: '', editandoId: null,
     aba: 'receita', imgForm: imgForm(), pacientes: [], busca: '', buscaAplicada: '', revelar: false, verArquivados: false, dup: null, resultados: null, buscando: false, pacienteSel: null, ucEditando: null, historico: [], recentes: [], pag: { pacientes: 1, recentes: 1, historico: 1, atestados: 1, atestadosPac: 1, docs: 1, modelosDoc: 1, laudos: 1, modelosUs: 1, exames: 1, examesPac: 1, envios: 1, enviosPac: 1, medidas: 1, clinicos: 1, resCol: 1, resLin: 1, resImp: 1, resPed: 1, resColetas: 1, resRef: 1, resApl: 1, calc: 1, locais: 1, uc: 1, dup: 1 },
-    docs: [], doc: null, laudos: [], modLaudo: 'us', us: null, modelosUs: [], edLaudo: null, modelosDoc: [], verExemplos: false, edModelo: null, errosModelo: [],
+    docs: [], doc: null, laudos: [], modLaudo: 'us', espLaudo: '', us: null, modelosUs: [], edLaudo: null, modelosDoc: [], verExemplos: false, edModelo: null, errosModelo: [],
     res: resVazio(),   // aba Resultados: só na memória; fecha por inatividade e ao trocar de aba
     atestados: [], atestadosPac: [], exames: [], examesPac: [], enviosPac: [], envios: [], envStatus: {}, envFiltro: 'todos', envBusca: '', envCarregando: false,
     calc: estadoCalcInicial(),   // aba Calculadoras: só na memória, nada é gravado
@@ -355,15 +355,20 @@ function htmlAbaLaudosUs() {
     const m = modeloDe(app.us);
     if (m) return htmlFormularioLaudo(m, app.us.estado, { paciente: app.us.nome, pronto: prontoParaReceita(), erros: app.us.erros || [], comparacao: htmlComparacaoDoLaudo(m, app.us) });
     const mod = acharModalidade(app.modLaudo);
-    const prontos = MODELOS_LAUDO_US.filter(m => modalidadeDe(m) === mod.id);
-    const meus = app.modelosUs.filter(m => modalidadeDe(m) === mod.id);
+    const prontosMod = MODELOS_LAUDO_US.filter(m => modalidadeDe(m) === mod.id);
+    const meusMod = app.modelosUs.filter(m => modalidadeDe(m) === mod.id);
+    const espIds = ESPECIALIDADES_LAUDO.map(e => e.id).filter(id => [...prontosMod, ...meusMod].some(m => especialidadeDe(m) === id));
+    const esp = espIds.includes(app.espLaudo) ? app.espLaudo : '';   // filtro que não existe nesta categoria = todas
+    const prontos = esp ? prontosMod.filter(m => especialidadeDe(m) === esp) : prontosMod;
+    const meus = esp ? meusMod.filter(m => especialidadeDe(m) === esp) : meusMod;
     const hist = app.laudos.filter(r => modalidadeDe(r) === mod.id);
     return `<section class="card">
         <h2>Laudos de exames</h2>
         <nav class="abas" style="margin:6px 0 12px" aria-label="Categoria do laudo">${MODALIDADES_LAUDO.map(x => `<button class="aba ${x.id === mod.id ? 'ativa' : ''}" data-modlaudo="${x.id}" title="${esc(x.nome)} (${esc(x.sigla)})">${esc(x.rotulo)}</button>`).join('')}</nav>
         <h3 style="margin:0 0 6px">${esc(mod.nome)}${mod.sigla !== mod.rotulo && mod.id !== 'outros' ? ` (${esc(mod.sigla)})` : ''}</h3>
         <p class="ajuda">Ajuda a montar o laudo: cada estrutura já vem com a frase de "normal" e você muda só o que for diferente. As frases dos modelos prontos são <b>texto de partida a conferir</b>; a impressão diagnóstica é sua. Sai impresso com o cabeçalho do seu local de atendimento, para assinatura manuscrita.</p>
-        ${prontos.length ? htmlListaModelosLaudo(prontos) : `<p class="ajuda"><b>Ainda não há modelos prontos de ${esc(mod.plural)}.</b> Crie os seus abaixo ("+ Novo modelo" ou "Importar modelo"): a estrutura é a mesma da ultrassonografia (estruturas com frase de normal e opções de achado).</p>`}
+        ${espIds.length > 1 ? `<label class="campo" style="max-width:360px">Especialidade<select id="us-filtro-esp"><option value="">Todas as especialidades</option>${espIds.map(id => `<option value="${id}" ${id === esp ? 'selected' : ''}>${esc(nomeEspecialidade(id))}</option>`).join('')}</select></label>` : ''}
+        ${prontos.length ? htmlListaModelosLaudo(prontos) : esp ? '<p class="ajuda">Nenhum modelo pronto desta especialidade nesta categoria.</p>' : `<p class="ajuda"><b>Ainda não há modelos prontos de ${esc(mod.plural)}.</b> Crie os seus abaixo ("+ Novo modelo" ou "Importar modelo"): a estrutura é a mesma da ultrassonografia (estruturas com frase de normal e opções de achado).</p>`}
         <div class="linhas" style="margin-top:18px"><h2 style="margin:0">Meus modelos</h2><button class="btn prim" id="btn-usm-novo">+ Novo modelo</button>
             <button class="btn" id="btn-usm-importar" title="Abre um arquivo .json exportado de outro modelo">Importar modelo</button><input type="file" id="usm-arquivo" accept=".json,application/json" hidden></div>
         <p class="ajuda">Seus próprios exames, com as suas frases.{prontos.length ? ' Comece por "Copiar para editar" em um exame pronto.' : ''}</p>
@@ -498,6 +503,7 @@ function lerEditorModeloLaudo() {
     const ed = app.edLaudo; if (!ed || !el('ml-titulo')) return;
     ed.modelo.titulo = el('ml-titulo').value;
     if (el('ml-modalidade')) ed.modelo.modalidade = el('ml-modalidade').value;
+    if (el('ml-especialidade')) ed.modelo.especialidade = el('ml-especialidade').value;
     document.querySelectorAll('[data-ml-orgao]').forEach(c => { const [i, campo] = c.dataset.mlOrgao.split(':'); ed.modelo.orgaos[+i][campo] = c.value; });
     document.querySelectorAll('[data-ml-op]').forEach(c => { const [i, j, campo] = c.dataset.mlOp.split(':'); ed.modelo.orgaos[+i].opcoes[+j][campo] = c.value; });
     document.querySelectorAll('[data-ml-les]').forEach(c => { ed.modelo.orgaos[+c.dataset.mlLes].lesoes = c.checked; });
@@ -515,6 +521,7 @@ function ligarModelosLaudoUs() {
     }));
     el('btn-usm-novo')?.addEventListener('click', () => abrirEditor(null, modeloVazioPessoal(app.modLaudo)));
     document.querySelectorAll('[data-modlaudo]').forEach(b => b.addEventListener('click', () => { app.modLaudo = b.dataset.modlaudo; app.pag.modelosUs = 1; app.pag.laudos = 1; desenhar(); }));
+    el('us-filtro-esp')?.addEventListener('change', (ev) => { app.espLaudo = ev.target.value; app.pag.modelosUs = 1; desenhar(); });
     document.querySelectorAll('[data-usm-editar]').forEach(b => b.addEventListener('click', () => {
         const m = app.modelosUs.find(x => x.id === b.dataset.usmEditar); if (m) abrirEditor(m.id, normalizarModeloPessoal(m));
     }));

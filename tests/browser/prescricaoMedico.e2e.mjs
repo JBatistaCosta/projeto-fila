@@ -963,6 +963,11 @@ await pg.waitForFunction(() => /no P50/.test(document.querySelector('[data-us-ca
 step('laudos US: obstetrícia calcula DPP pela DUM e posição nos centis na tela');
 await pg.click('#btn-us-voltar');
 // Laudos de exames: sub-abas por categoria (RX só com Meus modelos; modelo fica na categoria certa)
+await pg.selectOption('#us-filtro-esp', 'urologia');
+const cardUro = (await pg.locator('.locais .local').allTextContents()).join(' ');
+assert.match(cardUro, /bolsa escrotal/i); assert.doesNotMatch(cardUro, /tireoide/i);
+await pg.selectOption('#us-filtro-esp', '');
+assert.match((await pg.locator('.locais .local').allTextContents()).join(' '), /tireoide/i);
 await pg.click('[data-modlaudo="rx"]');
 assert.match(await pg.locator('.card').first().textContent(), /Ainda não há modelos prontos de radiografia/);
 await pg.click('#btn-usm-novo');

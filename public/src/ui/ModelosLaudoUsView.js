@@ -1,7 +1,7 @@
 // Tela "Meus modelos" da aba Laudos US: lista e editor de modelos pessoais. Só HTML (sem Firebase), para ter teste.
 import { escapeHtml as esc } from '../utils/escapeHtml.js';
 import { LIM } from '../utils/modelosLaudoUs.js';
-import { MODALIDADES_LAUDO, modalidadeDe } from '../data/modalidadesLaudo.js';
+import { MODALIDADES_LAUDO, ESPECIALIDADES_LAUDO, modalidadeDe, especialidadeDe } from '../data/modalidadesLaudo.js';
 
 const AREA = 'display:block;width:100%;box-sizing:border-box;margin-top:3px;padding:7px 9px;border:1px solid #cbd5e1;border-radius:6px';
 
@@ -64,6 +64,7 @@ export function htmlEditorModeloLaudo(ed, erros = []) {
         ${erros.length ? `<div class="aviso">${erros.map(esc).join('<br>')}</div>` : ''}
         <label class="campo largo">Título do exame (sai impresso)<input id="ml-titulo" maxlength="${LIM.titulo}" value="${esc(m.titulo)}"></label>
         <label class="campo">Categoria<select id="ml-modalidade">${MODALIDADES_LAUDO.map((x) => `<option value="${x.id}" ${modalidadeDe(m) === x.id ? 'selected' : ''}>${esc(x.nome)}${x.id === 'outros' ? '' : ` (${esc(x.sigla)})`}</option>`).join('')}</select></label>
+        <label class="campo">Especialidade<select id="ml-especialidade">${ESPECIALIDADES_LAUDO.map((x) => `<option value="${x.id}" ${especialidadeDe(m) === x.id ? 'selected' : ''}>${esc(x.nome)}</option>`).join('')}</select></label>
         <div class="locais">${m.orgaos.map((o, i) => htmlOrgao(i, o)).join('')}</div>
         <div class="linhas" style="margin-top:8px"><button class="btn" id="btn-ml-orgao-add" ${m.orgaos.length >= LIM.orgaos ? 'disabled' : ''}>+ Estrutura</button></div>
         <div class="linhas" style="margin-top:10px"><button class="btn prim" id="btn-ml-salvar">Salvar modelo</button></div>

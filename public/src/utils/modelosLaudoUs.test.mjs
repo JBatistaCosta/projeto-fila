@@ -91,3 +91,16 @@ test('modalidade do modelo: padrão US, só categorias conhecidas, vai no JSON e
     assert.equal(lerModeloJson(exportarModelo(m)).modelo.modalidade, 'ecg');
     assert.equal(normalizarModeloPessoal({ ...m, modalidade: 'x' }).modalidade, 'us');
 });
+
+test('especialidade: padrão dos modelos prontos, vem na cópia, vai no JSON e só ids conhecidos', async () => {
+    const { especialidadeDe, ESPECIALIDADES_LAUDO, MODALIDADES_LAUDO } = await import('../data/modalidadesLaudo.js');
+    const { MODELOS_LAUDO_US } = await import('../data/laudosUs.js');
+    assert.ok(MODELOS_LAUDO_US.every((m) => especialidadeDe(m) !== 'outra'));   // todo modelo pronto tem a sua
+    assert.equal(especialidadeDe(acharModeloLaudo('mamas')), 'mastologia');
+    assert.equal(especialidadeDe({ especialidade: 'inventada' }), 'outra');
+    assert.equal(copiaPessoal(acharModeloLaudo('bolsa-escrotal')).especialidade, 'urologia');
+    const v = normalizarModeloPessoal({ ...modeloVazioPessoal('ecg'), titulo: 'ECG', especialidade: 'cardiologia', orgaos: [{ id: 'o1', nome: 'Ritmo', normal: 'Sinusal.', opcoes: [] }] });
+    assert.equal(lerModeloJson(exportarModelo(v)).modelo.especialidade, 'cardiologia');
+    assert.equal(new Set(ESPECIALIDADES_LAUDO.map((e) => e.id)).size, ESPECIALIDADES_LAUDO.length);
+    assert.ok(MODALIDADES_LAUDO.length);
+});

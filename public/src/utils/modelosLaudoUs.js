@@ -4,7 +4,7 @@
 import { CALCULOS, CALCULOS_BRUTOS, temLesoes } from './laudoUs.js';
 import { CENTIS } from '../data/centisIntergrowth.js';
 import { CLASSIFICACOES } from './classificacaoUs.js';
-import { modalidadeDe, MODALIDADE_PADRAO } from '../data/modalidadesLaudo.js';
+import { modalidadeDe, MODALIDADE_PADRAO, especialidadeDe } from '../data/modalidadesLaudo.js';
 
 export const LIM = { titulo: 120, orgaos: 30, opcoes: 20, nome: 80, normal: 400, rotulo: 80, achado: 400, impressao: 200, grupo: 30, medidas: 12, ajuda: 300 };
 export const FORMATO_JSON = 'laudo-us-modelo';
@@ -37,7 +37,7 @@ export function normalizarModeloPessoal(m = {}) {
         return { id: idUnico(o.id, usadosO, 'o', i), nome: t(o.nome, LIM.nome), normal: t(o.normal, LIM.normal), ...(temLesoes(o) ? { lesoes: true } : {}), ...(o.lexico === 'birads' ? { lexico: 'birads' } : {}), ...(t(o.ajuda, LIM.ajuda) ? { ajuda: t(o.ajuda, LIM.ajuda) } : {}), ...(medidas.length ? { medidas } : {}), ...(calculos.length ? { calculos } : {}), opcoes };
     });
     return {
-        titulo: t(m.titulo, LIM.titulo), grupo: 'proprio', status: 'proprio', modalidade: modalidadeDe(m),
+        titulo: t(m.titulo, LIM.titulo), grupo: 'proprio', status: 'proprio', modalidade: modalidadeDe(m), especialidade: especialidadeDe(m),
         baseId: ID.test(m.baseId || '') || /^[a-z0-9-]{1,60}$/.test(m.baseId || '') ? m.baseId : '',
         orgaos,
         ...(Array.isArray(m.classificacoes) ? { classificacoes: m.classificacoes.filter((c) => CLASSIFICACOES[c]) } : {}),
@@ -69,12 +69,12 @@ export function copiaPessoal(modelo) {
     return c;
 }
 
-export const modeloVazioPessoal = (modalidade = MODALIDADE_PADRAO) => ({ titulo: '', grupo: 'proprio', status: 'proprio', modalidade: modalidadeDe({ modalidade }), baseId: '', orgaos: [{ id: 'o1', nome: '', normal: '', opcoes: [] }], referencias: [] });
+export const modeloVazioPessoal = (modalidade = MODALIDADE_PADRAO) => ({ titulo: '', grupo: 'proprio', status: 'proprio', modalidade: modalidadeDe({ modalidade }), especialidade: 'outra', baseId: '', orgaos: [{ id: 'o1', nome: '', normal: '', opcoes: [] }], referencias: [] });
 
 /** Arquivo de exportação (texto JSON). */
 export function exportarModelo(modelo) {
-    const { titulo, baseId, orgaos, referencias, modalidade } = normalizarModeloPessoal(modelo);
-    return JSON.stringify({ formato: FORMATO_JSON, versao: 1, modelo: { titulo, modalidade, baseId, orgaos, referencias } }, null, 2);
+    const { titulo, baseId, orgaos, referencias, modalidade, especialidade } = normalizarModeloPessoal(modelo);
+    return JSON.stringify({ formato: FORMATO_JSON, versao: 1, modelo: { titulo, modalidade, especialidade, baseId, orgaos, referencias } }, null, 2);
 }
 
 /** Lê um arquivo de modelo: { modelo, erros } (modelo só quando passa em tudo). */

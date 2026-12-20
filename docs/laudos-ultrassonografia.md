@@ -113,3 +113,8 @@ Fonte lida: ACR BI-RADS Atlas, 5ª ed. (2013), PDF completo enviado pelo João, 
 - Sem mudança nas regras do Firestore (mesmas coleções `laudos_us` e `modelos_laudo_us`); só hosting.
 - Teste: `laudoUs.test.mjs`, `modelosLaudoUs.test.mjs` e `tests/browser/prescricaoMedico.e2e.mjs` (sub-aba RX com modelo próprio).
 
+## Etapa 16: filtro por especialidade (o método continua sendo a sub-aba)
+- Dentro de cada categoria (método) há o filtro **Especialidade** (só aparece se houver mais de uma na categoria), que vale para os modelos prontos e para "Meus modelos". Lista e padrões em `data/modalidadesLaudo.js` (`ESPECIALIDADES_LAUDO`, `especialidadeDe`).
+- Cada modelo pronto de US tem uma especialidade padrão (ex.: mamas = Mastologia, bolsa escrotal e vias urinárias = Urologia, obstétricos e pelve = Ginecologia e obstetrícia, Dopplers = Angiologia e cirurgia vascular, tireoide e cervical = Endocrinologia e cabeça e pescoço, abdome e partes moles = Radiologia; teste confere que nenhum fica em "Outra"). Modelo pessoal grava `especialidade` (campo no editor; a cópia de um modelo pronto herda a dele; vai no JSON exportado; modelo antigo sem o campo cai em "Outra" ou na do modelo-base).
+- O filtro é só de exibição (não é gravado); sem mudança em regras do Firestore.
+
