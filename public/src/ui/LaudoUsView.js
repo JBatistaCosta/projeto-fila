@@ -1,7 +1,7 @@
 // Tela da aba "Laudos US" (módulo do médico): lista de exames e formulário por órgão.
 // Só gera HTML (sem Firebase), para ter teste (LaudoUsView.test.mjs). A ligação dos eventos fica em prescricaoApp.js.
 import { escapeHtml as esc } from '../utils/escapeHtml.js';
-import { ESTADOS, MAX, normalizarEstado, medidasPreenchidas, podeTabela, temLesoes, textoOrgao } from '../utils/laudoUs.js';
+import { ESTADOS, MAX, normalizarEstado, medidasPreenchidas, podeTabela, temLateralidade, lateralidadeDoLaudo, temLesoes, textoOrgao, tituloLaudo } from '../utils/laudoUs.js';
 import { REFERENCIAS_LAUDO_US } from '../data/laudosUs.js';
 import { LEXICO_BIRADS, temLexico, normalizarLexico } from '../utils/lexicoBirads.js';
 import { TIRADS, BIRADS_US, calcularTirads } from '../utils/classificacaoUs.js';
@@ -108,16 +108,26 @@ export function htmlReferencias(modelo) {
         <p class="ajuda" style="margin-top:6px">As frases de normalidade, achados e impressões são texto de partida a conferir e não têm fonte própria. As referências acima sustentam as fórmulas e a estrutura do exame. Fórmulas de volume e idade gestacional são só cálculo: a interpretação é do médico.</p></details>`;
 }
 
+/** Escolha do lado estudado (só nos exames com estruturas por lado). O título do laudo acompanha. */
+function htmlLateralidade(modelo, est) {
+    if (!temLateralidade(modelo)) return '';
+    const atual = lateralidadeDoLaudo(modelo, est) || 'bilateral';
+    const op = [['bilateral', 'Bilateral'], ['direito', 'Direito'], ['esquerdo', 'Esquerdo']];
+    return `<div style="margin:12px 0 0"><span style="font-size:11px;font-weight:700;color:#475569">Lado estudado</span><div style="margin-top:3px">${op.map(([k, n]) => `<label style="font-weight:400;margin-right:14px"><input type="radio" name="us-lado" data-us-lado value="${k}" ${atual === k ? 'checked' : ''}> ${n}</label>`).join('')}</div>
+        <p class="ajuda" style="margin:2px 0 0">O lado que não for estudado fica como "Não avaliado" e o título do laudo acompanha.</p></div>`;
+}
+
 /** Formulário de um laudo: paciente, dados do exame, um bloco por órgão, comentários e impressão diagnóstica. */
 export function htmlFormularioLaudo(modelo, estado, { paciente = '', pronto = true, erros = [], comparacao = '' } = {}) {
     const est = normalizarEstado(modelo, estado);
     return `<section class="card">
-        <div class="linhas"><button class="btn" id="btn-us-voltar">← Voltar</button><h2 style="margin:0">${esc(modelo.titulo)}</h2></div>
+        <div class="linhas"><button class="btn" id="btn-us-voltar">← Voltar</button><h2 style="margin:0">${esc(tituloLaudo(modelo, est))}</h2></div>
         <p class="ajuda">Cada estrutura já vem como <b>Normal</b>, com a frase padrão. Mude só o que for diferente. As frases são ponto de partida <b>a conferir</b>; o laudo é seu e você assina. Nada é gravado até imprimir.</p>
         ${erros.length ? `<div class="aviso">${erros.map(esc).join('<br>')}</div>` : ''}
         <div class="grade"><div class="largo"><span style="font-size:11px;font-weight:700;color:#475569">Paciente</span><div class="ac-wrap"><input id="us-paciente" class="busca" autocomplete="off" placeholder="Digite o nome; aparecem os parecidos" value="${esc(paciente)}"></div></div>
             <label class="campo">Data do exame<input type="date" id="us-data" value="${esc(est.dataExame)}"></label>
             <label class="campo largo">Indicação clínica<input id="us-indicacao" maxlength="${MAX.indicacao}" value="${esc(est.indicacao)}"></label></div>
+        ${htmlLateralidade(modelo, est)}
         <h3 style="margin:14px 0 6px;font-size:13px">Achados</h3>
         <div class="locais">${modelo.orgaos.map((o) => htmlOrgao(o, est.orgaos[o.id], { dataExame: est.dataExame, tabela: est.tabela })).join('')}</div>
         <details class="hist" style="margin-top:12px" ${comparacao ? 'open' : ''}><summary><b>Comparar com exames anteriores do paciente</b></summary><div id="us-comparacao">${comparacao}</div></details>

@@ -155,3 +155,8 @@ Novos modelos (`data/laudosUsMsk.js`, 14): ombro, cotovelo, punho e mão, quadri
 - **Elastografia hepática**: Barr RG et al., Update to the SRU Liver Elastography Consensus Statement, Radiology 2020;296(2):263-274, https://pubs.rsna.org/doi/full/10.1148/radiol.2020192437 (citação conferida em buscas; PubMed bloqueou a abertura e o texto completo não foi lido). O sistema não usa pontos de corte.
 - **Doppler renal e porta**: AIUM Abdome ou Retroperitônio (2021), já usada no módulo.
 - **Sem referência aberta encontrada**: ATM, DIU, translabial/transperineal. Ficam sem citação até o João indicar diretriz.
+
+## Etapa 23: título do exame conforme a área e o lado
+
+- **Lado estudado** (`ui/LaudoUsView.js`, seletor Bilateral, Direito, Esquerdo; `aplicarLateralidade` em `utils/laudoUs.js`): nos exames segmentares, nas radiografias e no Doppler renal que têm estruturas por lado (`temLateralidade`), escolher um lado deixa as estruturas do outro como "Não avaliado". Voltar a "Bilateral" devolve essas estruturas a "Normal".
+- **Título** (`tituloLaudo`): acompanha o que foi avaliado, sem campo novo no estado. Exames com lado levam "(direito)", "(esquerdo)" ou "(bilateral)"; no abdome total, se só a parte superior foi avaliada o título vira "abdome superior", e se só rins e bexiga foram avaliados vira "vias urinárias". O título novo vai na tela, na impressão, no texto copiado e no histórico (`titulo` do registro). Transfontanela e exames obstétricos não levam lado no título.

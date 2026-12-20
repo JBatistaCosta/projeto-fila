@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { MODELOS_LAUDO_US, acharModeloLaudo } from '../data/laudosUs.js';
 import { CENTIS } from '../data/centisIntergrowth.js';
-import { CALCULOS, CALCULOS_BRUTOS, linhaCentis, posicaoCentil, HADLOCK_IG, pesoHadlock4, igPorCrlDias, numero, fmt, volumeElipsoide, estadoInicial, normalizarEstado, montarAchados, sugerirImpressao, validarLaudo, textoLaudo, htmlLaudo, registroLaudo, validarModelo, FRASE_SEM_ALTERACOES } from './laudoUs.js';
+import { CALCULOS, CALCULOS_BRUTOS, linhaCentis, posicaoCentil, HADLOCK_IG, pesoHadlock4, igPorCrlDias, numero, fmt, volumeElipsoide, estadoInicial, normalizarEstado, montarAchados, sugerirImpressao, validarLaudo, textoLaudo, htmlLaudo, registroLaudo, tituloLaudo, lateralidadeDoLaudo, aplicarLateralidade, temLateralidade, validarModelo, FRASE_SEM_ALTERACOES } from './laudoUs.js';
 
 const abd = acharModeloLaudo('abdome-total');
 const tir = acharModeloLaudo('tireoide');
@@ -435,4 +435,36 @@ test('etapa 22: US musculoesquelético por região e exames novos: modelos váli
     const el = acharModeloLaudo('elastografia-hepatica');
     const ee = estadoInicial(el); ee.orgaos.rigidez.medidas = { mediana: '6,0', iqr: '1,2', n: '10' };
     assert.match(montarAchados(el, ee).find((a) => a.orgao === 'Elastografia').texto, /mediana 0,20/);
+});
+
+test('título do exame acompanha a área estudada e a lateralidade (direito, esquerdo ou bilateral)', () => {
+    const j = acharModeloLaudo('us-joelho');
+    assert.ok(temLateralidade(j));
+    assert.equal(tituloLaudo(j, estadoInicial(j)), 'Ultrassonografia de joelho (bilateral)');
+    const d = aplicarLateralidade(j, estadoInicial(j), 'direito');
+    assert.equal(lateralidadeDoLaudo(j, d), 'direito');
+    assert.equal(tituloLaudo(j, d), 'Ultrassonografia de joelho (direito)');
+    assert.equal(d.orgaos.extensor_esquerdo.estado, 'nao');
+    assert.equal(d.orgaos.extensor_direito.estado, 'normal');
+    assert.match(textoLaudo(j, d, { nome: 'A' }), /^ULTRASSONOGRAFIA DE JOELHO \(DIREITO\)/);
+    assert.equal(registroLaudo({ modelo: j, estado: d, paciente: { nome: 'A' } }).titulo, 'Ultrassonografia de joelho (direito)');
+    const volta = aplicarLateralidade(j, d, 'bilateral');
+    assert.equal(tituloLaudo(j, volta), 'Ultrassonografia de joelho (bilateral)');
+    assert.equal(tituloLaudo(j, aplicarLateralidade(j, volta, 'esquerdo')), 'Ultrassonografia de joelho (esquerdo)');
+    // radiografia e doppler renal também
+    const rx = acharModeloLaudo('rx-ombro');
+    assert.equal(tituloLaudo(rx, aplicarLateralidade(rx, estadoInicial(rx), 'esquerdo')), 'Radiografia de ombro (esquerdo)');
+    // sem lateralidade: título puro
+    const o = acharModeloLaudo('obstetrico-2-3-trimestre');
+    assert.equal(temLateralidade(o), false);
+    assert.equal(tituloLaudo(o, estadoInicial(o)), o.titulo);
+    const t = acharModeloLaudo('transfontanela');
+    assert.equal(tituloLaudo(t, estadoInicial(t)), t.titulo);
+    // abdome total: só parte superior ou só vias urinárias
+    const a = acharModeloLaudo('abdome-total');
+    assert.equal(tituloLaudo(a, estadoInicial(a)), 'Ultrassonografia de abdome total');
+    const sup = estadoInicial(a); for (const id of ['rim_direito', 'rim_esquerdo', 'bexiga']) sup.orgaos[id].estado = 'nao';
+    assert.equal(tituloLaudo(a, sup), 'Ultrassonografia de abdome superior');
+    const uri = estadoInicial(a); for (const id of ['figado', 'vias_biliares', 'vesicula', 'pancreas', 'baco']) uri.orgaos[id].estado = 'nao';
+    assert.equal(tituloLaudo(a, uri), 'Ultrassonografia de vias urinárias');
 });

@@ -425,10 +425,57 @@ const dataBR = (iso) => (iso ? iso.split('-').reverse().join('/') : '');
 
 const linhasImpressao = (t) => String(t || '').split('\n').map((l) => l.trim()).filter(Boolean);
 
+/** Modelos cujo título leva a lateralidade (direito, esquerdo ou bilateral): exames segmentares e radiografias com estruturas por lado. */
+const SEM_LATERALIDADE_NO_TITULO = ['transfontanela'];
+export const temLateralidade = (modelo) => (['segmentar', 'radiografia'].includes(modelo?.grupo) || modelo?.id === 'doppler-renal')
+    && !SEM_LATERALIDADE_NO_TITULO.includes(modelo?.id)
+    && (modelo.orgaos || []).some((o) => /_direito$/.test(o.id)) && (modelo.orgaos || []).some((o) => /_esquerdo$/.test(o.id));
+
+/** Lados em avaliação: { direito, esquerdo } (uma estrutura do lado que não esteja "Não avaliado"). */
+export function ladosAvaliados(modelo, estado) {
+    const est = normalizarEstado(modelo, estado);
+    const lado = (suf) => (modelo.orgaos || []).some((o) => o.id.endsWith(`_${suf}`) && est.orgaos[o.id].estado !== 'nao');
+    return { direito: lado('direito'), esquerdo: lado('esquerdo') };
+}
+
+/** "direito", "esquerdo" ou "bilateral" (vazio se nenhum lado foi avaliado ou o modelo não tem lateralidade). */
+export function lateralidadeDoLaudo(modelo, estado) {
+    if (!temLateralidade(modelo)) return '';
+    const l = ladosAvaliados(modelo, estado);
+    return l.direito && l.esquerdo ? 'bilateral' : l.direito ? 'direito' : l.esquerdo ? 'esquerdo' : '';
+}
+
+/** Marca como "Não avaliado" as estruturas do lado que não foi escolhido (ou volta para "Normal" as que estavam assim no lado escolhido). Devolve o estado novo. */
+export function aplicarLateralidade(modelo, estado, escolha) {
+    const est = normalizarEstado(modelo, estado);
+    for (const o of modelo.orgaos || []) {
+        const suf = /_direito$/.test(o.id) ? 'direito' : /_esquerdo$/.test(o.id) ? 'esquerdo' : '';
+        if (!suf) continue;
+        const entra = escolha === 'bilateral' || escolha === suf;
+        if (!entra) est.orgaos[o.id].estado = 'nao';
+        else if (est.orgaos[o.id].estado === 'nao') est.orgaos[o.id].estado = 'normal';
+    }
+    return est;
+}
+
+/** Título do exame conforme a área estudada: abdome total vira "abdome superior" ou "vias urinárias" quando só essa parte foi avaliada; exames com lado levam direito, esquerdo ou bilateral. */
+export function tituloLaudo(modelo, estado) {
+    const est = normalizarEstado(modelo, estado);
+    if (modelo.id === 'abdome-total') {
+        const nao = (ids) => ids.every((id) => est.orgaos[id].estado === 'nao');
+        const urinario = ['rim_direito', 'rim_esquerdo', 'bexiga'];
+        const superior = ['figado', 'vias_biliares', 'vesicula', 'pancreas', 'baco'];
+        if (nao(urinario) && !nao(superior)) return 'Ultrassonografia de abdome superior';
+        if (nao(superior) && !nao(urinario)) return 'Ultrassonografia de vias urinárias';
+    }
+    const lat = lateralidadeDoLaudo(modelo, est);
+    return lat ? `${modelo.titulo} (${lat})` : modelo.titulo;
+}
+
 /** Texto simples (Copiar texto e histórico). `paciente`: { nome, idade }. */
 export function textoLaudo(modelo, estado, paciente = {}) {
     const est = normalizarEstado(modelo, estado);
-    const L = [modelo.titulo.toUpperCase(), `Paciente: ${paciente.nome || '____________'}${paciente.idade ? ` (${paciente.idade})` : ''}`];
+    const L = [tituloLaudo(modelo, est).toUpperCase(), `Paciente: ${paciente.nome || '____________'}${paciente.idade ? ` (${paciente.idade})` : ''}`];
     if (est.dataExame) L.push(`Data do exame: ${dataBR(est.dataExame)}`);
     if (est.indicacao) L.push(`Indicação clínica: ${est.indicacao}`);
     L.push('', 'ACHADOS');
@@ -491,7 +538,7 @@ export function registroLaudo({ modelo, estado, paciente = {}, local = null, ago
     return {
         modeloId: modelo.id,
         modalidade: modalidadeDe(modelo),
-        titulo: modelo.titulo,
+        titulo: tituloLaudo(modelo, est),
         pacienteId: t(paciente.id),
         pacienteNome: t(paciente.name || paciente.nome),
         estado: semLesoesVazias(est),
