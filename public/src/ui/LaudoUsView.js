@@ -5,7 +5,7 @@ import { ESTADOS, MAX, normalizarEstado, medidasPreenchidas, podeTabela, temLate
 import { REFERENCIAS_LAUDO_US } from '../data/laudosUs.js';
 import { LEXICO_BIRADS, temLexico, normalizarLexico } from '../utils/lexicoBirads.js';
 import { TIRADS, BIRADS_US, calcularTirads } from '../utils/classificacaoUs.js';
-import { CAMPOS_ECG, MORFOLOGIAS_ECG, VELOCIDADES, GANHOS, unidadeCampo, analisarEcg } from '../utils/ecgCriterios.js';
+import { CAMPOS_ECG, MORFOLOGIAS_ECG, GRUPOS_MORFOLOGIA, VELOCIDADES, GANHOS, unidadeCampo, analisarEcg } from '../utils/ecgCriterios.js';
 
 const ROTULO_GRUPO = { geral: 'Exames gerais', segmentar: 'Exames segmentares', obstetricia: 'Obstetrícia', radiografia: 'Radiografias osteoarticulares', eletrocardiograma: 'Eletrocardiograma' };
 
@@ -133,8 +133,8 @@ export function htmlPainelEcg(est) {
             <div><span style="font-size:11px;font-weight:700;color:#475569">Onda delta</span><div style="margin-top:3px">${[['', 'não avaliada'], ['ausente', 'ausente'], ['presente', 'presente']].map(([k, n]) => `<label style="font-weight:400;margin-right:10px"><input type="radio" name="ecg-delta" data-ecg-delta value="${k}" ${ecg.delta === k ? 'checked' : ''}> ${n}</label>`).join('')}</div></div>
             <label class="campo" style="min-width:80px">Idade (anos)<input data-ecg-idade data-num="int" inputmode="numeric" maxlength="3" value="${esc(ecg.idade)}" style="max-width:70px"></label></div>
         ${grupos.map((g) => `<h4 style="margin:10px 0 2px;font-size:12px">${esc(g)}</h4><div class="linhas" style="gap:10px">${CAMPOS_ECG.filter((c) => c.grupo === g).map(campo).join('')}</div>`).join('')}
-        <h4 style="margin:10px 0 2px;font-size:12px">Morfologia do QRS vista no traçado (bloqueios de ramo)</h4>
-        ${['BRE', 'BRD'].map((g) => `<div style="margin:2px 0"><span class="ajuda">${g === 'BRE' ? 'Ramo esquerdo' : 'Ramo direito'}:</span> ${MORFOLOGIAS_ECG.filter((x) => x.grupo === g).map((x) => `<label style="font-weight:400;margin-right:12px;display:inline-block"><input type="checkbox" data-ecg-morf="${x.id}" ${ecg.morf.includes(x.id) ? 'checked' : ''}> ${esc(x.rotulo)}</label>`).join('')}</div>`).join('')}
+        <h4 style="margin:10px 0 2px;font-size:12px">Morfologia e contexto vistos no traçado</h4>
+        ${GRUPOS_MORFOLOGIA.map(([g, nome]) => `<div style="margin:2px 0"><span class="ajuda">${esc(nome)}:</span> ${MORFOLOGIAS_ECG.filter((x) => x.grupo === g).map((x) => `<label style="font-weight:400;margin-right:12px;display:inline-block"><input type="checkbox" data-ecg-morf="${x.id}" ${ecg.morf.includes(x.id) ? 'checked' : ''}> ${esc(x.rotulo)}</label>`).join('')}</div>`).join('')}
         <h4 style="margin:12px 0 2px;font-size:12px">Critérios atendidos</h4>
         <div id="ecg-analise">${htmlAnaliseEcg(ecg)}</div>
         <div class="linhas" style="margin-top:8px"><button class="btn" id="btn-ecg-aplicar" title="Grava as medidas nas estruturas e marca como alteradas as opções escolhidas">Aplicar ao laudo</button></div></details>`;

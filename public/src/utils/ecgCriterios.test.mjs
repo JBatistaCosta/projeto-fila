@@ -126,3 +126,41 @@ test('bloqueios de ramo: QRS ≥ 120 ms mais a morfologia marcada (SBC 2022, 7.1
     assert.ok(f({ qrs_dur: '130' }, { morf: ['sem_q', 'r_entalhada', 'rsr_v1', 's_empastada'] }).avisos.some((a) => /ao mesmo tempo/.test(a)));
     assert.deepEqual(normalizarEcg({ morf: ['sem_q', 'xx'] }).morf, ['sem_q']);
 });
+
+test('mais critérios numéricos da diretriz: AE por Morris/intervalo, flutter/FA, Romhilt-Estes, Brugada, Sgarbossa, VD, atleta, pediatria', () => {
+    const f = (v, extra) => analisarEcg(ecgMs(v, extra));
+    const ids2 = (r) => r.sugestoes.map((s) => s.id);
+    assert.deepEqual(ids2(f({ p_dur: '125', p_int: '45' })), ['sae']);
+    assert.deepEqual(ids2(f({ p_dur: '125' })), ['bia']);
+    assert.deepEqual(ids2(f({ morris: '1' })), ['sae']);
+    assert.deepEqual(ids2(f({ f_freq: '300' })), ['flut']);
+    assert.deepEqual(ids2(f({ f_freq: '380' })), ['flut']);
+    assert.deepEqual(ids2(f({ f_freq: '500' })), ['fa']);
+    assert.deepEqual(ids2(f({ f_freq: '420' })).length, 1);
+    assert.deepEqual(ids2(f({ f_freq: '440' })), []);          // entre 430 e 450: nenhuma faixa da diretriz
+    // Romhilt-Estes: voltagem 3 + eixo 2 = 5
+    const re = f({ qrs_per: '2.1', eixo_qrs: '-35' });
+    assert.ok(ids2(re).includes('sve')); assert.match(re.sugestoes.find((x) => x.id === 'sve').motivo, /Romhilt-Estes: 5 pontos/);
+    assert.ok(!ids2(f({ qrs_per: '2.1', intrin: '45' })).includes('sve'));         // 3 + 1 = 4
+    assert.ok(ids2(f({ qrs_per: '2.1', intrin: '45', qrs_v56: '95' })).includes('sve'));   // 5
+    assert.ok(!ids2(f({ qrs_per: '2.1' }, { morf: ['strain', 'digital'] })).includes('sve'));  // 3 + 1 = 4
+    // Brugada
+    assert.deepEqual(ids2(f({ j_v12: '0.2' }, { morf: ['coved'] })), ['brug']);
+    assert.deepEqual(ids2(f({ j_v12: '0.15' }, { morf: ['sela'] })), ['brug2']);
+    assert.equal(f({ j_v12: '0.15' }, { morf: ['sela'] }).sugestoes[0].opcao, null);
+    assert.deepEqual(ids2(f({ j_v12: '0.2' })), ['brug_m']);
+    // Sgarbossa: 5 + 3 + 2
+    const sg = f({ sg_conc: '0.1', sg_depr: '0.1', sg_disc: '0.5' });
+    assert.match(sg.sugestoes[0].texto, /10 pontos/); assert.match(sg.sugestoes[0].motivo, /elevada acurácia/);
+    assert.match(f({ sg_depr: '0.1' }).sugestoes[0].texto, /3 pontos/);
+    assert.deepEqual(ids2(f({ st_v4r: '0.11' })), ['vd']); assert.deepEqual(ids2(f({ st_v4r: '0.1' })), []);
+    assert.deepEqual(ids2(f({ pr_desvio: '0.06' })), ['atrial']);
+    assert.deepEqual(ids2(f({ n_infra: '6', st_avr: '0.06' })), ['global']);
+    assert.deepEqual(ids2(f({ qrs_dur: '165', pr: '410', fc: '28' }, { morf: ['atleta'] })).filter((x) => x === 'atl'), ['atl']);
+    assert.ok(f({ fc: '60' }, { morf: ['atleta'] }).avisos.some((a) => /Sokolow/.test(a)));
+    // QTc: limite por sexo e pediatria
+    assert.ok(ids2(f({ qt: '460', fc: '60' }, { sexo: 'M' })).includes('qtl_lim'));       // 460: acima de 450, não é > 460
+    assert.ok(!ids2(f({ qt: '460', fc: '60' }, { sexo: 'F' })).includes('qtl_lim'));      // 470 é o limite das mulheres
+    assert.ok(ids2(f({ qt: '450', fc: '60' }, { idade: '8' })).includes('qtl'));          // criança: > 440
+    assert.ok(f({ fc: '60' }, { idade: '8' }).avisos.some((a) => /pediátricas/.test(a)));
+});

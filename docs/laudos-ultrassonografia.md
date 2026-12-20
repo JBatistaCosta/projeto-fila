@@ -186,3 +186,15 @@ Pedido do João: informar os valores de cada derivação (em quadradinhos, ms ou
 
 ### Etapa 28: bloqueios de ramo esquerdo e direito
 Com QRS ≥ 120 ms, o médico marca a **morfologia vista no traçado** (SBC 2022, 7.1.1 e 7.1.2). **BRE:** ausência de onda q em D1, aVL, V5 e V6 e R alargada ou entalhada (a onda r de crescimento lento em V1-V3 também pode ser marcada; não é exigida). Os "critérios clássicos" (QRS ≥ 130 ms em mulheres, ≥ 140 ms em homens e deflexão intrinsecoide ≥ 50 ms em V5-V6) aparecem como nota. **BRD:** rSR' em V1 e S empastada em D1, aVL, V5 e V6. Com as duas marcas de um lado a opção correspondente é sugerida; com marcas incompletas só aparece o aviso de QRS alargado. Não há critério de BRE ou BRD incompleto (a diretriz não os traz no trecho lido) nem de atraso final de condução.
+
+### Etapa 29: mais critérios numéricos no ECG (SBC 2022)
+Pedido do João: deixar o diagnóstico o mais numérico possível. Novos critérios, todos lidos na diretriz, com a seção citada em cada resultado:
+- **Sobrecarga atrial esquerda:** P ≥ 120 ms em D2 com intervalo ≥ 40 ms entre os componentes, ou índice de Morris ≥ 1 mm² (6.1.1). Só P ≥ 120 ms continua sugerindo bloqueio interatrial.
+- **Ondas atriais:** 240 a 340 por min (flutter típico), 340 a 430 (flutter reverso), 450 a 700 (fibrilação; o médico confirma a irregularidade R-R) (3.2.4).
+- **Romhilt-Estes** (≥ 5 pontos, 6.1.4.1): voltagem 3, strain 3 (1 se em uso de digital), eixo além de −30° 2, intrinsecoide > 40 ms 1, QRS > 90 ms em V5-V6 1, Morris 3. Somado aos critérios de Sokolow-Lyon, Cornell e Peguero.
+- **Brugada** (10.1.1.3): ponto J ≥ 2 mm em V1-V2 com descida convexa (tipo 1); < 2 mm em sela fica só como "sugestivo, não diagnóstico" (tipo 2).
+- **Sgarbossa** (8.7.2): supra concordante ≥ 1 mm (5), infra ≥ 1 mm em V1-V3 (3), supra discordante ≥ 5 mm (2); mostra o total (≥ 5 = elevada acurácia).
+- **Ventrículo direito** (ST > 1 mm em V4R, 8.5.1), **lesão atrial** (desvio do PR > 0,5 mm, 8.5.2), **isquemia circunferencial** (infradesnível em ≥ 6 derivações com supra em aVR > 0,5 mm, 8.1.2): só informam.
+- **Atletas** (12.1): QRS ≥ 160 ms, PR ≥ 400 ms ou FC < 30 bpm = achado anormal; aviso sobre Sokolow-Lyon.
+- **QTc:** limite superior da normalidade por sexo (450 ms em homens, 470 ms em mulheres, 9.1.1.5) e limite pediátrico de 440 ms (13.3.5.1) quando a idade é < 16 anos; abaixo de 16 anos o painel avisa que os demais limites são de adulto (Tabela 13.2 não foi reproduzida).
+- Ficam sem critério numérico porque a diretriz não traz valores: pericardite, embolia pulmonar, distúrbios do potássio e do cálcio, repolarização precoce, Wellens, de Winter, algoritmos de taquicardia de QRS largo (Brugada e Vereckei), escore de Schwartz e localização do infarto (descrita só por grupos de derivações). Texto lido por resumo automático: conferir no PDF.

@@ -11,18 +11,28 @@ export const MORFOLOGIAS_ECG = [
     { id: 'r_lenta', grupo: 'BRE', rotulo: 'Onda r de crescimento lento de V1 a V3 (pode haver QS)' },
     { id: 'rsr_v1', grupo: 'BRD', rotulo: 'rSR\' ou rsR\' em V1, com R\' espessada' },
     { id: 's_empastada', grupo: 'BRD', rotulo: 'Onda S empastada em D1, aVL, V5 e V6' },
+    { id: 'strain', grupo: 'Sobrecarga e contexto', rotulo: 'Padrão strain (ST infradesnivelado e T assimétrica)' },
+    { id: 'digital', grupo: 'Sobrecarga e contexto', rotulo: 'Em uso de digital' },
+    { id: 'atleta', grupo: 'Sobrecarga e contexto', rotulo: 'Atleta' },
+    { id: 'coved', grupo: 'Brugada', rotulo: 'Descida convexa (coved) com T negativa em V1-V2' },
+    { id: 'sela', grupo: 'Brugada', rotulo: 'Aspecto em sela (saddleback) em V1-V2' },
 ];
+export const GRUPOS_MORFOLOGIA = [['BRE', 'Ramo esquerdo'], ['BRD', 'Ramo direito'], ['Sobrecarga e contexto', 'Sobrecarga e contexto'], ['Brugada', 'Brugada']];
 export const VELOCIDADES = ['25', '50'];       // mm/s
 export const GANHOS = ['5', '10', '20'];       // mm/mV
 
 /** t: tempo (ms ou quadradinhos), amp: amplitude (mV ou mm), bpm, grau. */
 export const CAMPOS_ECG = [
     { id: 'fc', rotulo: 'Frequência cardíaca', t: 'bpm', grupo: 'Ritmo e condução' },
+    { id: 'f_freq', rotulo: 'Frequência das ondas atriais (F ou f), se visíveis', t: 'bpm', grupo: 'Ritmo e condução' },
     { id: 'p_dur', rotulo: 'Duração da onda P (D2)', t: 'tempo', grupo: 'Ritmo e condução' },
+    { id: 'p_int', rotulo: 'Intervalo entre os componentes da onda P em D2', t: 'tempo', grupo: 'Ritmo e condução' },
+    { id: 'morris', rotulo: 'Índice de Morris (área da fase negativa da P em V1)', t: 'area', grupo: 'Ritmo e condução' },
     { id: 'p_amp', rotulo: 'Amplitude da onda P (a maior)', t: 'amp', grupo: 'Ritmo e condução' },
     { id: 'pr', rotulo: 'Intervalo PR', t: 'tempo', grupo: 'Ritmo e condução' },
     { id: 'eixo_qrs', rotulo: 'Eixo do QRS', t: 'grau', grupo: 'QRS' },
     { id: 'qrs_dur', rotulo: 'Duração do QRS', t: 'tempo', grupo: 'QRS' },
+    { id: 'qrs_v56', rotulo: 'Duração do QRS em V5 ou V6', t: 'tempo', grupo: 'QRS' },
     { id: 'intrin', rotulo: 'Deflexão intrinsecoide em V5 ou V6', t: 'tempo', grupo: 'QRS' },
     { id: 'q_dur', rotulo: 'Maior duração de onda Q', t: 'tempo', grupo: 'QRS' },
     { id: 's_d3', rotulo: 'Onda S em D3', t: 'amp', grupo: 'QRS' },
@@ -41,6 +51,14 @@ export const CAMPOS_ECG = [
     { id: 'qt', rotulo: 'Intervalo QT', t: 'tempo', grupo: 'Repolarização' },
     { id: 'st_supra', rotulo: 'Maior supradesnivelamento de ST (fora de V1-V3)', t: 'amp', grupo: 'Repolarização' },
     { id: 'st_supra_v13', rotulo: 'Maior supradesnivelamento de ST em V1-V3', t: 'amp', grupo: 'Repolarização' },
+    { id: 'j_v12', rotulo: 'Elevação do ponto J em V1-V2', t: 'amp', grupo: 'Repolarização' },
+    { id: 'st_v4r', rotulo: 'Supradesnivelamento de ST em V4R', t: 'amp', grupo: 'Repolarização' },
+    { id: 'pr_desvio', rotulo: 'Desvio do segmento PR', t: 'amp', grupo: 'Repolarização' },
+    { id: 'n_infra', rotulo: 'Número de derivações com infradesnível de ST', t: 'n', grupo: 'Repolarização' },
+    { id: 'st_avr', rotulo: 'Supradesnivelamento de ST em aVR', t: 'amp', grupo: 'Repolarização' },
+    { id: 'sg_conc', rotulo: 'Sgarbossa: supra de ST concordante com o QRS (no BRE)', t: 'amp', grupo: 'Infarto com bloqueio de ramo esquerdo' },
+    { id: 'sg_depr', rotulo: 'Sgarbossa: infra de ST em V1, V2 ou V3', t: 'amp', grupo: 'Infarto com bloqueio de ramo esquerdo' },
+    { id: 'sg_disc', rotulo: 'Sgarbossa: supra de ST discordante do QRS', t: 'amp', grupo: 'Infarto com bloqueio de ramo esquerdo' },
     { id: 'st_infra', rotulo: 'Maior infradesnivelamento de ST (horizontal ou descendente)', t: 'amp', grupo: 'Repolarização' },
 ];
 
@@ -71,7 +89,7 @@ export function normalizarEcg(ecg = {}) {
 export const temValores = (ecg) => Object.keys(ecg?.v || {}).length > 0;
 
 /** Unidade em que cada tipo de campo é digitado. */
-export const unidadeCampo = (ecg, campo) => (campo.t === 'bpm' ? 'bpm' : campo.t === 'grau' ? '°' : campo.t === 'tempo' ? (ecg.papel ? 'quadradinhos' : 'ms') : (ecg.papel ? 'mm' : 'mV'));
+export const unidadeCampo = (ecg, campo) => (campo.t === 'bpm' ? 'bpm' : campo.t === 'grau' ? '°' : campo.t === 'area' ? 'mm²' : campo.t === 'n' ? 'nº' : campo.t === 'tempo' ? (ecg.papel ? 'quadradinhos' : 'ms') : (ecg.papel ? 'mm' : 'mV'));
 
 /** Quadradinhos de 1 mm → ms (25 mm/s: 40 ms; 50 mm/s: 20 ms). */
 export const mmParaMs = (mm, vel = 25) => (mm * 1000) / Number(vel);
@@ -121,6 +139,7 @@ export function analisarEcg(ecgBruto) {
     const p = valoresPadrao(ecg);
     const mm = (id) => (p[id] === undefined ? null : p[id] * 10);   // mV → mm no padrão de 10 mm/mV, como as tabelas da diretriz
     const sug = []; const avisos = [];
+    const mo = new Set(ecg.morf);
     const medidas = { ritmo: {}, onda_p_pr: {}, eixo: {}, qrs: {}, repolarizacao: {} };
     const ms = (id) => (p[id] === undefined ? null : Math.round(p[id]));
     if (p.fc !== undefined) medidas.ritmo.fc = String(Math.round(p.fc));
@@ -131,11 +150,20 @@ export function analisarEcg(ecgBruto) {
     if (ms('qt') !== null) medidas.repolarizacao.qt = String(ms('qt'));
 
     const fc = p.fc;
+    if (p.f_freq !== undefined) {
+        if (p.f_freq >= 240 && p.f_freq <= 340) sug.push(S('flut', 'ritmo', 'flutter_atrial', 'Flutter atrial típico', `Ondas atriais a ${virg(p.f_freq, 0)} por minuto (faixa de 240 a 340).`, 'SBC 2022, seção 3.2.4'));
+        else if (p.f_freq > 340 && p.f_freq <= 430) sug.push(S('flut', 'ritmo', 'flutter_atrial', 'Flutter atrial (reverso)', `Ondas atriais a ${virg(p.f_freq, 0)} por minuto (faixa de 340 a 430, flutter reverso).`, 'SBC 2022, seção 3.2.4'));
+        else if (p.f_freq >= 450 && p.f_freq <= 700) sug.push(S('fa', 'ritmo', 'fibrilacao_atrial', 'Fibrilação atrial', `Atividade atrial a ${virg(p.f_freq, 0)} por minuto (faixa de 450 a 700). Confirme a irregularidade dos intervalos R-R.`, 'SBC 2022, seção 3.2.4'));
+    }
+    if (ecg.idade && Number(ecg.idade) < 16) avisos.push('Paciente com menos de 16 anos: os limites de FC, PR, QRS e eixo deste painel são de adultos. Use as faixas pediátricas por idade da diretriz (Tabela 13.2).');
     if (fc !== undefined) {
         if (fc < 50) sug.push(S('bradi', 'ritmo', 'bradicardia_sinusal', 'Bradicardia sinusal', `FC ${virg(fc, 0)} bpm (< 50 bpm). Confirme que o ritmo é sinusal.`, 'SBC 2022, seção 3.2.3.2'));
         if (fc >= 100) sug.push(S('taqui', 'ritmo', 'taquicardia_sinusal', 'Taquicardia sinusal', `FC ${virg(fc, 0)} bpm (≥ 100 bpm). Confirme que o ritmo é sinusal.`, 'SBC 2022, seção 3.2.3.5'));
     }
-    if (p.p_dur !== undefined && p.p_dur >= 120) sug.push(S('bia', 'onda_p_pr', 'bloqueio_interatrial', 'Bloqueio interatrial', `Onda P de ${virg(p.p_dur, 0)} ms (≥ 120 ms). A sobrecarga atrial esquerda também pede intervalo ≥ 40 ms entre os componentes da P, que você avalia no traçado.`, 'SBC 2022, seções 3.2.3.4 e 6.1.1'));
+    const aeDur = p.p_dur !== undefined && p.p_dur >= 120 && p.p_int !== undefined && p.p_int >= 40;
+    const aeMorris = p.morris !== undefined && p.morris >= 1;
+    if (aeDur || aeMorris) sug.push(S('sae', 'onda_p_pr', 'sobrecarga_ae', 'Sobrecarga atrial esquerda', [aeDur ? `P de ${virg(p.p_dur, 0)} ms (≥ 120 ms) em D2 com intervalo de ${virg(p.p_int, 0)} ms (≥ 40 ms) entre os componentes` : '', aeMorris ? `índice de Morris de ${virg(p.morris, 2)} mm² (≥ 1 mm²)` : ''].filter(Boolean).join('; ') + '.', 'SBC 2022, seção 6.1.1'));
+    else if (p.p_dur !== undefined && p.p_dur >= 120) sug.push(S('bia', 'onda_p_pr', 'bloqueio_interatrial', 'Bloqueio interatrial', `Onda P de ${virg(p.p_dur, 0)} ms (≥ 120 ms). Para sobrecarga atrial esquerda informe também o intervalo entre os componentes da P (≥ 40 ms) ou o índice de Morris (≥ 1 mm²).`, 'SBC 2022, seções 3.2.3.4 e 6.1.1'));
     if (p.p_amp !== undefined && mm('p_amp') > 2.5) sug.push(S('sad', 'onda_p_pr', 'sobrecarga_ad', 'Sobrecarga atrial direita', `Onda P de ${virg(mm('p_amp'))} mm (> 2,5 mm, ou > 0,25 mV).`, 'SBC 2022, seção 6.1.2'));
     if (p.pr !== undefined) {
         if (p.pr > 200) sug.push(S('bav1', 'onda_p_pr', 'bav_1', 'Bloqueio atrioventricular de 1º grau', `PR de ${virg(p.pr, 0)} ms (> 200 ms em adultos, com FC entre 50 e 90 bpm).`, 'SBC 2022, seção 4.1.1.1'));
@@ -145,7 +173,6 @@ export function analisarEcg(ecgBruto) {
     else if (ecg.delta === '' && p.pr !== undefined && p.pr < 120) sug.push(S('preex_delta', 'onda_p_pr', null, 'PR curto: avalie a onda delta', `PR de ${virg(p.pr, 0)} ms (< 120 ms em adultos; < 90 ms em crianças). Marque se a onda delta está presente ou ausente para decidir sobre pré-excitação.`, 'SBC 2022, seção 4.1.2'));
     if (p.qrs_dur !== undefined && p.qrs_dur >= 120) {
         // Bloqueios de ramo: QRS ≥ 120 ms mais a morfologia marcada pelo médico (seções 7.1.1 e 7.1.2).
-        const mo = new Set(ecg.morf);
         const bre = mo.has('sem_q') && mo.has('r_entalhada'); const brd = mo.has('rsr_v1') && mo.has('s_empastada');
         if (bre) {
             const classico = ecg.sexo && p.qrs_dur >= (ecg.sexo === 'F' ? 130 : 140) && p.intrin !== undefined && p.intrin >= 50;
@@ -173,6 +200,17 @@ export function analisarEcg(ecgBruto) {
         else { const lim = ecg.sexo === 'M' ? 28 : 20; const soma = mm('r_avl') + mm('s_v3'); if (soma > lim) ve.push(`Cornell: R em aVL + S em V3 = ${virg(soma)} mm (> ${lim} mm)`); }
     }
     if (mm('s_max') !== null && mm('s_v4') !== null && ecg.sexo) { const lim = ecg.sexo === 'M' ? 28 : 23; const soma = mm('s_max') + mm('s_v4'); if (soma >= lim) ve.push(`Peguero-Lo Presti: maior S + S em V4 = ${virg(soma)} mm (≥ ${lim} mm)`); }
+    {   // Romhilt-Estes (6.1.4.1): ≥ 5 pontos. Itens: voltagem 3, strain sem digital 3 (com digital 1), eixo além de −30° 2, intrinsecoide > 40 ms 1, QRS > 90 ms em V5-V6 1, Morris 3.
+        const itens = [];
+        if ((p.qrs_per !== undefined && p.qrs_per * 10 >= 20) || (p.qrs_pre !== undefined && p.qrs_pre * 10 >= 30)) itens.push(['QRS ≥ 20 mm no plano frontal e/ou ≥ 30 mm no horizontal', 3]);
+        if (mo.has('strain')) itens.push([mo.has('digital') ? 'padrão strain com digital' : 'padrão strain', mo.has('digital') ? 1 : 3]);
+        if (p.eixo_qrs !== undefined && p.eixo_qrs < -30) itens.push(['eixo além de −30°', 2]);
+        if (p.intrin !== undefined && p.intrin > 40) itens.push(['deflexão intrinsecoide > 40 ms', 1]);
+        if (p.qrs_v56 !== undefined && p.qrs_v56 > 90) itens.push(['QRS > 90 ms em V5-V6', 1]);
+        if (p.morris !== undefined && p.morris >= 1) itens.push(['índice de Morris ≥ 1 mm²', 3]);
+        const total = itens.reduce((a, [, n]) => a + n, 0);
+        if (total >= 5) ve.push(`Romhilt-Estes: ${total} pontos (≥ 5): ${itens.map(([t, n]) => `${t} (${n})`).join(', ')}. Limitado em BRE, BRD, fibrilação e flutter atrial`);
+    }
     if (ve.length) sug.push(S('sve', 'qrs', 'sobrecarga_ve', 'Sobrecarga ventricular esquerda', ve.join('; ') + '.', 'SBC 2022, seções 6.1.4.2 a 6.1.4.4'));
     if (mm('r_v1') !== null && mm('s_v56') !== null && p.eixo_qrs !== undefined && mm('r_v1') + mm('s_v56') > 10.5 && p.eixo_qrs > 120) sug.push(S('svd', 'qrs', 'sobrecarga_vd', 'Sobrecarga ventricular direita', `R em V1 + S em V5/V6 = ${virg(mm('r_v1') + mm('s_v56'))} mm (> 10,5 mm) com eixo em ${virg(p.eixo_qrs, 0)}° (> +120°).`, 'SBC 2022, seção 6.1.5.6 (critério SEATTLE)'));
 
@@ -182,7 +220,10 @@ export function analisarEcg(ecgBruto) {
         if (q !== null) {
             medidas.repolarizacao.qtc = String(Math.round(q));
             if (fc < 60 || fc > 90) avisos.push(`QTc de Bazett com FC de ${virg(fc, 0)} bpm: a diretriz avisa que a fórmula é pouco confiável abaixo de 60 e acima de 90 bpm.`);
-            if (q > 460) sug.push(S('qtl', 'repolarizacao', 'qt_longo', 'QTc prolongado', `QTc de Bazett = ${Math.round(q)} ms (> 460 ms).`, 'SBC 2022, seção 10.1.1.1'));
+            const crianca = ecg.idade !== '' && Number(ecg.idade) < 16;
+            const lim = crianca ? 440 : 460;
+            if (q > lim) sug.push(S('qtl', 'repolarizacao', 'qt_longo', 'QTc prolongado', `QTc de Bazett = ${Math.round(q)} ms (> ${lim} ms${crianca ? ', limite pediátrico' : ''}).`, crianca ? 'SBC 2022, seção 13.3.5.1' : 'SBC 2022, seção 10.1.1.1'));
+            else if (!crianca && ecg.sexo && q > (ecg.sexo === 'M' ? 450 : 470)) sug.push(S('qtl_lim', 'repolarizacao', null, 'QTc acima do limite superior da normalidade', `QTc de Bazett = ${Math.round(q)} ms (limite superior normal: ${ecg.sexo === 'M' ? '450 ms em homens' : '470 ms em mulheres'}; QT longo é > 460 ms).`, 'SBC 2022, seção 9.1.1.5'));
             if (p.qt < 340 || q < 370) sug.push(S('qtc', 'repolarizacao', 'qt_curto', 'QT curto', `QT de ${virg(p.qt, 0)} ms e QTc de Bazett de ${Math.round(q)} ms (QT < 340 ms, ou QTc < 370 ms com J-Tpeak < 120 ms: a segunda parte você confere).`, 'SBC 2022, seções 9.1.1.5 e 10.1.1.2'));
         }
     } else if (p.qt !== undefined) avisos.push('Informe a frequência cardíaca para calcular o QTc.');
@@ -196,6 +237,32 @@ export function analisarEcg(ecgBruto) {
         }
     }
     if (mm('st_infra') !== null && mm('st_infra') >= 0.5) sug.push(S('inf', 'repolarizacao', 'lesao_subendo', 'Infradesnivelamento de ST', `ST deprimido em ${virg(mm('st_infra'))} mm (≥ 0,5 mm, horizontal ou descendente, 60 ms após o ponto J, em 2 derivações contíguas: confirme).`, 'SBC 2022, seção 8.2'));
+    // Brugada: elevação do ponto J ≥ 2 mm em V1-V2 com descida convexa (tipo 1); < 2 mm em sela (tipo 2, sugestivo, não diagnóstico).
+    if (mm('j_v12') !== null) {
+        if (mm('j_v12') >= 2 && mo.has('coved')) sug.push(S('brug', 'repolarizacao', 'brugada', 'Padrão de Brugada tipo 1', `Ponto J elevado em ${virg(mm('j_v12'))} mm (≥ 2 mm) em V1-V2, com descida convexa e T negativa.`, 'SBC 2022, seção 10.1.1.3'));
+        else if (mm('j_v12') > 0 && mm('j_v12') < 2 && mo.has('sela')) sug.push(S('brug2', 'repolarizacao', null, 'Padrão de Brugada tipo 2 (sugestivo, não diagnóstico)', `Ponto J elevado em ${virg(mm('j_v12'))} mm (< 2 mm) com aspecto em sela em V1-V2.`, 'SBC 2022, seção 10.1.1.3'));
+        else if (mm('j_v12') >= 2) sug.push(S('brug_m', 'repolarizacao', null, 'Ponto J elevado ≥ 2 mm em V1-V2', 'Marque a morfologia (descida convexa com T negativa = tipo 1) para o padrão de Brugada ser sugerido.', 'SBC 2022, seção 10.1.1.3'));
+    }
+    // Sgarbossa (infarto com BRE): supra concordante ≥ 1 mm = 5; infra ≥ 1 mm em V1-V3 = 3; supra discordante ≥ 5 mm = 2.
+    {
+        const pts = [];
+        if (mm('sg_conc') !== null && mm('sg_conc') >= 1) pts.push(['supra concordante ≥ 1 mm', 5]);
+        if (mm('sg_depr') !== null && mm('sg_depr') >= 1) pts.push(['infra em V1-V3 ≥ 1 mm', 3]);
+        if (mm('sg_disc') !== null && mm('sg_disc') >= 5) pts.push(['supra discordante ≥ 5 mm', 2]);
+        if (pts.length) { const t = pts.reduce((a, [, n]) => a + n, 0); sug.push(S('sgar', 'repolarizacao', null, `Escore de Sgarbossa: ${t} ponto${t > 1 ? 's' : ''}`, `${pts.map(([x, n]) => `${x} (${n})`).join(', ')}.${t >= 5 ? ' Cinco pontos ou mais têm elevada acurácia para infarto.' : ''}`, 'SBC 2022, seção 8.7.2')); }
+    }
+    if (mm('st_v4r') !== null && mm('st_v4r') > 1) sug.push(S('vd', 'repolarizacao', null, 'Supradesnivelamento de ST em V4R', `ST elevado em ${virg(mm('st_v4r'))} mm (> 1 mm em V4R: acometimento do ventrículo direito).`, 'SBC 2022, seção 8.5.1'));
+    if (mm('pr_desvio') !== null && mm('pr_desvio') > 0.5) sug.push(S('atrial', 'repolarizacao', null, 'Desvio do segmento PR', `Desvio do PR de ${virg(mm('pr_desvio'))} mm (> 0,5 mm: sugere lesão atrial).`, 'SBC 2022, seção 8.5.2'));
+    if (p.n_infra !== undefined && p.n_infra >= 6 && mm('st_avr') !== null && mm('st_avr') > 0.5) sug.push(S('global', 'repolarizacao', null, 'Padrão de isquemia circunferencial', `Infradesnível em ${virg(p.n_infra, 0)} derivações (≥ 6) com supra de ST em aVR de ${virg(mm('st_avr'))} mm (> 0,5 mm).`, 'SBC 2022, seção 8.1.2'));
+    // Atletas (12.1): achados do grupo 2 (anormais).
+    if (mo.has('atleta')) {
+        const ach = [];
+        if (p.qrs_dur !== undefined && p.qrs_dur >= 160) ach.push(`QRS de ${virg(p.qrs_dur, 0)} ms (≥ 160 ms)`);
+        if (p.pr !== undefined && p.pr >= 400) ach.push(`PR de ${virg(p.pr, 0)} ms (≥ 400 ms)`);
+        if (fc !== undefined && fc < 30) ach.push(`FC de ${virg(fc, 0)} bpm (< 30 bpm)`);
+        if (ach.length) sug.push(S('atl', 'repolarizacao', null, 'Achado anormal em atleta', ach.join('; ') + '.', 'SBC 2022, seção 12.1'));
+        avisos.push('Atleta: o critério de Sokolow-Lyon não deve ser usado e a repolarização tem variantes próprias (seção 12).');
+    }
     for (const k of Object.keys(medidas)) if (!Object.keys(medidas[k]).length) delete medidas[k];
     return { medidas, sugestoes: sug, avisos };
 }
