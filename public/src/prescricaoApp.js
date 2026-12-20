@@ -37,7 +37,7 @@ import { paginar } from './utils/paginacao.js';
 import { acharTipo, valoresPadrao, normalizarValores, validarValores, htmlDocumento, textoDocumento, registroDocumento } from './utils/documentosPersonalizados.js';
 import { MODELOS_LAUDO_US, acharModeloLaudo } from './data/laudosUs.js';
 import { MODALIDADES_LAUDO, ESPECIALIDADES_LAUDO, acharModalidade, modalidadeDe, especialidadeDe, nomeEspecialidade } from './data/modalidadesLaudo.js';
-import { normalizarEstado, validarLaudo, sugerirImpressao, textoLaudo, htmlLaudo, identificacaoLaudo, textoOrgao, semLesoesVazias, registroLaudo, estadoInicial as estadoLaudoInicial } from './utils/laudoUs.js';
+import { normalizarEstado, aplicarLateralidade, tituloLaudo, validarLaudo, sugerirImpressao, textoLaudo, htmlLaudo, identificacaoLaudo, textoOrgao, semLesoesVazias, registroLaudo, estadoInicial as estadoLaudoInicial } from './utils/laudoUs.js';
 import { normalizarModeloPessoal, validarModeloPessoal, copiaPessoal, modeloVazioPessoal, exportarModelo, lerModeloJson, nomeArquivoModelo } from './utils/modelosLaudoUs.js';
 import { htmlLinhasModelosLaudo, htmlEditorModeloLaudo } from './ui/ModelosLaudoUsView.js';
 import { htmlListaModelosLaudo, htmlFormularioLaudo, htmlCalculo, htmlComparacao } from './ui/LaudoUsView.js';
@@ -643,6 +643,7 @@ function ligarLaudosUs() {
     };
     const redesenhar = () => { ler(); u.estado = normalizarEstado(m, u.estado); desenhar(); };
     document.querySelectorAll('[data-us-estado], [data-us-tabela]').forEach(c => c.addEventListener('change', redesenhar));
+    document.querySelectorAll('[data-us-lado]').forEach(c => c.addEventListener('change', () => { ler(); u.estado = aplicarLateralidade(m, u.estado, c.value); desenhar(); }));
     document.querySelectorAll('[data-us-tirads], [data-us-tirads-multi], [data-us-birads]').forEach(c => c.addEventListener('change', redesenhar));
     // Medida: atualiza só o cálculo na tela (redesenhar tiraria o foco do campo seguinte). Datas (medidas e data do exame) também.
     const atualizarCalculos = () => {
@@ -726,7 +727,7 @@ async function folhaDoLaudo() {
     const nomeImpresso = nomeParaImpressao(nome, modoNomeImpressao(app.profissional));
     const dadosPac = { nome: nomeImpresso, idade: c?.birthdate ? idadeParaTexto(c.birthdate) : '' };
     const ident = identificacaoLaudo(modelo, u.estado, dadosPac);
-    const html = CertificateView.getPrintHTML({ patientName: nomeImpresso, pacienteExtra: ident.extra, pacienteLinha2: ident.linha2, fluxo: true, text: htmlLaudo(modelo, u.estado, { ...dadosPac, semIdent: true }), title: modelo.titulo, institution: state.config, isHTML: true }, state.config, state.user);
+    const html = CertificateView.getPrintHTML({ patientName: nomeImpresso, pacienteExtra: ident.extra, pacienteLinha2: ident.linha2, fluxo: true, text: htmlLaudo(modelo, u.estado, { ...dadosPac, semIdent: true }), title: tituloLaudo(modelo, u.estado), institution: state.config, isHTML: true }, state.config, state.user);
     return { html, c, nome, modelo, texto: textoLaudo(modelo, u.estado, dadosPac) };
 }
 
@@ -760,7 +761,7 @@ async function revisarLaudo() {
 async function imprimirLaudo(editado = null) {
     const f = await folhaDoLaudo();
     if (!f) return;
-    if (editado) { f.html = editado.html; f.texto = `${f.modelo.titulo.toUpperCase()}\nPaciente: ${f.nome}\n\n${editado.texto}`; }
+    if (editado) { f.html = editado.html; f.texto = `${tituloLaudo(f.modelo, app.us.estado).toUpperCase()}\nPaciente: ${f.nome}\n\n${editado.texto}`; }
     PrintUtils.openPrintWindow(f.html, null);
     // Reimpressão de um laudo do histórico, sem nenhuma mudança: só imprime, não grava como exame novo.
     const u = app.us;
