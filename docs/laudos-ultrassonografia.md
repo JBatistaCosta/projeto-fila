@@ -39,6 +39,17 @@ Todas as frases (normal, achados, impressões) em `public/src/data/laudosUs.js` 
    - **Ultrassonografia morfológica fetal** (modelo novo): roteiro por região da Tabela 1 do ISUOG 2022 (crânio e encéfalo, face, pescoço, tórax, coração, abdome, coluna e membros, genitália opcional, placenta, cordão, líquido, colo opcional), com datação e biometria. Cada região vem "normal" com a frase e opções "(descrever)"; **não é** um exame de rastreio validado, só o texto do laudo. Medidas opcionais: átrio ventricular, cisterna magna, prega nucal, pelve renal, maior bolsão, colo.
    - Novos campos do motor: medida `data` (calendário), `int` (inteiro), `semTexto`, `casas`; cálculo `centil` (`param`, `fator`) e cálculos de data (`CALCULOS_BRUTOS` em `utils/laudoUs.js`); `ajuda` por estrutura. Os modelos pessoais (Meus modelos) mantêm tudo isso ao copiar, exportar e importar.
    - Continuam **fora**: Doppler de artéria uterina e de ACM com centis/MoM (sem tabela aberta lida), peso fetal em centis (ver acima), imagens, assinatura ICP-Brasil e envio por link (o João deixou para quando houver assinatura ICP).
+7. ✔ Feita: **mais exames** (pedido do João em 20/12/2026), todos "a conferir", só estrutura e frases, sem valor de referência, sem classificação e sem conduta:
+   - **Região inguinal** (por lado: canal inguinal e parede com hérnia inguinal/femoral, linfonodos inguinais, vasos femorais com compressibilidade e refluxo safeno-femoral).
+   - **Parede abdominal** (hérnias umbilical, epigástrica e incisional, afastamento dos retos, nódulos e coleções; medidas: colo do defeito e distância entre os retos).
+   - **Fossa ilíaca direita / apêndice** (apêndice, região periapendicular, linfonodos, alças; diâmetro digitado, sem corte de normalidade).
+   - **Tórax (pleura e diafragma)** (pleura, subpleural do pulmão e hemidiafragma por lado; profundidade do líquido digitada).
+   - **Próstata e bexiga (via abdominal)** (bexiga com volume e pós-miccional informado, próstata com volume, vesículas seminais).
+   - **Transvaginal seriada** (dia do ciclo, útero, endométrio, ovários com volume, nº de folículos antrais e maior folículo, tubas e fundo de saco).
+   - **Transfontanela** (janela acústica, ventrículos laterais, linha média, parênquima, fossa posterior, espaço extra-axial).
+   - **Quadril do lactente** (ângulos alfa e beta e cobertura digitados; o tipo de Graf é escrito pelo médico; sem tabela de classificação porque não li fonte aberta).
+   - **Doppler arterial de membros inferiores** (pressões e **índice tornozelo-braquial** só como divisão das pressões digitadas, `razao` em `CALCULOS`; velocidades digitadas; placa, oclusão, aneurisma e padrão da onda como opções; sem grau de estenose).
+   - **Cervical** já existia (parótidas, submandibulares, linfonodos e massas); a tireoide e as carótidas têm modelos próprios. Nenhum desses modelos novos tem referência bibliográfica própria (as frases são texto de partida).
 Depois, se o João pedir: envio ao paciente por link, ditado por voz, assinatura digital.
 
 ## Referências bibliográficas

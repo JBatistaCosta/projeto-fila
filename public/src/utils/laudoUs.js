@@ -101,6 +101,7 @@ export const igPorCrlDias = (crl) => 40.9041 + 3.21585 * Math.sqrt(crl) + 0.3489
 
 export const CALCULOS = {
     elipsoide: ([a, b, c], calc) => ({ valor: fmt(volumeElipsoide(a, b, c, calc?.fator)), unid: 'mL' }),
+    razao: ([a, b]) => ({ valor: (a / b).toFixed(2).replace('.', ','), unid: '' }),
     soma: (v) => ({ valor: fmt(v.reduce((x, y) => x + y, 0)), unid: 'cm' }),
     ig_crl: ([crl]) => { const d = igPorCrlDias(crl); return d >= 63 && d <= 97 ? { valor: semanasDias(d), unid: '' } : FORA('9+0 a 13+6 semanas'); },
     peso_hadlock4: ([bpd, hc, ac, fl]) => ({ valor: String(Math.round(pesoHadlock4(bpd, hc, ac, fl))), unid: 'g' }),

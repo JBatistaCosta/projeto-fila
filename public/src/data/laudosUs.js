@@ -821,6 +821,283 @@ MODELOS_BASE.push(
 );
 
 
+// --- Etapa 7: região inguinal, parede abdominal, fossa ilíaca direita (apêndice), tórax e pleura, pelve masculina, transvaginal seriada,
+// transfontanela, quadril do lactente e Doppler arterial de membros inferiores. Só estrutura e frases a conferir: sem valores de referência,
+// sem classificação (Graf, grau de estenose, ITB) e sem conduta.
+const desc = (id, rotulo, achado, impressao) => ({ id, rotulo: `${rotulo} (descrever)`, achado: `${achado} (descrever nos comentários).`, impressao: impressao || `${rotulo} (ver descrição).` });
+const nos = (id, nome, normal) => ({ ...linfonodos(nome, normal), id });
+const MED_MM = (id, rotulo) => ({ id, rotulo, unid: 'mm', dec: true });
+
+MODELOS_BASE.push(
+    {
+        id: 'inguinal',
+        titulo: 'Ultrassonografia da região inguinal',
+        grupo: 'segmentar',
+        status: 'a_conferir',
+        orgaos: [
+            ...porLado((l) => ({
+                id: `canal_${l}`, nome: `Canal inguinal e parede ${fem(l)}`,
+                normal: `Região inguinal ${fem(l)} sem falhas parietais ou massas evidentes ao método, em repouso e à manobra de Valsalva.`,
+                medidas: [MED_MM('colo', 'Colo do saco herniário')],
+                opcoes: [
+                    desc('hernia_inguinal', 'Hérnia inguinal', `Falha parietal inguinal ${fem(l)} com herniação de conteúdo (descrever relação com os vasos epigástricos inferiores, conteúdo e redutibilidade)`, `Hérnia inguinal ${fem(l)} (ver descrição).`),
+                    desc('hernia_femoral', 'Hérnia femoral', `Herniação pelo canal femoral ${fem(l)} (descrever conteúdo e redutibilidade)`, `Hérnia femoral ${fem(l)} (ver descrição).`),
+                    desc('cordao', 'Alteração do cordão espermático ou do ligamento redondo', `Alteração do cordão espermático ou do ligamento redondo ${fem(l)}`),
+                    nodulo('na região inguinal'), colecao('na região inguinal'),
+                ],
+            })),
+            ...porLado((l) => nos(`linfonodos_${l}`, `Linfonodos inguinais ${fem(l)}`, `Linfonodos inguinais ${fem(l)} sem aumento ou alterações morfológicas evidentes.`)),
+            ...porLado((l) => ({
+                id: `vasos_${l}`, nome: `Vasos femorais ${fem(l)}`,
+                normal: `Veia femoral comum ${fem(l)} compressível, com fluxo espontâneo e fásico. Artéria femoral comum pérvia.`,
+                opcoes: [
+                    desc('veia', 'Veia femoral não compressível ou com conteúdo', `Veia femoral comum ${fem(l)} não compressível ou com conteúdo intraluminal`),
+                    desc('refluxo', 'Refluxo na junção safeno-femoral', `Refluxo na junção safeno-femoral ${fem(l)}`),
+                    desc('arteria', 'Alteração da artéria femoral', `Alteração da artéria femoral ${fem(l)}`),
+                ],
+            })),
+        ],
+    },
+    {
+        id: 'parede-abdominal',
+        titulo: 'Ultrassonografia de parede abdominal',
+        grupo: 'segmentar',
+        status: 'a_conferir',
+        orgaos: [
+            {
+                id: 'regiao', nome: 'Região avaliada',
+                normal: 'Parede abdominal com planos musculoaponeuróticos íntegros, sem falhas parietais ou massas evidentes ao método, em repouso e à manobra de Valsalva.',
+                medidas: [MED_MM('colo', 'Colo do defeito (maior eixo)'), MED_MM('interretos', 'Distância entre os músculos retos')],
+                opcoes: [
+                    desc('umbilical', 'Hérnia umbilical', 'Falha parietal umbilical com herniação de conteúdo (descrever conteúdo e redutibilidade)', 'Hérnia umbilical (ver descrição).'),
+                    desc('epigastrica', 'Hérnia epigástrica', 'Falha parietal na linha alba supraumbilical com herniação de conteúdo (descrever conteúdo e redutibilidade)', 'Hérnia epigástrica (ver descrição).'),
+                    desc('incisional', 'Hérnia incisional', 'Falha parietal em topografia de cicatriz cirúrgica com herniação de conteúdo (descrever local, conteúdo e redutibilidade)', 'Hérnia incisional (ver descrição).'),
+                    desc('diastase', 'Afastamento dos músculos retos abdominais', 'Afastamento dos músculos retos abdominais (descrever nível e medidas)', 'Afastamento dos músculos retos abdominais (ver descrição).'),
+                    nodulo('na parede abdominal'), colecao('na parede abdominal'),
+                ],
+            },
+        ],
+    },
+    {
+        id: 'fossa-iliaca-direita',
+        titulo: 'Ultrassonografia de fossa ilíaca direita (apêndice cecal)',
+        grupo: 'geral',
+        status: 'a_conferir',
+        orgaos: [
+            {
+                id: 'apendice', nome: 'Apêndice cecal',
+                normal: 'Apêndice cecal visualizado, compressível e sem sinais inflamatórios evidentes ao método.',
+                medidas: [MED_MM('diametro', 'Diâmetro máximo (externo, comprimido)')],
+                opcoes: [
+                    desc('nao_visualizado', 'Apêndice não visualizado', 'Apêndice cecal não visualizado', 'Apêndice cecal não visualizado.'),
+                    desc('espessado', 'Apêndice com calibre aumentado ou não compressível', 'Apêndice cecal com calibre aumentado e/ou não compressível', 'Alterações do apêndice cecal (ver descrição).'),
+                    desc('apendicolito', 'Apendicolito', 'Imagem hiperecogênica com sombra acústica posterior no apêndice cecal, compatível com apendicolito', 'Apendicolito.'),
+                ],
+            },
+            {
+                id: 'periapendicular', nome: 'Região periapendicular',
+                normal: 'Gordura periapendicular de aspecto habitual, sem coleções.',
+                opcoes: [
+                    desc('gordura', 'Gordura periapendicular hiperecogênica', 'Gordura periapendicular hiperecogênica', 'Alteração da gordura periapendicular (ver descrição).'),
+                    colecao('periapendicular'),
+                    desc('liquido', 'Líquido livre', 'Líquido livre na fossa ilíaca direita ou na pelve', 'Líquido livre intracavitário.'),
+                ],
+            },
+            nos('linfonodos', 'Linfonodos mesentéricos', 'Sem linfonodomegalias mesentéricas evidentes ao método.'),
+            {
+                id: 'alcas', nome: 'Alças e ceco',
+                normal: 'Ceco e alças adjacentes sem espessamento parietal ou dilatação evidentes.',
+                opcoes: [desc('espessamento', 'Espessamento parietal', 'Espessamento parietal do ceco ou de alças ileais'), desc('dilatacao', 'Dilatação de alças', 'Alças intestinais dilatadas')],
+            },
+        ],
+    },
+    {
+        id: 'torax-pleura',
+        titulo: 'Ultrassonografia de tórax (pleura e diafragma)',
+        grupo: 'segmentar',
+        status: 'a_conferir',
+        orgaos: [
+            ...porLado((l) => ({
+                id: `pleura_${l}`, nome: `Pleura ${fem(l)}`,
+                normal: `Espaço pleural ${fem(l)} livre, com deslizamento pleural presente.`,
+                medidas: [{ id: 'prof', rotulo: 'Maior profundidade do líquido', unid: 'cm', dec: true }],
+                opcoes: [
+                    desc('derrame', 'Derrame pleural', `Coleção líquida no espaço pleural ${fem(l)} (descrever aspecto anecoico ou septado e medidas)`, `Derrame pleural ${fem(l)} (ver descrição).`),
+                    desc('espessamento', 'Espessamento pleural', `Espessamento pleural ${fem(l)}`),
+                    desc('nodulo_pleural', 'Nódulo ou massa pleural', `Nódulo ou massa pleural ${fem(l)}`),
+                ],
+            })),
+            ...porLado((l) => ({
+                id: `pulmao_${l}`, nome: `Pulmão ${l} (superfície subpleural)`,
+                normal: `Superfície subpleural do pulmão ${l} sem consolidações ou alterações evidentes ao método nas regiões avaliadas.`,
+                opcoes: [desc('consolidacao', 'Consolidação subpleural', `Área de consolidação subpleural no pulmão ${l}`), desc('linhas_b', 'Linhas B', `Linhas B no pulmão ${l}`)],
+            })),
+            ...porLado((l) => ({
+                id: `diafragma_${l}`, nome: `Hemidiafragma ${l}`,
+                normal: `Hemidiafragma ${l} com mobilidade presente.`,
+                opcoes: [desc('mobilidade', 'Mobilidade reduzida ou ausente', `Mobilidade do hemidiafragma ${l} reduzida ou ausente`)],
+            })),
+        ],
+    },
+    {
+        id: 'pelve-masculina',
+        titulo: 'Ultrassonografia de próstata e bexiga (via abdominal)',
+        grupo: 'geral',
+        status: 'a_conferir',
+        orgaos: [
+            {
+                id: 'bexiga', nome: 'Bexiga',
+                normal: 'Bexiga com paredes regulares e conteúdo anecoico, sem cálculos ou massas.',
+                medidas: [...MED3, { id: 'pos', rotulo: 'Volume pós-miccional (informado)', unid: 'mL', dec: true }],
+                calculos: VOLUME,
+                opcoes: [desc('parede', 'Espessamento parietal', 'Espessamento parietal vesical'), desc('calculo', 'Cálculo', 'Imagem hiperecogênica com sombra acústica no interior da bexiga, compatível com cálculo'), desc('massa', 'Imagem polipoide ou nodular', 'Imagem polipoide ou nodular na bexiga')],
+            },
+            MODELOS_BASE.find((m) => m.id === 'vias-urinarias').orgaos.find((o) => o.id === 'prostata'),
+            {
+                id: 'vesiculas', nome: 'Vesículas seminais',
+                normal: 'Vesículas seminais simétricas, sem alterações evidentes ao método.',
+                opcoes: [desc('alteradas', 'Alteração das vesículas seminais', 'Alteração das vesículas seminais')],
+            },
+        ],
+    },
+    {
+        id: 'transvaginal-seriada',
+        titulo: 'Ultrassonografia transvaginal (avaliação ovulatória e reserva folicular)',
+        grupo: 'geral',
+        status: 'a_conferir',
+        orgaos: [
+            {
+                id: 'ciclo', nome: 'Dados do ciclo',
+                normal: 'Dados do ciclo conforme informado.',
+                medidas: [{ id: 'dia', rotulo: 'Dia do ciclo', unid: 'dia', int: true }],
+                opcoes: [],
+            },
+            {
+                id: 'utero', nome: 'Útero',
+                normal: 'Útero de topografia habitual, contornos regulares e ecotextura miometrial homogênea.',
+                medidas: MED3, calculos: VOLUME,
+                opcoes: [desc('mioma', 'Nódulo miometrial', 'Nódulo(s) miometrial(is) (descrever número, local e medidas)'), desc('malformacao', 'Contorno ou cavidade com alteração', 'Alteração do contorno uterino ou da cavidade')],
+            },
+            {
+                id: 'endometrio', nome: 'Endométrio',
+                normal: 'Eco endometrial regular.',
+                medidas: [MED_MM('espessura', 'Espessura')],
+                opcoes: [desc('padrao', 'Padrão ecográfico a descrever', 'Padrão ecográfico do endométrio'), desc('polipo', 'Imagem polipoide', 'Imagem polipoide endometrial'), desc('liquido', 'Líquido na cavidade', 'Líquido na cavidade endometrial')],
+            },
+            ...porLado((l) => ({
+                id: `ovario_${l}`, nome: `Ovário ${l}`,
+                normal: `Ovário ${l} de topografia habitual, sem massas evidentes.`,
+                medidas: [...MED3, { id: 'cfa', rotulo: 'Número de folículos antrais', unid: '', int: true }, MED_MM('fol_dom', 'Maior folículo (diâmetro médio)')],
+                calculos: VOLUME,
+                opcoes: [{ id: 'cisto', ...cisto }, desc('complexa', 'Imagem cística complexa', `Imagem cística com conteúdo ou septos no ovário ${l}`), desc('corpo_luteo', 'Corpo lúteo', `Imagem compatível com corpo lúteo no ovário ${l}`), { id: 'nao_visualizado', rotulo: 'Não visualizado', achado: `Ovário ${l} não visualizado.`, impressao: `Ovário ${l} não visualizado.` }],
+            })),
+            {
+                id: 'tubas', nome: 'Tubas e fundo de saco',
+                normal: 'Tubas não visualizadas. Fundo de saco posterior livre.',
+                opcoes: [desc('hidrossalpinge', 'Imagem tubária cística', 'Imagem tubária cística (descrever lado e medidas)'), desc('liquido', 'Líquido livre', 'Líquido livre no fundo de saco posterior')],
+            },
+        ],
+    },
+    {
+        id: 'transfontanela',
+        titulo: 'Ultrassonografia transfontanela',
+        grupo: 'segmentar',
+        status: 'a_conferir',
+        orgaos: [
+            {
+                id: 'fontanela', nome: 'Janela acústica',
+                normal: 'Fontanela anterior pérvia, utilizada como janela acústica.',
+                medidas: [{ id: 'ap', rotulo: 'Fontanela anterior (maior diâmetro)', unid: 'mm', dec: true }],
+                opcoes: [desc('limitada', 'Janela acústica limitada', 'Janela acústica limitada')],
+            },
+            ...porLado((l) => ({
+                id: `ventriculo_${l}`, nome: `Ventrículo lateral ${l}`,
+                normal: `Ventrículo lateral ${l} sem dilatação evidente, com plexo coroide de aspecto habitual.`,
+                medidas: [MED_MM('atrio', 'Átrio'), MED_MM('corno_frontal', 'Corno frontal')],
+                opcoes: [desc('dilatado', 'Dilatação ventricular', `Dilatação do ventrículo lateral ${l}`), desc('hemorragia', 'Material ecogênico intraventricular ou na matriz germinativa', `Material ecogênico no ventrículo lateral ${l} ou na matriz germinativa (descrever local e extensão)`), desc('cisto', 'Imagem cística', `Imagem cística no parênquima ou nos plexos do lado ${l}`)],
+            })),
+            {
+                id: 'linha_media', nome: 'Terceiro ventrículo, cavo do septo pelúcido e corpo caloso',
+                normal: 'Linha média centrada. Terceiro ventrículo, cavo do septo pelúcido e corpo caloso sem alterações evidentes ao método.',
+                opcoes: [desc('alteracao', 'Alteração da linha média', 'Alteração das estruturas da linha média')],
+            },
+            {
+                id: 'parenquima', nome: 'Parênquima encefálico',
+                normal: 'Parênquima encefálico com ecogenicidade e diferenciação habituais, sem lesões focais evidentes.',
+                opcoes: [desc('ecogenicidade', 'Alteração da ecogenicidade', 'Alteração da ecogenicidade do parênquima (descrever local)'), desc('lesao', 'Lesão focal', 'Lesão focal no parênquima (descrever local, medidas e aspecto)')],
+            },
+            {
+                id: 'fossa', nome: 'Fossa posterior',
+                normal: 'Cerebelo, vermis e quarto ventrículo sem alterações evidentes ao método.',
+                opcoes: [desc('alteracao', 'Alteração da fossa posterior', 'Alteração da fossa posterior')],
+            },
+            {
+                id: 'extra_axial', nome: 'Espaço extra-axial',
+                normal: 'Espaços liquóricos extra-axiais sem alterações evidentes ao método.',
+                opcoes: [desc('colecao', 'Coleção extra-axial', 'Coleção extra-axial (descrever local e medidas)')],
+            },
+        ],
+    },
+    {
+        id: 'quadril-lactente',
+        titulo: 'Ultrassonografia de quadril do lactente',
+        grupo: 'segmentar',
+        status: 'a_conferir',
+        orgaos: [
+            ...porLado((l) => ({
+                id: `quadril_${l}`, nome: `Quadril ${l}`,
+                normal: `Quadril ${l} com cabeça femoral centrada no acetábulo, sem derrame articular evidente ao método.`,
+                ajuda: 'Só registra as medidas digitadas. O tipo de Graf e a conclusão são do médico.',
+                medidas: [
+                    { id: 'alfa', rotulo: 'Ângulo alfa', unid: '°', dec: true },
+                    { id: 'beta', rotulo: 'Ângulo beta', unid: '°', dec: true },
+                    { id: 'cobertura', rotulo: 'Cobertura da cabeça femoral', unid: '%', dec: true },
+                ],
+                opcoes: [
+                    desc('graf', 'Tipo de Graf', `Quadril ${l} classificado segundo Graf (informar o tipo)`, `Quadril ${l}: classificação de Graf (ver descrição).`),
+                    desc('instavel', 'Instabilidade à manobra dinâmica', `Instabilidade do quadril ${l} à manobra dinâmica`),
+                    desc('derrame', 'Derrame articular', `Derrame articular no quadril ${l}`),
+                ],
+            })),
+        ],
+    },
+    {
+        id: 'doppler-arterial-mi',
+        titulo: 'Doppler arterial de membros inferiores',
+        grupo: 'segmentar',
+        status: 'a_conferir',
+        orgaos: [
+            ...porLado((l) => ({
+                id: `itb_${l}`, nome: `Pressões e índice tornozelo-braquial ${fem(l)}`,
+                normal: `Pressões do membro inferior ${l} conforme informado.`,
+                ajuda: 'O índice é só a divisão das pressões digitadas (maior sistólica do tornozelo ÷ maior sistólica braquial); a interpretação é do médico.',
+                medidas: [
+                    { id: 'tornozelo', rotulo: 'Pressão sistólica no tornozelo', unid: 'mmHg', int: true },
+                    { id: 'braquial', rotulo: 'Maior pressão sistólica braquial', unid: 'mmHg', int: true },
+                ],
+                calculos: [{ id: 'itb', rotulo: 'Índice tornozelo-braquial', tipo: 'razao', de: ['tornozelo', 'braquial'] }],
+                opcoes: [],
+            })),
+            ...porLado((l) => ({
+                id: `arterias_${l}`, nome: `Artérias do membro inferior ${l}`,
+                normal: `Artérias femoral comum, femoral superficial, poplítea e tibiais do membro inferior ${l} pérvias, com fluxo trifásico e sem placas evidentes ao método.`,
+                medidas: [
+                    { id: 'vps_femoral', rotulo: 'Velocidade sistólica: femoral', unid: 'cm/s', dec: true },
+                    { id: 'vps_poplitea', rotulo: 'Velocidade sistólica: poplítea', unid: 'cm/s', dec: true },
+                ],
+                opcoes: [
+                    desc('placa', 'Placa ateromatosa', `Placa ateromatosa em artéria do membro inferior ${l} (descrever segmento, composição e medida da velocidade sistólica no ponto)`),
+                    desc('estenose', 'Alteração do fluxo sugestiva de estenose', `Alteração do fluxo em artéria do membro inferior ${l} (descrever segmento, padrão da onda e velocidades)`),
+                    desc('oclusao', 'Oclusão', `Segmento arterial sem fluxo no membro inferior ${l} (descrever segmento e circulação colateral)`),
+                    desc('aneurisma', 'Dilatação aneurismática', `Dilatação aneurismática arterial no membro inferior ${l} (descrever segmento e diâmetro)`),
+                    desc('padrao', 'Padrão monofásico ou bifásico', `Padrão da onda de fluxo monofásico ou bifásico no membro inferior ${l} (descrever segmento)`),
+                ],
+            })),
+        ],
+    },
+);
+
+
 // --- Referências bibliográficas (mostradas na tela de cada laudo e em docs/laudos-ultrassonografia.md) ---
 // Só entram fontes cuja existência foi conferida em página aberta. As FRASES dos modelos são texto de partida "a conferir"
 // e não têm fonte própria; as referências abaixo sustentam as fórmulas e a estrutura dos exames.
