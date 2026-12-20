@@ -1,7 +1,7 @@
 // Tela da aba "Laudos US" (módulo do médico): lista de exames e formulário por órgão.
 // Só gera HTML (sem Firebase), para ter teste (LaudoUsView.test.mjs). A ligação dos eventos fica em prescricaoApp.js.
 import { escapeHtml as esc } from '../utils/escapeHtml.js';
-import { ESTADOS, MAX, normalizarEstado, medidasPreenchidas, temLesoes } from '../utils/laudoUs.js';
+import { ESTADOS, MAX, normalizarEstado, medidasPreenchidas, temLesoes, textoOrgao } from '../utils/laudoUs.js';
 import { REFERENCIAS_LAUDO_US } from '../data/laudosUs.js';
 
 const ROTULO_GRUPO = { geral: 'Exames gerais', segmentar: 'Exames segmentares', obstetricia: 'Obstetrícia' };
@@ -59,7 +59,10 @@ function htmlOrgao(o, e, ctx = {}) {
         <label style="display:block;font-weight:400;margin:2px 0"><input type="checkbox" data-us-opcao="${esc(o.id)}:${esc(op.id)}" ${e.opcoes.includes(op.id) ? 'checked' : ''}> ${esc(op.rotulo)}</label>`).join('')}
         <label class="campo largo">Descrição livre deste órgão<textarea data-us-livre="${esc(o.id)}" rows="2" maxlength="${MAX.livre}" style="display:block;width:100%;box-sizing:border-box;margin-top:3px;padding:7px 9px;border:1px solid #cbd5e1;border-radius:6px">${esc(e.livre)}</textarea></label></div>`
         : (e.estado === 'normal' ? `<p class="ajuda" style="margin:4px 0">${esc(o.normal)}</p>` : '');
-    return `<div class="local" style="display:block"><b>${esc(o.nome)}</b><div style="margin-top:4px">${estados}</div>${opcoes}${e.estado === 'nao' ? '' : medidas}</div>`;
+    const final = e.estado === 'nao' ? '' : `<label class="campo largo" style="margin-top:6px">Texto que vai no laudo <span class="ajuda" style="margin:0">${e.textoEditado ? '(escrito por você; não muda mais sozinho)' : '(montado automaticamente; pode editar)'}</span>
+        <textarea data-us-texto="${esc(o.id)}" data-editado="${e.textoEditado ? '1' : '0'}" rows="3" maxlength="${MAX.textoFinal}" style="display:block;width:100%;box-sizing:border-box;margin-top:3px;padding:7px 9px;border:1px solid #cbd5e1;border-radius:6px">${esc(textoOrgao(o, e, ctx))}</textarea></label>
+        ${e.textoEditado ? `<button class="btn" data-us-texto-reset="${esc(o.id)}">Refazer texto automático</button>` : ''}`;
+    return `<div class="local" style="display:block"><b>${esc(o.nome)}</b><div style="margin-top:4px">${estados}</div>${opcoes}${e.estado === 'nao' ? '' : medidas}${final}</div>`;
 }
 
 /** Bloco recolhível "Referências bibliográficas" do exame (não vai para a impressão). */

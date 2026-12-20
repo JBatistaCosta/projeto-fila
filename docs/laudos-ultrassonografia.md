@@ -83,3 +83,9 @@ Super Admin › Segurança › "Modelos de laudo US" (`ui/RevisaoLaudosUsPage.js
 
 ## Etapa 11: criar o próprio exame (Meus modelos)
 O editor de "Meus modelos" agora permite, em cada estrutura: criar/remover medidas (nome, unidade, decimal), cálculos simples (volume pelo elipsoide com 3 medidas; razão A ÷ B) e ligar a lista de nódulos/lesões. Cálculos de exames copiados (centis, datação etc.) são mantidos, só não são criados aqui. Cálculo com medida não escolhida é descartado ao salvar. Tudo é do médico, "não revisado pelo sistema".
+
+## Etapa 12: correções da impressão e do texto (retorno do João, 2026-12-20)
+- **Cabeçalho sem repetição**: o quadro PACIENTE do cabeçalho passa a trazer nome, idade, data do exame e indicação (`identificacaoLaudo`); o corpo não repete a identificação (`semIdent`) e o rótulo "DECLARAÇÃO" some no laudo.
+- **Quebra de página**: `CertificateView.getPrintHTML` ganhou o modo `fluxo` (laudos longos): margem em todas as páginas (`@page`), sem caixa de altura fixa, bloco de assinatura e cada estrutura sem quebrar no meio, "Página X de Y" no rodapé (Chrome 131+). Atestados e receitas não mudam.
+- **Texto editável**: cada estrutura mostra "Texto que vai no laudo" (montado automaticamente, editável; `estado.orgaos.{id}.texto` + `textoEditado`; "Refazer texto automático" volta ao automático). Os lembretes "(descrever … nos comentários)" saem das frases (`limparFrase`); "(ver descrição)" continua.
+- **Reimpressão**: reabrir um laudo do histórico e imprimir sem mudar nada não grava exame novo (`origemId`/`origemEstado`); mudou algo, grava como novo laudo.
