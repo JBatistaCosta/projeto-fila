@@ -241,3 +241,21 @@ test('htmlLaudo: identificação em tabela, lesões em lista e medidas na frase'
     assert.match(h, /<li>1\) terço médio, 12 x 9 x 8 mm, hipoecogênico<\/li>/);
     assert.equal(partesOrgao(o, est.orgaos[o.id]).lesoes.length, 1);
 });
+
+test('texto do órgão: sem lembretes "(descrever…)", editável pelo médico, identificação sem repetir o nome', async () => {
+    const { limparFrase, textoOrgao, identificacaoLaudo } = await import('./laudoUs.js');
+    assert.equal(limparFrase('Lesão focal (descrever características, local e medida nos comentários).'), 'Lesão focal.');
+    assert.equal(limparFrase('Cisto (ver descrição).'), 'Cisto (ver descrição).');
+    const abd = acharModeloLaudo('abdome-total');
+    const est = estadoInicial(abd);
+    const o = abd.orgaos[0];
+    assert.doesNotMatch(textoOrgao(o, est.orgaos[o.id]), /descrever/);
+    est.orgaos[o.id].texto = 'Texto meu.'; est.orgaos[o.id].textoEditado = true;
+    const n = normalizarEstado(abd, est);
+    assert.equal(textoOrgao(o, n.orgaos[o.id]), 'Texto meu.');
+    assert.match(htmlLaudo(abd, n, { nome: 'Ana', semIdent: true }), /Texto meu\./);
+    assert.doesNotMatch(htmlLaudo(abd, n, { nome: 'Ana', semIdent: true }), /Paciente:/);
+    n.dataExame = '2026-12-20';
+    const id = identificacaoLaudo(abd, n, { idade: '40 anos' });
+    assert.match(id.extra, /40 anos/); assert.doesNotMatch(id.extra, /Ana/);
+});

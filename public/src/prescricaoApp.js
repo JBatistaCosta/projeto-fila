@@ -36,7 +36,7 @@ import { mascaraCep } from './utils/enderecoMedico.js';
 import { paginar } from './utils/paginacao.js';
 import { acharTipo, valoresPadrao, normalizarValores, validarValores, htmlDocumento, textoDocumento, registroDocumento } from './utils/documentosPersonalizados.js';
 import { MODELOS_LAUDO_US, acharModeloLaudo } from './data/laudosUs.js';
-import { normalizarEstado, validarLaudo, sugerirImpressao, textoLaudo, htmlLaudo, registroLaudo, estadoInicial as estadoLaudoInicial } from './utils/laudoUs.js';
+import { normalizarEstado, validarLaudo, sugerirImpressao, textoLaudo, htmlLaudo, identificacaoLaudo, textoOrgao, semLesoesVazias, registroLaudo, estadoInicial as estadoLaudoInicial } from './utils/laudoUs.js';
 import { normalizarModeloPessoal, validarModeloPessoal, copiaPessoal, modeloVazioPessoal, exportarModelo, lerModeloJson, nomeArquivoModelo } from './utils/modelosLaudoUs.js';
 import { htmlLinhasModelosLaudo, htmlEditorModeloLaudo } from './ui/ModelosLaudoUsView.js';
 import { htmlListaModelosLaudo, htmlFormularioLaudo, htmlCalculo, htmlComparacao } from './ui/LaudoUsView.js';
@@ -576,7 +576,11 @@ function ligarLaudosUs() {
     document.querySelectorAll('[data-reimprimir-us]').forEach(b => b.addEventListener('click', () => {
         const r = app.laudos.find(x => x.id === b.dataset.reimprimirUs);
         const m = r && (r.modelo ? { ...r.modelo, id: r.modeloId } : acharModeloLaudo(r.modeloId));
-        if (m) { app.us = { modeloId: m.id, modelo: r.modelo ? m : null, estado: normalizarEstado(m, r.estado), nome: r.pacienteNome || '', erros: [] }; desenhar(); }
+        if (m) {
+            const estado = normalizarEstado(m, r.estado);
+            app.us = { modeloId: m.id, modelo: r.modelo ? m : null, estado, nome: r.pacienteNome || '', erros: [], origemId: r.id, origemEstado: JSON.stringify(semLesoesVazias(estado)), origemNome: r.pacienteNome || '' };
+            desenhar();
+        }
     }));
     ligarModelosLaudoUs();
     const u = app.us; const m = modeloDe(u);
@@ -595,6 +599,8 @@ function ligarLaudosUs() {
             if (ops.length) x.opcoes = ops.filter(c => c.checked).map(c => c.dataset.usOpcao.slice(o.id.length + 1));
             const livre = document.querySelector(`[data-us-livre="${o.id}"]`); if (livre) x.livre = livre.value;
             document.querySelectorAll('[data-us-medida]').forEach(c => { const [oid, mid] = c.dataset.usMedida.split(':'); if (oid === o.id) x.medidas[mid] = c.value; });
+            const tx = document.querySelector(`[data-us-texto="${o.id}"]`);
+            if (tx) { if (tx.dataset.editado === '1') { x.texto = tx.value; x.textoEditado = true; } else { delete x.texto; delete x.textoEditado; } }
             if (x.estado === 'alterado' && document.querySelector(`[data-us-lesoes="${o.id}"]`)) {
                 const les = (x.lesoes || []).map(l => ({ ...l }));
                 document.querySelectorAll('[data-us-les]').forEach(c => { const [oid, i, k] = c.dataset.usLes.split(':'); if (oid === o.id && les[Number(i)]) les[Number(i)][k] = c.value; });
@@ -615,10 +621,19 @@ function ligarLaudosUs() {
             const o = m.orgaos.find(x => x.id === oid);
             sp.innerHTML = htmlCalculo(o, est.orgaos[oid], o.calculos.find(x => x.id === cid), { dataExame: est.dataExame });
         });
+        document.querySelectorAll('[data-us-texto]').forEach(t => {
+            if (t.dataset.editado === '1') return;
+            const o = m.orgaos.find(x => x.id === t.dataset.usTexto);
+            if (o) t.value = textoOrgao(o, est.orgaos[o.id], { dataExame: est.dataExame });
+        });
         const cmp = el('us-comparacao');
         if (cmp) cmp.innerHTML = htmlComparacaoDoLaudo(m, { ...u, estado: est });
     };
-    document.querySelectorAll('[data-us-les]').forEach(c => c.addEventListener('input', atualizarCalculos));
+    document.querySelectorAll('[data-us-texto]').forEach(t => t.addEventListener('input', () => { t.dataset.editado = '1'; }));
+    document.querySelectorAll('[data-us-texto-reset]').forEach(b => b.addEventListener('click', () => {
+        ler(); const x = u.estado.orgaos[b.dataset.usTextoReset]; if (x) { delete x.texto; delete x.textoEditado; } desenhar();
+    }));
+    document.querySelectorAll('[data-us-les], [data-us-livre]').forEach(c => c.addEventListener('input', atualizarCalculos));
     el('us-paciente')?.addEventListener('input', atualizarCalculos);
     el('us-paciente')?.addEventListener('change', atualizarCalculos);
     document.querySelectorAll('[data-us-les-add]').forEach(b => b.addEventListener('click', () => {
@@ -654,6 +669,7 @@ function ligarLaudosUs() {
         redesenhar();
     });
     el('btn-us-imprimir')?.addEventListener('click', () => { ler(); imprimirLaudo(); });
+    el('btn-us-revisar')?.addEventListener('click', () => { ler(); revisarLaudo(); });
     el('btn-us-copiar')?.addEventListener('click', async () => {
         ler();
         const f = await folhaDoLaudo();
@@ -676,14 +692,49 @@ async function folhaDoLaudo() {
     const c = await acharCadastrado(nome);
     const nomeImpresso = nomeParaImpressao(nome, modoNomeImpressao(app.profissional));
     const dadosPac = { nome: nomeImpresso, idade: c?.birthdate ? idadeParaTexto(c.birthdate) : '' };
-    const html = CertificateView.getPrintHTML({ patientName: nomeImpresso, text: htmlLaudo(modelo, u.estado, dadosPac), title: modelo.titulo, institution: state.config, isHTML: true }, state.config, state.user);
+    const ident = identificacaoLaudo(modelo, u.estado, dadosPac);
+    const html = CertificateView.getPrintHTML({ patientName: nomeImpresso, pacienteExtra: ident.extra, pacienteLinha2: ident.linha2, fluxo: true, text: htmlLaudo(modelo, u.estado, { ...dadosPac, semIdent: true }), title: modelo.titulo, institution: state.config, isHTML: true }, state.config, state.user);
     return { html, c, nome, modelo, texto: textoLaudo(modelo, u.estado, dadosPac) };
 }
 
-async function imprimirLaudo() {
+/** Abre a folha final numa janela sobreposta, com o texto editável; "Imprimir" usa exatamente o que estiver na folha. */
+async function revisarLaudo() {
     const f = await folhaDoLaudo();
     if (!f) return;
+    document.getElementById('us-revisao')?.remove();
+    const caixa = document.createElement('div');
+    caixa.id = 'us-revisao';
+    caixa.style.cssText = 'position:fixed;inset:0;z-index:9999;background:rgba(15,23,42,.75);display:flex;flex-direction:column;padding:10px;gap:8px';
+    caixa.innerHTML = `<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;color:#fff;font-size:13px">
+            <b>Revise a folha e edite o texto direto nela.</b> <span style="opacity:.8">O que estiver aqui é o que será impresso. Alterações feitas aqui valem só para esta impressão (o formulário não muda).</span>
+            <span style="flex:1"></span><button class="btn" id="us-rev-cancelar">Cancelar</button><button class="btn prim" id="us-rev-imprimir">🖨 Imprimir esta folha</button></div>
+        <iframe id="us-rev-frame" style="flex:1;border:0;background:#fff;border-radius:6px" title="Folha do laudo"></iframe>`;
+    document.body.appendChild(caixa);
+    const fr = caixa.querySelector('#us-rev-frame');
+    fr.addEventListener('load', () => { const d = fr.contentDocument; d.body.contentEditable = 'true'; d.body.style.outline = 'none'; d.body.style.cursor = 'text'; });
+    fr.srcdoc = f.html;
+    caixa.querySelector('#us-rev-cancelar').addEventListener('click', () => caixa.remove());
+    caixa.querySelector('#us-rev-imprimir').addEventListener('click', () => {
+        const d = fr.contentDocument;
+        d.body.removeAttribute('contenteditable'); d.body.style.cursor = ''; d.body.style.outline = '';
+        const html = '<!DOCTYPE html>' + d.documentElement.outerHTML;
+        const textoEditado = (d.querySelector('.content-text')?.innerText || '').trim();
+        caixa.remove();
+        imprimirLaudo({ html, texto: textoEditado });
+    });
+}
+
+async function imprimirLaudo(editado = null) {
+    const f = await folhaDoLaudo();
+    if (!f) return;
+    if (editado) { f.html = editado.html; f.texto = `${f.modelo.titulo.toUpperCase()}\nPaciente: ${f.nome}\n\n${editado.texto}`; }
     PrintUtils.openPrintWindow(f.html, null);
+    // Reimpressão de um laudo do histórico, sem nenhuma mudança: só imprime, não grava como exame novo.
+    const u = app.us;
+    if (!editado && u.origemId && JSON.stringify(semLesoesVazias(normalizarEstado(f.modelo, u.estado))) === u.origemEstado && f.nome === u.origemNome) {
+        Toast.success('Reimpressão: nada novo foi gravado no histórico.');
+        return;
+    }
     const registro = registroLaudo({ modelo: f.modelo, estado: app.us.estado, paciente: { id: f.c ? f.c.id : '', name: f.nome }, local: escolherLocal(app.locais, app.localId) });
     registro.texto = f.texto;
     const id = `us_${registro.emitida_em_ms}_${Math.random().toString(36).slice(2, 8)}`;

@@ -201,6 +201,19 @@ export class CertificateView {
         // para documentos antigos/salvos antes deste campo existir.
         const docTitle = (certData.title || '').trim() || 'ATESTADO MÉDICO';
 
+        // Modo "fluxo" (laudos longos): o texto corre por quantas páginas precisar, com margem em TODAS as páginas,
+        // sem a caixa de altura fixa, sem o rótulo "DECLARAÇÃO" e sem partir o bloco da assinatura.
+        const fluxo = !!certData.fluxo;
+        const cssFluxo = fluxo ? `
+                @page { size: A4 portrait; margin: 14mm 18mm 16mm 18mm; @bottom-right { content: "Página " counter(page) " de " counter(pages); font-size: 8pt; color: #555; } }
+                .sheet { width: auto; min-height: 0; padding: 0; box-shadow: none; page-break-after: auto; display: block; margin: 0; }
+                @media print { .sheet { page-break-after: auto; } }
+                .prescription-wrapper { display: block; }
+                .prescription-border { border: none; border-radius: 0; padding: 0; display: block; }
+                .signature-area { page-break-inside: avoid; break-inside: avoid; margin-top: 28px; }
+                .system-footer { page-break-inside: avoid; break-inside: avoid; }
+                .content-text h3 { break-after: avoid; }` : '';
+
         return `
         <!DOCTYPE html>
         <html lang="pt-BR">
@@ -256,6 +269,7 @@ export class CertificateView {
                 
                 /* Rodapé do Sistema */
                 .system-footer { margin-top: 15px; padding-top: 5px; border-top: 1px dashed #999; font-size: 8pt; color: #555; display: flex; justify-content: space-between; }
+                ${cssFluxo}
             </style>
         </head>
         <body>
@@ -281,11 +295,12 @@ export class CertificateView {
                 
                 <div class="section-label">PACIENTE</div>
                 <div class="data-box">
-                    <div><strong>Nome:</strong> ${certData.patientName || 'Não informado'}</div>
+                    <div><strong>Nome:</strong> ${certData.patientName || 'Não informado'}${certData.pacienteExtra ? ` &nbsp;|&nbsp; ${certData.pacienteExtra}` : ''}</div>
+                    ${certData.pacienteLinha2 ? `<div style="margin-top:2px">${certData.pacienteLinha2}</div>` : ''}
                 </div>
                 
                 <div class="prescription-wrapper">
-                    <div class="section-label">DECLARAÇÃO</div>
+                    ${fluxo ? '' : '<div class="section-label">DECLARAÇÃO</div>'}
                     <div class="prescription-border">
                         <div class="content-text">
                             ${formattedText}

@@ -6,7 +6,7 @@ import { CENTIS, CENTIS_NOMES } from '../data/centisIntergrowth.js';
 import { impressaoModeloLaudo } from './revisaoLaudosUs.js';
 
 export const ESTADOS = [['normal', 'Normal'], ['alterado', 'Alterado'], ['nao', 'Não avaliado']];
-export const MAX = { indicacao: 300, livre: 800, comentarios: 1500, impressao: 2000, medida: 6, data: 10, lesoes: 10, lesaoLocal: 80, lesaoCarac: 200 };
+export const MAX = { indicacao: 300, livre: 800, comentarios: 1500, impressao: 2000, medida: 6, data: 10, lesoes: 10, lesaoLocal: 80, lesaoCarac: 200, textoFinal: 2000 };
 
 /** Estruturas que têm opção de nódulo, cisto, massa, coleção etc. ganham o registro estruturado de lesões (ou `lesoes: true` no modelo). */
 const RE_LESAO = /nodulo|lesao|massa|cisto|cistica|solida|mioma|colecao|polipo|calculo|placa/i;
@@ -83,7 +83,8 @@ export function normalizarEstado(modelo, est = {}) {
                 ...Object.fromEntries(['comp', 'larg', 'ap'].map((k) => [k, String(l?.[k] ?? '').trim().slice(0, MAX.medida)])),
             }))
             : [];
-        base.orgaos[o.id] = { estado, opcoes, medidas, livre: texto(e.livre, MAX.livre), lesoes };
+        const txt = texto(e.texto, MAX.textoFinal);
+        base.orgaos[o.id] = { estado, opcoes, medidas, livre: texto(e.livre, MAX.livre), lesoes, ...(e.textoEditado && txt ? { texto: txt, textoEditado: true } : {}) };
     }
     base.indicacao = texto(est.indicacao, MAX.indicacao);
     base.dataExame = diaUtc(est.dataExame) !== null ? est.dataExame : '';
@@ -219,13 +220,17 @@ export function semLesoesVazias(estado) {
     return c;
 }
 
+/** Tira das frases-modelo os lembretes ao médico, como "(descrever local e medida nos comentários)": no laudo final eles não fazem sentido. */
+export const limparFrase = (t) => String(t ?? '').replace(/\s*\((?:descrever|informar)[^)]*\)/gi, '').replace(/\s+([.,;])/g, '$1').replace(/\s{2,}/g, ' ').trim();
+
 /** Partes de um órgão: frase (descrição), lesões (uma por item) e medidas (rótulo, valor, calculado). */
 export function partesOrgao(orgao, e, ctx = {}) {
     if (e.estado === 'nao') return { naoAvaliado: true, frase: 'Não avaliado.', lesoes: [], medidas: [] };
+    if (e.textoEditado && e.texto) return { naoAvaliado: false, editado: true, frase: e.texto, lesoes: [], medidas: [] };   // o médico reescreveu: vale o texto dele
     const frases = [];
-    if (e.estado === 'normal') frases.push(orgao.normal);
+    if (e.estado === 'normal') frases.push(limparFrase(orgao.normal));
     else {
-        for (const id of e.opcoes) { const op = (orgao.opcoes || []).find((x) => x.id === id); if (op) frases.push(op.achado); }
+        for (const id of e.opcoes) { const op = (orgao.opcoes || []).find((x) => x.id === id); if (op) frases.push(limparFrase(op.achado)); }
         if (e.livre) frases.push(e.livre.replace(/\s*\n\s*/g, ' '));
     }
     const lesoes = [];
@@ -244,7 +249,7 @@ const medidasEmTexto = (med) => med.map((m) => `${m.rotulo.toLowerCase()} ${m.va
 /** Texto de um órgão conforme o estado. */
 export function textoOrgao(orgao, e, ctx = {}) {
     const x = partesOrgao(orgao, e, ctx);
-    if (x.naoAvaliado) return x.frase;
+    if (x.naoAvaliado || x.editado) return x.frase;
     const partes = [];
     if (x.frase) partes.push(x.frase);
     const les = textoLesoes(e.lesoes);
@@ -304,20 +309,33 @@ export function textoLaudo(modelo, estado, paciente = {}) {
     return L.join('\n');
 }
 
-/** Corpo HTML do laudo para a janela de impressão (o cabeçalho e o carimbo vêm de quem imprime). Texto corrido: frase, lesões em lista, medidas na frase. */
+/** Dados de identificação para o quadro do cabeçalho da folha (sem repetir o nome, que o cabeçalho já traz). HTML escapado. */
+export function identificacaoLaudo(modelo, estado, paciente = {}) {
+    const est = normalizarEstado(modelo, estado);
+    const itens = [];
+    if (paciente.idade) itens.push(`<b>Idade:</b> ${esc(paciente.idade)}`);
+    if (est.dataExame) itens.push(`<b>Data do exame:</b> ${esc(dataBR(est.dataExame))}`);
+    return { extra: itens.join(' &nbsp;|&nbsp; '), linha2: est.indicacao ? `<b>Indicação clínica:</b> ${esc(est.indicacao)}` : '' };
+}
+
+/** Corpo HTML do laudo para a janela de impressão (o cabeçalho e o carimbo vêm de quem imprime). Texto corrido: frase, lesões em lista, medidas na frase.
+ *  Com `paciente.semIdent` a identificação não é repetida no corpo (ela já está no quadro do cabeçalho: ver `identificacaoLaudo`). */
 export function htmlLaudo(modelo, estado, paciente = {}) {
     const est = normalizarEstado(modelo, estado);
     const p = 'margin:0 0 5px;font-size:10.5pt;line-height:1.4';
-    const h = 'margin:12px 0 5px;font-size:11pt;border-bottom:1px solid #000';
+    const h = 'margin:12px 0 5px;font-size:11pt;border-bottom:1px solid #000;break-after:avoid';
     const td = 'padding:3px 6px;border-bottom:1px solid #ccc;font-size:10pt;text-align:left';
-    const celulas = [`<td style="${td}"><b>Paciente:</b> ${esc(paciente.nome || '__________________________')}</td>`];
-    if (paciente.idade) celulas.push(`<td style="${td}"><b>Idade:</b> ${esc(paciente.idade)}</td>`);
-    if (est.dataExame) celulas.push(`<td style="${td}"><b>Data do exame:</b> ${esc(dataBR(est.dataExame))}</td>`);
-    const ident = `<table style="width:100%;border-collapse:collapse;margin-bottom:4px"><tr>${celulas.join('')}</tr>`
-        + (est.indicacao ? `<tr><td colspan="${celulas.length}" style="${td}"><b>Indicação clínica:</b> ${esc(est.indicacao)}</td></tr>` : '') + '</table>';
+    let ident = '';
+    if (!paciente.semIdent) {
+        const celulas = [`<td style="${td}"><b>Paciente:</b> ${esc(paciente.nome || '__________________________')}</td>`];
+        if (paciente.idade) celulas.push(`<td style="${td}"><b>Idade:</b> ${esc(paciente.idade)}</td>`);
+        if (est.dataExame) celulas.push(`<td style="${td}"><b>Data do exame:</b> ${esc(dataBR(est.dataExame))}</td>`);
+        ident = `<table style="width:100%;border-collapse:collapse;margin-bottom:4px"><tr>${celulas.join('')}</tr>`
+            + (est.indicacao ? `<tr><td colspan="${celulas.length}" style="${td}"><b>Indicação clínica:</b> ${esc(est.indicacao)}</td></tr>` : '') + '</table>';
+    }
     const achados = modelo.orgaos.map((o) => {
         const x = partesOrgao(o, est.orgaos[o.id], { dataExame: est.dataExame });
-        let t = `<div style="page-break-inside:avoid;margin:0 0 6px"><p style="${p}"><b>${esc(o.nome)}:</b> ${esc(x.frase)}`;
+        let t = `<div style="break-inside:avoid;margin:0 0 6px"><p style="${p}"><b>${esc(o.nome)}:</b> ${esc(x.frase).replace(/\n/g, '<br/>')}`;
         if (x.medidas.length) t += ` Medidas: ${esc(medidasEmTexto(x.medidas))}.`;
         t += '</p>';
         if (x.lesoes.length) t += `<ul style="margin:0 0 5px 18px;padding:0;font-size:10.5pt;line-height:1.4">${x.lesoes.map((l) => `<li>${esc(l.n)}) ${esc(l.partes.join(', '))}</li>`).join('')}</ul>`;
