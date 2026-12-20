@@ -167,3 +167,6 @@ Novos modelos (`data/laudosUsMsk.js`, 14): ombro, cotovelo, punho e mão, quadri
 - Fonte lida: Diretriz da SBC sobre a análise e emissão de laudos eletrocardiográficos (2022), Arq Bras Cardiol 2022;119(4):638-680, doi 10.36660/abc.20220623, https://pmc.ncbi.nlm.nih.gov/articles/PMC9563889. Usada **só para a estrutura do laudo e a terminologia**; frases escritas por nós; tudo "a conferir".
 - Sem critério com pontos ou corte (Sokolow-Lyon, Cornell etc.), sem valor de referência, sem diagnóstico sugerido e sem conduta (teste confere).
 - Ecocardiograma continua sem modelo pronto: não achei diretriz aberta de laudo (o PDF da ASE não abriu e a SBC não tem uma específica). Fica para o João indicar fonte.
+
+### Etapa 25: roteiro sequencial do ECG
+As seis estruturas do ECG seguem a **ordem de leitura da Diretriz SBC 2022** e cada uma indica "Passo N de 6" na ajuda. Achados alterados acrescentados: bloqueio sinoatrial, ritmo idioventricular, bloqueios de ramo incompletos, onda Q patológica, progressão lenta de R, onda T negativa e supradesnivelamento difuso de ST (só terminologia, sem critérios nem conduta).
