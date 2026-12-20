@@ -1,7 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { MODELOS_LAUDO_US, acharModeloLaudo } from '../data/laudosUs.js';
-import { CALCULOS, HADLOCK_IG, pesoHadlock4, igPorCrlDias, numero, fmt, volumeElipsoide, estadoInicial, normalizarEstado, montarAchados, sugerirImpressao, validarLaudo, textoLaudo, htmlLaudo, registroLaudo, validarModelo, FRASE_SEM_ALTERACOES } from './laudoUs.js';
+import { CENTIS } from '../data/centisIntergrowth.js';
+import { CALCULOS, CALCULOS_BRUTOS, linhaCentis, posicaoCentil, HADLOCK_IG, pesoHadlock4, igPorCrlDias, numero, fmt, volumeElipsoide, estadoInicial, normalizarEstado, montarAchados, sugerirImpressao, validarLaudo, textoLaudo, htmlLaudo, registroLaudo, validarModelo, FRASE_SEM_ALTERACOES } from './laudoUs.js';
 
 const abd = acharModeloLaudo('abdome-total');
 const tir = acharModeloLaudo('tireoide');
@@ -133,4 +134,70 @@ test('referências: ids existem, links https e nenhum modelo cita referência de
     assert.equal(ids.size, REFERENCIAS_LAUDO_US.length);
     for (const r of REFERENCIAS_LAUDO_US) { assert.match(r.url, /^https:\/\//); assert.ok(r.citacao && r.uso); }
     for (const m of MODELOS_LAUDO_US) for (const id of m.referencias) assert.ok(ids.has(id), `${m.id}: ${id}`);
+});
+
+test('etapa 6: DPP pela DUM, pelo primeiro USG e pelo CCN; IG na data do exame', () => {
+    const m = acharModeloLaudo('obstetrico-2-3-trimestre');
+    const e = estadoInicial(m);
+    e.dataExame = '2026-06-01';
+    e.orgaos.datacao.medidas = { dum: '2026-01-10', us1_data: '2026-02-14', us1_sem: '8', us1_dias: '3' };
+    const t = montarAchados(m, e).find((a) => a.orgao === 'Datação da gestação').texto;
+    assert.match(t, /DPP pela DUM 17\/10\/2026 \(calculado\)/i);                      // DUM + 280 dias
+    assert.match(t, /IG pela DUM na data do exame 20s 2d/i);                          // 142 dias
+    assert.match(t, /DPP pelo primeiro USG 23\/09\/2026 \(calculado\)/i);              // 14/02 + (280 − 59)
+    assert.match(t, /IG pelo primeiro USG na data do exame 23s 5d/i);                 // 59 + 107 = 166 dias
+    // sem data do exame, os cálculos que dependem dela ficam de fora (os outros continuam)
+    e.dataExame = '';
+    const t2 = montarAchados(m, e).find((a) => a.orgao === 'Datação da gestação').texto;
+    assert.match(t2, /DPP pela DUM/i); assert.doesNotMatch(t2, /IG pela DUM/i);
+    // datas impossíveis somem; IG fora de 0 a 44 semanas avisa
+    assert.equal(normalizarEstado(m, { orgaos: { datacao: { medidas: { dum: '2026-02-30' } } } }).orgaos.datacao.medidas.dum, undefined);
+    assert.match(CALCULOS_BRUTOS.dpp_us1(['2026-02-14', '60', '0']).valor, /fora do intervalo/);
+    assert.equal(CALCULOS_BRUTOS.dpp_us1(['2026-02-14', '', '']), null);
+    // 1º trimestre: DPP pelo CCN (25 mm = 9s 3d = 66 dias)
+    const m1 = acharModeloLaudo('obstetrico-1-trimestre');
+    const e1 = estadoInicial(m1); e1.dataExame = '2026-06-01'; e1.orgaos.embriao.medidas = { crl: '25' };
+    assert.match(montarAchados(m1, e1).find((a) => a.orgao === 'Embrião').texto, /DPP pelo comprimento cabeça-nádega[^;]* 01\/01\/2027 \(calculado\)/i);
+});
+
+test('etapa 6: posição nos centis do INTERGROWTH-21st (tabelas lidas) e interpolação', () => {
+    assert.deepEqual(CENTIS.hc.linhas[28], [243.6, 245.7, 248.9, 260.4, 271.8, 275.1, 277.2]);
+    assert.deepEqual(CENTIS.ua_pi.linhas[24], [0.83, 0.86, 0.91, 1.1, 1.31, 1.38, 1.42]);
+    const L = linhaCentis('hc', 28 * 7);
+    assert.equal(posicaoCentil(260.4, L), 'no P50');
+    assert.equal(posicaoCentil(265, L), 'entre P50 e P90');
+    assert.equal(posicaoCentil(200, L), 'abaixo do P3');
+    assert.equal(posicaoCentil(300, L), 'acima do P97');
+    // 28s3d: entre as linhas de 28 e 29 semanas (P50: 260,4 → 269,6)
+    assert.ok(Math.abs(linhaCentis('hc', 28 * 7 + 3)[3] - (260.4 + (269.6 - 260.4) * 3 / 7)) < 1e-9);
+    assert.equal(linhaCentis('hc', 13 * 7), null); assert.equal(linhaCentis('ua_pi', 23 * 7), null);
+    assert.ok(linhaCentis('hc', 40 * 7));
+    // no laudo: medidas em cm viram mm; IG de referência digitada
+    const m = acharModeloLaudo('obstetrico-2-3-trimestre');
+    const e = estadoInicial(m);
+    e.orgaos.biometria.medidas = { hc: '26,04', fl: '5,13', ig_ref_sem: '28', ig_ref_dias: '0' };
+    const t = montarAchados(m, e).find((a) => a.orgao === 'Biometria fetal').texto;
+    assert.match(t, /circunferência cefálica: posição nos centis no P50 \(INTERGROWTH-21st, IG 28s 0d\) \(calculado\)/i);
+    assert.match(t, /comprimento do fêmur: posição nos centis no P50/i);
+    assert.doesNotMatch(t, /IG de referência/i);
+    e.orgaos.biometria.medidas.ig_ref_sem = '10';
+    assert.match(montarAchados(m, e).find((a) => a.orgao === 'Biometria fetal').texto, /fora da tabela \(14 a 40 semanas\)/i);
+});
+
+test('etapa 6: Doppler obstétrico e morfológico (modelos válidos, centis da artéria umbilical, referências)', () => {
+    for (const id of ['doppler-obstetrico', 'obstetrico-morfologico']) {
+        const m = acharModeloLaudo(id); assert.ok(m, id); assert.deepEqual(validarModelo(m), []); assert.equal(m.grupo, 'obstetricia'); assert.ok(m.referencias.length);
+    }
+    const m = acharModeloLaudo('doppler-obstetrico');
+    const e = estadoInicial(m);
+    e.orgaos.umbilical.medidas = { ip: '1,1', ir: '0,69', ig_ref_sem: '24', ig_ref_dias: '0' };
+    const t = montarAchados(m, e).find((a) => a.orgao === 'Artéria umbilical').texto;
+    assert.match(t, /IP da artéria umbilical: posição nos centis no P50/i);
+    assert.match(t, /índice de resistência \(ir\) 0,69;/i);
+    assert.match(t, /IR da artéria umbilical: posição nos centis no P50/i);
+    assert.equal(CENTIS.ua_pi.semMin, 24);
+    assert.ok(!JSON.stringify(m).match(/estenose|conduta|indicad/i));
+    // morfológico traz o roteiro por região (ISUOG 2022, Tabela 1)
+    const mm = acharModeloLaudo('obstetrico-morfologico');
+    for (const nome of ['Crânio e encéfalo', 'Face', 'Pescoço', 'Tórax e pulmões', 'Coração', 'Abdome', 'Coluna e membros', 'Placenta', 'Cordão umbilical', 'Colo uterino (opcional)']) assert.ok(mm.orgaos.some((o) => o.nome === nome), nome);
 });

@@ -37,3 +37,16 @@ test('referências bibliográficas: todo exame com fórmula ou estrutura citada 
     assert.match(htmlFormularioLaudo(acharModeloLaudo('obstetrico-2-3-trimestre'), estadoInicial(acharModeloLaudo('obstetrico-2-3-trimestre'))), /Hadlock FP/);
     assert.match(htmlFormularioLaudo(tir, estadoInicial(tir)), /Brunn J/);
 });
+
+test('etapa 6: formulário mostra campos de data, ajuda e o cálculo de DPP', async () => {
+    const { acharModeloLaudo } = await import('../data/laudosUs.js');
+    const { estadoInicial } = await import('../utils/laudoUs.js');
+    const m = acharModeloLaudo('obstetrico-2-3-trimestre');
+    const e = estadoInicial(m); e.dataExame = '2026-06-01'; e.orgaos.datacao.medidas = { dum: '2026-01-10' };
+    const h = htmlFormularioLaudo(m, e);
+    assert.match(h, /type="date" data-us-medida="datacao:dum" value="2026-01-10"/);
+    assert.match(h, /data-us-calc="datacao:dpp_dum"[^>]*>DPP pela DUM: <b>17\/10\/2026<\/b>/);
+    assert.match(h, /IG de referência/);
+    assert.match(h, /data-us-medida="biometria:ig_ref_sem" data-num="int"/);
+    assert.doesNotMatch(h, /\( \)/);   // medida sem unidade não mostra parênteses vazios
+});

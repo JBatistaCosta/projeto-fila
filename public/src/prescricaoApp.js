@@ -561,6 +561,7 @@ function ligarLaudosUs() {
     const u = app.us; const m = modeloDe(u);
     if (!m) return;
     aprimorarCampoData(el('us-data'));
+    document.querySelectorAll('input[type=date][data-us-medida]').forEach(i => aprimorarCampoData(i));
     ligarBuscaPaciente('us-paciente');
     // Lê a tela para o estado (a cada mudança confirmada, não a cada tecla).
     const ler = () => {
@@ -579,16 +580,19 @@ function ligarLaudosUs() {
     };
     const redesenhar = () => { ler(); u.estado = normalizarEstado(m, u.estado); desenhar(); };
     document.querySelectorAll('[data-us-estado]').forEach(c => c.addEventListener('change', redesenhar));
-    // Medida: atualiza só o cálculo na tela (redesenhar tiraria o foco do campo seguinte).
-    document.querySelectorAll('[data-us-medida]').forEach(c => c.addEventListener('input', () => {
+    // Medida: atualiza só o cálculo na tela (redesenhar tiraria o foco do campo seguinte). Datas (medidas e data do exame) também.
+    const atualizarCalculos = () => {
         ler();
         const est = normalizarEstado(m, u.estado);
         document.querySelectorAll('[data-us-calc]').forEach(sp => {
             const [oid, cid] = sp.dataset.usCalc.split(':');
             const o = m.orgaos.find(x => x.id === oid);
-            sp.innerHTML = htmlCalculo(o, est.orgaos[oid], o.calculos.find(x => x.id === cid));
+            sp.innerHTML = htmlCalculo(o, est.orgaos[oid], o.calculos.find(x => x.id === cid), { dataExame: est.dataExame });
         });
-    }));
+    };
+    document.querySelectorAll('[data-us-medida]').forEach(c => { c.addEventListener('input', atualizarCalculos); c.addEventListener('change', atualizarCalculos); });
+    el('us-data')?.addEventListener('input', atualizarCalculos);
+    el('us-data')?.addEventListener('change', atualizarCalculos);
     document.querySelectorAll('[data-us-opcao]').forEach(c => c.addEventListener('change', () => {
         // Opções do mesmo grupo se excluem: a última marcada vale.
         const [oid, opid] = c.dataset.usOpcao.split(':');

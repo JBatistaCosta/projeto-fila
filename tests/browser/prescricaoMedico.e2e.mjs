@@ -908,6 +908,19 @@ await pg.click('#btn-us-voltar');
 await pg.locator('[data-usm-excluir]').first().click();
 await pg.waitForFunction(() => ![...globalThis.__fs.keys()].some(k => k.startsWith('user_profiles/u1/modelos_laudo_us/')));
 step('laudos US: modelo pessoal copiado, editado, usado e impresso; histórico guarda a cópia; excluir');
+// Laudos US obstétrico: datação (DPP pela DUM e pelo 1º USG) e posição nos centis atualizam ao digitar
+await pg.locator('[data-us-novo="obstetrico-2-3-trimestre"]').click();
+await pg.locator('#us-data').waitFor();
+await pg.evaluate(() => { const i = document.getElementById('us-data'); i.value = '2026-06-01'; i.dispatchEvent(new Event('input', { bubbles: true })); i.dispatchEvent(new Event('change', { bubbles: true })); });
+await pg.evaluate(() => { const i = document.querySelector('[data-us-medida="datacao:dum"]'); i.value = '2026-01-10'; i.dispatchEvent(new Event('input', { bubbles: true })); i.dispatchEvent(new Event('change', { bubbles: true })); });
+await pg.waitForFunction(() => /DPP pela DUM: 17\/10\/2026/.test(document.querySelector('[data-us-calc="datacao:dpp_dum"]')?.textContent || ''));
+assert.match(await pg.locator('[data-us-calc="datacao:ig_dum"]').textContent(), /20s 2d/);
+await pg.fill('[data-us-medida="biometria:hc"]', '26,04');
+await pg.fill('[data-us-medida="biometria:ig_ref_sem"]', '28');
+await pg.fill('[data-us-medida="biometria:ig_ref_dias"]', '0');
+await pg.waitForFunction(() => /no P50/.test(document.querySelector('[data-us-calc="biometria:centil_hc"]')?.textContent || ''));
+step('laudos US: obstetrícia calcula DPP pela DUM e posição nos centis na tela');
+await pg.click('#btn-us-voltar');
 await pg.evaluate(() => { window.__ultimoHtml = ''; window.__aberturas = []; });
 // Construtor de modelos próprios: criar, validar, usar, imprimir, duplicar, excluir
 await aba('Documentos');

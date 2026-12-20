@@ -442,6 +442,56 @@ MODELOS_BASE.push(
 // soma do ILA. Só mostram o número; a comparação com a IG pela DUM e a conclusão são do médico.
 const BCF = { id: 'bcf', rotulo: 'Batimentos cardíacos fetais', unid: 'bpm', dec: false };
 
+// Datação: DPP pela DUM (Naegele: DUM + 280 dias) e pelo primeiro ultrassom (data do exame + 280 − IG do exame). Só calcula datas.
+const IG_REF = [
+    { id: 'ig_ref_sem', rotulo: 'IG de referência (semanas)', unid: 'sem', int: true, semTexto: true },
+    { id: 'ig_ref_dias', rotulo: 'IG de referência (dias)', unid: 'dias', int: true, semTexto: true },
+];
+const AJUDA_IG_REF = 'Para a posição nos centis, digite a IG de referência: a da DUM confiável ou a do ultrassom precoce (não a IG que a própria biometria dá).';
+const datacao = () => ({
+    id: 'datacao', nome: 'Datação da gestação',
+    normal: 'Idade gestacional e data provável do parto conforme os dados informados.',
+    ajuda: 'Digite a DUM e/ou os dados do primeiro ultrassom. O cálculo usa a data do exame (acima). A escolha da datação que vale é do médico.',
+    medidas: [
+        { id: 'dum', rotulo: 'DUM', data: true },
+        { id: 'us1_data', rotulo: 'Data do primeiro USG', data: true },
+        { id: 'us1_sem', rotulo: 'IG no primeiro USG (semanas)', unid: 'sem', int: true },
+        { id: 'us1_dias', rotulo: 'IG no primeiro USG (dias)', unid: 'dias', int: true },
+    ],
+    calculos: [
+        { id: 'dpp_dum', rotulo: 'DPP pela DUM', tipo: 'dpp_dum', de: ['dum'] },
+        { id: 'ig_dum', rotulo: 'IG pela DUM na data do exame', tipo: 'ig_dum', de: ['dum'] },
+        { id: 'dpp_us1', rotulo: 'DPP pelo primeiro USG', tipo: 'dpp_us1', de: ['us1_data', 'us1_sem', 'us1_dias'] },
+        { id: 'ig_us1', rotulo: 'IG pelo primeiro USG na data do exame', tipo: 'ig_us1', de: ['us1_data', 'us1_sem', 'us1_dias'] },
+    ],
+});
+const centilCalc = (id, nome, medida, param, fator = 1) => ({ id: `centil_${id}`, rotulo: `${nome}: posição nos centis`, tipo: 'centil', param, fator, de: [medida, 'ig_ref_sem', 'ig_ref_dias'] });
+const biometriaObstetrica = () => ({
+    id: 'biometria', nome: 'Biometria fetal',
+    normal: 'Biometria fetal aferida.',
+    ajuda: AJUDA_IG_REF,
+    medidas: [
+        { id: 'bpd', rotulo: 'Diâmetro biparietal', unid: 'cm', dec: true },
+        { id: 'hc', rotulo: 'Circunferência cefálica', unid: 'cm', dec: true },
+        { id: 'ac', rotulo: 'Circunferência abdominal', unid: 'cm', dec: true },
+        { id: 'fl', rotulo: 'Comprimento do fêmur', unid: 'cm', dec: true },
+        ...IG_REF,
+    ],
+    calculos: [
+        { id: 'ig_bpd', rotulo: 'Idade gestacional pelo diâmetro biparietal', tipo: 'ig_bpd', de: ['bpd'] },
+        { id: 'ig_hc', rotulo: 'Idade gestacional pela circunferência cefálica', tipo: 'ig_hc', de: ['hc'] },
+        { id: 'ig_ac', rotulo: 'Idade gestacional pela circunferência abdominal', tipo: 'ig_ac', de: ['ac'] },
+        { id: 'ig_fl', rotulo: 'Idade gestacional pelo fêmur', tipo: 'ig_fl', de: ['fl'] },
+        { id: 'ig_4p', rotulo: 'Idade gestacional pela biometria (4 parâmetros)', tipo: 'ig_4p', de: ['bpd', 'hc', 'ac', 'fl'] },
+        { id: 'peso', rotulo: 'Peso fetal estimado', tipo: 'peso_hadlock4', de: ['bpd', 'hc', 'ac', 'fl'] },
+        centilCalc('bpd', 'Diâmetro biparietal', 'bpd', 'bpd', 10),
+        centilCalc('hc', 'Circunferência cefálica', 'hc', 'hc', 10),
+        centilCalc('ac', 'Circunferência abdominal', 'ac', 'ac', 10),
+        centilCalc('fl', 'Comprimento do fêmur', 'fl', 'fl', 10),
+    ],
+    opcoes: [{ id: 'comentario', rotulo: 'Há observação sobre a biometria', achado: 'Observação sobre a biometria nos comentários.', impressao: 'Biometria fetal: ver comentários.' }],
+});
+
 MODELOS_BASE.push(
     {
         id: 'obstetrico-1-trimestre',
@@ -449,6 +499,7 @@ MODELOS_BASE.push(
         grupo: 'obstetricia',
         status: 'a_conferir',
         orgaos: [
+            datacao(),
             {
                 id: 'saco', nome: 'Saco gestacional',
                 normal: 'Saco gestacional tópico, de contornos regulares.',
@@ -458,7 +509,10 @@ MODELOS_BASE.push(
                 id: 'embriao', nome: 'Embrião',
                 normal: 'Embrião único, com atividade cardíaca presente.',
                 medidas: [{ id: 'crl', rotulo: 'Comprimento cabeça-nádega', unid: 'mm', dec: true }, BCF],
-                calculos: [{ id: 'ig', rotulo: 'Idade gestacional pelo comprimento cabeça-nádega', tipo: 'ig_crl', de: ['crl'] }],
+                calculos: [
+                    { id: 'ig', rotulo: 'Idade gestacional pelo comprimento cabeça-nádega', tipo: 'ig_crl', de: ['crl'] },
+                    { id: 'dpp_crl', rotulo: 'DPP pelo comprimento cabeça-nádega (data do exame + 280 dias − IG)', tipo: 'dpp_crl', de: ['crl'] },
+                ],
                 opcoes: [
                     { id: 'sem_bcf', rotulo: 'Sem atividade cardíaca', grupo: 'estado', achado: 'Embrião sem atividade cardíaca detectável.', impressao: 'Embrião sem atividade cardíaca detectável ao exame.' },
                     { id: 'nao_visualizado', rotulo: 'Embrião não visualizado', grupo: 'estado', achado: 'Embrião não visualizado.', impressao: 'Embrião não visualizado ao exame.' },
@@ -493,6 +547,7 @@ MODELOS_BASE.push(
         grupo: 'obstetricia',
         status: 'a_conferir',
         orgaos: [
+            datacao(),
             {
                 id: 'feto', nome: 'Feto',
                 normal: 'Feto único, com movimentos corporais e atividade cardíaca presentes.',
@@ -511,25 +566,7 @@ MODELOS_BASE.push(
                     { id: 'variavel', rotulo: 'Variável (feto móvel)', grupo: 'apres', achado: 'Apresentação variável durante o exame.', impressao: 'Apresentação fetal variável.' },
                 ],
             },
-            {
-                id: 'biometria', nome: 'Biometria fetal',
-                normal: 'Biometria fetal aferida.',
-                medidas: [
-                    { id: 'bpd', rotulo: 'Diâmetro biparietal', unid: 'cm', dec: true },
-                    { id: 'hc', rotulo: 'Circunferência cefálica', unid: 'cm', dec: true },
-                    { id: 'ac', rotulo: 'Circunferência abdominal', unid: 'cm', dec: true },
-                    { id: 'fl', rotulo: 'Comprimento do fêmur', unid: 'cm', dec: true },
-                ],
-                calculos: [
-                    { id: 'ig_bpd', rotulo: 'Idade gestacional pelo diâmetro biparietal', tipo: 'ig_bpd', de: ['bpd'] },
-                    { id: 'ig_hc', rotulo: 'Idade gestacional pela circunferência cefálica', tipo: 'ig_hc', de: ['hc'] },
-                    { id: 'ig_ac', rotulo: 'Idade gestacional pela circunferência abdominal', tipo: 'ig_ac', de: ['ac'] },
-                    { id: 'ig_fl', rotulo: 'Idade gestacional pelo fêmur', tipo: 'ig_fl', de: ['fl'] },
-                    { id: 'ig_4p', rotulo: 'Idade gestacional pela biometria (4 parâmetros)', tipo: 'ig_4p', de: ['bpd', 'hc', 'ac', 'fl'] },
-                    { id: 'peso', rotulo: 'Peso fetal estimado', tipo: 'peso_hadlock4', de: ['bpd', 'hc', 'ac', 'fl'] },
-                ],
-                opcoes: [{ id: 'comentario', rotulo: 'Há observação sobre a biometria', achado: 'Observação sobre a biometria nos comentários.', impressao: 'Biometria fetal: ver comentários.' }],
-            },
+            biometriaObstetrica(),
             {
                 id: 'liquido_amniotico', nome: 'Líquido amniótico',
                 normal: 'Líquido amniótico em quantidade normal.',
@@ -573,6 +610,217 @@ MODELOS_BASE.push(
 );
 
 
+// --- Etapa 6: Doppler obstétrico (artéria umbilical com centis do INTERGROWTH-21st; demais vasos só medidas) e morfológico (roteiro da ISUOG 2022).
+const alt = (id, rotulo, achado, impressao, grupo) => ({ id, rotulo, achado, impressao: impressao || achado, ...(grupo ? { grupo } : {}) });
+const descrever = (id, rotulo, o) => alt(id, `${rotulo} (descrever)`, `${rotulo} (descrever nos comentários${o ? ': ' + o : ''}).`, `${rotulo} (ver descrição).`);
+
+MODELOS_BASE.push(
+    {
+        id: 'doppler-obstetrico',
+        titulo: 'Dopplerfluxometria obstétrica',
+        grupo: 'obstetricia',
+        status: 'a_conferir',
+        orgaos: [
+            datacao(),
+            {
+                id: 'feto', nome: 'Feto',
+                normal: 'Feto único, com movimentos corporais e atividade cardíaca presentes.',
+                medidas: [BCF],
+                opcoes: [alt('multiplo', 'Gestação múltipla (descrever)', 'Gestação múltipla (descrever número de fetos e corionicidade nos comentários).', 'Gestação múltipla (ver descrição).')],
+            },
+            {
+                id: 'umbilical', nome: 'Artéria umbilical',
+                normal: 'Artéria umbilical com fluxo diastólico presente e anterógrado.',
+                ajuda: 'Centis do INTERGROWTH-21st valem de 24 a 40 semanas. ' + AJUDA_IG_REF,
+                medidas: [
+                    { id: 'ip', rotulo: 'Índice de pulsatilidade (IP)', unid: '', dec: true, casas: true },
+                    { id: 'ir', rotulo: 'Índice de resistência (IR)', unid: '', dec: true, casas: true },
+                    { id: 'sd', rotulo: 'Relação S/D', unid: '', dec: true, casas: true },
+                    ...IG_REF,
+                ],
+                calculos: [
+                    centilCalc('ip', 'IP da artéria umbilical', 'ip', 'ua_pi'),
+                    centilCalc('ir', 'IR da artéria umbilical', 'ir', 'ua_ri'),
+                    centilCalc('sd', 'Relação S/D da artéria umbilical', 'sd', 'ua_sd'),
+                ],
+                opcoes: [
+                    alt('diastole_ausente', 'Fluxo diastólico final ausente', 'Fluxo diastólico final ausente na artéria umbilical.', 'Ausência de fluxo diastólico final na artéria umbilical.', 'diastole'),
+                    alt('diastole_reversa', 'Fluxo diastólico final reverso', 'Fluxo diastólico final reverso na artéria umbilical.', 'Fluxo diastólico final reverso na artéria umbilical.', 'diastole'),
+                    descrever('outra_ua', 'Outra alteração do fluxo'),
+                ],
+            },
+            {
+                id: 'acm', nome: 'Artéria cerebral média',
+                normal: 'Artéria cerebral média com fluxo anterógrado.',
+                ajuda: 'Sem tabela de referência neste módulo: só registra as medidas digitadas.',
+                medidas: [
+                    { id: 'ip', rotulo: 'Índice de pulsatilidade (IP)', unid: '', dec: true, casas: true },
+                    { id: 'vps', rotulo: 'Velocidade sistólica máxima', unid: 'cm/s', dec: true, casas: true },
+                ],
+                opcoes: [descrever('alterada', 'Alteração do fluxo da artéria cerebral média')],
+            },
+            ...porLado((l) => ({
+                id: `uterina_${l}`, nome: `Artéria uterina ${fem(l)}`,
+                normal: `Artéria uterina ${l === 'direito' ? 'direita' : 'esquerda'} com fluxo diastólico presente.`,
+                ajuda: 'Sem tabela de referência neste módulo: só registra as medidas digitadas.',
+                medidas: [
+                    { id: 'ip', rotulo: 'Índice de pulsatilidade (IP)', unid: '', dec: true, casas: true },
+                    { id: 'ir', rotulo: 'Índice de resistência (IR)', unid: '', dec: true, casas: true },
+                ],
+                opcoes: [alt('incisura', 'Incisura protodiastólica', `Incisura protodiastólica na artéria uterina ${l === 'direito' ? 'direita' : 'esquerda'}.`, `Incisura protodiastólica na artéria uterina ${l === 'direito' ? 'direita' : 'esquerda'}.`), descrever('alterada', `Outra alteração da artéria uterina ${l === 'direito' ? 'direita' : 'esquerda'}`)],
+            })),
+            {
+                id: 'ducto', nome: 'Ducto venoso',
+                normal: 'Ducto venoso com fluxo anterógrado durante todo o ciclo cardíaco.',
+                ajuda: 'Sem tabela de referência neste módulo: só registra as medidas digitadas.',
+                medidas: [{ id: 'ip', rotulo: 'Índice de pulsatilidade para veias (IPV)', unid: '', dec: true, casas: true }],
+                opcoes: [
+                    alt('onda_a_ausente', 'Onda "a" ausente', 'Onda "a" ausente no ducto venoso.', 'Onda "a" ausente no ducto venoso.', 'ondaa'),
+                    alt('onda_a_reversa', 'Onda "a" reversa', 'Onda "a" reversa no ducto venoso.', 'Onda "a" reversa no ducto venoso.', 'ondaa'),
+                ],
+            },
+            {
+                id: 'liquido', nome: 'Líquido amniótico',
+                normal: 'Líquido amniótico em quantidade normal.',
+                medidas: [{ id: 'mbv', rotulo: 'Maior bolsão vertical', unid: 'cm', dec: true }],
+                opcoes: [
+                    alt('reduzido', 'Reduzido', 'Líquido amniótico em quantidade reduzida.', 'Redução do líquido amniótico.', 'volume'),
+                    alt('aumentado', 'Aumentado', 'Líquido amniótico em quantidade aumentada.', 'Aumento do líquido amniótico.', 'volume'),
+                ],
+            },
+        ],
+    },
+    {
+        id: 'obstetrico-morfologico',
+        titulo: 'Ultrassonografia morfológica fetal (roteiro da ISUOG)',
+        grupo: 'obstetricia',
+        status: 'a_conferir',
+        orgaos: [
+            datacao(),
+            {
+                id: 'feto', nome: 'Feto, situação e apresentação',
+                normal: 'Feto único, com movimentos corporais e atividade cardíaca presentes. Situação longitudinal e apresentação cefálica.',
+                medidas: [BCF],
+                opcoes: [
+                    alt('multiplo', 'Gestação múltipla (descrever)', 'Gestação múltipla (descrever número de fetos, corionicidade e marcas de identificação nos comentários).', 'Gestação múltipla (ver descrição).'),
+                    alt('pelvica', 'Apresentação pélvica', 'Situação longitudinal e apresentação pélvica.', 'Apresentação pélvica.', 'apres'),
+                    alt('transversa', 'Situação transversa', 'Situação transversa.', 'Situação transversa.', 'apres'),
+                ],
+            },
+            biometriaObstetrica(),
+            {
+                id: 'cranio', nome: 'Crânio e encéfalo',
+                normal: 'Crânio íntegro, com formato habitual. Cavo do septo pelúcido, plexos coroides, foice cerebral, tálamos, ventrículos laterais, cerebelo e cisterna magna sem alterações evidentes ao método.',
+                medidas: [
+                    { id: 'vl', rotulo: 'Átrio do ventrículo lateral', unid: 'mm', dec: true },
+                    { id: 'cm', rotulo: 'Cisterna magna', unid: 'mm', dec: true },
+                    { id: 'pn', rotulo: 'Prega nucal', unid: 'mm', dec: true },
+                ],
+                opcoes: [
+                    descrever('forma', 'Alteração do formato ou da integridade do crânio'),
+                    descrever('ventriculos', 'Alteração dos ventrículos laterais', 'medida e lado'),
+                    descrever('septo', 'Cavo do septo pelúcido não visualizado ou alterado'),
+                    descrever('fossa', 'Alteração do cerebelo ou da cisterna magna'),
+                    descrever('outra', 'Outra alteração intracraniana'),
+                ],
+            },
+            {
+                id: 'face', nome: 'Face',
+                normal: 'Órbitas e globos oculares presentes. Lábio superior íntegro.',
+                opcoes: [
+                    descrever('orbitas', 'Alteração das órbitas ou dos globos oculares'),
+                    descrever('labio', 'Lábio superior não íntegro'),
+                    descrever('perfil', 'Alteração do perfil facial'),
+                    descrever('osso_nasal', 'Osso nasal ausente ou alterado'),
+                ],
+            },
+            {
+                id: 'pescoco', nome: 'Pescoço',
+                normal: 'Pescoço sem massas evidentes.',
+                opcoes: [descrever('massa', 'Massa cervical')],
+            },
+            {
+                id: 'torax', nome: 'Tórax e pulmões',
+                normal: 'Tórax com formato e tamanho habituais. Pulmões homogêneos. Sem evidência de hérnia diafragmática.',
+                opcoes: [
+                    descrever('torax', 'Alteração do formato do tórax ou das costelas'),
+                    descrever('pulmao', 'Alteração da textura pulmonar ou desvio do mediastino'),
+                    descrever('hernia', 'Suspeita de hérnia diafragmática'),
+                ],
+            },
+            {
+                id: 'coracao', nome: 'Coração',
+                normal: 'Coração à esquerda, ritmo regular. Quatro câmaras em posição normal, vias de saída da aorta e da pulmonar com tamanho e relação habituais, corte dos três vasos sem alterações evidentes ao método.',
+                opcoes: [
+                    descrever('situs', 'Alteração de posição ou eixo cardíaco'),
+                    descrever('quatro_camaras', 'Alteração no corte de quatro câmaras'),
+                    descrever('saidas', 'Alteração das vias de saída'),
+                    descrever('tres_vasos', 'Alteração nos cortes dos três vasos'),
+                    descrever('ritmo', 'Alteração do ritmo cardíaco'),
+                ],
+            },
+            {
+                id: 'abdome', nome: 'Abdome',
+                normal: 'Estômago em posição normal à esquerda. Alças sem dilatação ou hiperecogenicidade. Rins presentes, sem pielectasia. Bexiga de aspecto habitual. Inserção do cordão na parede abdominal sem alterações evidentes ao método.',
+                medidas: [
+                    { id: 'pelve_d', rotulo: 'Pelve renal direita (AP)', unid: 'mm', dec: true },
+                    { id: 'pelve_e', rotulo: 'Pelve renal esquerda (AP)', unid: 'mm', dec: true },
+                ],
+                opcoes: [
+                    descrever('estomago', 'Estômago não visualizado ou em posição alterada'),
+                    descrever('alcas', 'Alças dilatadas ou hiperecogênicas'),
+                    descrever('rins', 'Alteração renal ou pielectasia', 'lado e medida'),
+                    descrever('bexiga', 'Bexiga não visualizada ou alterada'),
+                    descrever('parede', 'Alteração da parede abdominal ou da inserção do cordão'),
+                ],
+            },
+            {
+                id: 'esqueleto', nome: 'Coluna e membros',
+                normal: 'Coluna sem defeitos ou massas nos cortes transversal e sagital. Braços, mãos, pernas e pés presentes, com posição articular normal.',
+                opcoes: [
+                    descrever('coluna', 'Alteração da coluna vertebral'),
+                    descrever('superiores', 'Alteração dos membros superiores'),
+                    descrever('inferiores', 'Alteração dos membros inferiores'),
+                ],
+            },
+            {
+                id: 'genitalia', nome: 'Genitália (opcional)',
+                normal: 'Genitália não avaliada ou sem alterações evidentes ao método.',
+                opcoes: [descrever('alterada', 'Alteração da genitália')],
+            },
+            {
+                id: 'placenta', nome: 'Placenta',
+                normal: 'Placenta de espessura e ecotextura habituais, a distância do orifício interno do colo sem alterações evidentes ao método. Sem massas.',
+                opcoes: [descrever('posicao', 'Relação com o colo alterada'), descrever('massa', 'Massa ou alteração placentária')],
+            },
+            {
+                id: 'cordao', nome: 'Cordão umbilical',
+                normal: 'Cordão umbilical com três vasos e inserção placentária de aspecto habitual.',
+                opcoes: [
+                    alt('arteria_unica', 'Artéria umbilical única', 'Cordão umbilical com dois vasos (artéria umbilical única).', 'Artéria umbilical única.'),
+                    descrever('insercao', 'Alteração da inserção placentária do cordão'),
+                ],
+            },
+            {
+                id: 'liquido', nome: 'Líquido amniótico',
+                normal: 'Líquido amniótico em quantidade normal.',
+                medidas: [{ id: 'mbv', rotulo: 'Maior bolsão vertical', unid: 'cm', dec: true }],
+                opcoes: [
+                    alt('reduzido', 'Reduzido', 'Líquido amniótico em quantidade reduzida.', 'Redução do líquido amniótico.', 'volume'),
+                    alt('aumentado', 'Aumentado', 'Líquido amniótico em quantidade aumentada.', 'Aumento do líquido amniótico.', 'volume'),
+                ],
+            },
+            {
+                id: 'colo', nome: 'Colo uterino (opcional)',
+                normal: 'Colo uterino sem alterações evidentes ao método.',
+                medidas: [{ id: 'comp', rotulo: 'Comprimento do colo', unid: 'mm', dec: true }],
+                opcoes: [descrever('alterado', 'Alteração do colo uterino', 'comprimento, funilamento e via de acesso')],
+            },
+        ],
+    },
+);
+
+
 // --- Referências bibliográficas (mostradas na tela de cada laudo e em docs/laudos-ultrassonografia.md) ---
 // Só entram fontes cuja existência foi conferida em página aberta. As FRASES dos modelos são texto de partida "a conferir"
 // e não têm fonte própria; as referências abaixo sustentam as fórmulas e a estrutura dos exames.
@@ -581,6 +829,9 @@ export const REFERENCIAS_LAUDO_US = [
     { id: 'hadlock1984', citacao: 'Hadlock FP, Deter RL, Harrist RB, Park SK. Estimating fetal age: computer-assisted analysis of multiple fetal growth parameters. Radiology. 1984;152(2):497-501.', url: 'https://obgyn.utoronto.ca/sites/default/files/Hadlock%20Radiology%201984.pdf', uso: 'Idade gestacional pela biometria (DBP, CC, CA, fêmur).' },
     { id: 'hadlock1985', citacao: 'Hadlock FP, Harrist RB, Sharman RS, Deter RL, Park SK. Estimation of fetal weight with the use of head, body, and femur measurements: a prospective study. Am J Obstet Gynecol. 1985;151(3):333-337. (Fórmula conferida na ficha do LOINC.)', url: 'https://www.findacode.com/loinc/11735-8--efw-from-acbpdflhadlock85.html', uso: 'Peso fetal estimado.' },
     { id: 'brunn1981', citacao: 'Brunn J, Block U, Ruf G, Bos I, Kunze WP, Scriba PC. Volumetrie der Schilddrüsenlappen mittels Real-time-Sonographie. Dtsch Med Wochenschr. 1981;106(41):1338-1340. (Citação conferida só em fonte secundária.)', url: 'https://epub.ub.uni-muenchen.de/8412/', uso: 'Fator 0,479 do volume da tireoide.' },
+    { id: 'papageorghiou2014_lancet', citacao: 'Papageorghiou AT, Ohuma EO, Altman DG, et al. International standards for fetal growth based on serial ultrasound measurements: the Fetal Growth Longitudinal Study of the INTERGROWTH-21st Project. Lancet. 2014;384(9946):869-879.', url: 'https://media.tghn.org/medialibrary/2017/03/05_Fetal.pdf', uso: 'Tabelas de centis de DBP, CC, CA e fêmur (14 a 40 semanas)' },
+    { id: 'drukker2020', citacao: 'Drukker L, et al. International gestational age-specific centiles for umbilical artery Doppler indices: a longitudinal prospective cohort study of the INTERGROWTH-21st Project. Am J Obstet Gynecol. 2020;222(6):602.e1-602.e15.', url: 'https://openaccess.sgul.ac.uk/111829/1/PIIS0002937820300193.pdf', uso: 'Tabelas de centis de IP, IR e S/D da artéria umbilical (24 a 40 semanas)' },
+    { id: 'isuog_2t', citacao: 'ISUOG Clinical Standards Committee. ISUOG Practice Guidelines (updated): performance of the routine mid-trimester fetal ultrasound scan. Ultrasound Obstet Gynecol. 2022;59(6):840-856. DOI 10.1002/uog.24888.', url: 'https://doi.org/10.1002/uog.24888', uso: 'Roteiro de estruturas do exame morfológico (Tabela 1)' },
     { id: 'aium_abdome', citacao: 'AIUM, ACR, SPR, SRU. Practice Parameter for the Performance of an Ultrasound Examination of the Abdomen or Retroperitoneum (2021).', url: 'https://AIUM.ORG/resources/practice-parameters', uso: 'Estrutura dos exames de abdome e vias urinárias.' },
     { id: 'aium_escrotal', citacao: 'AIUM. Practice Parameter for the Performance of a Scrotal Ultrasound Examination.', url: 'https://www.aium.org/resources/practice-parameters/scrotal', uso: 'Estrutura do exame de bolsa escrotal.' },
     { id: 'aium_obstetrico', citacao: 'AIUM. Practice Parameter for the Performance of Detailed Second- and Third-Trimester Diagnostic Obstetric Ultrasound Examinations (2019).', url: 'https://aium.org/resources/practice-parameters/obstetric-(detailed-2nd-3rd-trimester-anatomy)', uso: 'Estrutura do exame obstétrico do 2º/3º trimestres.' },
@@ -592,7 +843,9 @@ const REFS_POR_MODELO = {
     'abdome-total': ['aium_abdome'], 'abdome-superior': ['aium_abdome'], 'vias-urinarias': ['aium_abdome'],
     'bolsa-escrotal': ['aium_escrotal'], tireoide: ['brunn1981'],
     'obstetrico-1-trimestre': ['isuog_1t', 'papageorghiou2014'],
-    'obstetrico-2-3-trimestre': ['isuog_3t', 'aium_obstetrico', 'hadlock1984', 'hadlock1985'],
+    'obstetrico-2-3-trimestre': ['isuog_3t', 'aium_obstetrico', 'hadlock1984', 'hadlock1985', 'papageorghiou2014_lancet'],
+    'doppler-obstetrico': ['drukker2020', 'isuog_3t'],
+    'obstetrico-morfologico': ['isuog_2t', 'papageorghiou2014_lancet', 'hadlock1984', 'hadlock1985'],
 };
 MODELOS_BASE.forEach((m) => { m.referencias = REFS_POR_MODELO[m.id] || []; });
 

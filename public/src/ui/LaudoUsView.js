@@ -15,17 +15,23 @@ export function htmlListaModelosLaudo(modelos) {
 }
 
 /** Texto do cálculo (volume...) de um órgão, ou vazio enquanto faltam medidas. */
-export function htmlCalculo(o, e, c) {
-    const r = medidasPreenchidas(o, e).find((x) => x.calculado && x.rotulo === c.rotulo);
+export function htmlCalculo(o, e, c, ctx = {}) {
+    const r = medidasPreenchidas(o, e, ctx).find((x) => x.calculado && x.rotulo === c.rotulo);
     return r ? `${esc(r.rotulo)}: <b>${esc(r.valor)}${r.unid ? ' ' + esc(r.unid) : ''}</b> (calculado)` : '';
 }
 
-function htmlOrgao(o, e) {
+function htmlMedida(o, e, m) {
+    const rotulo = `${esc(m.rotulo)}${m.unid ? ` (${esc(m.unid)})` : ''}`;
+    const id = `data-us-medida="${esc(o.id)}:${esc(m.id)}"`;
+    if (m.data) return `<label class="campo" style="min-width:140px">${rotulo}<input type="date" ${id} value="${esc(e.medidas[m.id] || '')}" style="max-width:150px"></label>`;
+    return `<label class="campo" style="min-width:110px">${rotulo}<input ${id} data-num="${m.int ? 'int' : 'dec'}" inputmode="${m.int ? 'numeric' : 'decimal'}" maxlength="${MAX.medida}" value="${esc(e.medidas[m.id] || '')}" style="max-width:100px"></label>`;
+}
+
+function htmlOrgao(o, e, ctx = {}) {
     const alt = e.estado === 'alterado';
     const estados = ESTADOS.map(([k, n]) => `<label style="font-weight:400;margin-right:12px"><input type="radio" name="us-est-${esc(o.id)}" data-us-estado="${esc(o.id)}" value="${k}" ${e.estado === k ? 'checked' : ''}> ${n}</label>`).join('');
-    const medidas = (o.medidas || []).length ? `<div class="linhas" style="gap:10px;margin:6px 0">${o.medidas.map((m) => `
-        <label class="campo" style="min-width:110px">${esc(m.rotulo)} (${esc(m.unid)})<input data-us-medida="${esc(o.id)}:${esc(m.id)}" data-num="dec" inputmode="decimal" maxlength="${MAX.medida}" value="${esc(e.medidas[m.id] || '')}" style="max-width:100px"></label>`).join('')}
-        ${(o.calculos || []).map((c) => `<span class="ajuda" data-us-calc="${esc(o.id)}:${esc(c.id)}" style="align-self:end;margin:0 0 6px">${htmlCalculo(o, e, c)}</span>`).join('')}</div>` : '';
+    const medidas = (o.medidas || []).length ? `${o.ajuda ? `<p class="ajuda" style="margin:6px 0 0">${esc(o.ajuda)}</p>` : ''}<div class="linhas" style="gap:10px;margin:6px 0">${o.medidas.map((m) => htmlMedida(o, e, m)).join('')}
+        ${(o.calculos || []).map((c) => `<span class="ajuda" data-us-calc="${esc(o.id)}:${esc(c.id)}" style="align-self:end;margin:0 0 6px">${htmlCalculo(o, e, c, ctx)}</span>`).join('')}</div>` : '';
     const opcoes = alt ? `<div style="margin:6px 0">${(o.opcoes || []).map((op) => `
         <label style="display:block;font-weight:400;margin:2px 0"><input type="checkbox" data-us-opcao="${esc(o.id)}:${esc(op.id)}" ${e.opcoes.includes(op.id) ? 'checked' : ''}> ${esc(op.rotulo)}</label>`).join('')}
         <label class="campo largo">Descrição livre deste órgão<textarea data-us-livre="${esc(o.id)}" rows="2" maxlength="${MAX.livre}" style="display:block;width:100%;box-sizing:border-box;margin-top:3px;padding:7px 9px;border:1px solid #cbd5e1;border-radius:6px">${esc(e.livre)}</textarea></label></div>`
@@ -54,7 +60,7 @@ export function htmlFormularioLaudo(modelo, estado, { paciente = '', pronto = tr
             <label class="campo">Data do exame<input type="date" id="us-data" value="${esc(est.dataExame)}"></label>
             <label class="campo largo">Indicação clínica<input id="us-indicacao" maxlength="${MAX.indicacao}" value="${esc(est.indicacao)}"></label></div>
         <h3 style="margin:14px 0 6px;font-size:13px">Achados</h3>
-        <div class="locais">${modelo.orgaos.map((o) => htmlOrgao(o, est.orgaos[o.id])).join('')}</div>
+        <div class="locais">${modelo.orgaos.map((o) => htmlOrgao(o, est.orgaos[o.id], { dataExame: est.dataExame })).join('')}</div>
         <label class="campo largo" style="margin-top:10px">Comentários (opcional)<textarea id="us-comentarios" rows="2" maxlength="${MAX.comentarios}" style="display:block;width:100%;box-sizing:border-box;margin-top:3px;padding:7px 9px;border:1px solid #cbd5e1;border-radius:6px">${esc(est.comentarios)}</textarea></label>
         <div class="linhas" style="margin-top:10px"><h3 style="margin:0;font-size:13px">Impressão diagnóstica</h3><button class="btn" id="btn-us-sugerir" title="Preenche com as frases das opções marcadas como alteradas; você edita">Sugerir a partir dos achados</button></div>
         <textarea id="us-impressao" rows="4" maxlength="${MAX.impressao}" placeholder="Uma conclusão por linha" style="display:block;width:100%;box-sizing:border-box;margin-top:6px;padding:7px 9px;border:1px solid #cbd5e1;border-radius:6px">${esc(est.impressao)}</textarea>
