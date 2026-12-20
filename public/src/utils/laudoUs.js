@@ -95,6 +95,7 @@ export function normalizarEstado(modelo, est = {}) {
     base.indicacao = texto(est.indicacao, MAX.indicacao);
     base.dataExame = diaUtc(est.dataExame) !== null ? est.dataExame : '';
     base.comentarios = texto(est.comentarios, MAX.comentarios);
+    if (est.tabela === true) base.tabela = true;
     const cl = normalizarClassificacoes(modelo, est.classificacoes);
     if (Object.keys(cl).length) base.classificacoes = cl;
     base.impressao = texto(est.impressao, MAX.impressao);
@@ -273,31 +274,67 @@ export function fraseDatacao(orgao, e, ctx = {}) {
 /** Lista em português: "a, b e c". */
 const listaE = (a) => (a.length < 2 ? a.join('') : `${a.slice(0, -1).join(', ')} e ${a[a.length - 1]}`);
 
-/** Frase corrida da biometria fetal (órgão com `fraseModelo: 'biometria'`): medidas, idade gestacional por parâmetro, peso estimado e posição nos centis. Só usa o que foi preenchido. */
-export function fraseBiometria(orgao, e, ctx = {}) {
+const PARAMS_BIO = ['bpd', 'hc', 'ac', 'fl'];
+const igTxt = (v) => (/^\d+s \d+d$/.test(v) ? igPorExtenso(v) : v);
+
+/** Dados da biometria por parâmetro: [{ nome, medida, ig, centil }], mais IG pelos 4 parâmetros, peso e IG de referência dos centis. */
+function dadosBiometria(orgao, e, ctx = {}) {
     const lin = medidasPreenchidas(orgao, e, ctx);
-    const med = lin.filter((l) => !l.calculado);
-    const calc = (id) => lin.find((l) => l.id === id);
-    const frases = [];
-    if (med.length) frases.push(`${listaE(med.map((l) => `${l.rotulo.toLowerCase()} de ${l.valor}${l.unid ? ' ' + l.unid : ''}`))}.`.replace(/^./, (c) => c.toUpperCase()));
-    const igs = ['ig_bpd', 'ig_hc', 'ig_ac', 'ig_fl'].map(calc).filter(Boolean)
-        .map((l) => `${l.rotulo.replace(/^Idade gestacional pel[oa] /i, '').toLowerCase()}, ${/^\d+s \d+d$/.test(l.valor) ? igPorExtenso(l.valor) : l.valor}`);
-    if (igs.length) frases.push(`Idade gestacional estimada por parâmetro: ${igs.join('; ')}.`);
-    const g4 = calc('ig_4p');
-    if (g4) frases.push(`Idade gestacional pela biometria (quatro parâmetros): ${/^\d+s \d+d$/.test(g4.valor) ? igPorExtenso(g4.valor) : g4.valor}.`);
-    const peso = calc('peso');
-    if (peso) frases.push(`Peso fetal estimado: ${peso.valor}${peso.unid ? ' ' + peso.unid : ''}.`);
-    const cen = lin.filter((l) => /^centil_/.test(l.id || '')).map((l) => {
-        const nome = l.rotulo.replace(/: posição nos centis$/, '').toLowerCase();
-        const m = /^(.*) \(INTERGROWTH-21st, IG (\d+s \d+d)\)$/.exec(l.valor);
-        return { nome, pos: m ? m[1] : l.valor, ig: m ? igPorExtenso(m[2]) : '' };
-    });
-    if (cen.length) {
-        const ig = cen.find((c) => c.ig)?.ig;
-        frases.push(`Posição nos centis${ig ? ` (INTERGROWTH-21st, idade gestacional de referência de ${ig})` : ''}: ${cen.map((c) => `${c.nome} ${c.pos}`).join('; ')}.`);
+    const get = (id) => lin.find((l) => l.id === id);
+    const linhas = [];
+    for (const id of PARAMS_BIO) {
+        const m = get(id);
+        if (!m) continue;
+        const ig = get(`ig_${id}`);
+        const c = get(`centil_${id}`);
+        const mc = c ? /^(.*) \(INTERGROWTH-21st, IG (\d+s \d+d)\)$/.exec(c.valor) : null;
+        linhas.push({ nome: m.rotulo, medida: `${m.valor}${m.unid ? ' ' + m.unid : ''}`, ig: ig ? igTxt(ig.valor) : '', centil: c ? (mc ? mc[1] : c.valor) : '', igRef: mc ? igTxt(mc[2]) : '' });
     }
+    const g4 = get('ig_4p'); const peso = get('peso');
+    return {
+        linhas, ig4: g4 ? igTxt(g4.valor) : '', peso: peso ? `${peso.valor}${peso.unid ? ' ' + peso.unid : ''}` : '',
+        igRef: linhas.find((l) => l.igRef)?.igRef || '',
+    };
+}
+
+/** Frase corrida da biometria fetal (órgão com `fraseModelo: 'biometria'`): cada parâmetro com sua idade gestacional e posição nos centis entre parênteses. Só usa o que foi preenchido. */
+export function fraseBiometria(orgao, e, ctx = {}) {
+    const d = dadosBiometria(orgao, e, ctx);
+    const frases = [];
+    if (d.linhas.length) {
+        const itens = d.linhas.map((l) => {
+            const extra = [l.ig ? `compatível com ${l.ig}` : '', l.centil ? `posição ${l.centil}` : ''].filter(Boolean);
+            return `${l.nome.toLowerCase()} de ${l.medida}${extra.length ? ` (${extra.join('; ')})` : ''}`;
+        });
+        frases.push(`${listaE(itens)}.`.replace(/^./, (c) => c.toUpperCase()));
+    }
+    if (d.ig4) frases.push(`A idade gestacional estimada pela biometria (quatro parâmetros) é de ${d.ig4}.`);
+    if (d.peso) frases.push(`Peso fetal estimado: ${d.peso}.`);
+    if (d.linhas.some((l) => l.centil)) frases.push(`Posição nos centis conforme o INTERGROWTH-21st${d.igRef ? `, para a idade gestacional de referência de ${d.igRef}` : ''}.`);
     return frases.join(' ');
 }
+
+/** Tabela das medidas de um órgão: { cab: [...], linhas: [[...]], extras: [texto] } ou null. Biometria: parâmetro, medida, idade gestacional e centil; os demais: medida e valor. */
+export function tabelaOrgao(orgao, e, ctx = {}) {
+    if (orgao.fraseModelo === 'biometria') {
+        const d = dadosBiometria(orgao, e, ctx);
+        if (!d.linhas.length) return null;
+        const cab = ['Parâmetro', 'Medida'];
+        if (d.linhas.some((l) => l.ig)) cab.push('Idade gestacional');
+        if (d.linhas.some((l) => l.centil)) cab.push('Posição nos centis');
+        const linhas = d.linhas.map((l) => [l.nome, l.medida, ...(cab.includes('Idade gestacional') ? [l.ig || '—'] : []), ...(cab.includes('Posição nos centis') ? [l.centil || '—'] : [])]);
+        const extras = [];
+        if (d.ig4) extras.push(`Idade gestacional pela biometria (quatro parâmetros): ${d.ig4}.`);
+        if (d.peso) extras.push(`Peso fetal estimado: ${d.peso}.`);
+        if (d.igRef) extras.push(`Centis do INTERGROWTH-21st para a idade gestacional de referência de ${d.igRef}.`);
+        return { cab, linhas, extras };
+    }
+    const lin = medidasPreenchidas(orgao, e, ctx);
+    if (!lin.length) return null;
+    return { cab: ['Medida', 'Valor'], linhas: lin.map((l) => [l.rotulo, `${l.valor}${l.unid ? ' ' + l.unid : ''}`]), extras: [] };
+}
+
+const tabelaEmTexto = (t) => [t.cab.join(' | '), ...t.linhas.map((r) => r.join(' | ')), ...t.extras].join('\n');
 
 /** Partes de um órgão: frase (descrição), lesões (uma por item) e medidas (rótulo, valor, calculado). */
 export function partesOrgao(orgao, e, ctx = {}) {
@@ -316,6 +353,10 @@ export function partesOrgao(orgao, e, ctx = {}) {
             const dims = ['comp', 'larg', 'ap'].map((k) => numero(l[k])).filter((n) => n !== null);
             lesoes.push({ n: i + 1, partes: [l.local, dims.length ? `${dims.map(fmt).join(' x ')} mm` : '', caracLesao(l)].filter(Boolean) });
         });
+    }
+    if (ctx.tabela) {
+        const t = tabelaOrgao(orgao, e, ctx);
+        if (t) return { naoAvaliado: false, frase: frases.join(' '), lesoes, medidas: [], tabela: t };
     }
     if (orgao.fraseModelo === 'datacao') {
         const f = fraseDatacao(orgao, e, ctx);
@@ -339,13 +380,14 @@ export function textoOrgao(orgao, e, ctx = {}) {
     const les = textoLesoes(e.lesoes);
     if (x.lesoes.length && les) partes.push(les);
     if (x.medidas.length) partes.push(`Medidas: ${medidasEmTexto(x.medidas)}.`);
+    if (x.tabela) return [partes.join(' '), tabelaEmTexto(x.tabela)].filter(Boolean).join('\n');
     return partes.join(' ');
 }
 
 /** Achados do laudo: [{ orgao, texto }] na ordem do modelo. */
 export function montarAchados(modelo, estado) {
     const est = normalizarEstado(modelo, estado);
-    return modelo.orgaos.map((o) => ({ orgao: o.nome, texto: textoOrgao(o, est.orgaos[o.id], { dataExame: est.dataExame }) }));
+    return modelo.orgaos.map((o) => ({ orgao: o.nome, texto: textoOrgao(o, est.orgaos[o.id], { dataExame: est.dataExame, tabela: est.tabela }) }));
 }
 
 export const FRASE_SEM_ALTERACOES = 'Exame ultrassonográfico sem alterações significativas nas estruturas avaliadas.';
@@ -420,10 +462,15 @@ export function htmlLaudo(modelo, estado, paciente = {}) {
             + (est.indicacao ? `<tr><td colspan="${celulas.length}" style="${td}"><b>Indicação clínica:</b> ${esc(est.indicacao)}</td></tr>` : '') + '</table>';
     }
     const achados = modelo.orgaos.map((o) => {
-        const x = partesOrgao(o, est.orgaos[o.id], { dataExame: est.dataExame });
+        const x = partesOrgao(o, est.orgaos[o.id], { dataExame: est.dataExame, tabela: est.tabela });
         let t = `<div style="break-inside:avoid;margin:0 0 6px"><p style="${p}"><b>${esc(o.nome)}:</b> ${esc(x.frase).replace(/\n/g, '<br/>')}`;
         if (x.medidas.length) t += ` Medidas: ${esc(medidasEmTexto(x.medidas))}.`;
         t += '</p>';
+        if (x.tabela) {
+            const tc = 'padding:2px 6px;border:1px solid #999;font-size:10pt;text-align:left';
+            t += `<table style="border-collapse:collapse;margin:0 0 5px;break-inside:avoid"><tr>${x.tabela.cab.map((c) => `<th style="${tc};background:#eee">${esc(c)}</th>`).join('')}</tr>${x.tabela.linhas.map((r) => `<tr>${r.map((c) => `<td style="${tc}">${esc(c)}</td>`).join('')}</tr>`).join('')}</table>`
+                + x.tabela.extras.map((z) => `<p style="${p}">${esc(z)}</p>`).join('');
+        }
         if (x.lesoes.length) t += `<ul style="margin:0 0 5px 18px;padding:0;font-size:10.5pt;line-height:1.4">${x.lesoes.map((l) => `<li>${esc(l.n)}) ${esc(l.partes.join(', '))}</li>`).join('')}</ul>`;
         return t + '</div>';
     }).join('');

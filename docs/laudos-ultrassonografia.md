@@ -132,3 +132,9 @@ Primeiros modelos prontos fora da US, em `data/laudosRx.js` (entram em `MODELOS_
 - **Fora do manual (não incluído):** radiografia de tórax, crânio/face, abdome, e densitometria; sem fonte lida. O manual é de radiografia convencional, sem classificações de laudo estruturado.
 - Tradução e escolha das opções são nossas e ficam "a conferir"; revisão em Super Admin › Segurança › Modelos de laudo US.
 
+
+## Etapa 20: "Mostrar valores como tabela" e biometria em texto mais natural
+
+- Interruptor **"Mostrar valores como tabela no laudo"** (`#us-tabela`, campo `tabela` do estado; padrão desligado). Ligado, as medidas de cada estrutura saem em tabela no laudo impresso e no texto copiado; desligado, texto corrido. O texto editável de cada estrutura na tela continua em prosa; texto que o médico reescreveu vale como está.
+- Biometria fetal: tabela com Parâmetro, Medida, Idade gestacional e Posição nos centis (mais linhas de IG pelos quatro parâmetros, peso e IG de referência). Outras estruturas: tabela Medida e Valor (`tabelaOrgao` em `utils/laudoUs.js`).
+- Texto corrido da biometria reescrito: cada parâmetro traz entre parênteses a idade gestacional compatível e a posição nos centis ("diâmetro biparietal de 7 cm (compatível com 28 semanas e 1 dia; posição entre P10 e P50)"), seguido de IG pelos quatro parâmetros, peso e nota do INTERGROWTH-21st.
