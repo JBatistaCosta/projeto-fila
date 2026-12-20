@@ -338,3 +338,35 @@ test('biometria em texto corrido: medidas, IG por parâmetro, peso e centis em f
     assert.doesNotMatch(linha, /Medidas:|\(calculado\)|\d+s \d+d/);
     assert.match(textoLaudo(m, normalizarEstado(m, estadoInicial(m)), { nome: 'A' }), /Biometria fetal aferida\./);   // sem dados: frase-modelo
 });
+
+test('RX osteoarticular (manual da OMS): modelos válidos, categoria RX, só terminologia, frase sem alterações de RX', async () => {
+    const { MODELOS_RX } = await import('../data/laudosRx.js');
+    const { modalidadeDe, especialidadeDe } = await import('../data/modalidadesLaudo.js');
+    const { REFERENCIAS_LAUDO_US } = await import('../data/laudosUs.js');
+    assert.equal(MODELOS_RX.length, 9);
+    for (const m of MODELOS_RX) {
+        const rec = acharModeloLaudo(m.id);
+        assert.ok(rec, m.id);
+        assert.deepEqual(validarModelo(rec), [], m.id);
+        assert.equal(modalidadeDe(rec), 'rx'); assert.equal(especialidadeDe(rec), 'ortopedia');
+        assert.deepEqual(rec.referencias, ['who_msk2002']);
+        assert.doesNotMatch(JSON.stringify(rec), /ultrass|ecogen|doppler|P\d{2}\b/i);   // nada de US nem valor de referência
+        assert.doesNotMatch(JSON.stringify(rec.orgaos), /recomend|conduta|biópsia|cirurgi|tratamento/i);   // sem conduta
+    }
+    assert.ok(REFERENCIAS_LAUDO_US.some((r) => r.id === 'who_msk2002' && /^https:\/\//.test(r.url)));
+    const j = acharModeloLaudo('rx-joelho');
+    assert.deepEqual(j.orgaos.map((o) => o.id), ['joelho_direito', 'joelho_esquerdo']);
+    const est = estadoInicial(j);
+    est.orgaos.joelho_direito.estado = 'alterado'; est.orgaos.joelho_direito.opcoes = ['fratura_desviada', 'luxacao'];
+    est.orgaos.joelho_direito.lesoes = [{ local: 'côndilo femoral medial', comp: '', larg: '', ap: '', carac: 'traço oblíquo' }];
+    const t = textoLaudo(j, normalizarEstado(j, est), { nome: 'A' });
+    assert.match(t, /Joelho direito: Fratura com afastamento entre as margens e deformidade\./);
+    assert.match(t, /1\) côndilo femoral medial, traço oblíquo/);
+    assert.match(t, /Joelho esquerdo: Joelho esquerdo com alinhamento, estrutura óssea/);
+    assert.deepEqual(sugerirImpressao(j, estadoInicial(j)), ['Exame radiográfico sem alterações significativas nas estruturas avaliadas.']);
+    assert.ok(acharModeloLaudo('rx-cotovelo').orgaos[0].opcoes.some((o) => o.id === 'coxins'));
+    assert.ok(acharModeloLaudo('rx-coluna-lombar').orgaos[0].opcoes.some((o) => o.id === 'listese'));
+    assert.ok(!acharModeloLaudo('rx-joelho').orgaos[0].opcoes.some((o) => o.id === 'coxins'));
+    // exclusão mútua nos grupos (fratura x, luxação x subluxação)
+    const g = j.orgaos[0].opcoes; assert.equal(g.find((o) => o.id === 'luxacao').grupo, g.find((o) => o.id === 'subluxacao').grupo);
+});

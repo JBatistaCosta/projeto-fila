@@ -968,21 +968,30 @@ const cardUro = (await pg.locator('.locais .local').allTextContents()).join(' ')
 assert.match(cardUro, /bolsa escrotal/i); assert.doesNotMatch(cardUro, /tireoide/i);
 await pg.selectOption('#us-filtro-esp', '');
 assert.match((await pg.locator('.locais .local').allTextContents()).join(' '), /tireoide/i);
+// RX: modelos prontos osteoarticulares (OMS); laudo de joelho com fratura sai em texto corrido
 await pg.click('[data-modlaudo="rx"]');
-assert.match(await pg.locator('.card').first().textContent(), /Ainda não há modelos prontos de radiografia/);
+assert.match(await pg.locator('.card').first().textContent(), /Radiografia de joelho/);
+await pg.click('[data-us-novo="rx-joelho"]');
+await pg.fill('#us-paciente', 'Maria Souza');
+await pg.click('[data-us-estado="joelho_direito"][value="alterado"]');
+await pg.check('[data-us-opcao="joelho_direito:fratura_desviada"]');
+assert.match(await pg.locator('.card').first().textContent(), /Fratura com desvio/);
+await pg.click('#btn-us-voltar');
+await pg.click('[data-modlaudo="tc"]');
+assert.match(await pg.locator('.card').first().textContent(), /Ainda não há modelos prontos de tomografia/);
 await pg.click('#btn-usm-novo');
-assert.equal(await pg.inputValue('#ml-modalidade'), 'rx');
-await pg.fill('#ml-titulo', 'Radiografia de tórax (teste)');
+assert.equal(await pg.inputValue('#ml-modalidade'), 'tc');
+await pg.fill('#ml-titulo', 'Tomografia de tórax (teste)');
 await pg.fill('[data-ml-orgao="0:nome"]', 'Campos pulmonares');
 await pg.fill('[data-ml-orgao="0:normal"]', 'Campos pulmonares sem alterações (frase minha).');
 await pg.click('#btn-ml-salvar');
-await pg.waitForFunction(() => /Radiografia de tórax \(teste\)/.test(document.querySelector('.card')?.textContent || ''));
+await pg.waitForFunction(() => /Tomografia de tórax \(teste\)/.test(document.querySelector('.card')?.textContent || ''));
 await pg.click('[data-modlaudo="us"]');
-assert.doesNotMatch(await pg.locator('.card').first().textContent(), /Radiografia de tórax \(teste\)/);
-await pg.click('[data-modlaudo="rx"]');
+assert.doesNotMatch(await pg.locator('.card').first().textContent(), /Tomografia de tórax \(teste\)/);
+await pg.click('[data-modlaudo="tc"]');
 await pg.locator('[data-usm-excluir]').first().click();
-await pg.waitForFunction(() => !/Radiografia de tórax \(teste\)/.test(document.querySelector('.card')?.textContent || ''));
-step('laudos de exames: sub-abas por categoria (RX sem modelo pronto, modelo próprio só na sua categoria)');
+await pg.waitForFunction(() => !/Tomografia de tórax \(teste\)/.test(document.querySelector('.card')?.textContent || ''));
+step('laudos de exames: sub-abas por categoria (RX com modelos prontos, TC só Meus modelos, modelo próprio só na sua categoria)');
 await pg.click('[data-modlaudo="us"]');
 await pg.evaluate(() => { window.__ultimoHtml = ''; window.__aberturas = []; });
 // Construtor de modelos próprios: criar, validar, usar, imprimir, duplicar, excluir
