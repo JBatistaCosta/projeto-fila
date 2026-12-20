@@ -113,6 +113,7 @@ const MODELOS_BASE = [
         titulo: 'Ultrassonografia de tireoide',
         grupo: 'segmentar',
         status: 'a_conferir',
+        classificacoes: ['tirads'],
         orgaos: [
             ...['direito', 'esquerdo'].map((lado) => ({
                 id: `lobo_${lado}`, nome: `Lobo ${lado}`,
@@ -278,6 +279,7 @@ MODELOS_BASE.push(
         titulo: 'Ultrassonografia de mamas',
         grupo: 'segmentar',
         status: 'a_conferir',
+        classificacoes: ['birads'],
         orgaos: [
             ...porLado((l) => ({
                 id: `mama_${l}`, nome: `Mama ${fem(l)}`,
@@ -1113,12 +1115,14 @@ export const REFERENCIAS_LAUDO_US = [
     { id: 'aium_escrotal', citacao: 'AIUM. Practice Parameter for the Performance of a Scrotal Ultrasound Examination.', url: 'https://www.aium.org/resources/practice-parameters/scrotal', uso: 'Estrutura do exame de bolsa escrotal.' },
     { id: 'aium_obstetrico', citacao: 'AIUM. Practice Parameter for the Performance of Detailed Second- and Third-Trimester Diagnostic Obstetric Ultrasound Examinations (2019).', url: 'https://aium.org/resources/practice-parameters/obstetric-(detailed-2nd-3rd-trimester-anatomy)', uso: 'Estrutura do exame obstétrico do 2º/3º trimestres.' },
     { id: 'isuog_1t', citacao: 'Salomon LJ, Alfirevic Z, Bilardo CM, et al. ISUOG practice guidelines: performance of first-trimester fetal ultrasound scan. Ultrasound Obstet Gynecol. 2013;41:102-113.', url: 'https://ub01.uni-tuebingen.de/xmlui/handle/10900/120725', uso: 'Estrutura do exame obstétrico do 1º trimestre.' },
+    { id: 'tirads2017', citacao: 'Tessler FN, Middleton WD, Grant EG, et al. ACR Thyroid Imaging, Reporting and Data System (TI-RADS): White Paper of the ACR TI-RADS Committee. J Am Coll Radiol. 2017;14(5):587-595.', url: 'https://pubmed.ncbi.nlm.nih.gov/28372962/', uso: 'Tabela de pontos e níveis TR1 a TR5 (só pontuação, sem indicação de punção ou seguimento).' },
+    { id: 'birads2013', citacao: 'American College of Radiology. ACR BI-RADS Atlas, 5th ed. Breast Imaging Reporting and Data System. 2013; Quick Reference Guide v2025.', url: 'https://www.acr.org/Clinical-Resources/Reporting-and-Data-Systems/Bi-Rads', uso: 'Categorias de avaliação 0 a 6 (nomes oficiais; sem conduta).' },
     { id: 'isuog_3t', citacao: 'Khalil A, Sotiriadis A, D\'Antonio F, et al. ISUOG Practice Guidelines: performance of third-trimester obstetric ultrasound scan. Ultrasound Obstet Gynecol. 2024;63:131-147. DOI 10.1002/uog.27538.', url: 'https://doi.org/10.1002/uog.27538', uso: 'Estrutura do exame obstétrico do 3º trimestre (apresentação, placenta, líquido, biometria).' },
 ];
 
 const REFS_POR_MODELO = {
     'abdome-total': ['aium_abdome'], 'abdome-superior': ['aium_abdome'], 'vias-urinarias': ['aium_abdome'],
-    'bolsa-escrotal': ['aium_escrotal'], tireoide: ['brunn1981'],
+    'bolsa-escrotal': ['aium_escrotal'], tireoide: ['brunn1981', 'tirads2017'], mamas: ['birads2013'],
     'obstetrico-1-trimestre': ['isuog_1t', 'papageorghiou2014'],
     'obstetrico-2-3-trimestre': ['isuog_3t', 'aium_obstetrico', 'hadlock1984', 'hadlock1985', 'papageorghiou2014_lancet'],
     'doppler-obstetrico': ['drukker2020', 'isuog_3t'],

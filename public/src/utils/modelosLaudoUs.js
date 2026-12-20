@@ -3,6 +3,7 @@
 // Medidas e cálculos do exame original são preservados (não editáveis aqui). Sem Firebase, para ter teste (modelosLaudoUs.test.mjs).
 import { CALCULOS, CALCULOS_BRUTOS, temLesoes } from './laudoUs.js';
 import { CENTIS } from '../data/centisIntergrowth.js';
+import { CLASSIFICACOES } from './classificacaoUs.js';
 
 export const LIM = { titulo: 120, orgaos: 30, opcoes: 20, nome: 80, normal: 400, rotulo: 80, achado: 400, impressao: 200, grupo: 30, medidas: 12, ajuda: 300 };
 export const FORMATO_JSON = 'laudo-us-modelo';
@@ -38,6 +39,7 @@ export function normalizarModeloPessoal(m = {}) {
         titulo: t(m.titulo, LIM.titulo), grupo: 'proprio', status: 'proprio',
         baseId: ID.test(m.baseId || '') || /^[a-z0-9-]{1,60}$/.test(m.baseId || '') ? m.baseId : '',
         orgaos,
+        ...(Array.isArray(m.classificacoes) ? { classificacoes: m.classificacoes.filter((c) => CLASSIFICACOES[c]) } : {}),
         referencias: (Array.isArray(m.referencias) ? m.referencias : []).slice(0, 10).map(String),
     };
 }
