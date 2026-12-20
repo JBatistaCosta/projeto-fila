@@ -410,3 +410,29 @@ test('"Mostrar como tabela" por estrutura: só a estrutura marcada vira tabela; 
     const o = m.orgaos.find((x) => x.id === 'biometria');
     assert.doesNotMatch(textoOrgao(o, n.orgaos.biometria, { dataExame: n.dataExame, soProsa: true }), /\|/);
 });
+
+test('etapa 22: US musculoesquelético por região e exames novos: modelos válidos, só descrição, texto gerado', async () => {
+    const { MODELOS_US_MSK, MODELOS_US_EXTRA } = await import('../data/laudosUsMsk.js');
+    const { especialidadeDe } = await import('../data/modalidadesLaudo.js');
+    const novos = [...MODELOS_US_MSK, ...MODELOS_US_EXTRA];
+    assert.equal(novos.length, 14);
+    for (const m of novos) {
+        assert.deepEqual(validarModelo(m), [], m.id);
+        assert.ok(acharModeloLaudo(m.id), `${m.id} está na lista`);
+        assert.notEqual(especialidadeDe(m), 'outra', `${m.id} tem especialidade`);
+        const json = JSON.stringify(m);
+        assert.doesNotMatch(json, /recomend|indicad[oa] (cirurgia|bi[óo]psia)|encaminhar|\bBI-RADS\b|TI-RADS/i, `${m.id} sem conduta nem classificação`);
+        const est = estadoInicial(m);
+        assert.ok(textoLaudo(m, normalizarEstado(m, est), { nome: 'A' }).length > 80, m.id);
+    }
+    const joelho = acharModeloLaudo('us-joelho');
+    assert.deepEqual(joelho.orgaos.filter((o) => o.id.endsWith('_direito')).length, joelho.orgaos.filter((o) => o.id.endsWith('_esquerdo')).length);
+    const e = estadoInicial(joelho);
+    e.orgaos.extensor_direito = { ...e.orgaos.extensor_direito, estado: 'alterado', opcoes: ['rotura_parcial'], medidas: { espessura: '5,2' } };
+    const t = montarAchados(joelho, e).find((a) => a.orgao === 'Aparelho extensor (quadricipital e patelar) (direito)').texto;
+    assert.match(t, /Solução de continuidade parcial das fibras de tendões quadricipital e patelar/);
+    // elastografia: razão IQR/mediana
+    const el = acharModeloLaudo('elastografia-hepatica');
+    const ee = estadoInicial(el); ee.orgaos.rigidez.medidas = { mediana: '6,0', iqr: '1,2', n: '10' };
+    assert.match(montarAchados(el, ee).find((a) => a.orgao === 'Elastografia').texto, /mediana 0,20/);
+});

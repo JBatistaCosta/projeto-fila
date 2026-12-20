@@ -141,3 +141,9 @@ Primeiros modelos prontos fora da US, em `data/laudosRx.js` (entram em `MODELOS_
 
 ### Etapa 21: interruptor por estrutura
 O interruptor "Mostrar valores como tabela" passou a ser **por estrutura** (`estado.orgaos.{id}.tabela`, booleano; aparece nas estruturas com medidas, `podeTabela`). O campo `tabela` do laudo inteiro (etapa 20) segue só como padrão para laudos já gravados. O texto editável de cada estrutura continua em prosa (`ctx.soProsa`).
+
+## Etapa 22: US musculoesquelético por região e exames que faltavam
+
+Motivo: João pediu para analisar o **Compêndio da Radiologia** (compendioradiologia.com) e seus modelos de US. Decisão: usar só a **estrutura e a lista de estruturas a avaliar** (que são terminologia e fato médico padrão); **nenhuma frase foi copiada ou parafraseada** (o site não traz licença; direito autoral protege a forma do texto, não a ideia). Frases escritas por nós; tudo "a conferir".
+
+Novos modelos (`data/laudosUsMsk.js`, 14): ombro, cotovelo, punho e mão, quadril (adulto), joelho, tornozelo e pé (uma estrutura por lado, com tendões, articulação, bursa, ligamentos e partes moles; medidas só como números), pênis, FAST (trauma), ATM, elastografia hepática (mediana, variação interquartil, número de medidas e a razão entre elas; **sem estadiamento**), pelve para controle de DIU, translabial/transperineal, Doppler das artérias renais (velocidades, índice de resistência e relação renal/aórtica; **sem cortes de estenose**) e Doppler do sistema porta. Sem classificação, valor de referência nem conduta (teste confere). Sem referência bibliográfica própria até o João indicar diretriz (AIUM/CBR).

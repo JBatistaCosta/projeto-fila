@@ -10,6 +10,7 @@
 //     calculos?: [{ id, rotulo, unid, tipo: 'elipsoide', de: [idMedida, idMedida, idMedida] }],
 //     opcoes?: [{ id, rotulo, grupo?, achado, impressao? }] }   // opções do "Alterado"; mesmo `grupo` = escolhe só uma
 import { MODELOS_RX } from './laudosRx.js';
+import { MODELOS_US_MSK, MODELOS_US_EXTRA } from './laudosUsMsk.js';
 
 // Tireoide: fator 0,479 de Brunn et al. (1981), adotado pela OMS; os demais órgãos usam π/6 (≈ 0,524).
 const VOLUME_TIREOIDE = [{ id: 'volume', rotulo: 'Volume estimado', unid: 'mL', tipo: 'elipsoide', fator: 0.479, de: ['comp', 'larg', 'ap'] }];
@@ -1131,7 +1132,7 @@ const REFS_POR_MODELO = {
     'doppler-obstetrico': ['drukker2020', 'isuog_3t'],
     'obstetrico-morfologico': ['isuog_2t', 'papageorghiou2014_lancet', 'hadlock1984', 'hadlock1985'],
 };
-MODELOS_BASE.push(...MODELOS_RX);
+MODELOS_BASE.push(...MODELOS_RX, ...MODELOS_US_MSK, ...MODELOS_US_EXTRA);
 MODELOS_BASE.forEach((m) => { m.referencias = REFS_POR_MODELO[m.id] || []; });
 
 export const MODELOS_LAUDO_US = MODELOS_BASE;
