@@ -80,3 +80,6 @@ Decisão do João (2026-12-20): na versão final, nódulos e medidas em texto co
 
 ## Etapa 10: revisão clínica dos modelos (Super Admin)
 Super Admin › Segurança › "Modelos de laudo US" (`ui/RevisaoLaudosUsPage.js`, `utils/revisaoLaudosUs.js`, `services/revisaoLaudosUsService.js`, coleção `laudos_us_revisao/{idModelo}`; publicar hosting + regras). Todo modelo nasce "a conferir"; o revisor abre o texto (frases normais, opções, impressões sugeridas, medidas), marca como revisado com nome e data; a marca guarda a impressão digital do conteúdo, e mudar o modelo depois deixa a revisão "desatualizada". O laudo gravado no histórico passa a guardar `modeloImpressao` (versão do modelo usada). Ainda não aparece para o médico se o modelo está revisado (próximo passo possível: selo "revisado" na aba Laudos US).
+
+## Etapa 11: criar o próprio exame (Meus modelos)
+O editor de "Meus modelos" agora permite, em cada estrutura: criar/remover medidas (nome, unidade, decimal), cálculos simples (volume pelo elipsoide com 3 medidas; razão A ÷ B) e ligar a lista de nódulos/lesões. Cálculos de exames copiados (centis, datação etc.) são mantidos, só não são criados aqui. Cálculo com medida não escolhida é descartado ao salvar. Tudo é do médico, "não revisado pelo sistema".

@@ -61,3 +61,20 @@ test('cópia pessoal de um modelo com datas e centis mantém os campos e os cál
     const dop = copiaPessoal(acharModeloLaudo('doppler-obstetrico')).orgaos.find((o) => o.id === 'umbilical');
     assert.ok(dop.medidas.find((m) => m.id === 'ip').casas);
 });
+
+test('modelo próprio criado do zero: medidas, volume, razão e lista de lesões', async () => {
+    const { htmlEditorModeloLaudo } = await import('../ui/ModelosLaudoUsView.js');
+    const { CALCULOS } = await import('./laudoUs.js');
+    const bruto = { titulo: 'Meu exame', orgaos: [{ id: 'o1', nome: 'Cisto', normal: 'Normal.', lesoes: true, opcoes: [],
+        medidas: [{ id: 'a', rotulo: 'Comp', unid: 'mm' }, { id: 'b', rotulo: 'Larg', unid: 'mm' }, { id: 'c', rotulo: 'AP', unid: 'mm' }],
+        calculos: [{ id: 'v', rotulo: 'Volume', unid: 'mL', tipo: 'elipsoide', de: ['a', 'b', 'c'] }, { id: 'r', rotulo: 'Razão', tipo: 'razao', de: ['a', 'b'] }, { id: 'x', rotulo: 'Ruim', tipo: 'razao', de: ['a', ''] }] }] };
+    const m = normalizarModeloPessoal(bruto);
+    assert.equal(m.orgaos[0].lesoes, true);
+    assert.equal(m.orgaos[0].medidas.length, 3);
+    assert.deepEqual(m.orgaos[0].calculos.map((c) => c.id), ['v', 'r']);
+    assert.ok(CALCULOS.elipsoide && CALCULOS.razao);
+    const h = htmlEditorModeloLaudo({ modelo: m });
+    assert.match(h, /data-ml-med-add/);
+    assert.match(h, /data-ml-calc-add="0:elipsoide"/);
+    assert.match(h, /data-ml-les="0" checked/);
+});
