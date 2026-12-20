@@ -40,6 +40,7 @@ import { addTimelineEvent } from './services/TimelineService.js';
 import { PatientTimeline } from './ui/PatientTimeline.js';
 import { openVitalSignsForm } from './modules/vitalSignsModule.js';
 import { initVersionChecker } from './utils/versionChecker.js';
+import { ligarNovidades, abrirNovidades } from './ui/NovidadesDialog.js';
 import {
     generatePatientQRData,
     generateAttendanceQRData,
@@ -1381,7 +1382,8 @@ async function _completeLogin(user) {
 
         // Versionamento: restaura contexto pós-reload e inicia verificador
         await restoreContext();
-        initVersionChecker({ onBeforeReload: saveContext });
+        initVersionChecker({ onBeforeReload: saveContext, aoVerNovidades: abrirNovidades });
+        ligarNovidades();
 
         // Botão Super Admin — visível apenas para isSuperAdmin
         if (state.isSuperAdmin) {
