@@ -124,7 +124,7 @@ test('etapa 4: modelos obstétricos válidos e cálculos aparecem no laudo', () 
     e2.orgaos.biometria.medidas = { bpd: '8,5', hc: '30,5', ac: '28', fl: '6,4' };
     e2.orgaos.liquido_amniotico.medidas = { q1: '4', q2: '3', q3: '2,5', q4: '3,5' };
     const t = montarAchados(o2, e2);
-    assert.match(t.find((a) => a.orgao === 'Biometria fetal').texto, /peso fetal estimado \d+ g \(calculado\)/);
+    assert.match(t.find((a) => a.orgao === 'Biometria fetal').texto, /Peso fetal estimado: \d+ g\./);
     assert.match(t.find((a) => a.orgao === 'Líquido amniótico').texto, /soma dos 4 quadrantes\) 13 cm \(calculado\)/);
 });
 
@@ -177,8 +177,8 @@ test('etapa 6: posição nos centis do INTERGROWTH-21st (tabelas lidas) e interp
     const e = estadoInicial(m);
     e.orgaos.biometria.medidas = { hc: '26,04', fl: '5,13', ig_ref_sem: '28', ig_ref_dias: '0' };
     const t = montarAchados(m, e).find((a) => a.orgao === 'Biometria fetal').texto;
-    assert.match(t, /circunferência cefálica: posição nos centis no P50 \(INTERGROWTH-21st, IG 28s 0d\) \(calculado\)/i);
-    assert.match(t, /comprimento do fêmur: posição nos centis no P50/i);
+    assert.match(t, /idade gestacional de referência de 28 semanas\): .*circunferência cefálica no P50/i);
+    assert.match(t, /comprimento do fêmur no P50/i);
     assert.doesNotMatch(t, /IG de referência/i);
     e.orgaos.biometria.medidas.ig_ref_sem = '10';
     assert.match(montarAchados(m, e).find((a) => a.orgao === 'Biometria fetal').texto, /fora da tabela \(14 a 40 semanas\)/i);
@@ -323,4 +323,18 @@ test('datação em texto corrido: DUM e primeiro USG viram frases, sem "Medidas:
     const so = estadoInicial(m); so.dataExame = '2027-02-01'; Object.assign(so.orgaos.datacao.medidas, { us1_data: '2026-08-23', us1_sem: '7', us1_dias: '0' });
     assert.match(textoLaudo(m, normalizarEstado(m, so), { nome: 'A' }), /com idade gestacional de 7 semanas\./);
     assert.match(textoLaudo(m, normalizarEstado(m, estadoInicial(m)), { nome: 'A' }), /conforme os dados informados/);
+});
+
+test('biometria em texto corrido: medidas, IG por parâmetro, peso e centis em frases (sem "Medidas:" nem "(calculado)")', () => {
+    const m = acharModeloLaudo('obstetrico-2-3-trimestre');
+    const est = estadoInicial(m); est.dataExame = '2027-02-01';
+    Object.assign(est.orgaos.biometria.medidas, { bpd: '7.0', hc: '26.0', ac: '24.0', fl: '5.2', ig_ref_sem: '28', ig_ref_dias: '0' });
+    const linha = textoLaudo(m, normalizarEstado(m, est), { nome: 'A' }).split('\n').find((l) => /^Biometria fetal/.test(l));
+    assert.match(linha, /^Biometria fetal: Diâmetro biparietal de 7 cm, circunferência cefálica de 26 cm, circunferência abdominal de 24 cm e comprimento do fêmur de 5,2 cm\./);
+    assert.match(linha, /Idade gestacional estimada por parâmetro: diâmetro biparietal, 28 semanas e 1 dia;/);
+    assert.match(linha, /Idade gestacional pela biometria \(quatro parâmetros\): 27 semanas e 5 dias\./);
+    assert.match(linha, /Peso fetal estimado: \d+ g\./);
+    assert.match(linha, /Posição nos centis \(INTERGROWTH-21st, idade gestacional de referência de 28 semanas\): diâmetro biparietal entre P10 e P50;/);
+    assert.doesNotMatch(linha, /Medidas:|\(calculado\)|\d+s \d+d/);
+    assert.match(textoLaudo(m, normalizarEstado(m, estadoInicial(m)), { nome: 'A' }), /Biometria fetal aferida\./);   // sem dados: frase-modelo
 });

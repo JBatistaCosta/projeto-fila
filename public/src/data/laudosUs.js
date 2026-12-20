@@ -469,7 +469,7 @@ const datacao = () => ({
 });
 const centilCalc = (id, nome, medida, param, fator = 1) => ({ id: `centil_${id}`, rotulo: `${nome}: posição nos centis`, tipo: 'centil', param, fator, de: [medida, 'ig_ref_sem', 'ig_ref_dias'] });
 const biometriaObstetrica = () => ({
-    id: 'biometria', nome: 'Biometria fetal',
+    id: 'biometria', nome: 'Biometria fetal', fraseModelo: 'biometria',
     normal: 'Biometria fetal aferida.',
     ajuda: AJUDA_IG_REF,
     medidas: [

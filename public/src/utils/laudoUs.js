@@ -270,6 +270,35 @@ export function fraseDatacao(orgao, e, ctx = {}) {
     return frases.join(' ');
 }
 
+/** Lista em português: "a, b e c". */
+const listaE = (a) => (a.length < 2 ? a.join('') : `${a.slice(0, -1).join(', ')} e ${a[a.length - 1]}`);
+
+/** Frase corrida da biometria fetal (órgão com `fraseModelo: 'biometria'`): medidas, idade gestacional por parâmetro, peso estimado e posição nos centis. Só usa o que foi preenchido. */
+export function fraseBiometria(orgao, e, ctx = {}) {
+    const lin = medidasPreenchidas(orgao, e, ctx);
+    const med = lin.filter((l) => !l.calculado);
+    const calc = (id) => lin.find((l) => l.id === id);
+    const frases = [];
+    if (med.length) frases.push(`${listaE(med.map((l) => `${l.rotulo.toLowerCase()} de ${l.valor}${l.unid ? ' ' + l.unid : ''}`))}.`.replace(/^./, (c) => c.toUpperCase()));
+    const igs = ['ig_bpd', 'ig_hc', 'ig_ac', 'ig_fl'].map(calc).filter(Boolean)
+        .map((l) => `${l.rotulo.replace(/^Idade gestacional pel[oa] /i, '').toLowerCase()}, ${/^\d+s \d+d$/.test(l.valor) ? igPorExtenso(l.valor) : l.valor}`);
+    if (igs.length) frases.push(`Idade gestacional estimada por parâmetro: ${igs.join('; ')}.`);
+    const g4 = calc('ig_4p');
+    if (g4) frases.push(`Idade gestacional pela biometria (quatro parâmetros): ${/^\d+s \d+d$/.test(g4.valor) ? igPorExtenso(g4.valor) : g4.valor}.`);
+    const peso = calc('peso');
+    if (peso) frases.push(`Peso fetal estimado: ${peso.valor}${peso.unid ? ' ' + peso.unid : ''}.`);
+    const cen = lin.filter((l) => /^centil_/.test(l.id || '')).map((l) => {
+        const nome = l.rotulo.replace(/: posição nos centis$/, '').toLowerCase();
+        const m = /^(.*) \(INTERGROWTH-21st, IG (\d+s \d+d)\)$/.exec(l.valor);
+        return { nome, pos: m ? m[1] : l.valor, ig: m ? igPorExtenso(m[2]) : '' };
+    });
+    if (cen.length) {
+        const ig = cen.find((c) => c.ig)?.ig;
+        frases.push(`Posição nos centis${ig ? ` (INTERGROWTH-21st, idade gestacional de referência de ${ig})` : ''}: ${cen.map((c) => `${c.nome} ${c.pos}`).join('; ')}.`);
+    }
+    return frases.join(' ');
+}
+
 /** Partes de um órgão: frase (descrição), lesões (uma por item) e medidas (rótulo, valor, calculado). */
 export function partesOrgao(orgao, e, ctx = {}) {
     if (e.estado === 'nao') return { naoAvaliado: true, frase: 'Não avaliado.', lesoes: [], medidas: [] };
@@ -290,6 +319,10 @@ export function partesOrgao(orgao, e, ctx = {}) {
     }
     if (orgao.fraseModelo === 'datacao') {
         const f = fraseDatacao(orgao, e, ctx);
+        if (f) return { naoAvaliado: false, frase: [e.estado === 'normal' ? '' : frases.join(' '), f].filter(Boolean).join(' '), lesoes, medidas: [] };
+    }
+    if (orgao.fraseModelo === 'biometria') {
+        const f = fraseBiometria(orgao, e, ctx);
         if (f) return { naoAvaliado: false, frase: [e.estado === 'normal' ? '' : frases.join(' '), f].filter(Boolean).join(' '), lesoes, medidas: [] };
     }
     return { naoAvaliado: false, frase: frases.join(' '), lesoes, medidas: medidasPreenchidas(orgao, e, ctx) };

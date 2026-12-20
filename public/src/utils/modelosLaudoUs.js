@@ -34,7 +34,7 @@ export function normalizarModeloPessoal(m = {}) {
             id: idUnico(op.id, usadosOp, 'op', j), rotulo: t(op.rotulo, LIM.rotulo), achado: t(op.achado, LIM.achado), impressao: t(op.impressao, LIM.impressao),
             ...(t(op.grupo, LIM.grupo) ? { grupo: t(op.grupo, LIM.grupo).toLowerCase().replace(/[^a-z0-9_]/g, '_') } : {}),
         }));
-        return { id: idUnico(o.id, usadosO, 'o', i), nome: t(o.nome, LIM.nome), normal: t(o.normal, LIM.normal), ...(temLesoes(o) ? { lesoes: true } : {}), ...(o.lexico === 'birads' ? { lexico: 'birads' } : {}), ...(o.fraseModelo === 'datacao' ? { fraseModelo: 'datacao' } : {}), ...(t(o.ajuda, LIM.ajuda) ? { ajuda: t(o.ajuda, LIM.ajuda) } : {}), ...(medidas.length ? { medidas } : {}), ...(calculos.length ? { calculos } : {}), opcoes };
+        return { id: idUnico(o.id, usadosO, 'o', i), nome: t(o.nome, LIM.nome), normal: t(o.normal, LIM.normal), ...(temLesoes(o) ? { lesoes: true } : {}), ...(o.lexico === 'birads' ? { lexico: 'birads' } : {}), ...(['datacao', 'biometria'].includes(o.fraseModelo) ? { fraseModelo: o.fraseModelo } : {}), ...(t(o.ajuda, LIM.ajuda) ? { ajuda: t(o.ajuda, LIM.ajuda) } : {}), ...(medidas.length ? { medidas } : {}), ...(calculos.length ? { calculos } : {}), opcoes };
     });
     return {
         titulo: t(m.titulo, LIM.titulo), grupo: 'proprio', status: 'proprio', modalidade: modalidadeDe(m), especialidade: especialidadeDe(m),
