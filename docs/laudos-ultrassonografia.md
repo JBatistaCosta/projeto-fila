@@ -107,7 +107,7 @@ Fonte lida: ACR BI-RADS Atlas, 5ª ed. (2013), PDF completo enviado pelo João, 
 - A revisão do modelo de mamas (Super Admin › Segurança › Modelos de laudo US) pode aparecer como "desatualizada" por causa do conteúdo novo do modelo.
 
 ## Etapa 15: aba "Laudos de exames" com sub-abas por categoria
-- A aba do módulo do médico passou de "Laudos US" para **"Laudos de exames"** (id `laudos`; o endereço antigo `#aba/laudosus` ainda abre a aba nova). Dentro dela há sub-abas: US, TC, RNM, RX, ECG, Eco e Outros (lista em `data/modalidadesLaudo.js`; categoria nova = uma linha lá).
+- A aba do módulo do médico passou de "Laudos US" para **"Laudos de exames"** (id `laudos`; o endereço antigo `#aba/laudosus` ainda abre a aba nova). Dentro dela há sub-abas (Ultrassonografia, Tomografia, Ressonância, Radiografia, Eletrocardiograma, Ecocardiograma e Outros exames; título completo e sigla no cabeçalho e na dica) (lista em `data/modalidadesLaudo.js`; categoria nova = uma linha lá).
 - Cada modelo e cada laudo gravado tem o campo `modalidade` (registros antigos sem o campo contam como `us`). A lista de modelos prontos, "Meus modelos" e "Últimos laudos" mostram só a categoria aberta.
 - **Modelos prontos existem só para US.** As outras categorias começam vazias: o médico cria seus modelos ("+ Novo modelo", "Importar modelo", campo "Categoria" no editor; o JSON exportado leva a categoria). A estrutura é a mesma (estruturas com frase de normal, opções de achado, medidas, lista de lesões). Modelos prontos de TC, RNM, RX, ECG e Eco só entram com fonte aberta lida (nunca inventar frases, valores de referência ou classificações).
 - Sem mudança nas regras do Firestore (mesmas coleções `laudos_us` e `modelos_laudo_us`); só hosting.

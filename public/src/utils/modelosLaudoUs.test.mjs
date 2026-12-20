@@ -82,6 +82,7 @@ test('modelo próprio criado do zero: medidas, volume, razão e lista de lesões
 test('modalidade do modelo: padrão US, só categorias conhecidas, vai no JSON exportado', async () => {
     const { modalidadeDe, MODALIDADES_LAUDO } = await import('../data/modalidadesLaudo.js');
     assert.deepEqual(MODALIDADES_LAUDO.map((m) => m.sigla).slice(0, 6), ['US', 'TC', 'RNM', 'RX', 'ECG', 'Eco']);
+    assert.ok(MODALIDADES_LAUDO.every((m) => m.rotulo && m.nome));
     assert.equal(modalidadeDe({}), 'us'); assert.equal(modalidadeDe({ modalidade: 'inventada' }), 'us'); assert.equal(modalidadeDe({ modalidade: 'rnm' }), 'rnm');
     const v = modeloVazioPessoal('ecg');
     assert.equal(v.modalidade, 'ecg');

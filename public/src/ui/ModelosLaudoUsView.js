@@ -63,7 +63,7 @@ export function htmlEditorModeloLaudo(ed, erros = []) {
         <p class="ajuda">Edite as frases do seu jeito. O que você escreve aqui é seu: <b>não é revisado pelo sistema</b>. Ao usar o modelo, a tela e a impressão trazem exatamente estas frases.</p>
         ${erros.length ? `<div class="aviso">${erros.map(esc).join('<br>')}</div>` : ''}
         <label class="campo largo">Título do exame (sai impresso)<input id="ml-titulo" maxlength="${LIM.titulo}" value="${esc(m.titulo)}"></label>
-        <label class="campo">Categoria<select id="ml-modalidade">${MODALIDADES_LAUDO.map((x) => `<option value="${x.id}" ${modalidadeDe(m) === x.id ? 'selected' : ''}>${esc(x.sigla)} - ${esc(x.nome)}</option>`).join('')}</select></label>
+        <label class="campo">Categoria<select id="ml-modalidade">${MODALIDADES_LAUDO.map((x) => `<option value="${x.id}" ${modalidadeDe(m) === x.id ? 'selected' : ''}>${esc(x.nome)}${x.id === 'outros' ? '' : ` (${esc(x.sigla)})`}</option>`).join('')}</select></label>
         <div class="locais">${m.orgaos.map((o, i) => htmlOrgao(i, o)).join('')}</div>
         <div class="linhas" style="margin-top:8px"><button class="btn" id="btn-ml-orgao-add" ${m.orgaos.length >= LIM.orgaos ? 'disabled' : ''}>+ Estrutura</button></div>
         <div class="linhas" style="margin-top:10px"><button class="btn prim" id="btn-ml-salvar">Salvar modelo</button></div>

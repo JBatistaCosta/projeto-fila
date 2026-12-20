@@ -360,8 +360,8 @@ function htmlAbaLaudosUs() {
     const hist = app.laudos.filter(r => modalidadeDe(r) === mod.id);
     return `<section class="card">
         <h2>Laudos de exames</h2>
-        <nav class="abas" style="margin:6px 0 12px" aria-label="Categoria do laudo">${MODALIDADES_LAUDO.map(x => `<button class="aba ${x.id === mod.id ? 'ativa' : ''}" data-modlaudo="${x.id}" title="${esc(x.nome)}">${esc(x.sigla)}</button>`).join('')}</nav>
-        <h3 style="margin:0 0 6px">${esc(mod.nome)}</h3>
+        <nav class="abas" style="margin:6px 0 12px" aria-label="Categoria do laudo">${MODALIDADES_LAUDO.map(x => `<button class="aba ${x.id === mod.id ? 'ativa' : ''}" data-modlaudo="${x.id}" title="${esc(x.nome)} (${esc(x.sigla)})">${esc(x.rotulo)}</button>`).join('')}</nav>
+        <h3 style="margin:0 0 6px">${esc(mod.nome)}${mod.sigla !== mod.rotulo && mod.id !== 'outros' ? ` (${esc(mod.sigla)})` : ''}</h3>
         <p class="ajuda">Ajuda a montar o laudo: cada estrutura já vem com a frase de "normal" e você muda só o que for diferente. As frases dos modelos prontos são <b>texto de partida a conferir</b>; a impressão diagnóstica é sua. Sai impresso com o cabeçalho do seu local de atendimento, para assinatura manuscrita.</p>
         ${prontos.length ? htmlListaModelosLaudo(prontos) : `<p class="ajuda"><b>Ainda não há modelos prontos de ${esc(mod.plural)}.</b> Crie os seus abaixo ("+ Novo modelo" ou "Importar modelo"): a estrutura é a mesma da ultrassonografia (estruturas com frase de normal e opções de achado).</p>`}
         <div class="linhas" style="margin-top:18px"><h2 style="margin:0">Meus modelos</h2><button class="btn prim" id="btn-usm-novo">+ Novo modelo</button>
