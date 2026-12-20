@@ -226,3 +226,18 @@ test('etapa 7: modelos novos válidos (inguinal, parede, apêndice, tórax, pelv
     et.orgaos.ovario_direito.medidas = { comp: '3', larg: '2', ap: '2', cfa: '12' };
     assert.match(montarAchados(tv, et).find((a) => a.orgao === 'Ovário direito').texto, /número de folículos antrais 12.*volume estimado 6,3 mL/);
 });
+
+test('htmlLaudo: identificação em tabela, lesões em lista e medidas na frase', async () => {
+    const { partesOrgao } = await import('./laudoUs.js');
+    const tir = acharModeloLaudo('tireoide');
+    const est = estadoInicial(tir);
+    const o = tir.orgaos.find((x) => x.lesoes) || tir.orgaos[0];
+    est.orgaos[o.id].estado = 'alterado';
+    est.orgaos[o.id].livre = 'Nódulo sólido.';
+    est.orgaos[o.id].lesoes = [{ local: 'terço médio', comp: '12', larg: '9', ap: '8', carac: 'hipoecogênico' }];
+    est.impressao = 'Nódulo tireoidiano.';
+    const h = htmlLaudo(tir, est, { nome: 'Maria', idade: '45 anos' });
+    assert.match(h, /<table/);
+    assert.match(h, /<li>1\) terço médio, 12 x 9 x 8 mm, hipoecogênico<\/li>/);
+    assert.equal(partesOrgao(o, est.orgaos[o.id]).lesoes.length, 1);
+});
