@@ -10,6 +10,7 @@
 //     calculos?: [{ id, rotulo, unid, tipo: 'elipsoide', de: [idMedida, idMedida, idMedida] }],
 //     opcoes?: [{ id, rotulo, grupo?, achado, impressao? }] }   // opções do "Alterado"; mesmo `grupo` = escolhe só uma
 import { MODELOS_RX } from './laudosRx.js';
+import { MODELOS_ECG } from './laudosEcg.js';
 import { MODELOS_US_MSK, MODELOS_US_EXTRA } from './laudosUsMsk.js';
 
 // Tireoide: fator 0,479 de Brunn et al. (1981), adotado pela OMS; os demais órgãos usam π/6 (≈ 0,524).
@@ -1124,10 +1125,12 @@ export const REFERENCIAS_LAUDO_US = [
     { id: 'aium_penil2023', citacao: 'AIUM. Practice Parameter for the Performance of Penile Ultrasound (2023).', url: 'https://onlinelibrary.wiley.com/doi/10.1002/jum.16235', uso: 'Referência do exame de pênis (título, ano e link conferidos na página de Urologia da AIUM; texto não aberto).' },
     { id: 'aium_efast2022', citacao: 'AIUM. Practice Parameter for the Performance of the Extended Focused Assessment with Sonography for Trauma (EFAST) Examination (2022).', url: 'https://onlinelibrary.wiley.com/doi/10.1002/jum.16027', uso: 'Referência do exame FAST (título, ano e link conferidos na página da AIUM; texto não aberto).' },
     { id: 'sru_elasto2020', citacao: 'Barr RG, Wilson SR, Rubens D, Garcia-Tsao G, Ferraioli G. Update to the Society of Radiologists in Ultrasound Liver Elastography Consensus Statement. Radiology. 2020;296(2):263-274. doi:10.1148/radiol.2020192437.', url: 'https://pubs.rsna.org/doi/full/10.1148/radiol.2020192437', uso: 'Referência da elastografia hepática: técnica e relato (citação conferida em buscas; o texto completo não foi aberto). O sistema só mostra os números, sem pontos de corte.' },
+    { id: 'sbc_ecg2022', citacao: 'Samesima N, et al. Diretriz da Sociedade Brasileira de Cardiologia sobre a Análise e Emissão de Laudos Eletrocardiográficos – 2022. Arq Bras Cardiol. 2022;119(4):638-680. doi:10.36660/abc.20220623.', url: 'https://pmc.ncbi.nlm.nih.gov/articles/PMC9563889', uso: 'Estrutura do laudo descritivo (ritmo e frequência, onda P e PR, eixos, QRS, repolarização) e terminologia de ritmos, bloqueios e alterações de ST-T. Sem critérios com pontos, valores de referência ou conduta.' },
     { id: 'isuog_3t', citacao: 'Khalil A, Sotiriadis A, D\'Antonio F, et al. ISUOG Practice Guidelines: performance of third-trimester obstetric ultrasound scan. Ultrasound Obstet Gynecol. 2024;63:131-147. DOI 10.1002/uog.27538.', url: 'https://doi.org/10.1002/uog.27538', uso: 'Estrutura do exame obstétrico do 3º trimestre (apresentação, placenta, líquido, biometria).' },
 ];
 
 const REFS_POR_MODELO = {
+    'ecg-repouso': ['sbc_ecg2022'],
     ...Object.fromEntries(['us-ombro', 'us-cotovelo', 'us-punho-mao', 'us-quadril', 'us-joelho', 'us-tornozelo-pe'].map((id) => [id, ['aium_msk2017']])),
     penis: ['aium_penil2023'], fast: ['aium_efast2022'], 'elastografia-hepatica': ['sru_elasto2020'], 'doppler-renal': ['aium_abdome'], 'doppler-porta': ['aium_abdome'],
     ...Object.fromEntries(MODELOS_RX.map((m) => [m.id, ['who_msk2002']])),
@@ -1138,7 +1141,7 @@ const REFS_POR_MODELO = {
     'doppler-obstetrico': ['drukker2020', 'isuog_3t'],
     'obstetrico-morfologico': ['isuog_2t', 'papageorghiou2014_lancet', 'hadlock1984', 'hadlock1985'],
 };
-MODELOS_BASE.push(...MODELOS_RX, ...MODELOS_US_MSK, ...MODELOS_US_EXTRA);
+MODELOS_BASE.push(...MODELOS_RX, ...MODELOS_ECG, ...MODELOS_US_MSK, ...MODELOS_US_EXTRA);
 MODELOS_BASE.forEach((m) => { m.referencias = REFS_POR_MODELO[m.id] || []; });
 
 export const MODELOS_LAUDO_US = MODELOS_BASE;

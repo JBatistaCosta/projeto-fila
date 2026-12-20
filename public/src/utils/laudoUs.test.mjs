@@ -468,3 +468,21 @@ test('título do exame acompanha a área estudada e a lateralidade (direito, esq
     const uri = estadoInicial(a); for (const id of ['figado', 'vias_biliares', 'vesicula', 'pancreas', 'baco']) uri.orgaos[id].estado = 'nao';
     assert.equal(tituloLaudo(a, uri), 'Ultrassonografia de vias urinárias');
 });
+
+test('ECG de repouso (SBC 2022): modelo válido, categoria ECG, cardiologia, só terminologia, frase sem alterações', async () => {
+    const { modalidadeDe, especialidadeDe } = await import('../data/modalidadesLaudo.js');
+    const { REFERENCIAS_LAUDO_US } = await import('../data/laudosUs.js');
+    const m = acharModeloLaudo('ecg-repouso');
+    assert.ok(m);
+    assert.deepEqual(validarModelo(m), []);
+    assert.equal(modalidadeDe(m), 'ecg'); assert.equal(especialidadeDe(m), 'cardiologia');
+    assert.deepEqual(m.referencias, ['sbc_ecg2022']);
+    assert.ok(REFERENCIAS_LAUDO_US.some((r) => r.id === 'sbc_ecg2022' && /^https:\/\//.test(r.url)));
+    assert.doesNotMatch(JSON.stringify(m.orgaos), /recomend|conduta|tratamento|Sokolow|Cornell|pontos/i);   // sem conduta nem critérios com corte
+    const est = estadoInicial(m);
+    const t0 = textoLaudo(m, normalizarEstado(m, est), { nome: 'A' });
+    assert.ok(t0.length > 20);
+    const o = m.orgaos[0];
+    est.orgaos[o.id].estado = 'alterado'; est.orgaos[o.id].opcoes = [o.opcoes[0].id];
+    assert.ok(textoLaudo(m, normalizarEstado(m, est), { nome: 'A' }).includes(o.opcoes[0].achado.replace(/\.$/, '')));
+});
