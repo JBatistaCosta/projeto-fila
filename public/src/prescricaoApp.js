@@ -616,6 +616,7 @@ function ligarLaudosUs() {
             if (ops.length) x.opcoes = ops.filter(c => c.checked).map(c => c.dataset.usOpcao.slice(o.id.length + 1));
             const livre = document.querySelector(`[data-us-livre="${o.id}"]`); if (livre) x.livre = livre.value;
             document.querySelectorAll('[data-us-medida]').forEach(c => { const [oid, mid] = c.dataset.usMedida.split(':'); if (oid === o.id) x.medidas[mid] = c.value; });
+            const tb = document.querySelector(`[data-us-tabela="${o.id}"]`); if (tb) x.tabela = tb.checked;
             const tx = document.querySelector(`[data-us-texto="${o.id}"]`);
             if (tx) { if (tx.dataset.editado === '1') { x.texto = tx.value; x.textoEditado = true; } else { delete x.texto; delete x.textoEditado; } }
             if (x.estado === 'alterado' && document.querySelector(`[data-us-lesoes="${o.id}"]`)) {
@@ -637,11 +638,11 @@ function ligarLaudosUs() {
             const b = document.querySelector('[data-us-birads]')?.value; if (b) cl.birads = b;
             e.classificacoes = cl;
         }
-        e.indicacao = el('us-indicacao').value; e.dataExame = el('us-data').value; e.comentarios = el('us-comentarios').value; if (el('us-tabela')?.checked) e.tabela = true; else delete e.tabela; e.impressao = el('us-impressao').value;
+        e.indicacao = el('us-indicacao').value; e.dataExame = el('us-data').value; e.comentarios = el('us-comentarios').value; e.impressao = el('us-impressao').value;
         u.nome = el('us-paciente').value;
     };
     const redesenhar = () => { ler(); u.estado = normalizarEstado(m, u.estado); desenhar(); };
-    document.querySelectorAll('[data-us-estado]').forEach(c => c.addEventListener('change', redesenhar));
+    document.querySelectorAll('[data-us-estado], [data-us-tabela]').forEach(c => c.addEventListener('change', redesenhar));
     document.querySelectorAll('[data-us-tirads], [data-us-tirads-multi], [data-us-birads]').forEach(c => c.addEventListener('change', redesenhar));
     // Medida: atualiza só o cálculo na tela (redesenhar tiraria o foco do campo seguinte). Datas (medidas e data do exame) também.
     const atualizarCalculos = () => {
@@ -655,7 +656,7 @@ function ligarLaudosUs() {
         document.querySelectorAll('[data-us-texto]').forEach(t => {
             if (t.dataset.editado === '1') return;
             const o = m.orgaos.find(x => x.id === t.dataset.usTexto);
-            if (o) t.value = textoOrgao(o, est.orgaos[o.id], { dataExame: est.dataExame });
+            if (o) t.value = textoOrgao(o, est.orgaos[o.id], { dataExame: est.dataExame, soProsa: true });
         });
         const cmp = el('us-comparacao');
         if (cmp) cmp.innerHTML = htmlComparacaoDoLaudo(m, { ...u, estado: est });

@@ -391,3 +391,22 @@ test('"Mostrar como tabela": biometria vira tabela no texto copiado e no HTML; d
     const e2 = normalizarEstado(o, { ...est, tabela: true }); e2.orgaos.liquido_amniotico.medidas = { q1: '4', q2: '3', q3: '2,5', q4: '3,5' };
     assert.match(textoLaudo(o, e2, { nome: 'A' }), /Medida \| Valor/);
 });
+
+test('"Mostrar como tabela" por estrutura: só a estrutura marcada vira tabela; o texto editável fica em prosa', async () => {
+    const { podeTabela, textoOrgao } = await import('./laudoUs.js');
+    const m = acharModeloLaudo('obstetrico-2-3-trimestre');
+    const est = estadoInicial(m); est.dataExame = '2027-02-01';
+    Object.assign(est.orgaos.biometria.medidas, { bpd: '7.0', hc: '26.0', ac: '24.0', fl: '5.2', ig_ref_sem: '28', ig_ref_dias: '0' });
+    est.orgaos.liquido_amniotico.medidas = { q1: '4', q2: '3', q3: '2,5', q4: '3,5' };
+    est.orgaos.biometria.tabela = true; est.orgaos.liquido_amniotico.tabela = false;
+    const n = normalizarEstado(m, est);
+    assert.equal(n.orgaos.biometria.tabela, true);
+    assert.equal(n.orgaos.liquido_amniotico.tabela, false);
+    assert.ok(podeTabela(m.orgaos.find((o) => o.id === 'biometria')));
+    const h = htmlLaudo(m, n, { nome: 'A' });
+    assert.equal((h.match(/<table/g) || []).length, 1 + 1);   // 1 da identificação + 1 da biometria
+    assert.match(textoLaudo(m, n, { nome: 'A' }), /Parâmetro \| Medida/);
+    assert.doesNotMatch(textoLaudo(m, n, { nome: 'A' }), /Medida \| Valor/);
+    const o = m.orgaos.find((x) => x.id === 'biometria');
+    assert.doesNotMatch(textoOrgao(o, n.orgaos.biometria, { dataExame: n.dataExame, soProsa: true }), /\|/);
+});

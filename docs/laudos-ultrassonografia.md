@@ -138,3 +138,6 @@ Primeiros modelos prontos fora da US, em `data/laudosRx.js` (entram em `MODELOS_
 - Interruptor **"Mostrar valores como tabela no laudo"** (`#us-tabela`, campo `tabela` do estado; padrão desligado). Ligado, as medidas de cada estrutura saem em tabela no laudo impresso e no texto copiado; desligado, texto corrido. O texto editável de cada estrutura na tela continua em prosa; texto que o médico reescreveu vale como está.
 - Biometria fetal: tabela com Parâmetro, Medida, Idade gestacional e Posição nos centis (mais linhas de IG pelos quatro parâmetros, peso e IG de referência). Outras estruturas: tabela Medida e Valor (`tabelaOrgao` em `utils/laudoUs.js`).
 - Texto corrido da biometria reescrito: cada parâmetro traz entre parênteses a idade gestacional compatível e a posição nos centis ("diâmetro biparietal de 7 cm (compatível com 28 semanas e 1 dia; posição entre P10 e P50)"), seguido de IG pelos quatro parâmetros, peso e nota do INTERGROWTH-21st.
+
+### Etapa 21: interruptor por estrutura
+O interruptor "Mostrar valores como tabela" passou a ser **por estrutura** (`estado.orgaos.{id}.tabela`, booleano; aparece nas estruturas com medidas, `podeTabela`). O campo `tabela` do laudo inteiro (etapa 20) segue só como padrão para laudos já gravados. O texto editável de cada estrutura continua em prosa (`ctx.soProsa`).
