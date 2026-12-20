@@ -142,14 +142,14 @@ test('etapa 6: DPP pela DUM, pelo primeiro USG e pelo CCN; IG na data do exame',
     e.dataExame = '2026-06-01';
     e.orgaos.datacao.medidas = { dum: '2026-01-10', us1_data: '2026-02-14', us1_sem: '8', us1_dias: '3' };
     const t = montarAchados(m, e).find((a) => a.orgao === 'Datação da gestação').texto;
-    assert.match(t, /DPP pela DUM 17\/10\/2026 \(calculado\)/i);                      // DUM + 280 dias
-    assert.match(t, /IG pela DUM na data do exame 20s 2d/i);                          // 142 dias
-    assert.match(t, /DPP pelo primeiro USG 23\/09\/2026 \(calculado\)/i);              // 14/02 + (280 − 59)
-    assert.match(t, /IG pelo primeiro USG na data do exame 23s 5d/i);                 // 59 + 107 = 166 dias
+    assert.match(t, /data provável do parto é 17\/10\/2026/i);                      // DUM + 280 dias
+    assert.match(t, /idade gestacional na data do exame é de 20 semanas e 2 dias/i);                          // 142 dias
+    assert.match(t, /Por ele, a data provável do parto é 23\/09\/2026/i);              // 14/02 + (280 − 59)
+    assert.match(t, /idade gestacional na data deste exame é de 23 semanas e 5 dias/i);                 // 59 + 107 = 166 dias
     // sem data do exame, os cálculos que dependem dela ficam de fora (os outros continuam)
     e.dataExame = '';
     const t2 = montarAchados(m, e).find((a) => a.orgao === 'Datação da gestação').texto;
-    assert.match(t2, /DPP pela DUM/i); assert.doesNotMatch(t2, /IG pela DUM/i);
+    assert.match(t2, /data provável do parto é 17\/10\/2026/i); assert.doesNotMatch(t2, /idade gestacional na data (do|deste) exame/i);
     // datas impossíveis somem; IG fora de 0 a 44 semanas avisa
     assert.equal(normalizarEstado(m, { orgaos: { datacao: { medidas: { dum: '2026-02-30' } } } }).orgaos.datacao.medidas.dum, undefined);
     assert.match(CALCULOS_BRUTOS.dpp_us1(['2026-02-14', '60', '0']).valor, /fora do intervalo/);
@@ -308,4 +308,19 @@ test('laudo gravado guarda a modalidade (US por padrão; modelo pessoal de outra
     assert.equal(registroLaudo({ modelo: us, estado: estadoInicial(us), paciente: { name: 'A' } }).modalidade, 'us');
     const rx = { id: 'p1', titulo: 'RX', grupo: 'proprio', status: 'proprio', modalidade: 'rx', orgaos: [{ id: 'o1', nome: 'Tórax', normal: 'Sem alterações.', opcoes: [] }], referencias: [] };
     assert.equal(registroLaudo({ modelo: rx, estado: estadoInicial(rx), paciente: { name: 'A' } }).modalidade, 'rx');
+});
+
+test('datação em texto corrido: DUM e primeiro USG viram frases, sem "Medidas:" nem "(calculado)"', () => {
+    const m = acharModeloLaudo('obstetrico-morfologico');
+    const est = estadoInicial(m); est.dataExame = '2027-02-01';
+    Object.assign(est.orgaos.datacao.medidas, { dum: '2026-07-10', us1_data: '2026-08-23', us1_sem: '6', us1_dias: '5' });
+    const t = textoLaudo(m, normalizarEstado(m, est), { nome: 'A' });
+    assert.match(t, /Pela data da última menstruação \(10\/07\/2026\), a idade gestacional na data do exame é de 29 semanas e 3 dias e a data provável do parto é 16\/04\/2027\./);
+    assert.match(t, /Primeiro ultrassom realizado em 23\/08\/2026, com idade gestacional de 6 semanas e 5 dias\. Por ele, a data provável do parto é 13\/04\/2027 e a idade gestacional na data deste exame é de 29 semanas e 6 dias\./);
+    const linha = t.split('\n').find((l) => /^Datação da gestação/.test(l));
+    assert.doesNotMatch(linha, /Medidas:|\(calculado\)|\d+s \d+d/);
+    // só o 1º USG; sem dado nenhum cai na frase-modelo
+    const so = estadoInicial(m); so.dataExame = '2027-02-01'; Object.assign(so.orgaos.datacao.medidas, { us1_data: '2026-08-23', us1_sem: '7', us1_dias: '0' });
+    assert.match(textoLaudo(m, normalizarEstado(m, so), { nome: 'A' }), /com idade gestacional de 7 semanas\./);
+    assert.match(textoLaudo(m, normalizarEstado(m, estadoInicial(m)), { nome: 'A' }), /conforme os dados informados/);
 });

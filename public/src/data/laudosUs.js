@@ -451,7 +451,7 @@ const IG_REF = [
 ];
 const AJUDA_IG_REF = 'Para a posição nos centis, digite a IG de referência: a da DUM confiável ou a do ultrassom precoce (não a IG que a própria biometria dá).';
 const datacao = () => ({
-    id: 'datacao', nome: 'Datação da gestação',
+    id: 'datacao', nome: 'Datação da gestação', fraseModelo: 'datacao',
     normal: 'Idade gestacional e data provável do parto conforme os dados informados.',
     ajuda: 'Digite a DUM e/ou os dados do primeiro ultrassom. O cálculo usa a data do exame (acima). A escolha da datação que vale é do médico.',
     medidas: [

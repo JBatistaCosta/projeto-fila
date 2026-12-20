@@ -190,9 +190,9 @@ export function medidasPreenchidas(orgao, e, ctx = {}) {
     const num = {};
     for (const m of orgao.medidas || []) {
         const bruto = e.medidas?.[m.id];
-        if (m.data) { if (diaUtc(bruto) !== null) lin.push({ rotulo: m.rotulo, valor: dataBRiso(bruto), unid: '' }); continue; }
+        if (m.data) { if (diaUtc(bruto) !== null) lin.push({ id: m.id, rotulo: m.rotulo, valor: dataBRiso(bruto), unid: '' }); continue; }
         const n = numero(bruto);
-        if (n !== null) { num[m.id] = n; if (!m.semTexto) lin.push({ rotulo: m.rotulo, valor: m.casas ? String(bruto).trim().replace('.', ',') : fmt(n), unid: m.unid }); }
+        if (n !== null) { num[m.id] = n; if (!m.semTexto) lin.push({ id: m.id, rotulo: m.rotulo, valor: m.casas ? String(bruto).trim().replace('.', ',') : fmt(n), unid: m.unid }); }
     }
     for (const c of orgao.calculos || []) {
         const bruto = CALCULOS_BRUTOS[c.tipo];
@@ -204,7 +204,7 @@ export function medidasPreenchidas(orgao, e, ctx = {}) {
             if (!vals.every((x) => Number.isFinite(x) && x > 0)) continue;
             r = f(vals, c);
         }
-        if (r) lin.push({ rotulo: c.rotulo, valor: r.valor, unid: r.unid, calculado: true });
+        if (r) lin.push({ id: c.id, rotulo: c.rotulo, valor: r.valor, unid: r.unid, calculado: true });
     }
     return lin;
 }
@@ -231,6 +231,45 @@ export function semLesoesVazias(estado) {
 /** Tira das frases-modelo os lembretes ao médico, como "(descrever local e medida nos comentários)": no laudo final eles não fazem sentido. */
 export const limparFrase = (t) => String(t ?? '').replace(/\s*\((?:descrever|informar)[^)]*\)/gi, '').replace(/\s+([.,;])/g, '$1').replace(/\s{2,}/g, ' ').trim();
 
+/** "23s 5d" → "23 semanas e 5 dias" (dias zerados somem); outro texto passa como veio. */
+const igPorExtenso = (v) => {
+    const m = /^(\d+)s (\d+)d$/.exec(String(v));
+    if (!m) return String(v);
+    const sem = Number(m[1]); const d = Number(m[2]);
+    return `${sem} ${sem === 1 ? 'semana' : 'semanas'}${d ? ` e ${d} ${d === 1 ? 'dia' : 'dias'}` : ''}`;
+};
+
+/** Frase corrida da datação (órgão com `fraseModelo: 'datacao'`): DUM e/ou primeiro ultrassom, DPP e IG na data do exame. Só usa o que foi preenchido e calculado. */
+export function fraseDatacao(orgao, e, ctx = {}) {
+    const v = {};
+    for (const l of medidasPreenchidas(orgao, e, ctx)) v[l.id] = l.valor;
+    const fora = (x) => x && /^fora do intervalo/.test(x);
+    const igEntrada = () => {
+        const sem = numero(e.medidas?.us1_sem); const dias = numero(e.medidas?.us1_dias);
+        if (sem === null) return '';
+        return igPorExtenso(`${sem}s ${dias ?? 0}d`);
+    };
+    const frases = [];
+    if (v.dum) {
+        let f = `Pela data da última menstruação (${v.dum}), `;
+        const partes = [];
+        if (v.ig_dum && !fora(v.ig_dum)) partes.push(`a idade gestacional na data do exame é de ${igPorExtenso(v.ig_dum)}`);
+        if (v.dpp_dum) partes.push(`a data provável do parto é ${v.dpp_dum}`);
+        frases.push(partes.length ? `${f}${partes.join(' e ')}.` : `Data da última menstruação: ${v.dum}.`);
+    }
+    if (v.us1_data) {
+        const ig = igEntrada();
+        let f = `Primeiro ultrassom realizado em ${v.us1_data}${ig ? `, com idade gestacional de ${ig}` : ''}.`;
+        const partes = [];
+        if (v.dpp_us1 && !fora(v.dpp_us1)) partes.push(`a data provável do parto é ${v.dpp_us1}`);
+        if (v.ig_us1 && !fora(v.ig_us1)) partes.push(`a idade gestacional na data deste exame é de ${igPorExtenso(v.ig_us1)}`);
+        if (partes.length) f += ` Por ele, ${partes.join(' e ')}.`;
+        frases.push(f);
+    }
+    if (v.dpp_crl) frases.push(`Pelo comprimento cabeça-nádegas, a data provável do parto é ${v.dpp_crl}.`);
+    return frases.join(' ');
+}
+
 /** Partes de um órgão: frase (descrição), lesões (uma por item) e medidas (rótulo, valor, calculado). */
 export function partesOrgao(orgao, e, ctx = {}) {
     if (e.estado === 'nao') return { naoAvaliado: true, frase: 'Não avaliado.', lesoes: [], medidas: [] };
@@ -248,6 +287,10 @@ export function partesOrgao(orgao, e, ctx = {}) {
             const dims = ['comp', 'larg', 'ap'].map((k) => numero(l[k])).filter((n) => n !== null);
             lesoes.push({ n: i + 1, partes: [l.local, dims.length ? `${dims.map(fmt).join(' x ')} mm` : '', caracLesao(l)].filter(Boolean) });
         });
+    }
+    if (orgao.fraseModelo === 'datacao') {
+        const f = fraseDatacao(orgao, e, ctx);
+        if (f) return { naoAvaliado: false, frase: [e.estado === 'normal' ? '' : frases.join(' '), f].filter(Boolean).join(' '), lesoes, medidas: [] };
     }
     return { naoAvaliado: false, frase: frases.join(' '), lesoes, medidas: medidasPreenchidas(orgao, e, ctx) };
 }
