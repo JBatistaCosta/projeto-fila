@@ -6,7 +6,7 @@ export const MODALIDADES_LAUDO = [
     { id: 'tc', semAlteracoes: 'Exame tomográfico sem alterações significativas nas estruturas avaliadas.', sigla: 'TC', rotulo: 'Tomografia', nome: 'Tomografia computadorizada', plural: 'tomografia computadorizada' },
     { id: 'rnm', semAlteracoes: 'Exame de ressonância magnética sem alterações significativas nas estruturas avaliadas.', sigla: 'RNM', rotulo: 'Ressonância', nome: 'Ressonância magnética', plural: 'ressonância magnética' },
     { id: 'rx', semAlteracoes: 'Exame radiográfico sem alterações significativas nas estruturas avaliadas.', sigla: 'RX', rotulo: 'Radiografia', nome: 'Radiografia', plural: 'radiografia' },
-    { id: 'ecg', sigla: 'ECG', rotulo: 'Eletrocardiograma', nome: 'Eletrocardiograma', plural: 'eletrocardiograma' },
+    { id: 'ecg', semAlteracoes: 'Exame eletrocardiográfico sem alterações significativas.', sigla: 'ECG', rotulo: 'Eletrocardiograma', nome: 'Eletrocardiograma', plural: 'eletrocardiograma' },
     { id: 'eco', sigla: 'Eco', rotulo: 'Ecocardiograma', nome: 'Ecocardiograma', plural: 'ecocardiograma' },
     { id: 'outros', sigla: 'Outros', rotulo: 'Outros exames', nome: 'Outros exames', plural: 'outros exames' },
 ];
@@ -42,7 +42,7 @@ const ESPECIALIDADE_PADRAO = {
     mamas: 'mastologia', tireoide: 'cabeca_pescoco', cervical: 'cabeca_pescoco',
     'doppler-venoso-mi': 'vascular', 'doppler-carotidas': 'vascular', 'doppler-arterial-mi': 'vascular',
     'us-ombro': 'ortopedia', 'us-cotovelo': 'ortopedia', 'us-punho-mao': 'ortopedia', 'us-quadril': 'ortopedia', 'us-joelho': 'ortopedia', 'us-tornozelo-pe': 'ortopedia', atm: 'cabeca_pescoco',
-    penis: 'urologia', fast: 'radiologia', 'elastografia-hepatica': 'radiologia', diu: 'gineco_obst', translabial: 'gineco_obst', 'doppler-renal': 'vascular', 'doppler-porta': 'vascular',
+    penis: 'urologia', fast: 'radiologia', 'elastografia-hepatica': 'radiologia', diu: 'gineco_obst', translabial: 'gineco_obst', 'doppler-renal': 'vascular', 'ecg-repouso': 'cardiologia', 'doppler-porta': 'vascular',
     transfontanela: 'pediatria', 'quadril-lactente': 'pediatria', musculoesqueletico: 'ortopedia',
 };
 export const especialidadeValida = (id) => ESPECIALIDADES_LAUDO.some((e) => e.id === id);

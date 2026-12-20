@@ -160,3 +160,10 @@ Novos modelos (`data/laudosUsMsk.js`, 14): ombro, cotovelo, punho e mão, quadri
 
 - **Lado estudado** (`ui/LaudoUsView.js`, seletor Bilateral, Direito, Esquerdo; `aplicarLateralidade` em `utils/laudoUs.js`): nos exames segmentares, nas radiografias e no Doppler renal que têm estruturas por lado (`temLateralidade`), escolher um lado deixa as estruturas do outro como "Não avaliado". Voltar a "Bilateral" devolve essas estruturas a "Normal".
 - **Título** (`tituloLaudo`): acompanha o que foi avaliado, sem campo novo no estado. Exames com lado levam "(direito)", "(esquerdo)" ou "(bilateral)"; no abdome total, se só a parte superior foi avaliada o título vira "abdome superior", e se só rins e bexiga foram avaliados vira "vias urinárias". O título novo vai na tela, na impressão, no texto copiado e no histórico (`titulo` do registro). Transfontanela e exames obstétricos não levam lado no título.
+
+## Etapa 24: Eletrocardiograma de repouso (categoria ECG)
+
+- Modelo `ecg-repouso` em `data/laudosEcg.js` (`MODALIDADE ecg`, especialidade cardiologia): estruturas **ritmo e frequência**, **onda P e PR**, **eixo**, **QRS**, **repolarização e QT**, **marca-passo**. Cada uma com frase normal e opções de achado (arritmias, bloqueios AV e de ramo, sobrecargas, isquemia/lesão, QT longo/curto etc.) e medidas só como números (FC, P, PR, QRS, QT, QTc, eixos).
+- Fonte lida: Diretriz da SBC sobre a análise e emissão de laudos eletrocardiográficos (2022), Arq Bras Cardiol 2022;119(4):638-680, doi 10.36660/abc.20220623, https://pmc.ncbi.nlm.nih.gov/articles/PMC9563889. Usada **só para a estrutura do laudo e a terminologia**; frases escritas por nós; tudo "a conferir".
+- Sem critério com pontos ou corte (Sokolow-Lyon, Cornell etc.), sem valor de referência, sem diagnóstico sugerido e sem conduta (teste confere).
+- Ecocardiograma continua sem modelo pronto: não achei diretriz aberta de laudo (o PDF da ASE não abriu e a SBC não tem uma específica). Fica para o João indicar fonte.
