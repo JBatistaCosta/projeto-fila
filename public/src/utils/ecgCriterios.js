@@ -1,4 +1,4 @@
-// ECG de repouso: valores medidos no traçado (em quadradinhos/mm ou em ms e mV) → conversão e CRITÉRIOS NUMÉRICOS da
+// ECG de repouso: valores medidos no traçado (em mm do papel ou em ms e mV) → conversão e CRITÉRIOS NUMÉRICOS da
 // Diretriz SBC sobre a Análise e Emissão de Laudos Eletrocardiográficos, 2022 (Arq Bras Cardiol 2022;119(4):638-680, PMC9563889).
 // Cada critério cita a seção da diretriz. O resultado é SUGESTÃO "a conferir": o médico escolhe o que aplicar e escreve a impressão.
 // Sem conduta. Sem Firebase. Limites ainda não lidos na fonte (p. ex. bloqueio de ramo incompleto, Brugada) ficam de fora.
@@ -21,7 +21,7 @@ export const GRUPOS_MORFOLOGIA = [['BRE', 'Ramo esquerdo'], ['BRD', 'Ramo direit
 export const VELOCIDADES = ['25', '50'];       // mm/s
 export const GANHOS = ['5', '10', '20'];       // mm/mV
 
-/** t: tempo (ms ou quadradinhos), amp: amplitude (mV ou mm), bpm, grau. */
+/** t: tempo (ms ou mm do papel), amp: amplitude (mV ou mm), bpm, grau. */
 export const CAMPOS_ECG = [
     { id: 'fc', rotulo: 'Frequência cardíaca', t: 'bpm', grupo: 'Ritmo e condução' },
     { id: 'f_freq', rotulo: 'Frequência das ondas atriais (F ou f), se visíveis', t: 'bpm', grupo: 'Ritmo e condução' },
@@ -89,7 +89,7 @@ export function normalizarEcg(ecg = {}) {
 export const temValores = (ecg) => Object.keys(ecg?.v || {}).length > 0;
 
 /** Unidade em que cada tipo de campo é digitado. */
-export const unidadeCampo = (ecg, campo) => (campo.t === 'bpm' ? 'bpm' : campo.t === 'grau' ? '°' : campo.t === 'area' ? 'mm²' : campo.t === 'n' ? 'nº' : campo.t === 'tempo' ? (ecg.papel ? 'quadradinhos' : 'ms') : (ecg.papel ? 'mm' : 'mV'));
+export const unidadeCampo = (ecg, campo) => (campo.t === 'bpm' ? 'bpm' : campo.t === 'grau' ? '°' : campo.t === 'area' ? 'mm²' : campo.t === 'n' ? 'nº' : campo.t === 'tempo' ? (ecg.papel ? 'mm' : 'ms') : (ecg.papel ? 'mm' : 'mV'));
 
 /** Quadradinhos de 1 mm → ms (25 mm/s: 40 ms; 50 mm/s: 20 ms). */
 export const mmParaMs = (mm, vel = 25) => (mm * 1000) / Number(vel);
