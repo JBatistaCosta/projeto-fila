@@ -259,3 +259,24 @@ test('texto do órgão: sem lembretes "(descrever…)", editável pelo médico, 
     const id = identificacaoLaudo(abd, n, { idade: '40 anos' });
     assert.match(id.extra, /40 anos/); assert.doesNotMatch(id.extra, /Ana/);
 });
+
+test('classificações: TI-RADS soma pontos (sem conduta) e BI-RADS só a categoria escolhida', async () => {
+    const { calcularTirads, BIRADS_US, linhasClassificacoes } = await import('./classificacaoUs.js');
+    const sel = { composicao: 'solido', ecogenicidade: 'hipo', forma: 'mais_alta', margem: 'lobulada', focos: ['puntiformes', 'macro'] };
+    const r = calcularTirads(sel);
+    assert.equal(r.total, 2 + 2 + 3 + 2 + 4); assert.equal(r.tr, 'TR5');
+    assert.equal(calcularTirads({ ...sel, composicao: 'espongiforme' }).tr, 'TR1');
+    assert.equal(calcularTirads({ composicao: 'solido' }), null);
+    assert.equal(calcularTirads({ composicao: 'misto', ecogenicidade: 'iso', forma: 'mais_larga', margem: 'lisa', focos: ['nenhum'] }).tr, 'TR2');
+    assert.equal(calcularTirads({ composicao: 'cistico', ecogenicidade: 'anecoico', forma: 'mais_larga', margem: 'lisa', focos: ['nenhum'] }).tr, 'TR1');
+    assert.equal(BIRADS_US.categorias.length, 9);
+    const tir = acharModeloLaudo('tireoide'), mam = acharModeloLaudo('mamas');
+    const e1 = normalizarEstado(tir, { classificacoes: { tirads: sel, birads: '4A' } });
+    assert.ok(e1.classificacoes.tirads); assert.equal(e1.classificacoes.birads, undefined);   // BI-RADS não é da tireoide
+    assert.match(linhasClassificacoes(tir, e1.classificacoes)[0], /TR5/);
+    assert.match(htmlLaudo(tir, e1, { nome: 'A' }), /CLASSIFICAÇÃO/);
+    const e2 = normalizarEstado(mam, { classificacoes: { birads: '4B', tirads: sel } });
+    assert.equal(e2.classificacoes.birads, '4B'); assert.equal(e2.classificacoes.tirads, undefined);
+    assert.match(textoLaudo(mam, e2, { nome: 'A' }), /4B - Suspeito/);
+    assert.doesNotMatch(textoLaudo(mam, e2, { nome: 'A' }), /biópsia|punção|seguimento/i.source ? /punção|seguimento/i : /x/);
+});

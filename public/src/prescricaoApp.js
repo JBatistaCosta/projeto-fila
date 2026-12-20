@@ -607,11 +607,21 @@ function ligarLaudosUs() {
                 x.lesoes = les;
             }
         }
+        if (m.classificacoes?.length) {
+            const cl = {};
+            const t = {};
+            document.querySelectorAll('[data-us-tirads]').forEach(c => { if (c.value) t[c.dataset.usTirads] = c.value; });
+            document.querySelectorAll('[data-us-tirads-multi]').forEach(c => { if (c.checked) { const [k, v] = c.dataset.usTiradsMulti.split(':'); (t[k] = t[k] || []).push(v); } });
+            if (Object.keys(t).length) cl.tirads = t;
+            const b = document.querySelector('[data-us-birads]')?.value; if (b) cl.birads = b;
+            e.classificacoes = cl;
+        }
         e.indicacao = el('us-indicacao').value; e.dataExame = el('us-data').value; e.comentarios = el('us-comentarios').value; e.impressao = el('us-impressao').value;
         u.nome = el('us-paciente').value;
     };
     const redesenhar = () => { ler(); u.estado = normalizarEstado(m, u.estado); desenhar(); };
     document.querySelectorAll('[data-us-estado]').forEach(c => c.addEventListener('change', redesenhar));
+    document.querySelectorAll('[data-us-tirads], [data-us-tirads-multi], [data-us-birads]').forEach(c => c.addEventListener('change', redesenhar));
     // Medida: atualiza só o cálculo na tela (redesenhar tiraria o foco do campo seguinte). Datas (medidas e data do exame) também.
     const atualizarCalculos = () => {
         ler();

@@ -4,6 +4,7 @@
 import { escapeHtml as esc } from './escapeHtml.js';
 import { CENTIS, CENTIS_NOMES } from '../data/centisIntergrowth.js';
 import { impressaoModeloLaudo } from './revisaoLaudosUs.js';
+import { normalizarClassificacoes, linhasClassificacoes } from './classificacaoUs.js';
 
 export const ESTADOS = [['normal', 'Normal'], ['alterado', 'Alterado'], ['nao', 'Não avaliado']];
 export const MAX = { indicacao: 300, livre: 800, comentarios: 1500, impressao: 2000, medida: 6, data: 10, lesoes: 10, lesaoLocal: 80, lesaoCarac: 200, textoFinal: 2000 };
@@ -89,6 +90,8 @@ export function normalizarEstado(modelo, est = {}) {
     base.indicacao = texto(est.indicacao, MAX.indicacao);
     base.dataExame = diaUtc(est.dataExame) !== null ? est.dataExame : '';
     base.comentarios = texto(est.comentarios, MAX.comentarios);
+    const cl = normalizarClassificacoes(modelo, est.classificacoes);
+    if (Object.keys(cl).length) base.classificacoes = cl;
     base.impressao = texto(est.impressao, MAX.impressao);
     return base;
 }
@@ -305,6 +308,8 @@ export function textoLaudo(modelo, estado, paciente = {}) {
     L.push('', 'ACHADOS');
     for (const a of montarAchados(modelo, est)) L.push(`${a.orgao}: ${a.texto}`);
     if (est.comentarios) L.push('', `Comentários: ${est.comentarios.replace(/\s*\n\s*/g, ' ')}`);
+    const cls = linhasClassificacoes(modelo, est.classificacoes);
+    if (cls.length) L.push('', 'CLASSIFICAÇÃO', ...cls);
     L.push('', 'IMPRESSÃO DIAGNÓSTICA', ...linhasImpressao(est.impressao).map((l) => `- ${l}`));
     return L.join('\n');
 }
@@ -344,6 +349,7 @@ export function htmlLaudo(modelo, estado, paciente = {}) {
     return ident
         + `<h3 style="${h}">ACHADOS</h3>${achados}`
         + (est.comentarios ? `<p style="${p}"><b>Comentários:</b> ${esc(est.comentarios).replace(/\n/g, '<br/>')}</p>` : '')
+        + (linhasClassificacoes(modelo, est.classificacoes).length ? `<h3 style="${h}">CLASSIFICAÇÃO</h3>${linhasClassificacoes(modelo, est.classificacoes).map((l) => `<p style="${p}">${esc(l)}</p>`).join('')}` : '')
         + `<h3 style="${h}">IMPRESSÃO DIAGNÓSTICA</h3>${linhasImpressao(est.impressao).map((l, i, arr) => `<p style="${p}">${arr.length > 1 ? `${i + 1}. ` : ''}${esc(l)}</p>`).join('')}`;
 }
 

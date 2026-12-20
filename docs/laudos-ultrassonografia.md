@@ -91,3 +91,9 @@ O editor de "Meus modelos" agora permite, em cada estrutura: criar/remover medid
 - **Reimpressão**: reabrir um laudo do histórico e imprimir sem mudar nada não grava exame novo (`origemId`/`origemEstado`); mudou algo, grava como novo laudo.
 
 **Revisar e editar antes de imprimir** (botão no formulário): abre a folha final numa janela sobreposta (iframe com `contenteditable`), o médico edita o texto direto nela e "Imprimir esta folha" imprime exatamente isso. A edição vale só para aquela impressão: o formulário não muda; o histórico grava o laudo (estado) com o `texto` editado e conta como laudo novo. Para o texto ficar certo de forma permanente, editar em "Texto que vai no laudo" de cada estrutura.
+
+## Etapa 13: classificações TI-RADS e BI-RADS
+Modelo declara `classificacoes: ['tirads']` (tireoide) ou `['birads']` (mamas); lógica em `utils/classificacaoUs.js`, tela em `htmlClassificacoes` (`ui/LaudoUsView.js`), estado `estado.classificacoes`, saída na seção "CLASSIFICAÇÃO" do laudo e do texto copiado.
+- **ACR TI-RADS 2017**: o médico escolhe composição, ecogenicidade, forma, margem e focos ecogênicos; o sistema soma os pontos (tabela lida no PDF do white paper, Tessler 2017) e mostra TR1 a TR5 com o nome (benigno, não suspeito, levemente, moderadamente e altamente suspeito). Espongiforme não soma outros pontos (regra do artigo). **Fica de fora**: as indicações de punção (FNA) e de seguimento por tamanho (são conduta).
+- **ACR BI-RADS (ultrassom)**: seletor da categoria 0, 1, 2, 3, 4A, 4B, 4C, 5 e 6 com o nome oficial (BI-RADS Atlas 2013 e Quick Reference v2025); a categoria é escolhida pelo médico, nunca calculada, e sem a conduta de cada categoria. Léxico dos descritores de massa (forma, orientação, margem, padrão do eco, característica posterior) ainda não ligado à lista de nódulos.
+- Tradução dos nomes é nossa ("a conferir"). O-RADS fica para quando o PDF oficial estiver disponível (o do ACR bloqueou).

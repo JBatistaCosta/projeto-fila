@@ -13,6 +13,7 @@ export function conteudoModeloLaudo(m) {
         if (o.lesoes) L.push('lesões: sim');
     }
     L.push(`Cálculos: ${JSON.stringify(m.calculos || [])}`);
+    if ((m.classificacoes || []).length) L.push(`Classificações: ${m.classificacoes.join(',')}`);   // só quando existe: não invalida revisões de modelos sem classificação
     return L.join('\n');
 }
 

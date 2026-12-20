@@ -3,6 +3,7 @@
 import { escapeHtml as esc } from '../utils/escapeHtml.js';
 import { ESTADOS, MAX, normalizarEstado, medidasPreenchidas, temLesoes, textoOrgao } from '../utils/laudoUs.js';
 import { REFERENCIAS_LAUDO_US } from '../data/laudosUs.js';
+import { TIRADS, BIRADS_US, calcularTirads } from '../utils/classificacaoUs.js';
 
 const ROTULO_GRUPO = { geral: 'Exames gerais', segmentar: 'Exames segmentares', obstetricia: 'Obstetrícia' };
 
@@ -65,6 +66,28 @@ function htmlOrgao(o, e, ctx = {}) {
     return `<div class="local" style="display:block"><b>${esc(o.nome)}</b><div style="margin-top:4px">${estados}</div>${opcoes}${e.estado === 'nao' ? '' : medidas}${final}</div>`;
 }
 
+/** Classificações do exame (TI-RADS por pontos; BI-RADS por categoria). Só aparece nos modelos que declaram `classificacoes`. */
+export function htmlClassificacoes(modelo, est) {
+    const ids = modelo.classificacoes || [];
+    if (!ids.length) return '';
+    const cl = est.classificacoes || {};
+    let h = '';
+    if (ids.includes('tirads')) {
+        const t = cl.tirads || {};
+        const r = calcularTirads(t);
+        h += `<div class="local" style="display:block"><b>${esc(TIRADS.nome)}</b> <span class="ajuda" style="margin:0">(escolha os achados do nódulo; o sistema só soma os pontos)</span>
+            <div class="linhas" style="gap:10px;margin:6px 0">${TIRADS.criterios.map((c) => c.multi
+        ? `<div><div class="ajuda" style="margin:0">${esc(c.nome)}</div>${c.opcoes.map((o) => `<label style="display:block;font-weight:400"><input type="checkbox" data-us-tirads-multi="${esc(c.id)}:${esc(o.id)}" ${(t[c.id] || []).includes(o.id) ? 'checked' : ''}> ${esc(o.rotulo)} (${o.pontos})</label>`).join('')}</div>`
+        : `<label class="campo">${esc(c.nome)}<select data-us-tirads="${esc(c.id)}"><option value="">—</option>${c.opcoes.map((o) => `<option value="${esc(o.id)}" ${t[c.id] === o.id ? 'selected' : ''}>${esc(o.rotulo)} (${o.pontos})</option>`).join('')}</select></label>`).join('')}</div>
+            <p class="ajuda" style="margin:4px 0" id="us-tirads-res">${r ? `<b>${esc(r.tr)} · ${esc(r.nome)}</b> · ${r.total} ponto(s)` : 'Preencha todos os critérios para ver o nível.'}</p></div>`;
+    }
+    if (ids.includes('birads')) {
+        h += `<div class="local" style="display:block"><label class="campo largo"><b>${esc(BIRADS_US.nome)}</b> · categoria de avaliação (escolhida por você)
+            <select data-us-birads><option value="">— não informar —</option>${BIRADS_US.categorias.map((c) => `<option value="${esc(c.id)}" ${cl.birads === c.id ? 'selected' : ''}>${esc(c.rotulo)}</option>`).join('')}</select></label></div>`;
+    }
+    return h;
+}
+
 /** Bloco recolhível "Referências bibliográficas" do exame (não vai para a impressão). */
 export function htmlReferencias(modelo) {
     const refs = (modelo.referencias || []).map((id) => REFERENCIAS_LAUDO_US.find((r) => r.id === id)).filter(Boolean);
@@ -88,6 +111,7 @@ export function htmlFormularioLaudo(modelo, estado, { paciente = '', pronto = tr
         <h3 style="margin:14px 0 6px;font-size:13px">Achados</h3>
         <div class="locais">${modelo.orgaos.map((o) => htmlOrgao(o, est.orgaos[o.id], { dataExame: est.dataExame })).join('')}</div>
         <details class="hist" style="margin-top:12px" ${comparacao ? 'open' : ''}><summary><b>Comparar com exames anteriores do paciente</b></summary><div id="us-comparacao">${comparacao}</div></details>
+        ${htmlClassificacoes(modelo, est)}
         <label class="campo largo" style="margin-top:10px">Comentários (opcional)<textarea id="us-comentarios" rows="2" maxlength="${MAX.comentarios}" style="display:block;width:100%;box-sizing:border-box;margin-top:3px;padding:7px 9px;border:1px solid #cbd5e1;border-radius:6px">${esc(est.comentarios)}</textarea></label>
         <div class="linhas" style="margin-top:10px"><h3 style="margin:0;font-size:13px">Impressão diagnóstica</h3><button class="btn" id="btn-us-sugerir" title="Preenche com as frases das opções marcadas como alteradas; você edita">Sugerir a partir dos achados</button></div>
         <textarea id="us-impressao" rows="4" maxlength="${MAX.impressao}" placeholder="Uma conclusão por linha" style="display:block;width:100%;box-sizing:border-box;margin-top:6px;padding:7px 9px;border:1px solid #cbd5e1;border-radius:6px">${esc(est.impressao)}</textarea>
