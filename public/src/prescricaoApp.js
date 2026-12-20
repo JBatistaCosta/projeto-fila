@@ -37,10 +37,11 @@ import { paginar } from './utils/paginacao.js';
 import { acharTipo, valoresPadrao, normalizarValores, validarValores, htmlDocumento, textoDocumento, registroDocumento } from './utils/documentosPersonalizados.js';
 import { MODELOS_LAUDO_US, acharModeloLaudo } from './data/laudosUs.js';
 import { MODALIDADES_LAUDO, ESPECIALIDADES_LAUDO, acharModalidade, modalidadeDe, especialidadeDe, nomeEspecialidade } from './data/modalidadesLaudo.js';
+import { aplicarSugestoes, trocarUnidade, normalizarEcg } from './utils/ecgCriterios.js';
 import { normalizarEstado, aplicarLateralidade, tituloLaudo, validarLaudo, sugerirImpressao, textoLaudo, htmlLaudo, identificacaoLaudo, textoOrgao, semLesoesVazias, registroLaudo, estadoInicial as estadoLaudoInicial } from './utils/laudoUs.js';
 import { normalizarModeloPessoal, validarModeloPessoal, copiaPessoal, modeloVazioPessoal, exportarModelo, lerModeloJson, nomeArquivoModelo } from './utils/modelosLaudoUs.js';
 import { htmlLinhasModelosLaudo, htmlEditorModeloLaudo } from './ui/ModelosLaudoUsView.js';
-import { htmlListaModelosLaudo, htmlFormularioLaudo, htmlCalculo, htmlComparacao } from './ui/LaudoUsView.js';
+import { htmlListaModelosLaudo, htmlFormularioLaudo, htmlCalculo, htmlComparacao, htmlAnaliseEcg } from './ui/LaudoUsView.js';
 import { compararLaudos, anterioresDoPaciente } from './utils/compararLaudoUs.js';
 import { htmlListaTipos, htmlFormulario, htmlLinhasModelos, htmlEditorModelo, htmlFormularioModelo, htmlModelosIniciais } from './ui/DocumentosView.js';
 import { MODELOS_INICIAIS } from './data/modelosDocumentoIniciais.js';
@@ -638,6 +639,16 @@ function ligarLaudosUs() {
             const b = document.querySelector('[data-us-birads]')?.value; if (b) cl.birads = b;
             e.classificacoes = cl;
         }
+        if (m.tracado) {
+            const g = e.ecg = e.ecg || normalizarEcg();
+            document.querySelectorAll('[data-ecg]').forEach(c => { g.v[c.dataset.ecg] = c.value; });
+            const vel = document.querySelector('[data-ecg-vel]'); if (vel) g.vel = vel.value;
+            const gan = document.querySelector('[data-ecg-ganho]'); if (gan) g.ganho = gan.value;
+            const sx = document.querySelector('[data-ecg-sexo]:checked'); if (sx) g.sexo = sx.value;
+            const id = document.querySelector('[data-ecg-idade]'); if (id) g.idade = id.value;
+            const dl = document.querySelector('[data-ecg-delta]:checked'); if (dl) g.delta = dl.value;
+            const mf = [...document.querySelectorAll('[data-ecg-morf]')]; if (mf.length) g.morf = mf.filter(c => c.checked).map(c => c.dataset.ecgMorf);
+        }
         e.indicacao = el('us-indicacao').value; e.dataExame = el('us-data').value; e.comentarios = el('us-comentarios').value; e.impressao = el('us-impressao').value;
         u.nome = el('us-paciente').value;
     };
@@ -659,6 +670,7 @@ function ligarLaudosUs() {
             const o = m.orgaos.find(x => x.id === t.dataset.usTexto);
             if (o) t.value = textoOrgao(o, est.orgaos[o.id], { dataExame: est.dataExame, soProsa: true });
         });
+        const an = el('ecg-analise'); if (an && est.ecg) { const marcados = new Set([...document.querySelectorAll('[data-ecg-sug]:not(:checked)')].map(c => c.dataset.ecgSug)); an.innerHTML = htmlAnaliseEcg(est.ecg); an.querySelectorAll('[data-ecg-sug]').forEach(c => { if (marcados.has(c.dataset.ecgSug)) c.checked = false; }); }
         const cmp = el('us-comparacao');
         if (cmp) cmp.innerHTML = htmlComparacaoDoLaudo(m, { ...u, estado: est });
     };
@@ -681,6 +693,16 @@ function ligarLaudosUs() {
         const x = u.estado.orgaos[oid];
         if (x) { x.lesoes = (x.lesoes || []).filter((_, j) => j !== Number(i)); redesenhar(); }
     }));
+    document.querySelectorAll('[data-ecg], [data-ecg-idade]').forEach(c => c.addEventListener('input', atualizarCalculos));
+    document.querySelectorAll('[data-ecg-vel], [data-ecg-ganho], [data-ecg-sexo], [data-ecg-delta], [data-ecg-morf]').forEach(c => c.addEventListener('change', atualizarCalculos));
+    document.querySelectorAll('[data-ecg-papel]').forEach(c => c.addEventListener('change', () => { ler(); u.estado.ecg = trocarUnidade(u.estado.ecg, c.value === '1'); u.estado = normalizarEstado(m, u.estado); desenhar(); }));
+    el('btn-ecg-aplicar')?.addEventListener('click', () => {
+        ler();
+        const ids = [...document.querySelectorAll('[data-ecg-sug]:checked')].map(c => c.dataset.ecgSug);
+        u.estado = aplicarSugestoes(m, normalizarEstado(m, u.estado), ids);
+        desenhar();
+        Toast.success('Medidas e achados escolhidos aplicados. Confira cada estrutura e escreva a impressão.');
+    });
     document.querySelectorAll('[data-us-medida]').forEach(c => { c.addEventListener('input', atualizarCalculos); c.addEventListener('change', atualizarCalculos); });
     el('us-data')?.addEventListener('input', atualizarCalculos);
     el('us-data')?.addEventListener('change', atualizarCalculos);

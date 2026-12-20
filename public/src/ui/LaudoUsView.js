@@ -5,6 +5,7 @@ import { ESTADOS, MAX, normalizarEstado, medidasPreenchidas, podeTabela, temLate
 import { REFERENCIAS_LAUDO_US } from '../data/laudosUs.js';
 import { LEXICO_BIRADS, temLexico, normalizarLexico } from '../utils/lexicoBirads.js';
 import { TIRADS, BIRADS_US, calcularTirads } from '../utils/classificacaoUs.js';
+import { CAMPOS_ECG, MORFOLOGIAS_ECG, GRUPOS_MORFOLOGIA, VELOCIDADES, GANHOS, unidadeCampo, analisarEcg } from '../utils/ecgCriterios.js';
 
 const ROTULO_GRUPO = { geral: 'Exames gerais', segmentar: 'Exames segmentares', obstetricia: 'Obstetrícia', radiografia: 'Radiografias osteoarticulares', eletrocardiograma: 'Eletrocardiograma' };
 
@@ -108,6 +109,37 @@ export function htmlReferencias(modelo) {
         <p class="ajuda" style="margin-top:6px">As frases de normalidade, achados e impressões são texto de partida a conferir e não têm fonte própria. As referências acima sustentam as fórmulas e a estrutura do exame. Fórmulas de volume e idade gestacional são só cálculo: a interpretação é do médico.</p></details>`;
 }
 
+
+/** Resultado dos critérios do ECG (sugestões marcáveis + avisos). */
+export function htmlAnaliseEcg(ecg) {
+    const r = analisarEcg(ecg);
+    if (!r.sugestoes.length && !r.avisos.length) return '<p class="ajuda" style="margin:6px 0 0">Digite os valores medidos no traçado; os critérios atendidos aparecem aqui.</p>';
+    const lin = r.sugestoes.map((x) => `<label style="display:block;font-weight:400;margin:4px 0">${x.opcao ? `<input type="checkbox" data-ecg-sug="${esc(x.id)}" checked> ` : '• '}<b>${esc(x.texto)}</b> <span class="ajuda">${esc(x.motivo)} (${esc(x.fonte)})</span></label>`).join('');
+    return `${lin || '<p class="ajuda">Nenhum critério numérico atendido com os valores digitados.</p>'}${r.avisos.map((a) => `<p class="ajuda" style="margin:4px 0;color:#92400e">${esc(a)}</p>`).join('')}`;
+}
+
+/** Painel "Medidas do traçado": valores em quadradinhos (mm) ou em ms e mV; os critérios da diretriz geram sugestões que o médico aplica. */
+export function htmlPainelEcg(est) {
+    const ecg = est.ecg; if (!ecg) return '';
+    const grupos = [...new Set(CAMPOS_ECG.map((c) => c.grupo))];
+    const campo = (c) => `<label class="campo" style="min-width:150px">${esc(c.rotulo)} (${esc(unidadeCampo(ecg, c))})<input data-ecg="${c.id}" ${c.t === 'grau' ? '' : 'data-num="dec"'} inputmode="decimal" maxlength="6" value="${esc(ecg.v[c.id] || '')}" style="max-width:100px"></label>`;
+    const sel = (id, lista, atual, un) => `<label class="campo" style="min-width:90px">${id === 'vel' ? 'Velocidade' : 'Ganho'}<select data-ecg-${id}>${lista.map((x) => `<option value="${x}" ${x === atual ? 'selected' : ''}>${x} ${un}</option>`).join('')}</select></label>`;
+    return `<details class="hist" style="margin:12px 0" open><summary><b>Medidas do traçado e critérios da diretriz</b></summary>
+        <p class="ajuda" style="margin:6px 0">Informe os valores medidos em <b>quadradinhos</b> (1 mm) ou direto em <b>ms e mV</b>. O sistema converte pela velocidade e pelo ganho do papel (padrão 25 mm/s e 10 mm/mV: 1 quadradinho = 40 ms e 0,1 mV) e confere os critérios numéricos da Diretriz SBC 2022. O resultado é <b>sugestão a conferir</b>: você escolhe o que aplicar e escreve a impressão.</p>
+        <div class="linhas" style="gap:14px;align-items:flex-end">
+            <div><span style="font-size:11px;font-weight:700;color:#475569">Informar em</span><div style="margin-top:3px"><label style="font-weight:400;margin-right:12px"><input type="radio" name="ecg-un" data-ecg-papel value="1" ${ecg.papel ? 'checked' : ''}> quadradinhos (mm)</label><label style="font-weight:400"><input type="radio" name="ecg-un" data-ecg-papel value="0" ${ecg.papel ? '' : 'checked'}> ms e mV</label></div></div>
+            ${sel('vel', VELOCIDADES, ecg.vel, 'mm/s')}${sel('ganho', GANHOS, ecg.ganho, 'mm/mV')}
+            <div><span style="font-size:11px;font-weight:700;color:#475569">Sexo</span><div style="margin-top:3px"><label style="font-weight:400;margin-right:10px"><input type="radio" name="ecg-sexo" data-ecg-sexo value="M" ${ecg.sexo === 'M' ? 'checked' : ''}> M</label><label style="font-weight:400"><input type="radio" name="ecg-sexo" data-ecg-sexo value="F" ${ecg.sexo === 'F' ? 'checked' : ''}> F</label></div></div>
+            <div><span style="font-size:11px;font-weight:700;color:#475569">Onda delta</span><div style="margin-top:3px">${[['', 'não avaliada'], ['ausente', 'ausente'], ['presente', 'presente']].map(([k, n]) => `<label style="font-weight:400;margin-right:10px"><input type="radio" name="ecg-delta" data-ecg-delta value="${k}" ${ecg.delta === k ? 'checked' : ''}> ${n}</label>`).join('')}</div></div>
+            <label class="campo" style="min-width:80px">Idade (anos)<input data-ecg-idade data-num="int" inputmode="numeric" maxlength="3" value="${esc(ecg.idade)}" style="max-width:70px"></label></div>
+        ${grupos.map((g) => `<h4 style="margin:10px 0 2px;font-size:12px">${esc(g)}</h4><div class="linhas" style="gap:10px">${CAMPOS_ECG.filter((c) => c.grupo === g).map(campo).join('')}</div>`).join('')}
+        <h4 style="margin:10px 0 2px;font-size:12px">Morfologia e contexto vistos no traçado</h4>
+        ${GRUPOS_MORFOLOGIA.map(([g, nome]) => `<div style="margin:2px 0"><span class="ajuda">${esc(nome)}:</span> ${MORFOLOGIAS_ECG.filter((x) => x.grupo === g).map((x) => `<label style="font-weight:400;margin-right:12px;display:inline-block"><input type="checkbox" data-ecg-morf="${x.id}" ${ecg.morf.includes(x.id) ? 'checked' : ''}> ${esc(x.rotulo)}</label>`).join('')}</div>`).join('')}
+        <h4 style="margin:12px 0 2px;font-size:12px">Critérios atendidos</h4>
+        <div id="ecg-analise">${htmlAnaliseEcg(ecg)}</div>
+        <div class="linhas" style="margin-top:8px"><button class="btn" id="btn-ecg-aplicar" title="Grava as medidas nas estruturas e marca como alteradas as opções escolhidas">Aplicar ao laudo</button></div></details>`;
+}
+
 /** Escolha do lado estudado (só nos exames com estruturas por lado). O título do laudo acompanha. */
 function htmlLateralidade(modelo, est) {
     if (!temLateralidade(modelo)) return '';
@@ -128,6 +160,7 @@ export function htmlFormularioLaudo(modelo, estado, { paciente = '', pronto = tr
             <label class="campo">Data do exame<input type="date" id="us-data" value="${esc(est.dataExame)}"></label>
             <label class="campo largo">Indicação clínica<input id="us-indicacao" maxlength="${MAX.indicacao}" value="${esc(est.indicacao)}"></label></div>
         ${htmlLateralidade(modelo, est)}
+        ${htmlPainelEcg(est)}
         <h3 style="margin:14px 0 6px;font-size:13px">Achados</h3>
         <div class="locais">${modelo.orgaos.map((o) => htmlOrgao(o, est.orgaos[o.id], { dataExame: est.dataExame, tabela: est.tabela })).join('')}</div>
         <details class="hist" style="margin-top:12px" ${comparacao ? 'open' : ''}><summary><b>Comparar com exames anteriores do paciente</b></summary><div id="us-comparacao">${comparacao}</div></details>

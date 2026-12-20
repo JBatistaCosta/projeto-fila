@@ -167,3 +167,34 @@ Novos modelos (`data/laudosUsMsk.js`, 14): ombro, cotovelo, punho e mão, quadri
 - Fonte lida: Diretriz da SBC sobre a análise e emissão de laudos eletrocardiográficos (2022), Arq Bras Cardiol 2022;119(4):638-680, doi 10.36660/abc.20220623, https://pmc.ncbi.nlm.nih.gov/articles/PMC9563889. Usada **só para a estrutura do laudo e a terminologia**; frases escritas por nós; tudo "a conferir".
 - Sem critério com pontos ou corte (Sokolow-Lyon, Cornell etc.), sem valor de referência, sem diagnóstico sugerido e sem conduta (teste confere).
 - Ecocardiograma continua sem modelo pronto: não achei diretriz aberta de laudo (o PDF da ASE não abriu e a SBC não tem uma específica). Fica para o João indicar fonte.
+
+### Etapa 25: roteiro sequencial do ECG
+As seis estruturas do ECG seguem a **ordem de leitura da Diretriz SBC 2022** e cada uma indica "Passo N de 6" na ajuda. Achados alterados acrescentados: bloqueio sinoatrial, ritmo idioventricular, bloqueios de ramo incompletos, onda Q patológica, progressão lenta de R, onda T negativa e supradesnivelamento difuso de ST (só terminologia, sem critérios nem conduta).
+
+## Etapa 26: ECG com medidas do traçado e critérios da diretriz
+
+Pedido do João: informar os valores de cada derivação (em quadradinhos, ms ou mV) e montar o diagnóstico a partir deles.
+- Painel **"Medidas do traçado e critérios da diretriz"** no modelo de ECG (`tracado: true`; `utils/ecgCriterios.js`, estado `estado.ecg`). Escolha: **quadradinhos (mm)** ou **ms e mV**; velocidade (25 ou 50 mm/s) e ganho (5, 10 ou 20 mm/mV). No padrão, 1 quadradinho = 40 ms e 0,1 mV. Trocar a unidade converte o que já foi digitado.
+- Campos: FC, P (duração e amplitude), PR, eixo do QRS (aceita negativo), QRS, maior Q, voltagens, R/S das derivações dos índices de sobrecarga, QT e ST.
+- Critérios (todos da Diretriz SBC 2022, com a seção citada em cada resultado): bradicardia (< 50) e taquicardia sinusal (≥ 100); P ≥ 120 ms; P > 0,25 mV; PR > 200 ms e < 120 ms; QRS ≥ 120 ms (só informa; o tipo do bloqueio é escolhido pelo médico); eixo fora de −30° a +90°; baixa voltagem (< 0,5 mV periféricas e < 1,0 mV precordiais); Q ≥ 40 ms; Sokolow-Lyon (> 35 mm), Cornell (> 28 mm homens, > 20 mm mulheres), Peguero-Lo Presti (≥ 28 / ≥ 23 mm); SEATTLE (> 10,5 mm com eixo > +120°); QTc de Bazett > 460 ms e QT curto (< 340 ms ou QTc < 370 ms); ST elevado ≥ 1 mm (V1-V3: mulheres 1,5; homens > 40 anos 2,0; ≤ 40 anos 2,5 mm) e ST deprimido ≥ 0,5 mm.
+- **Sugestão, não diagnóstico:** cada critério atendido aparece com a caixa marcada; **"Aplicar ao laudo"** grava as medidas nas estruturas (em ms e °) e marca as opções escolhidas; a impressão continua sendo do médico. Critérios que exigem 2 derivações contíguas, ritmo sinusal, onda delta ou J-Tpeak aparecem com o aviso para conferir no traçado.
+- Ficaram de fora por não terem limite lido na fonte: bloqueios de ramo incompletos, Brugada, repolarização precoce, onda T. A diretriz avisa que Bazett erra abaixo de 60 e acima de 90 bpm (o sistema mostra o aviso). Testes: `node --test public/src/utils/ecgCriterios.test.mjs`; navegador `tests/browser/prescricaoMedico.e2e.mjs`.
+
+### Etapa 27: onda delta e bloqueios divisionais
+- **Onda delta** (não avaliada, ausente ou presente): pré-excitação só é sugerida com onda delta presente; PR < 120 ms sem a onda avaliada gera apenas o aviso "avalie a onda delta" (SBC 2022, 4.1.2).
+- **Bloqueios divisionais do ramo esquerdo** (SBC 2022, 7.1.3), com QRS < 120 ms: anterossuperior (eixo ≤ −45° e S em D3 ≥ 15 mm), posteroinferior (eixo > +90° e R em D3 > 15 mm; o médico confere a deflexão intrinsecoide ≥ 50 ms e afasta sobrecarga direita) e ântero-medial (R ≥ 15 mm em V2-V3; diagnóstico de exclusão). Novos campos: S em D3, R em D3 e maior R em V2 ou V3.
+
+### Etapa 28: bloqueios de ramo esquerdo e direito
+Com QRS ≥ 120 ms, o médico marca a **morfologia vista no traçado** (SBC 2022, 7.1.1 e 7.1.2). **BRE:** ausência de onda q em D1, aVL, V5 e V6 e R alargada ou entalhada (a onda r de crescimento lento em V1-V3 também pode ser marcada; não é exigida). Os "critérios clássicos" (QRS ≥ 130 ms em mulheres, ≥ 140 ms em homens e deflexão intrinsecoide ≥ 50 ms em V5-V6) aparecem como nota. **BRD:** rSR' em V1 e S empastada em D1, aVL, V5 e V6. Com as duas marcas de um lado a opção correspondente é sugerida; com marcas incompletas só aparece o aviso de QRS alargado. Não há critério de BRE ou BRD incompleto (a diretriz não os traz no trecho lido) nem de atraso final de condução.
+
+### Etapa 29: mais critérios numéricos no ECG (SBC 2022)
+Pedido do João: deixar o diagnóstico o mais numérico possível. Novos critérios, todos lidos na diretriz, com a seção citada em cada resultado:
+- **Sobrecarga atrial esquerda:** P ≥ 120 ms em D2 com intervalo ≥ 40 ms entre os componentes, ou índice de Morris ≥ 1 mm² (6.1.1). Só P ≥ 120 ms continua sugerindo bloqueio interatrial.
+- **Ondas atriais:** 240 a 340 por min (flutter típico), 340 a 430 (flutter reverso), 450 a 700 (fibrilação; o médico confirma a irregularidade R-R) (3.2.4).
+- **Romhilt-Estes** (≥ 5 pontos, 6.1.4.1): voltagem 3, strain 3 (1 se em uso de digital), eixo além de −30° 2, intrinsecoide > 40 ms 1, QRS > 90 ms em V5-V6 1, Morris 3. Somado aos critérios de Sokolow-Lyon, Cornell e Peguero.
+- **Brugada** (10.1.1.3): ponto J ≥ 2 mm em V1-V2 com descida convexa (tipo 1); < 2 mm em sela fica só como "sugestivo, não diagnóstico" (tipo 2).
+- **Sgarbossa** (8.7.2): supra concordante ≥ 1 mm (5), infra ≥ 1 mm em V1-V3 (3), supra discordante ≥ 5 mm (2); mostra o total (≥ 5 = elevada acurácia).
+- **Ventrículo direito** (ST > 1 mm em V4R, 8.5.1), **lesão atrial** (desvio do PR > 0,5 mm, 8.5.2), **isquemia circunferencial** (infradesnível em ≥ 6 derivações com supra em aVR > 0,5 mm, 8.1.2): só informam.
+- **Atletas** (12.1): QRS ≥ 160 ms, PR ≥ 400 ms ou FC < 30 bpm = achado anormal; aviso sobre Sokolow-Lyon.
+- **QTc:** limite superior da normalidade por sexo (450 ms em homens, 470 ms em mulheres, 9.1.1.5) e limite pediátrico de 440 ms (13.3.5.1) quando a idade é < 16 anos; abaixo de 16 anos o painel avisa que os demais limites são de adulto (Tabela 13.2 não foi reproduzida).
+- Ficam sem critério numérico porque a diretriz não traz valores: pericardite, embolia pulmonar, distúrbios do potássio e do cálcio, repolarização precoce, Wellens, de Winter, algoritmos de taquicardia de QRS largo (Brugada e Vereckei), escore de Schwartz e localização do infarto (descrita só por grupos de derivações). Texto lido por resumo automático: conferir no PDF.

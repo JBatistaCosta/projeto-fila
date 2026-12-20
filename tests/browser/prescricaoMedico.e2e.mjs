@@ -983,6 +983,20 @@ assert.equal(await pg.locator('[data-us-estado="joelho_direito"][value="nao"]').
 await pg.check('[data-us-lado][value="bilateral"]');
 assert.match(await pg.locator('h2').first().textContent(), /\(bilateral\)/);
 await pg.click('#btn-us-voltar');
+// ECG: valores em quadradinhos viram ms, critérios da diretriz geram sugestões e "Aplicar" marca as estruturas
+await pg.click('[data-modlaudo="ecg"]');
+await pg.click('[data-us-novo="ecg-repouso"]');
+await pg.fill('#us-paciente', 'Maria Souza');
+await pg.fill('[data-ecg="fc"]', '45');
+await pg.fill('[data-ecg="pr"]', '5.5');
+await pg.waitForFunction(() => /Bradicardia sinusal/.test(document.querySelector('#ecg-analise')?.textContent || '') && /bloqueio atrioventricular de 1º grau/i.test(document.querySelector('#ecg-analise')?.textContent || ''));
+await pg.click('#btn-ecg-aplicar');
+assert.equal(await pg.locator('[data-us-estado="onda_p_pr"][value="alterado"]').isChecked(), true);
+assert.equal(await pg.inputValue('[data-us-medida="onda_p_pr:pr"]'), '220');
+await pg.check('[data-ecg-papel][value="0"]');
+assert.equal(await pg.inputValue('[data-ecg="pr"]'), '220');
+step('laudos ECG: quadradinhos convertidos em ms, critérios da diretriz e aplicação ao laudo');
+await pg.click('#btn-us-voltar');
 await pg.click('[data-modlaudo="tc"]');
 assert.match(await pg.locator('.card').first().textContent(), /Ainda não há modelos prontos de tomografia/);
 await pg.click('#btn-usm-novo');
