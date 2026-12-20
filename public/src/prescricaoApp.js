@@ -36,6 +36,7 @@ import { mascaraCep } from './utils/enderecoMedico.js';
 import { paginar } from './utils/paginacao.js';
 import { acharTipo, valoresPadrao, normalizarValores, validarValores, htmlDocumento, textoDocumento, registroDocumento } from './utils/documentosPersonalizados.js';
 import { MODELOS_LAUDO_US, acharModeloLaudo } from './data/laudosUs.js';
+import { MODALIDADES_LAUDO, acharModalidade, modalidadeDe } from './data/modalidadesLaudo.js';
 import { normalizarEstado, validarLaudo, sugerirImpressao, textoLaudo, htmlLaudo, identificacaoLaudo, textoOrgao, semLesoesVazias, registroLaudo, estadoInicial as estadoLaudoInicial } from './utils/laudoUs.js';
 import { normalizarModeloPessoal, validarModeloPessoal, copiaPessoal, modeloVazioPessoal, exportarModelo, lerModeloJson, nomeArquivoModelo } from './utils/modelosLaudoUs.js';
 import { htmlLinhasModelosLaudo, htmlEditorModeloLaudo } from './ui/ModelosLaudoUsView.js';
@@ -93,13 +94,13 @@ const LIMITE_HISTORICO = 500;   // receitas carregadas por vez; a tela mostra 10
 const app = {
     user: null, profissional: {}, locais: [], localId: '', editandoId: null,
     aba: 'receita', imgForm: imgForm(), pacientes: [], busca: '', buscaAplicada: '', revelar: false, verArquivados: false, dup: null, resultados: null, buscando: false, pacienteSel: null, ucEditando: null, historico: [], recentes: [], pag: { pacientes: 1, recentes: 1, historico: 1, atestados: 1, atestadosPac: 1, docs: 1, modelosDoc: 1, laudos: 1, modelosUs: 1, exames: 1, examesPac: 1, envios: 1, enviosPac: 1, medidas: 1, clinicos: 1, resCol: 1, resLin: 1, resImp: 1, resPed: 1, resColetas: 1, resRef: 1, resApl: 1, calc: 1, locais: 1, uc: 1, dup: 1 },
-    docs: [], doc: null, laudos: [], us: null, modelosUs: [], edLaudo: null, modelosDoc: [], verExemplos: false, edModelo: null, errosModelo: [],
+    docs: [], doc: null, laudos: [], modLaudo: 'us', us: null, modelosUs: [], edLaudo: null, modelosDoc: [], verExemplos: false, edModelo: null, errosModelo: [],
     res: resVazio(),   // aba Resultados: só na memória; fecha por inatividade e ao trocar de aba
     atestados: [], atestadosPac: [], exames: [], examesPac: [], enviosPac: [], envios: [], envStatus: {}, envFiltro: 'todos', envBusca: '', envCarregando: false,
     calc: estadoCalcInicial(),   // aba Calculadoras: só na memória, nada é gravado
 };
 window.__prescricao = app;   // alça de depuração e de teste; não é usada pela página
-const ABAS = [['receita', 'Receita'], ['atestado', 'Atestado'], ['exames', 'Exames'], ['resultados', 'Resultados'], ['laudosus', 'Laudos US'], ['documentos', 'Documentos'], ['calculadoras', 'Calculadoras'], ['envios', 'Envios'], ['pacientes', 'Pacientes'], ['locais', 'Locais'], ['cadastro', 'Meu cadastro']];
+const ABAS = [['receita', 'Receita'], ['atestado', 'Atestado'], ['exames', 'Exames'], ['resultados', 'Resultados'], ['laudos', 'Laudos de exames'], ['documentos', 'Documentos'], ['calculadoras', 'Calculadoras'], ['envios', 'Envios'], ['pacientes', 'Pacientes'], ['locais', 'Locais'], ['cadastro', 'Meu cadastro']];
 
 /** O motor de receita lê o profissional de "doctorSettings"; aqui ele vem do perfil do médico (vale em qualquer computador). */
 function sincronizarDoctorSettings(p) {
@@ -353,17 +354,23 @@ function htmlAbaLaudosUs() {
     if (app.edLaudo) return htmlEditorModeloLaudo(app.edLaudo, app.edLaudo.erros || []);
     const m = modeloDe(app.us);
     if (m) return htmlFormularioLaudo(m, app.us.estado, { paciente: app.us.nome, pronto: prontoParaReceita(), erros: app.us.erros || [], comparacao: htmlComparacaoDoLaudo(m, app.us) });
+    const mod = acharModalidade(app.modLaudo);
+    const prontos = MODELOS_LAUDO_US.filter(m => modalidadeDe(m) === mod.id);
+    const meus = app.modelosUs.filter(m => modalidadeDe(m) === mod.id);
+    const hist = app.laudos.filter(r => modalidadeDe(r) === mod.id);
     return `<section class="card">
-        <h2>Laudos de ultrassonografia</h2>
-        <p class="ajuda">Ajuda a montar o laudo: cada estrutura já vem com a frase de "normal" e você muda só o que for diferente. As frases são <b>texto de partida a conferir</b>; a impressão diagnóstica é sua. Sai impresso com o cabeçalho do seu local de atendimento, para assinatura manuscrita.</p>
-        ${htmlListaModelosLaudo(MODELOS_LAUDO_US)}
+        <h2>Laudos de exames</h2>
+        <nav class="abas" style="margin:6px 0 12px" aria-label="Categoria do laudo">${MODALIDADES_LAUDO.map(x => `<button class="aba ${x.id === mod.id ? 'ativa' : ''}" data-modlaudo="${x.id}" title="${esc(x.nome)}">${esc(x.sigla)}</button>`).join('')}</nav>
+        <h3 style="margin:0 0 6px">${esc(mod.nome)}</h3>
+        <p class="ajuda">Ajuda a montar o laudo: cada estrutura já vem com a frase de "normal" e você muda só o que for diferente. As frases dos modelos prontos são <b>texto de partida a conferir</b>; a impressão diagnóstica é sua. Sai impresso com o cabeçalho do seu local de atendimento, para assinatura manuscrita.</p>
+        ${prontos.length ? htmlListaModelosLaudo(prontos) : `<p class="ajuda"><b>Ainda não há modelos prontos de ${esc(mod.plural)}.</b> Crie os seus abaixo ("+ Novo modelo" ou "Importar modelo"): a estrutura é a mesma da ultrassonografia (estruturas com frase de normal e opções de achado).</p>`}
         <div class="linhas" style="margin-top:18px"><h2 style="margin:0">Meus modelos</h2><button class="btn prim" id="btn-usm-novo">+ Novo modelo</button>
             <button class="btn" id="btn-usm-importar" title="Abre um arquivo .json exportado de outro modelo">Importar modelo</button><input type="file" id="usm-arquivo" accept=".json,application/json" hidden></div>
-        <p class="ajuda">Seus próprios exames, com as suas frases. Comece por "Copiar para editar" em um exame pronto.</p>
-        ${htmlLinhasModelosLaudo(paginar(app.modelosUs, app.pag.modelosUs).itens, prontoParaReceita())}
-        ${navPaginas('modelosUs', paginar(app.modelosUs, app.pag.modelosUs))}
-        <h2 style="margin-top:18px">Últimos laudos</h2>
-        ${htmlHistoricoLaudos(app.laudos, 'laudos')}
+        <p class="ajuda">Seus próprios exames, com as suas frases.{prontos.length ? ' Comece por "Copiar para editar" em um exame pronto.' : ''}</p>
+        ${htmlLinhasModelosLaudo(paginar(meus, app.pag.modelosUs).itens, prontoParaReceita())}
+        ${navPaginas('modelosUs', paginar(meus, app.pag.modelosUs))}
+        <h2 style="margin-top:18px">Últimos laudos de ${esc(mod.plural)}</h2>
+        ${htmlHistoricoLaudos(hist, 'laudos')}
     </section>`;
 }
 
@@ -490,6 +497,7 @@ async function imprimirDocumento() {
 function lerEditorModeloLaudo() {
     const ed = app.edLaudo; if (!ed || !el('ml-titulo')) return;
     ed.modelo.titulo = el('ml-titulo').value;
+    if (el('ml-modalidade')) ed.modelo.modalidade = el('ml-modalidade').value;
     document.querySelectorAll('[data-ml-orgao]').forEach(c => { const [i, campo] = c.dataset.mlOrgao.split(':'); ed.modelo.orgaos[+i][campo] = c.value; });
     document.querySelectorAll('[data-ml-op]').forEach(c => { const [i, j, campo] = c.dataset.mlOp.split(':'); ed.modelo.orgaos[+i].opcoes[+j][campo] = c.value; });
     document.querySelectorAll('[data-ml-les]').forEach(c => { ed.modelo.orgaos[+c.dataset.mlLes].lesoes = c.checked; });
@@ -505,7 +513,8 @@ function ligarModelosLaudoUs() {
     document.querySelectorAll('[data-usm-copiar]').forEach(b => b.addEventListener('click', () => {
         const base = acharModeloLaudo(b.dataset.usmCopiar); if (base) abrirEditor(null, copiaPessoal(base));
     }));
-    el('btn-usm-novo')?.addEventListener('click', () => abrirEditor(null, modeloVazioPessoal()));
+    el('btn-usm-novo')?.addEventListener('click', () => abrirEditor(null, modeloVazioPessoal(app.modLaudo)));
+    document.querySelectorAll('[data-modlaudo]').forEach(b => b.addEventListener('click', () => { app.modLaudo = b.dataset.modlaudo; app.pag.modelosUs = 1; app.pag.laudos = 1; desenhar(); }));
     document.querySelectorAll('[data-usm-editar]').forEach(b => b.addEventListener('click', () => {
         const m = app.modelosUs.find(x => x.id === b.dataset.usmEditar); if (m) abrirEditor(m.id, normalizarModeloPessoal(m));
     }));
@@ -533,6 +542,7 @@ function ligarModelosLaudoUs() {
         const arq = ev.target.files?.[0]; if (!arq) return;
         const { modelo, erros } = lerModeloJson(await arq.text());
         if (!modelo) { Toast.error(erros[0] || 'Arquivo inválido.'); return; }
+        app.modLaudo = modelo.modalidade;   // o arquivo diz a categoria
         abrirEditor(null, modelo);   // abre no editor: o médico confere e salva
         Toast.info('Modelo importado. Confira e clique em Salvar.');
     });
@@ -557,7 +567,7 @@ function ligarModelosLaudoUs() {
         try {
             const id = await salvarModeloLaudoUs(app.user.uid, limpo, ed.id);
             app.modelosUs = [{ ...limpo, id }, ...app.modelosUs.filter(x => x.id !== id)].sort((a, b) => a.titulo.localeCompare(b.titulo, 'pt-BR'));
-            app.edLaudo = null; Toast.success('Modelo salvo.'); desenhar();
+            app.edLaudo = null; app.modLaudo = modalidadeDe(limpo); Toast.success('Modelo salvo.'); desenhar();
         } catch (e) { console.warn('[Laudos US] modelo não salvo:', e); Toast.error('Não foi possível salvar o modelo.'); }
     });
 }
@@ -1308,7 +1318,7 @@ function desenhar() {
         atestado: htmlAtestado,
         exames: htmlExames,
         documentos: htmlAbaDocumentos,
-        laudosus: htmlAbaLaudosUs,
+        laudos: htmlAbaLaudosUs,
         resultados: () => htmlAbaResultados({ ...app.res, pag: { col: app.pag.resCol, lin: app.pag.resLin, coletas: app.pag.resColetas, ref: app.pag.resRef, apl: app.pag.resApl, imp: app.pag.resImp, ped: app.pag.resPed }, apelidos: carregarApelidos() }),
         calculadoras: htmlAbaCalculadoras,
         envios: htmlAbaEnvios,
@@ -1336,8 +1346,10 @@ function sincronizarUrl() {
 }
 /** Abre a tela do endereço. Aba desconhecida ou paciente inacessível: cai na aba (ou na inicial). */
 async function aplicarRota(partes) {
+    partes = [...partes];
     app.aplicandoRota = true;
     try {
+        if (partes[0] === 'laudosus') partes = ['laudos', ...partes.slice(1)];   // endereço antigo da aba
         const aba = ABAS.some(([k]) => k === partes[0]) ? partes[0] : 'receita';
         const id = partes[1] || '';
         await abrirAba(aba);
@@ -1381,7 +1393,7 @@ async function abrirAba(aba) {
         if (aba === 'calculadoras') { app.cfgClinica = await carregarConfigClinica(); app.revisoes = await carregarRevisoes(); if (app.aba === 'calculadoras' && !app.calc.id) desenhar(); }
         if (aba === 'atestado') { app.atestados = await listarAtestadosRecentes(app.user.uid, LIMITE_HISTORICO); if (app.aba === 'atestado') desenhar(); }
         if (aba === 'documentos') { app.docs = await listarDocumentosRecentes(app.user.uid, LIMITE_HISTORICO); app.modelosDoc = await listarModelosDocumento(app.user.uid).catch(() => []); if (app.aba === 'documentos') desenhar(); }
-        if (aba === 'laudosus') { app.laudos = await listarLaudosUsRecentes(app.user.uid, LIMITE_HISTORICO); app.modelosUs = await listarModelosLaudoUs(app.user.uid).catch(() => []); if (app.aba === 'laudosus') desenhar(); }
+        if (aba === 'laudos') { app.laudos = await listarLaudosUsRecentes(app.user.uid, LIMITE_HISTORICO); app.modelosUs = await listarModelosLaudoUs(app.user.uid).catch(() => []); if (app.aba === 'laudos') desenhar(); }
         if (aba === 'exames') { app.exames = await listarExamesRecentes(app.user.uid, LIMITE_HISTORICO); if (app.aba === 'exames') desenhar(); }
         if (aba === 'envios') { await carregarEnvios(); }
         if (aba === 'receita') { app.recentes = await listarReceitasRecentes(app.user.uid, LIMITE_HISTORICO); if (app.aba === 'receita') desenhar(); }
@@ -2337,7 +2349,7 @@ function reiniciarInatividade() {
     clearTimeout(_tempoInativo); clearTimeout(_tempoAviso);
     tirarAvisoInatividade();
     _tempoAviso = setTimeout(() => {
-        if (!haAlgoAberto() || (app.aba !== 'pacientes' && app.aba !== 'resultados' && app.aba !== 'laudosus')) return;
+        if (!haAlgoAberto() || (app.aba !== 'pacientes' && app.aba !== 'resultados' && app.aba !== 'laudos')) return;
         const caixa = document.createElement('div');
         caixa.id = 'aviso-inatividade';
         caixa.setAttribute('role', 'alert');
@@ -2350,7 +2362,7 @@ function reiniciarInatividade() {
         if (!haAlgoAberto()) return;
         app.us = null; app.edLaudo = null; app.busca = ''; app.buscaAplicada = ''; app.resultados = null; app.dup = null; app.revelar = false; app.pacienteSel = null; app.historico = []; app.atestadosPac = []; app.examesPac = []; app.enviosPac = []; app.envios = []; app.envStatus = {}; app.doc = null; app.docs = []; app.edModelo = null; app.modelosDoc = []; app.edModelo = null; app.modelosDoc = [];
         if (app.aba === 'resultados') { desenhar(); Toast.info('Tela encerrada por inatividade, para proteger os dados dos pacientes.', 6000); }
-        if (app.aba === 'laudosus') { desenhar(); Toast.info('Laudo encerrado por inatividade, para proteger os dados dos pacientes.', 6000); }
+        if (app.aba === 'laudos') { desenhar(); Toast.info('Laudo encerrado por inatividade, para proteger os dados dos pacientes.', 6000); }
         if (app.aba === 'pacientes') { desenhar(); Toast.info('Busca encerrada por inatividade, para proteger os dados dos pacientes.', 6000); }
     }, app.inativoMs);
 }

@@ -5,6 +5,7 @@ import { escapeHtml as esc } from './escapeHtml.js';
 import { CENTIS, CENTIS_NOMES } from '../data/centisIntergrowth.js';
 import { impressaoModeloLaudo } from './revisaoLaudosUs.js';
 import { normalizarClassificacoes, linhasClassificacoes } from './classificacaoUs.js';
+import { modalidadeDe } from '../data/modalidadesLaudo.js';
 import { temLexico, normalizarLexico, lexicoVazio, textoLexico } from './lexicoBirads.js';
 
 export const ESTADOS = [['normal', 'Normal'], ['alterado', 'Alterado'], ['nao', 'Não avaliado']];
@@ -363,6 +364,7 @@ export function registroLaudo({ modelo, estado, paciente = {}, local = null, ago
     const est = normalizarEstado(modelo, estado);
     return {
         modeloId: modelo.id,
+        modalidade: modalidadeDe(modelo),
         titulo: modelo.titulo,
         pacienteId: t(paciente.id),
         pacienteNome: t(paciente.name || paciente.nome),

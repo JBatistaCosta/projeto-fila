@@ -94,12 +94,12 @@ pg.setDefaultTimeout(6000);
 let n = 0; const step = (t) => console.log(`ok ${++n} - ${t}`);
 const buscar = async (t) => { if (await pg.locator('#btn-fechar-pac').count()) await pg.click('#btn-fechar-pac'); await pg.fill('#busca-pac', t); await pg.press('#busca-pac', 'Enter'); await pg.waitForFunction(() => !document.querySelector('#lista-pac')?.textContent.includes('Buscando')); };   // a lista só aparece com Enter/Buscar
 const abrirPac = async (nome) => { await buscar(nome); await pg.locator('#lista-pac .local', { hasText: nome }).click(); };   // a lista só aparece depois de digitar
-const aba = (nome) => pg.locator('button.aba', { hasText: nome }).click();
+const aba = (nome) => pg.locator('button.aba[data-aba]').filter({ hasText: new RegExp('^' + nome + '$') }).click();
 const fs_ = (p) => pg.evaluate((p) => [...globalThis.__fs.keys()].filter(k => k.startsWith(p)), p);
 
 await pg.goto(`http://localhost:${PORT}/prescricao.html`);
 await pg.locator('nav.abas').waitFor();
-assert.deepEqual(await pg.locator('button.aba').allTextContents(), ['Receita', 'Atestado', 'Exames', 'Resultados', 'Laudos US', 'Documentos', 'Calculadoras', 'Envios', 'Pacientes', 'Locais', 'Meu cadastro']);
+assert.deepEqual(await pg.locator('button.aba').allTextContents(), ['Receita', 'Atestado', 'Exames', 'Resultados', 'Laudos de exames', 'Documentos', 'Calculadoras', 'Envios', 'Pacientes', 'Locais', 'Meu cadastro']);
 assert.ok(await pg.locator('#btn-nova-receita').isDisabled());
 step('abre sem cadastro: 4 abas e "Nova receita" bloqueada');
 
@@ -859,7 +859,7 @@ assert.equal(((await pg.evaluate(() => window.__ultimoHtml)).match(/<tr style="h
 step('documentos: folha de glicemia e pressão juntas imprime a grade de 4 dias');
 await pg.evaluate(() => { window.__ultimoHtml = ''; window.__aberturas = []; });   // o passo do atestado espera uma impressão nova
 // Laudos de ultrassonografia: abrir exame, marcar alterado, medidas, sugerir impressão, imprimir, histórico, reimprimir
-await aba('Laudos US');
+await aba('Laudos de exames');
 await pg.click('[data-us-novo="tireoide"]');
 await pg.click('#btn-us-imprimir');   // sem nome: avisa e não imprime
 assert.equal(await pg.evaluate(() => window.__ultimoHtml), '');
@@ -962,6 +962,23 @@ await pg.fill('[data-us-medida="biometria:ig_ref_dias"]', '0');
 await pg.waitForFunction(() => /no P50/.test(document.querySelector('[data-us-calc="biometria:centil_hc"]')?.textContent || ''));
 step('laudos US: obstetrícia calcula DPP pela DUM e posição nos centis na tela');
 await pg.click('#btn-us-voltar');
+// Laudos de exames: sub-abas por categoria (RX só com Meus modelos; modelo fica na categoria certa)
+await pg.click('[data-modlaudo="rx"]');
+assert.match(await pg.locator('.card').first().textContent(), /Ainda não há modelos prontos de radiografia/);
+await pg.click('#btn-usm-novo');
+assert.equal(await pg.inputValue('#ml-modalidade'), 'rx');
+await pg.fill('#ml-titulo', 'Radiografia de tórax (teste)');
+await pg.fill('[data-ml-orgao="0:nome"]', 'Campos pulmonares');
+await pg.fill('[data-ml-orgao="0:normal"]', 'Campos pulmonares sem alterações (frase minha).');
+await pg.click('#btn-ml-salvar');
+await pg.waitForFunction(() => /Radiografia de tórax \(teste\)/.test(document.querySelector('.card')?.textContent || ''));
+await pg.click('[data-modlaudo="us"]');
+assert.doesNotMatch(await pg.locator('.card').first().textContent(), /Radiografia de tórax \(teste\)/);
+await pg.click('[data-modlaudo="rx"]');
+await pg.locator('[data-usm-excluir]').first().click();
+await pg.waitForFunction(() => !/Radiografia de tórax \(teste\)/.test(document.querySelector('.card')?.textContent || ''));
+step('laudos de exames: sub-abas por categoria (RX sem modelo pronto, modelo próprio só na sua categoria)');
+await pg.click('[data-modlaudo="us"]');
 await pg.evaluate(() => { window.__ultimoHtml = ''; window.__aberturas = []; });
 // Construtor de modelos próprios: criar, validar, usar, imprimir, duplicar, excluir
 await aba('Documentos');

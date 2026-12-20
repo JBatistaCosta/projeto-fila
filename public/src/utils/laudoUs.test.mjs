@@ -302,3 +302,10 @@ test('léxico BI-RADS 2013 nas mamas: só terminologia, ids conhecidos, margem c
     const t = normalizarEstado(tir, { orgaos: { [o0.id]: { estado: 'alterado', lesoes: [{ local: 'a', lexico: { forma: 'oval' } }] } } });
     assert.equal(t.orgaos[o0.id].lesoes[0].lexico, undefined);
 });
+
+test('laudo gravado guarda a modalidade (US por padrão; modelo pessoal de outra categoria mantém a sua)', () => {
+    const us = acharModeloLaudo('tireoide');
+    assert.equal(registroLaudo({ modelo: us, estado: estadoInicial(us), paciente: { name: 'A' } }).modalidade, 'us');
+    const rx = { id: 'p1', titulo: 'RX', grupo: 'proprio', status: 'proprio', modalidade: 'rx', orgaos: [{ id: 'o1', nome: 'Tórax', normal: 'Sem alterações.', opcoes: [] }], referencias: [] };
+    assert.equal(registroLaudo({ modelo: rx, estado: estadoInicial(rx), paciente: { name: 'A' } }).modalidade, 'rx');
+});
