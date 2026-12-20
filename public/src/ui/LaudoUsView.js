@@ -94,6 +94,7 @@ export function htmlFormularioLaudo(modelo, estado, { paciente = '', pronto = tr
         ${htmlReferencias(modelo)}
         ${pronto ? '' : '<div class="aviso">Para emitir, preencha seus dados profissionais e cadastre ao menos um local de atendimento.</div>'}
         <div class="linhas" style="margin-top:10px">
+            <button class="btn" id="btn-us-revisar" ${pronto ? '' : 'disabled'} title="Abre a folha final, igual à impressão, com o texto editável">👁 Revisar e editar antes de imprimir</button>
             <button class="btn prim" id="btn-us-imprimir" ${pronto ? '' : 'disabled'}>🖨 Imprimir</button>
             <button class="btn" id="btn-us-copiar">Copiar texto</button>
         </div>

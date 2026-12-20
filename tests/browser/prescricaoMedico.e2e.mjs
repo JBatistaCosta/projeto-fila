@@ -885,6 +885,18 @@ await pg.locator('[data-reimprimir-us]').first().click();
 await pg.locator('#us-paciente').waitFor();
 assert.equal(await pg.inputValue('#us-paciente'), 'Maria Souza');
 assert.equal(await pg.isChecked('[data-us-opcao="lobo_direito:nodulo"]'), true);
+// Reimpressão sem mudança não grava laudo novo; "Revisar e editar" abre a folha editável e imprime o texto editado
+const nLaudos = await pg.evaluate(() => [...globalThis.__fs.keys()].filter(k => k.startsWith('user_profiles/u1/laudos_us/')).length);
+await pg.click('#btn-us-imprimir');
+await pg.waitForTimeout(400);
+assert.equal(await pg.evaluate(() => [...globalThis.__fs.keys()].filter(k => k.startsWith('user_profiles/u1/laudos_us/')).length), nLaudos);
+await pg.click('#btn-us-revisar');
+const fr = pg.frameLocator('#us-rev-frame');
+await fr.locator('.content-text').waitFor();
+await pg.waitForFunction(() => document.getElementById('us-rev-frame')?.contentDocument?.body?.getAttribute('contenteditable') === 'true');
+await fr.locator('.content-text p').first().evaluate(e => { e.textContent = 'TEXTO EDITADO NA REVISAO'; });
+await pg.click('#us-rev-imprimir');
+await pg.waitForFunction(() => /TEXTO EDITADO NA REVISAO/.test(window.__ultimoHtml || ''));
 step('laudos US: tireoide com nódulo e volume calculado, impressão sugerida, imprime, grava e reimprime');
 // Laudos US: nódulo estruturado e comparação com o exame anterior da mesma paciente
 await pg.click('#btn-us-voltar');
