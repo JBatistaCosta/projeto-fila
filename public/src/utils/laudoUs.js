@@ -3,6 +3,7 @@
 // Nada é interpretado sozinho: a impressão diagnóstica é escrita pelo médico (o botão só SUGERE as frases das opções marcadas).
 import { escapeHtml as esc } from './escapeHtml.js';
 import { CENTIS, CENTIS_NOMES } from '../data/centisIntergrowth.js';
+import { impressaoModeloLaudo } from './revisaoLaudosUs.js';
 
 export const ESTADOS = [['normal', 'Normal'], ['alterado', 'Alterado'], ['nao', 'Não avaliado']];
 export const MAX = { indicacao: 300, livre: 800, comentarios: 1500, impressao: 2000, medida: 6, data: 10, lesoes: 10, lesaoLocal: 80, lesaoCarac: 200 };
@@ -340,6 +341,7 @@ export function registroLaudo({ modelo, estado, paciente = {}, local = null, ago
         estado: semLesoesVazias(est),
         texto: textoLaudo(modelo, est, { nome: t(paciente.name || paciente.nome) }),
         localNome: t(local?.nome),
+        modeloImpressao: impressaoModeloLaudo(modelo),   // versão do modelo usada (liga o laudo à revisão do Super Admin)
         emitida_em_ms: agora,
         ...(modelo.status === 'proprio' ? { modelo: JSON.parse(JSON.stringify(modelo)) } : {}),   // modelo pessoal: guarda a cópia, para reimprimir igual
     };
