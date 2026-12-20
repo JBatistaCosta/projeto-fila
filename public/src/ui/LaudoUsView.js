@@ -6,7 +6,7 @@ import { REFERENCIAS_LAUDO_US } from '../data/laudosUs.js';
 import { LEXICO_BIRADS, temLexico, normalizarLexico } from '../utils/lexicoBirads.js';
 import { TIRADS, BIRADS_US, calcularTirads } from '../utils/classificacaoUs.js';
 
-const ROTULO_GRUPO = { geral: 'Exames gerais', segmentar: 'Exames segmentares', obstetricia: 'Obstetrícia' };
+const ROTULO_GRUPO = { geral: 'Exames gerais', segmentar: 'Exames segmentares', obstetricia: 'Obstetrícia', radiografia: 'Radiografias osteoarticulares' };
 
 export function htmlListaModelosLaudo(modelos) {
     const grupos = Object.keys(ROTULO_GRUPO).filter((g) => modelos.some((m) => m.grupo === g));

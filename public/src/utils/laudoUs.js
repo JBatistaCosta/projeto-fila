@@ -5,7 +5,7 @@ import { escapeHtml as esc } from './escapeHtml.js';
 import { CENTIS, CENTIS_NOMES } from '../data/centisIntergrowth.js';
 import { impressaoModeloLaudo } from './revisaoLaudosUs.js';
 import { normalizarClassificacoes, linhasClassificacoes } from './classificacaoUs.js';
-import { modalidadeDe } from '../data/modalidadesLaudo.js';
+import { modalidadeDe, acharModalidade } from '../data/modalidadesLaudo.js';
 import { temLexico, normalizarLexico, lexicoVazio, textoLexico } from './lexicoBirads.js';
 
 export const ESTADOS = [['normal', 'Normal'], ['alterado', 'Alterado'], ['nao', 'Não avaliado']];
@@ -359,7 +359,7 @@ export function sugerirImpressao(modelo, estado) {
         if (e.estado !== 'alterado') continue;
         for (const id of e.opcoes) { const op = (o.opcoes || []).find((x) => x.id === id); if (op?.impressao && !frases.includes(op.impressao)) frases.push(op.impressao); }
     }
-    return frases.length ? frases : [FRASE_SEM_ALTERACOES];
+    return frases.length ? frases : [acharModalidade(modalidadeDe(modelo)).semAlteracoes || 'Exame sem alterações significativas nas estruturas avaliadas.'];
 }
 
 /** Erros que impedem emitir. */

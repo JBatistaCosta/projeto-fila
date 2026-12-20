@@ -9,6 +9,7 @@
 //     medidas?: [{ id, rotulo, unid, dec }],  // campos numéricos (dec: aceita decimal)
 //     calculos?: [{ id, rotulo, unid, tipo: 'elipsoide', de: [idMedida, idMedida, idMedida] }],
 //     opcoes?: [{ id, rotulo, grupo?, achado, impressao? }] }   // opções do "Alterado"; mesmo `grupo` = escolhe só uma
+import { MODELOS_RX } from './laudosRx.js';
 
 // Tireoide: fator 0,479 de Brunn et al. (1981), adotado pela OMS; os demais órgãos usam π/6 (≈ 0,524).
 const VOLUME_TIREOIDE = [{ id: 'volume', rotulo: 'Volume estimado', unid: 'mL', tipo: 'elipsoide', fator: 0.479, de: ['comp', 'larg', 'ap'] }];
@@ -1117,10 +1118,12 @@ export const REFERENCIAS_LAUDO_US = [
     { id: 'isuog_1t', citacao: 'Salomon LJ, Alfirevic Z, Bilardo CM, et al. ISUOG practice guidelines: performance of first-trimester fetal ultrasound scan. Ultrasound Obstet Gynecol. 2013;41:102-113.', url: 'https://ub01.uni-tuebingen.de/xmlui/handle/10900/120725', uso: 'Estrutura do exame obstétrico do 1º trimestre.' },
     { id: 'tirads2017', citacao: 'Tessler FN, Middleton WD, Grant EG, et al. ACR Thyroid Imaging, Reporting and Data System (TI-RADS): White Paper of the ACR TI-RADS Committee. J Am Coll Radiol. 2017;14(5):587-595.', url: 'https://pubmed.ncbi.nlm.nih.gov/28372962/', uso: 'Tabela de pontos e níveis TR1 a TR5 (só pontuação, sem indicação de punção ou seguimento).' },
     { id: 'birads2013', citacao: 'American College of Radiology. ACR BI-RADS Atlas, 5th ed. Breast Imaging Reporting and Data System. 2013; Quick Reference Guide v2025.', url: 'https://www.acr.org/Clinical-Resources/Reporting-and-Data-Systems/Bi-Rads', uso: 'Categorias de avaliação 0 a 6 (nomes oficiais; sem conduta) e léxico de ultrassom (forma, orientação, margem, padrão do eco, características posteriores, calcificações, vascularização).' },
+    { id: 'who_msk2002', citacao: 'Davies AM, Pettersson H. The WHO Manual of Diagnostic Imaging, vol. 2: Radiographic Anatomy and Interpretation of the Musculoskeletal System. Geneva: World Health Organization / International Society of Radiology; 2002. ISBN 9789241545556.', url: 'https://iris.who.int/server/api/core/bitstreams/30d87da3-6983-41bf-bde5-9c14099c5ef9/content', uso: 'Terminologia descritiva de radiografia osteoarticular (fraturas e luxações, reação periosteal, sinais articulares, altura vertebral e discal); sem classificação, diagnóstico sugerido ou conduta.' },
     { id: 'isuog_3t', citacao: 'Khalil A, Sotiriadis A, D\'Antonio F, et al. ISUOG Practice Guidelines: performance of third-trimester obstetric ultrasound scan. Ultrasound Obstet Gynecol. 2024;63:131-147. DOI 10.1002/uog.27538.', url: 'https://doi.org/10.1002/uog.27538', uso: 'Estrutura do exame obstétrico do 3º trimestre (apresentação, placenta, líquido, biometria).' },
 ];
 
 const REFS_POR_MODELO = {
+    ...Object.fromEntries(MODELOS_RX.map((m) => [m.id, ['who_msk2002']])),
     'abdome-total': ['aium_abdome'], 'abdome-superior': ['aium_abdome'], 'vias-urinarias': ['aium_abdome'],
     'bolsa-escrotal': ['aium_escrotal'], tireoide: ['brunn1981', 'tirads2017'], mamas: ['birads2013'],
     'obstetrico-1-trimestre': ['isuog_1t', 'papageorghiou2014'],
@@ -1128,6 +1131,7 @@ const REFS_POR_MODELO = {
     'doppler-obstetrico': ['drukker2020', 'isuog_3t'],
     'obstetrico-morfologico': ['isuog_2t', 'papageorghiou2014_lancet', 'hadlock1984', 'hadlock1985'],
 };
+MODELOS_BASE.push(...MODELOS_RX);
 MODELOS_BASE.forEach((m) => { m.referencias = REFS_POR_MODELO[m.id] || []; });
 
 export const MODELOS_LAUDO_US = MODELOS_BASE;

@@ -2,10 +2,10 @@
 // Categorias de laudo da aba "Laudos de exames" (sub-abas). Acrescentar uma categoria = uma linha aqui.
 // `us` tem modelos prontos (a conferir); as demais começam só com "Meus modelos" do médico, até haver fonte lida para modelos prontos.
 export const MODALIDADES_LAUDO = [
-    { id: 'us', sigla: 'US', rotulo: 'Ultrassonografia', nome: 'Ultrassonografia', plural: 'ultrassonografia' },
-    { id: 'tc', sigla: 'TC', rotulo: 'Tomografia', nome: 'Tomografia computadorizada', plural: 'tomografia computadorizada' },
-    { id: 'rnm', sigla: 'RNM', rotulo: 'Ressonância', nome: 'Ressonância magnética', plural: 'ressonância magnética' },
-    { id: 'rx', sigla: 'RX', rotulo: 'Radiografia', nome: 'Radiografia', plural: 'radiografia' },
+    { id: 'us', semAlteracoes: 'Exame ultrassonográfico sem alterações significativas nas estruturas avaliadas.', sigla: 'US', rotulo: 'Ultrassonografia', nome: 'Ultrassonografia', plural: 'ultrassonografia' },
+    { id: 'tc', semAlteracoes: 'Exame tomográfico sem alterações significativas nas estruturas avaliadas.', sigla: 'TC', rotulo: 'Tomografia', nome: 'Tomografia computadorizada', plural: 'tomografia computadorizada' },
+    { id: 'rnm', semAlteracoes: 'Exame de ressonância magnética sem alterações significativas nas estruturas avaliadas.', sigla: 'RNM', rotulo: 'Ressonância', nome: 'Ressonância magnética', plural: 'ressonância magnética' },
+    { id: 'rx', semAlteracoes: 'Exame radiográfico sem alterações significativas nas estruturas avaliadas.', sigla: 'RX', rotulo: 'Radiografia', nome: 'Radiografia', plural: 'radiografia' },
     { id: 'ecg', sigla: 'ECG', rotulo: 'Eletrocardiograma', nome: 'Eletrocardiograma', plural: 'eletrocardiograma' },
     { id: 'eco', sigla: 'Eco', rotulo: 'Ecocardiograma', nome: 'Ecocardiograma', plural: 'ecocardiograma' },
     { id: 'outros', sigla: 'Outros', rotulo: 'Outros exames', nome: 'Outros exames', plural: 'outros exames' },
@@ -35,6 +35,7 @@ export const ESPECIALIDADES_LAUDO = [
     { id: 'outra', nome: 'Outra especialidade' },
 ];
 const ESPECIALIDADE_PADRAO = {
+    'rx-ombro': 'ortopedia', 'rx-cotovelo': 'ortopedia', 'rx-punho-mao': 'ortopedia', 'rx-bacia-quadris': 'ortopedia', 'rx-joelho': 'ortopedia', 'rx-tornozelo-pe': 'ortopedia', 'rx-coluna-cervical': 'ortopedia', 'rx-coluna-toracica': 'ortopedia', 'rx-coluna-lombar': 'ortopedia',
     'abdome-total': 'radiologia', 'abdome-superior': 'radiologia', 'fossa-iliaca-direita': 'radiologia', 'parede-abdominal': 'radiologia', inguinal: 'radiologia', 'partes-moles': 'radiologia', 'torax-pleura': 'radiologia',
     'vias-urinarias': 'urologia', 'pelve-masculina': 'urologia', 'bolsa-escrotal': 'urologia',
     'pelve-feminina': 'gineco_obst', 'transvaginal-seriada': 'gineco_obst', 'obstetrico-1-trimestre': 'gineco_obst', 'obstetrico-2-3-trimestre': 'gineco_obst', 'doppler-obstetrico': 'gineco_obst', 'obstetrico-morfologico': 'gineco_obst',
