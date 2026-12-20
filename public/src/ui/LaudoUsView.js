@@ -1,7 +1,7 @@
 // Tela da aba "Laudos US" (módulo do médico): lista de exames e formulário por órgão.
 // Só gera HTML (sem Firebase), para ter teste (LaudoUsView.test.mjs). A ligação dos eventos fica em prescricaoApp.js.
 import { escapeHtml as esc } from '../utils/escapeHtml.js';
-import { ESTADOS, MAX, normalizarEstado, medidasPreenchidas, temLesoes, textoOrgao } from '../utils/laudoUs.js';
+import { ESTADOS, MAX, normalizarEstado, medidasPreenchidas, podeTabela, temLesoes, textoOrgao } from '../utils/laudoUs.js';
 import { REFERENCIAS_LAUDO_US } from '../data/laudosUs.js';
 import { LEXICO_BIRADS, temLexico, normalizarLexico } from '../utils/lexicoBirads.js';
 import { TIRADS, BIRADS_US, calcularTirads } from '../utils/classificacaoUs.js';
@@ -70,9 +70,10 @@ function htmlOrgao(o, e, ctx = {}) {
         <label class="campo largo">Descrição livre deste órgão<textarea data-us-livre="${esc(o.id)}" rows="2" maxlength="${MAX.livre}" style="display:block;width:100%;box-sizing:border-box;margin-top:3px;padding:7px 9px;border:1px solid #cbd5e1;border-radius:6px">${esc(e.livre)}</textarea></label></div>`
         : (e.estado === 'normal' ? `<p class="ajuda" style="margin:4px 0">${esc(o.normal)}</p>` : '');
     const final = e.estado === 'nao' ? '' : `<label class="campo largo" style="margin-top:6px">Texto que vai no laudo <span class="ajuda" style="margin:0">${e.textoEditado ? '(escrito por você; não muda mais sozinho)' : '(montado automaticamente; pode editar)'}</span>
-        <textarea data-us-texto="${esc(o.id)}" data-editado="${e.textoEditado ? '1' : '0'}" rows="3" maxlength="${MAX.textoFinal}" style="display:block;width:100%;box-sizing:border-box;margin-top:3px;padding:7px 9px;border:1px solid #cbd5e1;border-radius:6px">${esc(textoOrgao(o, e, ctx))}</textarea></label>
+        <textarea data-us-texto="${esc(o.id)}" data-editado="${e.textoEditado ? '1' : '0'}" rows="3" maxlength="${MAX.textoFinal}" style="display:block;width:100%;box-sizing:border-box;margin-top:3px;padding:7px 9px;border:1px solid #cbd5e1;border-radius:6px">${esc(textoOrgao(o, e, { ...ctx, soProsa: true }))}</textarea></label>
         ${e.textoEditado ? `<button class="btn" data-us-texto-reset="${esc(o.id)}">Refazer texto automático</button>` : ''}`;
-    return `<div class="local" style="display:block"><b>${esc(o.nome)}</b><div style="margin-top:4px">${estados}</div>${opcoes}${e.estado === 'nao' ? '' : medidas}${final}</div>`;
+    const tab = e.estado !== 'nao' && podeTabela(o) ? `<label style="display:flex;gap:8px;align-items:center;font-size:12px;color:#334155;margin-top:6px" title="Liga: as medidas desta estrutura saem em tabela no laudo impresso e no texto copiado. Desliga: texto corrido."><input type="checkbox" class="sw" data-us-tabela="${esc(o.id)}" ${(e.tabela ?? ctx.tabela) ? 'checked' : ''}> Mostrar valores como tabela</label>` : '';
+    return `<div class="local" style="display:block"><b>${esc(o.nome)}</b><div style="margin-top:4px">${estados}</div>${opcoes}${e.estado === 'nao' ? '' : medidas}${tab}${final}</div>`;
 }
 
 /** Classificações do exame (TI-RADS por pontos; BI-RADS por categoria). Só aparece nos modelos que declaram `classificacoes`. */
@@ -118,10 +119,9 @@ export function htmlFormularioLaudo(modelo, estado, { paciente = '', pronto = tr
             <label class="campo">Data do exame<input type="date" id="us-data" value="${esc(est.dataExame)}"></label>
             <label class="campo largo">Indicação clínica<input id="us-indicacao" maxlength="${MAX.indicacao}" value="${esc(est.indicacao)}"></label></div>
         <h3 style="margin:14px 0 6px;font-size:13px">Achados</h3>
-        <div class="locais">${modelo.orgaos.map((o) => htmlOrgao(o, est.orgaos[o.id], { dataExame: est.dataExame })).join('')}</div>
+        <div class="locais">${modelo.orgaos.map((o) => htmlOrgao(o, est.orgaos[o.id], { dataExame: est.dataExame, tabela: est.tabela })).join('')}</div>
         <details class="hist" style="margin-top:12px" ${comparacao ? 'open' : ''}><summary><b>Comparar com exames anteriores do paciente</b></summary><div id="us-comparacao">${comparacao}</div></details>
         ${htmlClassificacoes(modelo, est)}
-        <label style="display:flex;gap:8px;align-items:center;font-size:12px;color:#334155;margin-top:10px" title="Liga: as medidas saem em tabela no laudo impresso e no texto copiado. Desliga: texto corrido."><input type="checkbox" class="sw" id="us-tabela" ${est.tabela ? 'checked' : ''}> Mostrar valores como tabela no laudo</label>
         <label class="campo largo" style="margin-top:10px">Comentários (opcional)<textarea id="us-comentarios" rows="2" maxlength="${MAX.comentarios}" style="display:block;width:100%;box-sizing:border-box;margin-top:3px;padding:7px 9px;border:1px solid #cbd5e1;border-radius:6px">${esc(est.comentarios)}</textarea></label>
         <div class="linhas" style="margin-top:10px"><h3 style="margin:0;font-size:13px">Impressão diagnóstica</h3><button class="btn" id="btn-us-sugerir" title="Preenche com as frases das opções marcadas como alteradas; você edita">Sugerir a partir dos achados</button></div>
         <textarea id="us-impressao" rows="4" maxlength="${MAX.impressao}" placeholder="Uma conclusão por linha" style="display:block;width:100%;box-sizing:border-box;margin-top:6px;padding:7px 9px;border:1px solid #cbd5e1;border-radius:6px">${esc(est.impressao)}</textarea>

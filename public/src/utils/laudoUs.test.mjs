@@ -391,3 +391,48 @@ test('"Mostrar como tabela": biometria vira tabela no texto copiado e no HTML; d
     const e2 = normalizarEstado(o, { ...est, tabela: true }); e2.orgaos.liquido_amniotico.medidas = { q1: '4', q2: '3', q3: '2,5', q4: '3,5' };
     assert.match(textoLaudo(o, e2, { nome: 'A' }), /Medida \| Valor/);
 });
+
+test('"Mostrar como tabela" por estrutura: só a estrutura marcada vira tabela; o texto editável fica em prosa', async () => {
+    const { podeTabela, textoOrgao } = await import('./laudoUs.js');
+    const m = acharModeloLaudo('obstetrico-2-3-trimestre');
+    const est = estadoInicial(m); est.dataExame = '2027-02-01';
+    Object.assign(est.orgaos.biometria.medidas, { bpd: '7.0', hc: '26.0', ac: '24.0', fl: '5.2', ig_ref_sem: '28', ig_ref_dias: '0' });
+    est.orgaos.liquido_amniotico.medidas = { q1: '4', q2: '3', q3: '2,5', q4: '3,5' };
+    est.orgaos.biometria.tabela = true; est.orgaos.liquido_amniotico.tabela = false;
+    const n = normalizarEstado(m, est);
+    assert.equal(n.orgaos.biometria.tabela, true);
+    assert.equal(n.orgaos.liquido_amniotico.tabela, false);
+    assert.ok(podeTabela(m.orgaos.find((o) => o.id === 'biometria')));
+    const h = htmlLaudo(m, n, { nome: 'A' });
+    assert.equal((h.match(/<table/g) || []).length, 1 + 1);   // 1 da identificação + 1 da biometria
+    assert.match(textoLaudo(m, n, { nome: 'A' }), /Parâmetro \| Medida/);
+    assert.doesNotMatch(textoLaudo(m, n, { nome: 'A' }), /Medida \| Valor/);
+    const o = m.orgaos.find((x) => x.id === 'biometria');
+    assert.doesNotMatch(textoOrgao(o, n.orgaos.biometria, { dataExame: n.dataExame, soProsa: true }), /\|/);
+});
+
+test('etapa 22: US musculoesquelético por região e exames novos: modelos válidos, só descrição, texto gerado', async () => {
+    const { MODELOS_US_MSK, MODELOS_US_EXTRA } = await import('../data/laudosUsMsk.js');
+    const { especialidadeDe } = await import('../data/modalidadesLaudo.js');
+    const novos = [...MODELOS_US_MSK, ...MODELOS_US_EXTRA];
+    assert.equal(novos.length, 14);
+    for (const m of novos) {
+        assert.deepEqual(validarModelo(m), [], m.id);
+        assert.ok(acharModeloLaudo(m.id), `${m.id} está na lista`);
+        assert.notEqual(especialidadeDe(m), 'outra', `${m.id} tem especialidade`);
+        const json = JSON.stringify(m);
+        assert.doesNotMatch(json, /recomend|indicad[oa] (cirurgia|bi[óo]psia)|encaminhar|\bBI-RADS\b|TI-RADS/i, `${m.id} sem conduta nem classificação`);
+        const est = estadoInicial(m);
+        assert.ok(textoLaudo(m, normalizarEstado(m, est), { nome: 'A' }).length > 80, m.id);
+    }
+    const joelho = acharModeloLaudo('us-joelho');
+    assert.deepEqual(joelho.orgaos.filter((o) => o.id.endsWith('_direito')).length, joelho.orgaos.filter((o) => o.id.endsWith('_esquerdo')).length);
+    const e = estadoInicial(joelho);
+    e.orgaos.extensor_direito = { ...e.orgaos.extensor_direito, estado: 'alterado', opcoes: ['rotura_parcial'], medidas: { espessura: '5,2' } };
+    const t = montarAchados(joelho, e).find((a) => a.orgao === 'Aparelho extensor (quadricipital e patelar) (direito)').texto;
+    assert.match(t, /Solução de continuidade parcial das fibras de tendões quadricipital e patelar/);
+    // elastografia: razão IQR/mediana
+    const el = acharModeloLaudo('elastografia-hepatica');
+    const ee = estadoInicial(el); ee.orgaos.rigidez.medidas = { mediana: '6,0', iqr: '1,2', n: '10' };
+    assert.match(montarAchados(el, ee).find((a) => a.orgao === 'Elastografia').texto, /mediana 0,20/);
+});

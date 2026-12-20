@@ -90,7 +90,7 @@ export function normalizarEstado(modelo, est = {}) {
             }))
             : [];
         const txt = texto(e.texto, MAX.textoFinal);
-        base.orgaos[o.id] = { estado, opcoes, medidas, livre: texto(e.livre, MAX.livre), lesoes, ...(e.textoEditado && txt ? { texto: txt, textoEditado: true } : {}) };
+        base.orgaos[o.id] = { estado, opcoes, medidas, livre: texto(e.livre, MAX.livre), lesoes, ...(typeof e.tabela === 'boolean' ? { tabela: e.tabela } : {}), ...(e.textoEditado && txt ? { texto: txt, textoEditado: true } : {}) };
     }
     base.indicacao = texto(est.indicacao, MAX.indicacao);
     base.dataExame = diaUtc(est.dataExame) !== null ? est.dataExame : '';
@@ -314,6 +314,9 @@ export function fraseBiometria(orgao, e, ctx = {}) {
     return frases.join(' ');
 }
 
+/** A estrutura tem medidas que podem virar tabela? (mostra o interruptor na tela) */
+export const podeTabela = (orgao) => (orgao.fraseModelo !== 'datacao') && (orgao.medidas || []).some((m) => !m.data && !m.semTexto);
+
 /** Tabela das medidas de um órgão: { cab: [...], linhas: [[...]], extras: [texto] } ou null. Biometria: parâmetro, medida, idade gestacional e centil; os demais: medida e valor. */
 export function tabelaOrgao(orgao, e, ctx = {}) {
     if (orgao.fraseModelo === 'biometria') {
@@ -354,7 +357,7 @@ export function partesOrgao(orgao, e, ctx = {}) {
             lesoes.push({ n: i + 1, partes: [l.local, dims.length ? `${dims.map(fmt).join(' x ')} mm` : '', caracLesao(l)].filter(Boolean) });
         });
     }
-    if (ctx.tabela) {
+    if (!ctx.soProsa && (e.tabela ?? ctx.tabela)) {
         const t = tabelaOrgao(orgao, e, ctx);
         if (t) return { naoAvaliado: false, frase: frases.join(' '), lesoes, medidas: [], tabela: t };
     }

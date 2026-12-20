@@ -138,3 +138,20 @@ Primeiros modelos prontos fora da US, em `data/laudosRx.js` (entram em `MODELOS_
 - Interruptor **"Mostrar valores como tabela no laudo"** (`#us-tabela`, campo `tabela` do estado; padrão desligado). Ligado, as medidas de cada estrutura saem em tabela no laudo impresso e no texto copiado; desligado, texto corrido. O texto editável de cada estrutura na tela continua em prosa; texto que o médico reescreveu vale como está.
 - Biometria fetal: tabela com Parâmetro, Medida, Idade gestacional e Posição nos centis (mais linhas de IG pelos quatro parâmetros, peso e IG de referência). Outras estruturas: tabela Medida e Valor (`tabelaOrgao` em `utils/laudoUs.js`).
 - Texto corrido da biometria reescrito: cada parâmetro traz entre parênteses a idade gestacional compatível e a posição nos centis ("diâmetro biparietal de 7 cm (compatível com 28 semanas e 1 dia; posição entre P10 e P50)"), seguido de IG pelos quatro parâmetros, peso e nota do INTERGROWTH-21st.
+
+### Etapa 21: interruptor por estrutura
+O interruptor "Mostrar valores como tabela" passou a ser **por estrutura** (`estado.orgaos.{id}.tabela`, booleano; aparece nas estruturas com medidas, `podeTabela`). O campo `tabela` do laudo inteiro (etapa 20) segue só como padrão para laudos já gravados. O texto editável de cada estrutura continua em prosa (`ctx.soProsa`).
+
+## Etapa 22: US musculoesquelético por região e exames que faltavam
+
+Motivo: João pediu para analisar o **Compêndio da Radiologia** (compendioradiologia.com) e seus modelos de US. Decisão: usar só a **estrutura e a lista de estruturas a avaliar** (que são terminologia e fato médico padrão); **nenhuma frase foi copiada ou parafraseada** (o site não traz licença; direito autoral protege a forma do texto, não a ideia). Frases escritas por nós; tudo "a conferir".
+
+Novos modelos (`data/laudosUsMsk.js`, 14): ombro, cotovelo, punho e mão, quadril (adulto), joelho, tornozelo e pé (uma estrutura por lado, com tendões, articulação, bursa, ligamentos e partes moles; medidas só como números), pênis, FAST (trauma), ATM, elastografia hepática (mediana, variação interquartil, número de medidas e a razão entre elas; **sem estadiamento**), pelve para controle de DIU, translabial/transperineal, Doppler das artérias renais (velocidades, índice de resistência e relação renal/aórtica; **sem cortes de estenose**) e Doppler do sistema porta. Sem classificação, valor de referência nem conduta (teste confere). Sem referência bibliográfica própria até o João indicar diretriz (AIUM/CBR).
+
+### Referências da etapa 22 (conferidas em 2026-12-20)
+- **US musculoesquelético** (ombro, cotovelo, punho e mão, quadril, joelho, tornozelo e pé): AIUM Practice Parameter for the Performance of a Musculoskeletal Ultrasound Examination (2017, com ACR, SPR e SRU). PDF lido: https://www.aium.org/docs/default-source/practice-guideline/AIUM-Practice-Guideline-for-the-Performance-of-a-Musculoskeletal-Ultrasound-Examination.pdf. Há versão de 2023 no J Ultrasound Med (doi 10.1002/jum.16228), não aberta.
+- **Pênis**: AIUM Practice Parameter for the Performance of Penile Ultrasound (2023), https://onlinelibrary.wiley.com/doi/10.1002/jum.16235 (título e link vistos na página de Urologia da AIUM; texto não aberto).
+- **FAST**: AIUM EFAST (2022), https://onlinelibrary.wiley.com/doi/10.1002/jum.16027 (título e link vistos na página da AIUM; texto não aberto).
+- **Elastografia hepática**: Barr RG et al., Update to the SRU Liver Elastography Consensus Statement, Radiology 2020;296(2):263-274, https://pubs.rsna.org/doi/full/10.1148/radiol.2020192437 (citação conferida em buscas; PubMed bloqueou a abertura e o texto completo não foi lido). O sistema não usa pontos de corte.
+- **Doppler renal e porta**: AIUM Abdome ou Retroperitônio (2021), já usada no módulo.
+- **Sem referência aberta encontrada**: ATM, DIU, translabial/transperineal. Ficam sem citação até o João indicar diretriz.
