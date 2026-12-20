@@ -2,9 +2,11 @@
 // O médico marca cada órgão como Normal / Alterado / Não avaliado; o texto sai das frases do modelo ("a conferir").
 // Nada é interpretado sozinho: a impressão diagnóstica é escrita pelo médico (o botão só SUGERE as frases das opções marcadas).
 import { escapeHtml as esc } from './escapeHtml.js';
+import { CENTIS, CENTIS_NOMES } from '../data/centisIntergrowth.js';
 
 export const ESTADOS = [['normal', 'Normal'], ['alterado', 'Alterado'], ['nao', 'Não avaliado']];
-export const MAX = { indicacao: 300, livre: 800, comentarios: 1500, impressao: 2000, medida: 6 };
+export const MAX = { indicacao: 300, livre: 800, comentarios: 1500, impressao: 2000, medida: 6, data: 10 };
+const ISO = /^\d{4}-\d{2}-\d{2}$/;
 
 /** Número digitado (aceita vírgula) → número finito ≥ 0, ou `null`. */
 export function numero(v) {
@@ -29,6 +31,19 @@ export function volumeElipsoide(a, b, c, fator = FATOR_ELIPSOIDE) {
     return a * b * c * fator;
 }
 
+/** "AAAA-MM-DD" → dia contado em UTC (número de dias desde 1970), ou `null` se a data não existir. */
+export function diaUtc(iso) {
+    if (!ISO.test(iso || '')) return null;
+    const [a, m, d] = iso.split('-').map(Number);
+    const t = Date.UTC(a, m - 1, d);
+    const x = new Date(t);
+    if (x.getUTCFullYear() !== a || x.getUTCMonth() !== m - 1 || x.getUTCDate() !== d) return null;
+    return Math.round(t / 86400000);
+}
+const isoDeDia = (dia) => new Date(dia * 86400000).toISOString().slice(0, 10);
+const dataBRiso = (iso) => (iso ? iso.split('-').reverse().join('/') : '');
+const textoDia = (dia) => dataBRiso(isoDeDia(dia));
+
 const texto = (x, max) => String(x ?? '').replace(/\s+\n/g, '\n').trim().slice(0, max);
 
 export function estadoInicial(modelo) {
@@ -51,11 +66,14 @@ export function normalizarEstado(modelo, est = {}) {
             opcoes.push(id);
         }
         const medidas = {};
-        for (const m of o.medidas || []) { const v = String(e.medidas?.[m.id] ?? '').trim().slice(0, MAX.medida); if (v) medidas[m.id] = v; }
+        for (const m of o.medidas || []) {
+            const v = String(e.medidas?.[m.id] ?? '').trim().slice(0, m.data ? MAX.data : MAX.medida);
+            if (v && (!m.data || diaUtc(v) !== null)) medidas[m.id] = v;
+        }
         base.orgaos[o.id] = { estado, opcoes, medidas, livre: texto(e.livre, MAX.livre) };
     }
     base.indicacao = texto(est.indicacao, MAX.indicacao);
-    base.dataExame = /^\d{4}-\d{2}-\d{2}$/.test(est.dataExame || '') ? est.dataExame : '';
+    base.dataExame = diaUtc(est.dataExame) !== null ? est.dataExame : '';
     base.comentarios = texto(est.comentarios, MAX.comentarios);
     base.impressao = texto(est.impressao, MAX.impressao);
     return base;
@@ -89,26 +107,87 @@ export const CALCULOS = {
     ...Object.fromEntries(Object.entries(HADLOCK_IG).map(([k, f]) => [k, (v) => igHadlock(f(v))])),
 };
 
+// --- Cálculos com datas e centis (recebem os textos digitados; devolvem { valor, unid } ou null enquanto faltar dado).
+const DIAS_GESTACAO = 280;   // 40 semanas (regra de Naegele: DUM + 280 dias)
+const inteiro = (v) => (/^\d{1,3}$/.test(String(v ?? '').trim()) ? Number(v) : null);
+const igDiasEntrada = (sem, dias) => {
+    const s = inteiro(sem);
+    const d = String(dias ?? '').trim() === '' ? 0 : inteiro(dias);
+    return s === null || d === null || d > 6 ? null : s * 7 + d;
+};
+const FORA_IG = { valor: 'fora do intervalo plausível (0 a 44 semanas); confira as datas', unid: '' };
+const igPlausivel = (dias) => dias >= 0 && dias <= 44 * 7;
+
+/** Posição de um valor entre os centis de uma linha [P3..P97]: texto curto, só descreve. */
+export function posicaoCentil(valor, linha) {
+    if (valor < linha[0]) return `abaixo do ${CENTIS_NOMES[0]}`;
+    if (valor > linha[linha.length - 1]) return `acima do ${CENTIS_NOMES[CENTIS_NOMES.length - 1]}`;
+    const igual = linha.findIndex((x) => Math.abs(x - valor) < 1e-9);
+    if (igual >= 0) return `no ${CENTIS_NOMES[igual]}`;
+    const i = linha.findIndex((x) => x > valor);
+    return `entre ${CENTIS_NOMES[i - 1]} e ${CENTIS_NOMES[i]}`;
+}
+
+/** Linha de centis para uma IG (dias) por interpolação linear entre semanas completas; `null` se fora da tabela. */
+export function linhaCentis(param, igDias) {
+    const t = CENTIS[param];
+    if (!t) return null;
+    const sem = igDias / 7;
+    if (sem < t.semMin || sem > t.semMax) return null;
+    const a = Math.floor(sem); const b = Math.min(a + 1, t.semMax);
+    const f = sem - a;
+    return t.linhas[a].map((x, i) => x + (t.linhas[b][i] - x) * f);
+}
+
+export const CALCULOS_BRUTOS = {
+    /** DPP pela DUM (Naegele: DUM + 280 dias). */
+    dpp_dum: ([dum]) => { const d = diaUtc(dum); return d === null ? null : { valor: textoDia(d + DIAS_GESTACAO), unid: '' }; },
+    /** IG pela DUM na data do exame. */
+    ig_dum: ([dum], c, ctx) => { const d = diaUtc(dum); const x = diaUtc(ctx?.dataExame); if (d === null || x === null) return null; return igPlausivel(x - d) ? { valor: semanasDias(x - d), unid: '' } : FORA_IG; },
+    /** DPP pelo primeiro ultrassom: data do exame + (280 − IG que o exame deu). */
+    dpp_us1: ([data, sem, dias]) => { const d = diaUtc(data); const ig = igDiasEntrada(sem, dias); if (d === null || ig === null) return null; return igPlausivel(ig) ? { valor: textoDia(d + DIAS_GESTACAO - ig), unid: '' } : FORA_IG; },
+    /** IG na data deste exame, contando a partir do primeiro ultrassom. */
+    ig_us1: ([data, sem, dias], c, ctx) => { const d = diaUtc(data); const ig = igDiasEntrada(sem, dias); const x = diaUtc(ctx?.dataExame); if (d === null || ig === null || x === null) return null; const hoje = ig + (x - d); return igPlausivel(ig) && igPlausivel(hoje) && x >= d ? { valor: semanasDias(hoje), unid: '' } : FORA_IG; },
+    /** DPP pelo CCN deste exame (data do exame + 280 − IG do CCN). */
+    dpp_crl: ([crl], c, ctx) => { const x = diaUtc(ctx?.dataExame); const n = numero(crl); if (x === null || !(n > 0)) return null; const ig = Math.round(igPorCrlDias(n)); if (ig < 63 || ig > 97) return null; return { valor: textoDia(x + DIAS_GESTACAO - ig), unid: '' }; },
+    /** Posição da medida nos centis do INTERGROWTH-21st para a IG de referência digitada (semanas e dias). */
+    centil: ([valor, sem, dias], c) => {
+        const n = numero(valor); const ig = igDiasEntrada(sem, dias);
+        if (!(n > 0) || ig === null) return null;
+        const t = CENTIS[c.param];
+        const linha = linhaCentis(c.param, ig);
+        if (!linha) return { valor: `fora da tabela (${t.semMin} a ${t.semMax} semanas)`, unid: '' };
+        return { valor: `${posicaoCentil(n * (c.fator || 1), linha)} (INTERGROWTH-21st, IG ${semanasDias(ig)})`, unid: '' };
+    },
+};
+
 /** Linhas de medida de um órgão já preenchidas: [{ rotulo, valor, unid }] (inclui os cálculos). */
-export function medidasPreenchidas(orgao, e) {
+export function medidasPreenchidas(orgao, e, ctx = {}) {
     const lin = [];
     const num = {};
     for (const m of orgao.medidas || []) {
-        const n = numero(e.medidas?.[m.id]);
-        if (n !== null) { num[m.id] = n; lin.push({ rotulo: m.rotulo, valor: fmt(n), unid: m.unid }); }
+        const bruto = e.medidas?.[m.id];
+        if (m.data) { if (diaUtc(bruto) !== null) lin.push({ rotulo: m.rotulo, valor: dataBRiso(bruto), unid: '' }); continue; }
+        const n = numero(bruto);
+        if (n !== null) { num[m.id] = n; if (!m.semTexto) lin.push({ rotulo: m.rotulo, valor: m.casas ? String(bruto).trim().replace('.', ',') : fmt(n), unid: m.unid }); }
     }
     for (const c of orgao.calculos || []) {
+        const bruto = CALCULOS_BRUTOS[c.tipo];
         const f = CALCULOS[c.tipo];
-        const vals = c.de.map((id) => num[id]);
-        if (!f || !vals.every((x) => Number.isFinite(x) && x > 0)) continue;
-        const r = f(vals, c);
+        let r = null;
+        if (bruto) r = bruto(c.de.map((id) => String(e.medidas?.[id] ?? '').trim()), c, ctx);
+        else if (f) {
+            const vals = c.de.map((id) => num[id]);
+            if (!vals.every((x) => Number.isFinite(x) && x > 0)) continue;
+            r = f(vals, c);
+        }
         if (r) lin.push({ rotulo: c.rotulo, valor: r.valor, unid: r.unid, calculado: true });
     }
     return lin;
 }
 
 /** Texto de um órgão conforme o estado. */
-export function textoOrgao(orgao, e) {
+export function textoOrgao(orgao, e, ctx = {}) {
     if (e.estado === 'nao') return 'Não avaliado.';
     const partes = [];
     if (e.estado === 'normal') partes.push(orgao.normal);
@@ -116,7 +195,7 @@ export function textoOrgao(orgao, e) {
         for (const id of e.opcoes) { const op = (orgao.opcoes || []).find((x) => x.id === id); if (op) partes.push(op.achado); }
         if (e.livre) partes.push(e.livre.replace(/\s*\n\s*/g, ' '));
     }
-    const med = medidasPreenchidas(orgao, e);
+    const med = medidasPreenchidas(orgao, e, ctx);
     if (med.length) partes.push(`Medidas: ${med.map((m) => `${m.rotulo.toLowerCase()} ${m.valor}${m.unid ? ' ' + m.unid : ''}${m.calculado ? ' (calculado)' : ''}`).join('; ')}.`);
     return partes.join(' ');
 }
@@ -124,7 +203,7 @@ export function textoOrgao(orgao, e) {
 /** Achados do laudo: [{ orgao, texto }] na ordem do modelo. */
 export function montarAchados(modelo, estado) {
     const est = normalizarEstado(modelo, estado);
-    return modelo.orgaos.map((o) => ({ orgao: o.nome, texto: textoOrgao(o, est.orgaos[o.id]) }));
+    return modelo.orgaos.map((o) => ({ orgao: o.nome, texto: textoOrgao(o, est.orgaos[o.id], { dataExame: est.dataExame }) }));
 }
 
 export const FRASE_SEM_ALTERACOES = 'Exame ultrassonográfico sem alterações significativas nas estruturas avaliadas.';
@@ -148,7 +227,7 @@ export function validarLaudo(modelo, estado) {
     for (const o of modelo.orgaos) {
         const e = est.orgaos[o.id];
         if (e.estado === 'alterado' && !e.opcoes.length && !e.livre) erros.push(`${o.nome}: marcado como alterado; escolha uma opção ou descreva.`);
-        for (const m of o.medidas || []) { const v = e.medidas[m.id]; if (v && numero(v) === null) erros.push(`${o.nome}: "${m.rotulo}" precisa ser um número.`); }
+        for (const m of o.medidas || []) { const v = e.medidas[m.id]; if (v && !m.data && numero(v) === null) erros.push(`${o.nome}: "${m.rotulo}" precisa ser um número.`); }
     }
     if (!est.impressao) erros.push('Escreva a impressão diagnóstica (o botão "Sugerir" ajuda).');
     return erros;
@@ -214,7 +293,8 @@ export function validarModelo(m) {
         const ops = new Set();
         for (const op of o.opcoes || []) { if (ops.has(op.id)) erros.push(`${o.id}: opção repetida ${op.id}`); ops.add(op.id); if (!op.achado) erros.push(`${o.id}/${op.id}: falta o achado`); }
         const ms = new Set((o.medidas || []).map((x) => x.id));
-        for (const c of o.calculos || []) if (!CALCULOS[c.tipo]) erros.push(`${o.id}: cálculo ${c.id} com tipo desconhecido ${c.tipo}`);
+        for (const c of o.calculos || []) if (!CALCULOS[c.tipo] && !CALCULOS_BRUTOS[c.tipo]) erros.push(`${o.id}: cálculo ${c.id} com tipo desconhecido ${c.tipo}`);
+        for (const c of o.calculos || []) if (c.tipo === 'centil' && !CENTIS[c.param]) erros.push(`${o.id}: cálculo ${c.id} com parâmetro de centil desconhecido`);
         for (const c of o.calculos || []) for (const d of c.de) if (!ms.has(d)) erros.push(`${o.id}: cálculo ${c.id} usa medida inexistente ${d}`);
     }
     return erros;

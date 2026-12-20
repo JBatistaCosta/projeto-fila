@@ -1,9 +1,10 @@
 // Modelos pessoais de laudo de ultrassonografia (aba "Laudos US" › "Meus modelos").
 // O médico copia um exame pronto e edita as frases (normal, achados, impressões), acrescenta ou tira órgãos e opções.
 // Medidas e cálculos do exame original são preservados (não editáveis aqui). Sem Firebase, para ter teste (modelosLaudoUs.test.mjs).
-import { CALCULOS } from './laudoUs.js';
+import { CALCULOS, CALCULOS_BRUTOS } from './laudoUs.js';
+import { CENTIS } from '../data/centisIntergrowth.js';
 
-export const LIM = { titulo: 120, orgaos: 30, opcoes: 20, nome: 80, normal: 400, rotulo: 80, achado: 400, impressao: 200, grupo: 30, medidas: 8 };
+export const LIM = { titulo: 120, orgaos: 30, opcoes: 20, nome: 80, normal: 400, rotulo: 80, achado: 400, impressao: 200, grupo: 30, medidas: 12, ajuda: 300 };
 export const FORMATO_JSON = 'laudo-us-modelo';
 const ID = /^[a-z0-9_]{1,40}$/;
 const t = (x, max) => String(x ?? '').replace(/\s+/g, ' ').trim().slice(0, max);
@@ -22,16 +23,16 @@ export function normalizarModeloPessoal(m = {}) {
         const usadosOp = new Set();
         const medidas = (Array.isArray(o.medidas) ? o.medidas : []).slice(0, LIM.medidas)
             .filter((x) => x && ID.test(x.id || '') && t(x.rotulo, LIM.nome))
-            .map((x) => ({ id: x.id, rotulo: t(x.rotulo, LIM.nome), unid: t(x.unid, 10), dec: !!x.dec }));
+            .map((x) => ({ id: x.id, rotulo: t(x.rotulo, LIM.nome), unid: t(x.unid, 10), dec: !!x.dec, ...(x.data ? { data: true } : {}), ...(x.int ? { int: true } : {}), ...(x.semTexto ? { semTexto: true } : {}), ...(x.casas ? { casas: true } : {}) }));
         const ids = new Set(medidas.map((x) => x.id));
         const calculos = (Array.isArray(o.calculos) ? o.calculos : [])
-            .filter((c) => c && ID.test(c.id || '') && CALCULOS[c.tipo] && Array.isArray(c.de) && c.de.length && c.de.every((d) => ids.has(d)))
-            .map((c) => ({ id: c.id, rotulo: t(c.rotulo, LIM.nome), unid: t(c.unid, 10), tipo: c.tipo, de: c.de.map(String), ...(Number(c.fator) > 0 && Number(c.fator) < 2 ? { fator: Number(c.fator) } : {}) }));
+            .filter((c) => c && ID.test(c.id || '') && (CALCULOS[c.tipo] || CALCULOS_BRUTOS[c.tipo]) && (c.tipo !== 'centil' || CENTIS[c.param]) && Array.isArray(c.de) && c.de.length && c.de.every((d) => ids.has(d)))
+            .map((c) => ({ id: c.id, rotulo: t(c.rotulo, LIM.nome), unid: t(c.unid, 10), tipo: c.tipo, de: c.de.map(String), ...(c.tipo === 'centil' ? { param: c.param } : {}), ...(Number(c.fator) > 0 && Number(c.fator) < (c.tipo === 'centil' ? 100 : 2) ? { fator: Number(c.fator) } : {}) }));
         const opcoes = (Array.isArray(o.opcoes) ? o.opcoes : []).slice(0, LIM.opcoes).map((op, j) => ({
             id: idUnico(op.id, usadosOp, 'op', j), rotulo: t(op.rotulo, LIM.rotulo), achado: t(op.achado, LIM.achado), impressao: t(op.impressao, LIM.impressao),
             ...(t(op.grupo, LIM.grupo) ? { grupo: t(op.grupo, LIM.grupo).toLowerCase().replace(/[^a-z0-9_]/g, '_') } : {}),
         }));
-        return { id: idUnico(o.id, usadosO, 'o', i), nome: t(o.nome, LIM.nome), normal: t(o.normal, LIM.normal), ...(medidas.length ? { medidas } : {}), ...(calculos.length ? { calculos } : {}), opcoes };
+        return { id: idUnico(o.id, usadosO, 'o', i), nome: t(o.nome, LIM.nome), normal: t(o.normal, LIM.normal), ...(t(o.ajuda, LIM.ajuda) ? { ajuda: t(o.ajuda, LIM.ajuda) } : {}), ...(medidas.length ? { medidas } : {}), ...(calculos.length ? { calculos } : {}), opcoes };
     });
     return {
         titulo: t(m.titulo, LIM.titulo), grupo: 'proprio', status: 'proprio',

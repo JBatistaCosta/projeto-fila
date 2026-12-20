@@ -48,3 +48,16 @@ test('o histórico de um laudo com modelo pessoal guarda uma cópia do modelo', 
     assert.equal(JSON.stringify(r).includes('undefined'), false);
     assert.equal(registroLaudo({ modelo: acharModeloLaudo('tireoide'), estado: {}, agora: 1 }).modelo, undefined);
 });
+
+test('cópia pessoal de um modelo com datas e centis mantém os campos e os cálculos', () => {
+    const c = copiaPessoal(acharModeloLaudo('obstetrico-2-3-trimestre'));
+    const dat = c.orgaos.find((o) => o.id === 'datacao');
+    assert.ok(dat.medidas.some((m) => m.data) && dat.calculos.some((x) => x.tipo === 'dpp_us1'));
+    const bio = c.orgaos.find((o) => o.id === 'biometria');
+    const ce = bio.calculos.find((x) => x.tipo === 'centil' && x.param === 'hc');
+    assert.equal(ce.fator, 10);
+    assert.ok(bio.medidas.find((m) => m.id === 'ig_ref_sem').int && bio.medidas.find((m) => m.id === 'ig_ref_sem').semTexto);
+    assert.ok(bio.ajuda);
+    const dop = copiaPessoal(acharModeloLaudo('doppler-obstetrico')).orgaos.find((o) => o.id === 'umbilical');
+    assert.ok(dop.medidas.find((m) => m.id === 'ip').casas);
+});
