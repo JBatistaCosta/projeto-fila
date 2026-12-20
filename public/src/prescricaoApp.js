@@ -637,7 +637,7 @@ function ligarLaudosUs() {
             const b = document.querySelector('[data-us-birads]')?.value; if (b) cl.birads = b;
             e.classificacoes = cl;
         }
-        e.indicacao = el('us-indicacao').value; e.dataExame = el('us-data').value; e.comentarios = el('us-comentarios').value; e.impressao = el('us-impressao').value;
+        e.indicacao = el('us-indicacao').value; e.dataExame = el('us-data').value; e.comentarios = el('us-comentarios').value; if (el('us-tabela')?.checked) e.tabela = true; else delete e.tabela; e.impressao = el('us-impressao').value;
         u.nome = el('us-paciente').value;
     };
     const redesenhar = () => { ler(); u.estado = normalizarEstado(m, u.estado); desenhar(); };

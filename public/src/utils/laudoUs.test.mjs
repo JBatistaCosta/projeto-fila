@@ -177,8 +177,8 @@ test('etapa 6: posição nos centis do INTERGROWTH-21st (tabelas lidas) e interp
     const e = estadoInicial(m);
     e.orgaos.biometria.medidas = { hc: '26,04', fl: '5,13', ig_ref_sem: '28', ig_ref_dias: '0' };
     const t = montarAchados(m, e).find((a) => a.orgao === 'Biometria fetal').texto;
-    assert.match(t, /idade gestacional de referência de 28 semanas\): .*circunferência cefálica no P50/i);
-    assert.match(t, /comprimento do fêmur no P50/i);
+    assert.match(t, /circunferência cefálica de 26 cm \(.*posição no P50\)/i);
+    assert.match(t, /comprimento do fêmur de 5,1 cm \(.*posição no P50\)/i);
     assert.doesNotMatch(t, /IG de referência/i);
     e.orgaos.biometria.medidas.ig_ref_sem = '10';
     assert.match(montarAchados(m, e).find((a) => a.orgao === 'Biometria fetal').texto, /fora da tabela \(14 a 40 semanas\)/i);
@@ -330,11 +330,11 @@ test('biometria em texto corrido: medidas, IG por parâmetro, peso e centis em f
     const est = estadoInicial(m); est.dataExame = '2027-02-01';
     Object.assign(est.orgaos.biometria.medidas, { bpd: '7.0', hc: '26.0', ac: '24.0', fl: '5.2', ig_ref_sem: '28', ig_ref_dias: '0' });
     const linha = textoLaudo(m, normalizarEstado(m, est), { nome: 'A' }).split('\n').find((l) => /^Biometria fetal/.test(l));
-    assert.match(linha, /^Biometria fetal: Diâmetro biparietal de 7 cm, circunferência cefálica de 26 cm, circunferência abdominal de 24 cm e comprimento do fêmur de 5,2 cm\./);
-    assert.match(linha, /Idade gestacional estimada por parâmetro: diâmetro biparietal, 28 semanas e 1 dia;/);
-    assert.match(linha, /Idade gestacional pela biometria \(quatro parâmetros\): 27 semanas e 5 dias\./);
+    assert.match(linha, /^Biometria fetal: Diâmetro biparietal de 7 cm \(compatível com 28 semanas e 1 dia; posição entre P10 e P50\), circunferência cefálica de 26 cm \(/);
+    assert.match(linha, /e comprimento do fêmur de 5,2 cm \(compatível com /);
+    assert.match(linha, /A idade gestacional estimada pela biometria \(quatro parâmetros\) é de 27 semanas e 5 dias\./);
     assert.match(linha, /Peso fetal estimado: \d+ g\./);
-    assert.match(linha, /Posição nos centis \(INTERGROWTH-21st, idade gestacional de referência de 28 semanas\): diâmetro biparietal entre P10 e P50;/);
+    assert.match(linha, /Posição nos centis conforme o INTERGROWTH-21st, para a idade gestacional de referência de 28 semanas\./);
     assert.doesNotMatch(linha, /Medidas:|\(calculado\)|\d+s \d+d/);
     assert.match(textoLaudo(m, normalizarEstado(m, estadoInicial(m)), { nome: 'A' }), /Biometria fetal aferida\./);   // sem dados: frase-modelo
 });
@@ -369,4 +369,25 @@ test('RX osteoarticular (manual da OMS): modelos válidos, categoria RX, só ter
     assert.ok(!acharModeloLaudo('rx-joelho').orgaos[0].opcoes.some((o) => o.id === 'coxins'));
     // exclusão mútua nos grupos (fratura x, luxação x subluxação)
     const g = j.orgaos[0].opcoes; assert.equal(g.find((o) => o.id === 'luxacao').grupo, g.find((o) => o.id === 'subluxacao').grupo);
+});
+
+test('"Mostrar como tabela": biometria vira tabela no texto copiado e no HTML; desligado, volta ao texto corrido', () => {
+    const m = acharModeloLaudo('obstetrico-2-3-trimestre');
+    const est = estadoInicial(m); est.dataExame = '2027-02-01';
+    Object.assign(est.orgaos.biometria.medidas, { bpd: '7.0', hc: '26.0', ac: '24.0', fl: '5.2', ig_ref_sem: '28', ig_ref_dias: '0' });
+    assert.equal(normalizarEstado(m, est).tabela, undefined);
+    const on = normalizarEstado(m, { ...est, tabela: true });
+    assert.equal(on.tabela, true);
+    const tx = textoLaudo(m, on, { nome: 'A' });
+    assert.match(tx, /Parâmetro \| Medida \| Idade gestacional \| Posição nos centis/);
+    assert.match(tx, /Diâmetro biparietal \| 7 cm \| 28 semanas e 1 dia \| entre P10 e P50/);
+    assert.doesNotMatch(tx, /Diâmetro biparietal de 7 cm/);
+    const h = htmlLaudo(m, on, { nome: 'A' });
+    assert.match(h, /<th[^>]*>Parâmetro<\/th>/);
+    assert.match(h, /<td[^>]*>7 cm<\/td>/);
+    assert.doesNotMatch(htmlLaudo(m, normalizarEstado(m, est), { nome: 'A' }), /<th/);
+    // outro órgão com medidas: tabela Medida | Valor
+    const o = acharModeloLaudo('obstetrico-2-3-trimestre');
+    const e2 = normalizarEstado(o, { ...est, tabela: true }); e2.orgaos.liquido_amniotico.medidas = { q1: '4', q2: '3', q3: '2,5', q4: '3,5' };
+    assert.match(textoLaudo(o, e2, { nome: 'A' }), /Medida \| Valor/);
 });
