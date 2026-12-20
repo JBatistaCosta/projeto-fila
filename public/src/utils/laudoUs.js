@@ -7,6 +7,7 @@ import { impressaoModeloLaudo } from './revisaoLaudosUs.js';
 import { normalizarClassificacoes, linhasClassificacoes } from './classificacaoUs.js';
 import { modalidadeDe, acharModalidade } from '../data/modalidadesLaudo.js';
 import { temLexico, normalizarLexico, lexicoVazio, textoLexico } from './lexicoBirads.js';
+import { normalizarEcg } from './ecgCriterios.js';
 
 export const ESTADOS = [['normal', 'Normal'], ['alterado', 'Alterado'], ['nao', 'Não avaliado']];
 export const MAX = { indicacao: 300, livre: 800, comentarios: 1500, impressao: 2000, medida: 6, data: 10, lesoes: 10, lesaoLocal: 80, lesaoCarac: 200, textoFinal: 2000 };
@@ -92,6 +93,7 @@ export function normalizarEstado(modelo, est = {}) {
         const txt = texto(e.texto, MAX.textoFinal);
         base.orgaos[o.id] = { estado, opcoes, medidas, livre: texto(e.livre, MAX.livre), lesoes, ...(typeof e.tabela === 'boolean' ? { tabela: e.tabela } : {}), ...(e.textoEditado && txt ? { texto: txt, textoEditado: true } : {}) };
     }
+    if (modelo.tracado) base.ecg = normalizarEcg(est.ecg);
     base.indicacao = texto(est.indicacao, MAX.indicacao);
     base.dataExame = diaUtc(est.dataExame) !== null ? est.dataExame : '';
     base.comentarios = texto(est.comentarios, MAX.comentarios);

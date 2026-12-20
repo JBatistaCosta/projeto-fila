@@ -170,3 +170,12 @@ Novos modelos (`data/laudosUsMsk.js`, 14): ombro, cotovelo, punho e mão, quadri
 
 ### Etapa 25: roteiro sequencial do ECG
 As seis estruturas do ECG seguem a **ordem de leitura da Diretriz SBC 2022** e cada uma indica "Passo N de 6" na ajuda. Achados alterados acrescentados: bloqueio sinoatrial, ritmo idioventricular, bloqueios de ramo incompletos, onda Q patológica, progressão lenta de R, onda T negativa e supradesnivelamento difuso de ST (só terminologia, sem critérios nem conduta).
+
+## Etapa 26: ECG com medidas do traçado e critérios da diretriz
+
+Pedido do João: informar os valores de cada derivação (em quadradinhos, ms ou mV) e montar o diagnóstico a partir deles.
+- Painel **"Medidas do traçado e critérios da diretriz"** no modelo de ECG (`tracado: true`; `utils/ecgCriterios.js`, estado `estado.ecg`). Escolha: **quadradinhos (mm)** ou **ms e mV**; velocidade (25 ou 50 mm/s) e ganho (5, 10 ou 20 mm/mV). No padrão, 1 quadradinho = 40 ms e 0,1 mV. Trocar a unidade converte o que já foi digitado.
+- Campos: FC, P (duração e amplitude), PR, eixo do QRS (aceita negativo), QRS, maior Q, voltagens, R/S das derivações dos índices de sobrecarga, QT e ST.
+- Critérios (todos da Diretriz SBC 2022, com a seção citada em cada resultado): bradicardia (< 50) e taquicardia sinusal (≥ 100); P ≥ 120 ms; P > 0,25 mV; PR > 200 ms e < 120 ms; QRS ≥ 120 ms (só informa; o tipo do bloqueio é escolhido pelo médico); eixo fora de −30° a +90°; baixa voltagem (< 0,5 mV periféricas e < 1,0 mV precordiais); Q ≥ 40 ms; Sokolow-Lyon (> 35 mm), Cornell (> 28 mm homens, > 20 mm mulheres), Peguero-Lo Presti (≥ 28 / ≥ 23 mm); SEATTLE (> 10,5 mm com eixo > +120°); QTc de Bazett > 460 ms e QT curto (< 340 ms ou QTc < 370 ms); ST elevado ≥ 1 mm (V1-V3: mulheres 1,5; homens > 40 anos 2,0; ≤ 40 anos 2,5 mm) e ST deprimido ≥ 0,5 mm.
+- **Sugestão, não diagnóstico:** cada critério atendido aparece com a caixa marcada; **"Aplicar ao laudo"** grava as medidas nas estruturas (em ms e °) e marca as opções escolhidas; a impressão continua sendo do médico. Critérios que exigem 2 derivações contíguas, ritmo sinusal, onda delta ou J-Tpeak aparecem com o aviso para conferir no traçado.
+- Ficaram de fora por não terem limite lido na fonte: bloqueios de ramo incompletos, Brugada, repolarização precoce, onda T. A diretriz avisa que Bazett erra abaixo de 60 e acima de 90 bpm (o sistema mostra o aviso). Testes: `node --test public/src/utils/ecgCriterios.test.mjs`; navegador `tests/browser/prescricaoMedico.e2e.mjs`.

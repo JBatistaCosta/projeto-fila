@@ -1,0 +1,99 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { normalizarEcg, valoresPadrao, trocarUnidade, analisarEcg, aplicarSugestoes, qtcBazett, mmParaMs, mmParaMv } from './ecgCriterios.js';
+import { acharModeloLaudo } from '../data/laudosUs.js';
+import { estadoInicial, normalizarEstado, textoLaudo } from './laudoUs.js';
+
+const ecgMs = (v, extra = {}) => normalizarEcg({ papel: false, ...extra, v });
+const ids = (r) => r.sugestoes.map((s) => s.id);
+
+test('conversão: 1 quadradinho = 40 ms e 0,1 mV no padrão; 50 mm/s e 20 mm/mV mudam', () => {
+    assert.equal(mmParaMs(5, 25), 200); assert.equal(mmParaMs(5, 50), 100);
+    assert.equal(mmParaMv(10, 10), 1); assert.equal(mmParaMv(10, 20), 0.5);
+    const p = valoresPadrao(normalizarEcg({ papel: true, v: { pr: '5', qrs_dur: '3', r_avl: '12', fc: '70' } }));
+    assert.equal(p.pr, 200); assert.equal(p.qrs_dur, 120); assert.ok(Math.abs(p.r_avl - 1.2) < 1e-9); assert.equal(p.fc, 70);
+});
+
+test('trocar a unidade converte o que foi digitado (ida e volta)', () => {
+    const a = normalizarEcg({ papel: true, v: { pr: '5', r_avl: '12', eixo_qrs: '-40' } });
+    const b = trocarUnidade(a, false);
+    assert.equal(b.papel, false); assert.equal(b.v.pr, '200'); assert.equal(b.v.r_avl, '1.2'); assert.equal(b.v.eixo_qrs, '-40');
+    const c = trocarUnidade(b, true);
+    assert.equal(c.v.pr, '5'); assert.equal(c.v.r_avl, '12');
+});
+
+test('critérios de tempo e frequência (SBC 2022)', () => {
+    assert.deepEqual(ids(analisarEcg(ecgMs({ fc: '45' }))), ['bradi']);
+    assert.deepEqual(ids(analisarEcg(ecgMs({ fc: '100' }))), ['taqui']);
+    assert.deepEqual(ids(analisarEcg(ecgMs({ fc: '70' }))), []);
+    assert.deepEqual(ids(analisarEcg(ecgMs({ pr: '210' }))), ['bav1']);
+    assert.deepEqual(ids(analisarEcg(ecgMs({ pr: '200' }))), []);
+    assert.deepEqual(ids(analisarEcg(ecgMs({ pr: '100' }))), ['preex']);
+    assert.deepEqual(ids(analisarEcg(ecgMs({ p_dur: '120' }))), ['bia']);
+    assert.deepEqual(ids(analisarEcg(ecgMs({ qrs_dur: '130' }))), ['qrs_largo']);
+    assert.equal(analisarEcg(ecgMs({ qrs_dur: '130' })).sugestoes[0].opcao, null);   // tipo do bloqueio depende da morfologia
+    assert.deepEqual(ids(analisarEcg(ecgMs({ eixo_qrs: '-45' }))), ['eixo']);
+    assert.deepEqual(ids(analisarEcg(ecgMs({ eixo_qrs: '95' }))), ['eixo']);
+    assert.deepEqual(ids(analisarEcg(ecgMs({ eixo_qrs: '60' }))), []);
+    assert.deepEqual(ids(analisarEcg(ecgMs({ q_dur: '40' }))), ['q']);
+});
+
+test('quadradinhos dão o mesmo resultado que ms/mV', () => {
+    const papel = analisarEcg(normalizarEcg({ papel: true, v: { pr: '5.5', fc: '70' } }));
+    assert.deepEqual(ids(papel), ['bav1']);    // 5,5 x 40 = 220 ms
+});
+
+test('amplitudes: baixa voltagem, sobrecarga atrial direita, Sokolow-Lyon, Cornell por sexo, Peguero', () => {
+    assert.deepEqual(ids(analisarEcg(ecgMs({ qrs_per: '0.4', qrs_pre: '0.9' }))), ['baixa_v']);
+    assert.deepEqual(ids(analisarEcg(ecgMs({ qrs_per: '0.4', qrs_pre: '1.0' }))), []);
+    assert.deepEqual(ids(analisarEcg(ecgMs({ p_amp: '0.3' }))), ['sad']);
+    assert.deepEqual(ids(analisarEcg(ecgMs({ s_v1: '1.5', r_v56: '2.1' }))), ['sve']);        // 36 mm
+    assert.deepEqual(ids(analisarEcg(ecgMs({ s_v1: '1.5', r_v56: '2.0' }))), []);              // 35 mm não passa
+    const cornM = ecgMs({ r_avl: '1.4', s_v3: '1.5' }, { sexo: 'M' });                          // 29 mm
+    assert.deepEqual(ids(analisarEcg(cornM)), ['sve']);
+    assert.deepEqual(ids(analisarEcg(ecgMs({ r_avl: '1.0', s_v3: '1.2' }, { sexo: 'M' }))), []);   // 22 mm
+    assert.deepEqual(ids(analisarEcg(ecgMs({ r_avl: '1.0', s_v3: '1.2' }, { sexo: 'F' }))), ['sve']);  // 22 > 20
+    assert.ok(analisarEcg(ecgMs({ r_avl: '1.0', s_v3: '1.2' })).avisos.some((a) => /sexo/.test(a)));
+    assert.deepEqual(ids(analisarEcg(ecgMs({ s_max: '2.0', s_v4: '0.8' }, { sexo: 'M' }))), ['sve']);   // 28 mm
+    assert.deepEqual(ids(analisarEcg(ecgMs({ s_max: '2.0', s_v4: '0.8' }, { sexo: 'F' }))), ['sve']);   // 28 ≥ 23
+    assert.deepEqual(ids(analisarEcg(ecgMs({ r_v1: '0.6', s_v56: '0.5', eixo_qrs: '130' }))).filter((x) => x !== 'eixo'), ['svd']);
+    assert.deepEqual(ids(analisarEcg(ecgMs({ r_v1: '0.6', s_v56: '0.5', eixo_qrs: '100' }))).filter((x) => x !== 'eixo'), []);
+});
+
+test('QTc de Bazett, QT curto e aviso de FC fora de 60 a 90', () => {
+    assert.ok(Math.abs(qtcBazett(400, 60) - 400) < 1e-9);
+    const r = analisarEcg(ecgMs({ qt: '480', fc: '60' }));
+    assert.deepEqual(ids(r), ['qtl']); assert.equal(r.medidas.repolarizacao.qtc, '480');
+    assert.deepEqual(ids(analisarEcg(ecgMs({ qt: '380', fc: '75' }))), []);
+    assert.ok(analisarEcg(ecgMs({ qt: '440', fc: '110' })).avisos.some((a) => /Bazett/.test(a)));
+    assert.deepEqual(ids(analisarEcg(ecgMs({ qt: '330', fc: '60' }))), ['qtc']);
+    assert.ok(analisarEcg(ecgMs({ qt: '400' })).avisos.some((a) => /frequência/.test(a)));
+});
+
+test('ST: supra ≥ 1 mm, V1-V3 por sexo e idade, infra ≥ 0,5 mm', () => {
+    assert.deepEqual(ids(analisarEcg(ecgMs({ st_supra: '0.1' }))), ['sup']);
+    assert.deepEqual(ids(analisarEcg(ecgMs({ st_supra: '0.09' }))), []);
+    assert.deepEqual(ids(analisarEcg(ecgMs({ st_supra_v13: '0.2' }, { sexo: 'M', idade: '50' }))), ['sup13']);
+    assert.deepEqual(ids(analisarEcg(ecgMs({ st_supra_v13: '0.2' }, { sexo: 'M', idade: '30' }))), []);    // até 40 anos: 2,5 mm
+    assert.deepEqual(ids(analisarEcg(ecgMs({ st_supra_v13: '0.15' }, { sexo: 'F', idade: '30' }))), ['sup13']);
+    assert.ok(analisarEcg(ecgMs({ st_supra_v13: '0.2' })).avisos.some((a) => /sexo e idade/.test(a)));
+    assert.deepEqual(ids(analisarEcg(ecgMs({ st_infra: '0.05' }))), ['inf']);
+});
+
+test('aplicar: grava medidas, marca opções escolhidas, respeita grupo e não toca no que não foi escolhido', () => {
+    const m = acharModeloLaudo('ecg-repouso');
+    assert.equal(m.tracado, true);
+    let est = estadoInicial(m); est.ecg = ecgMs({ fc: '45', pr: '240', qt: '480' });
+    est = normalizarEstado(m, est);
+    const novo = aplicarSugestoes(m, est, ['bradi', 'bav1']);
+    assert.equal(novo.orgaos.ritmo.estado, 'alterado'); assert.deepEqual(novo.orgaos.ritmo.opcoes, ['bradicardia_sinusal']);
+    assert.deepEqual(novo.orgaos.onda_p_pr.opcoes, ['bav_1']); assert.equal(novo.orgaos.onda_p_pr.medidas.pr, '240');
+    assert.equal(novo.orgaos.ritmo.medidas.fc, '45');
+    assert.equal(novo.orgaos.repolarizacao.estado, 'normal');            // qt_longo não foi escolhido
+    assert.equal(novo.orgaos.repolarizacao.medidas.qt, '480');
+    const t = textoLaudo(m, normalizarEstado(m, novo), { nome: 'A' });
+    assert.match(t, /bradicardia sinusal/i); assert.match(t, /1º grau/);
+    // estado do traçado sobrevive à normalização e não aparece em modelos sem traçado
+    assert.equal(normalizarEstado(m, novo).ecg.v.fc, '45');
+    assert.equal(normalizarEstado(acharModeloLaudo('abdome-total') || m, {}).ecg === undefined, !!acharModeloLaudo('abdome-total'));
+});

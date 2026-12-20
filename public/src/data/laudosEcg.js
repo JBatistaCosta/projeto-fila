@@ -9,7 +9,7 @@ const opc = (id, rotulo, achado, impressao, grupo) => ({ id, rotulo, achado, imp
 const m = (id, rotulo, unid, dec = false) => ({ id, rotulo, unid, ...(dec ? { dec: true } : {}) });
 
 export const MODELOS_ECG = [{
-    id: 'ecg-repouso', titulo: 'Eletrocardiograma de repouso', modalidade: 'ecg', grupo: 'eletrocardiograma', status: 'a_conferir',
+    id: 'ecg-repouso', titulo: 'Eletrocardiograma de repouso', modalidade: 'ecg', grupo: 'eletrocardiograma', status: 'a_conferir', tracado: true,
     orgaos: [
         {
             id: 'ritmo', nome: 'Ritmo e frequência cardíaca', normal: 'Ritmo sinusal.',
