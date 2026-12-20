@@ -66,3 +66,15 @@ test('formulário mostra o registro de lesões (só se alterado) e a tabela de c
     assert.match(t, /Volume estimado \(mL\)/); assert.match(t, /\+3,1 mL \(\+119%\)/); assert.match(t, /10\/01\/2026/);
     assert.match(htmlComparacao(cmp, { nAnteriores: 0 }), /Não há exame anterior/);
 });
+
+test('lesões das mamas mostram o léxico BI-RADS (selects e margens); outros órgãos não', async () => {
+    const { htmlLesoes } = await import('./LaudoUsView.js');
+    const { acharModeloLaudo } = await import('../data/laudosUs.js');
+    const mam = acharModeloLaudo('mamas').orgaos[0];
+    const h = htmlLesoes(mam, { lesoes: [{ local: '', comp: '', larg: '', ap: '', carac: '', lexico: { forma: 'oval', margem: ['angular'] } }] });
+    assert.match(h, /data-us-lex="mama_direito:0:forma"/);
+    assert.match(h, /<option value="oval" selected>/);
+    assert.match(h, /data-us-lex-m="mama_direito:0:angular" checked/);
+    const tir = acharModeloLaudo('tireoide').orgaos.find((o) => o.lesoes || (o.opcoes || []).some((x) => /nodulo/.test(x.id)));
+    assert.doesNotMatch(htmlLesoes(tir, { lesoes: [{ local: '', comp: '', larg: '', ap: '', carac: '' }] }), /data-us-lex/);
+});

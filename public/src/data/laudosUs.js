@@ -282,7 +282,7 @@ MODELOS_BASE.push(
         classificacoes: ['birads'],
         orgaos: [
             ...porLado((l) => ({
-                id: `mama_${l}`, nome: `Mama ${fem(l)}`,
+                id: `mama_${l}`, nome: `Mama ${fem(l)}`, lexico: 'birads', lesoes: true,
                 normal: `Mama ${fem(l)} com parênquima de ecotextura habitual, sem nódulos, cistos ou ectasia ductal evidentes.`,
                 opcoes: [
                     { id: 'cisto', ...cisto },
@@ -451,7 +451,7 @@ const IG_REF = [
 ];
 const AJUDA_IG_REF = 'Para a posição nos centis, digite a IG de referência: a da DUM confiável ou a do ultrassom precoce (não a IG que a própria biometria dá).';
 const datacao = () => ({
-    id: 'datacao', nome: 'Datação da gestação',
+    id: 'datacao', nome: 'Datação da gestação', fraseModelo: 'datacao',
     normal: 'Idade gestacional e data provável do parto conforme os dados informados.',
     ajuda: 'Digite a DUM e/ou os dados do primeiro ultrassom. O cálculo usa a data do exame (acima). A escolha da datação que vale é do médico.',
     medidas: [
@@ -469,7 +469,7 @@ const datacao = () => ({
 });
 const centilCalc = (id, nome, medida, param, fator = 1) => ({ id: `centil_${id}`, rotulo: `${nome}: posição nos centis`, tipo: 'centil', param, fator, de: [medida, 'ig_ref_sem', 'ig_ref_dias'] });
 const biometriaObstetrica = () => ({
-    id: 'biometria', nome: 'Biometria fetal',
+    id: 'biometria', nome: 'Biometria fetal', fraseModelo: 'biometria',
     normal: 'Biometria fetal aferida.',
     ajuda: AJUDA_IG_REF,
     medidas: [
@@ -1116,7 +1116,7 @@ export const REFERENCIAS_LAUDO_US = [
     { id: 'aium_obstetrico', citacao: 'AIUM. Practice Parameter for the Performance of Detailed Second- and Third-Trimester Diagnostic Obstetric Ultrasound Examinations (2019).', url: 'https://aium.org/resources/practice-parameters/obstetric-(detailed-2nd-3rd-trimester-anatomy)', uso: 'Estrutura do exame obstétrico do 2º/3º trimestres.' },
     { id: 'isuog_1t', citacao: 'Salomon LJ, Alfirevic Z, Bilardo CM, et al. ISUOG practice guidelines: performance of first-trimester fetal ultrasound scan. Ultrasound Obstet Gynecol. 2013;41:102-113.', url: 'https://ub01.uni-tuebingen.de/xmlui/handle/10900/120725', uso: 'Estrutura do exame obstétrico do 1º trimestre.' },
     { id: 'tirads2017', citacao: 'Tessler FN, Middleton WD, Grant EG, et al. ACR Thyroid Imaging, Reporting and Data System (TI-RADS): White Paper of the ACR TI-RADS Committee. J Am Coll Radiol. 2017;14(5):587-595.', url: 'https://pubmed.ncbi.nlm.nih.gov/28372962/', uso: 'Tabela de pontos e níveis TR1 a TR5 (só pontuação, sem indicação de punção ou seguimento).' },
-    { id: 'birads2013', citacao: 'American College of Radiology. ACR BI-RADS Atlas, 5th ed. Breast Imaging Reporting and Data System. 2013; Quick Reference Guide v2025.', url: 'https://www.acr.org/Clinical-Resources/Reporting-and-Data-Systems/Bi-Rads', uso: 'Categorias de avaliação 0 a 6 (nomes oficiais; sem conduta).' },
+    { id: 'birads2013', citacao: 'American College of Radiology. ACR BI-RADS Atlas, 5th ed. Breast Imaging Reporting and Data System. 2013; Quick Reference Guide v2025.', url: 'https://www.acr.org/Clinical-Resources/Reporting-and-Data-Systems/Bi-Rads', uso: 'Categorias de avaliação 0 a 6 (nomes oficiais; sem conduta) e léxico de ultrassom (forma, orientação, margem, padrão do eco, características posteriores, calcificações, vascularização).' },
     { id: 'isuog_3t', citacao: 'Khalil A, Sotiriadis A, D\'Antonio F, et al. ISUOG Practice Guidelines: performance of third-trimester obstetric ultrasound scan. Ultrasound Obstet Gynecol. 2024;63:131-147. DOI 10.1002/uog.27538.', url: 'https://doi.org/10.1002/uog.27538', uso: 'Estrutura do exame obstétrico do 3º trimestre (apresentação, placenta, líquido, biometria).' },
 ];
 

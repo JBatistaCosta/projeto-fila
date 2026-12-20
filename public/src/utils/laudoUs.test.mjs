@@ -124,7 +124,7 @@ test('etapa 4: modelos obstétricos válidos e cálculos aparecem no laudo', () 
     e2.orgaos.biometria.medidas = { bpd: '8,5', hc: '30,5', ac: '28', fl: '6,4' };
     e2.orgaos.liquido_amniotico.medidas = { q1: '4', q2: '3', q3: '2,5', q4: '3,5' };
     const t = montarAchados(o2, e2);
-    assert.match(t.find((a) => a.orgao === 'Biometria fetal').texto, /peso fetal estimado \d+ g \(calculado\)/);
+    assert.match(t.find((a) => a.orgao === 'Biometria fetal').texto, /Peso fetal estimado: \d+ g\./);
     assert.match(t.find((a) => a.orgao === 'Líquido amniótico').texto, /soma dos 4 quadrantes\) 13 cm \(calculado\)/);
 });
 
@@ -142,14 +142,14 @@ test('etapa 6: DPP pela DUM, pelo primeiro USG e pelo CCN; IG na data do exame',
     e.dataExame = '2026-06-01';
     e.orgaos.datacao.medidas = { dum: '2026-01-10', us1_data: '2026-02-14', us1_sem: '8', us1_dias: '3' };
     const t = montarAchados(m, e).find((a) => a.orgao === 'Datação da gestação').texto;
-    assert.match(t, /DPP pela DUM 17\/10\/2026 \(calculado\)/i);                      // DUM + 280 dias
-    assert.match(t, /IG pela DUM na data do exame 20s 2d/i);                          // 142 dias
-    assert.match(t, /DPP pelo primeiro USG 23\/09\/2026 \(calculado\)/i);              // 14/02 + (280 − 59)
-    assert.match(t, /IG pelo primeiro USG na data do exame 23s 5d/i);                 // 59 + 107 = 166 dias
+    assert.match(t, /data provável do parto é 17\/10\/2026/i);                      // DUM + 280 dias
+    assert.match(t, /idade gestacional na data do exame é de 20 semanas e 2 dias/i);                          // 142 dias
+    assert.match(t, /Por ele, a data provável do parto é 23\/09\/2026/i);              // 14/02 + (280 − 59)
+    assert.match(t, /idade gestacional na data deste exame é de 23 semanas e 5 dias/i);                 // 59 + 107 = 166 dias
     // sem data do exame, os cálculos que dependem dela ficam de fora (os outros continuam)
     e.dataExame = '';
     const t2 = montarAchados(m, e).find((a) => a.orgao === 'Datação da gestação').texto;
-    assert.match(t2, /DPP pela DUM/i); assert.doesNotMatch(t2, /IG pela DUM/i);
+    assert.match(t2, /data provável do parto é 17\/10\/2026/i); assert.doesNotMatch(t2, /idade gestacional na data (do|deste) exame/i);
     // datas impossíveis somem; IG fora de 0 a 44 semanas avisa
     assert.equal(normalizarEstado(m, { orgaos: { datacao: { medidas: { dum: '2026-02-30' } } } }).orgaos.datacao.medidas.dum, undefined);
     assert.match(CALCULOS_BRUTOS.dpp_us1(['2026-02-14', '60', '0']).valor, /fora do intervalo/);
@@ -177,8 +177,8 @@ test('etapa 6: posição nos centis do INTERGROWTH-21st (tabelas lidas) e interp
     const e = estadoInicial(m);
     e.orgaos.biometria.medidas = { hc: '26,04', fl: '5,13', ig_ref_sem: '28', ig_ref_dias: '0' };
     const t = montarAchados(m, e).find((a) => a.orgao === 'Biometria fetal').texto;
-    assert.match(t, /circunferência cefálica: posição nos centis no P50 \(INTERGROWTH-21st, IG 28s 0d\) \(calculado\)/i);
-    assert.match(t, /comprimento do fêmur: posição nos centis no P50/i);
+    assert.match(t, /idade gestacional de referência de 28 semanas\): .*circunferência cefálica no P50/i);
+    assert.match(t, /comprimento do fêmur no P50/i);
     assert.doesNotMatch(t, /IG de referência/i);
     e.orgaos.biometria.medidas.ig_ref_sem = '10';
     assert.match(montarAchados(m, e).find((a) => a.orgao === 'Biometria fetal').texto, /fora da tabela \(14 a 40 semanas\)/i);
@@ -279,4 +279,62 @@ test('classificações: TI-RADS soma pontos (sem conduta) e BI-RADS só a catego
     assert.equal(e2.classificacoes.birads, '4B'); assert.equal(e2.classificacoes.tirads, undefined);
     assert.match(textoLaudo(mam, e2, { nome: 'A' }), /4B - Suspeito/);
     assert.doesNotMatch(textoLaudo(mam, e2, { nome: 'A' }), /biópsia|punção|seguimento/i.source ? /punção|seguimento/i : /x/);
+});
+
+test('léxico BI-RADS 2013 nas mamas: só terminologia, ids conhecidos, margem circunscrita não convive com as outras', async () => {
+    const { normalizarLexico, textoLexico, temLexico, LEXICO_BIRADS } = await import('./lexicoBirads.js');
+    assert.equal(LEXICO_BIRADS.length, 7);
+    assert.deepEqual(normalizarLexico({ forma: 'oval', margem: ['circunscrita', 'angular', 'xx'], eco: 'inventado' }), { forma: 'oval', margem: ['angular'] });
+    assert.equal(textoLexico({ forma: 'irregular', orientacao: 'nao_paralela', margem: ['indistinta', 'espiculada'], posterior: 'sombra' }),
+        'forma irregular, orientação não paralela, margem indistinta e espiculada, características posteriores sombra acústica');
+    const mam = acharModeloLaudo('mamas');
+    assert.ok(mam.orgaos.every((o) => o.id.startsWith('axila') || temLexico(o)));
+    const est = estadoInicial(mam);
+    est.orgaos.mama_direito.estado = 'alterado';
+    est.orgaos.mama_direito.lesoes = [{ local: '10h', comp: '12', larg: '8', ap: '7', carac: 'vascularização periférica', lexico: { forma: 'oval', orientacao: 'paralela', margem: ['circunscrita'], lixo: 'x' } }, { local: '', comp: '', larg: '', ap: '', carac: '', lexico: {} }];
+    const n = normalizarEstado(mam, est);
+    assert.deepEqual(n.orgaos.mama_direito.lesoes[0].lexico, { forma: 'oval', orientacao: 'paralela', margem: ['circunscrita'] });
+    assert.match(textoLaudo(mam, n, { nome: 'A' }), /10h, 12 x 8 x 7 mm, forma oval, orientação paralela \(mais larga que alta\), margem circunscrita, vascularização periférica/);
+    // lesão só com léxico não é descartada; sem léxico declarado no modelo (tireoide), o campo é ignorado
+    const so = normalizarEstado(mam, { orgaos: { mama_esquerdo: { estado: 'alterado', lesoes: [{ lexico: { eco: 'anecoico' } }] } } });
+    assert.equal(so.orgaos.mama_esquerdo.lesoes[0].lexico.eco, 'anecoico');
+    const tir = acharModeloLaudo('tireoide'); const o0 = tir.orgaos.find((o) => o.lesoes || (o.opcoes || []).some((x) => /nodulo/.test(x.id)));
+    const t = normalizarEstado(tir, { orgaos: { [o0.id]: { estado: 'alterado', lesoes: [{ local: 'a', lexico: { forma: 'oval' } }] } } });
+    assert.equal(t.orgaos[o0.id].lesoes[0].lexico, undefined);
+});
+
+test('laudo gravado guarda a modalidade (US por padrão; modelo pessoal de outra categoria mantém a sua)', () => {
+    const us = acharModeloLaudo('tireoide');
+    assert.equal(registroLaudo({ modelo: us, estado: estadoInicial(us), paciente: { name: 'A' } }).modalidade, 'us');
+    const rx = { id: 'p1', titulo: 'RX', grupo: 'proprio', status: 'proprio', modalidade: 'rx', orgaos: [{ id: 'o1', nome: 'Tórax', normal: 'Sem alterações.', opcoes: [] }], referencias: [] };
+    assert.equal(registroLaudo({ modelo: rx, estado: estadoInicial(rx), paciente: { name: 'A' } }).modalidade, 'rx');
+});
+
+test('datação em texto corrido: DUM e primeiro USG viram frases, sem "Medidas:" nem "(calculado)"', () => {
+    const m = acharModeloLaudo('obstetrico-morfologico');
+    const est = estadoInicial(m); est.dataExame = '2027-02-01';
+    Object.assign(est.orgaos.datacao.medidas, { dum: '2026-07-10', us1_data: '2026-08-23', us1_sem: '6', us1_dias: '5' });
+    const t = textoLaudo(m, normalizarEstado(m, est), { nome: 'A' });
+    assert.match(t, /Pela data da última menstruação \(10\/07\/2026\), a idade gestacional na data do exame é de 29 semanas e 3 dias e a data provável do parto é 16\/04\/2027\./);
+    assert.match(t, /Primeiro ultrassom realizado em 23\/08\/2026, com idade gestacional de 6 semanas e 5 dias\. Por ele, a data provável do parto é 13\/04\/2027 e a idade gestacional na data deste exame é de 29 semanas e 6 dias\./);
+    const linha = t.split('\n').find((l) => /^Datação da gestação/.test(l));
+    assert.doesNotMatch(linha, /Medidas:|\(calculado\)|\d+s \d+d/);
+    // só o 1º USG; sem dado nenhum cai na frase-modelo
+    const so = estadoInicial(m); so.dataExame = '2027-02-01'; Object.assign(so.orgaos.datacao.medidas, { us1_data: '2026-08-23', us1_sem: '7', us1_dias: '0' });
+    assert.match(textoLaudo(m, normalizarEstado(m, so), { nome: 'A' }), /com idade gestacional de 7 semanas\./);
+    assert.match(textoLaudo(m, normalizarEstado(m, estadoInicial(m)), { nome: 'A' }), /conforme os dados informados/);
+});
+
+test('biometria em texto corrido: medidas, IG por parâmetro, peso e centis em frases (sem "Medidas:" nem "(calculado)")', () => {
+    const m = acharModeloLaudo('obstetrico-2-3-trimestre');
+    const est = estadoInicial(m); est.dataExame = '2027-02-01';
+    Object.assign(est.orgaos.biometria.medidas, { bpd: '7.0', hc: '26.0', ac: '24.0', fl: '5.2', ig_ref_sem: '28', ig_ref_dias: '0' });
+    const linha = textoLaudo(m, normalizarEstado(m, est), { nome: 'A' }).split('\n').find((l) => /^Biometria fetal/.test(l));
+    assert.match(linha, /^Biometria fetal: Diâmetro biparietal de 7 cm, circunferência cefálica de 26 cm, circunferência abdominal de 24 cm e comprimento do fêmur de 5,2 cm\./);
+    assert.match(linha, /Idade gestacional estimada por parâmetro: diâmetro biparietal, 28 semanas e 1 dia;/);
+    assert.match(linha, /Idade gestacional pela biometria \(quatro parâmetros\): 27 semanas e 5 dias\./);
+    assert.match(linha, /Peso fetal estimado: \d+ g\./);
+    assert.match(linha, /Posição nos centis \(INTERGROWTH-21st, idade gestacional de referência de 28 semanas\): diâmetro biparietal entre P10 e P50;/);
+    assert.doesNotMatch(linha, /Medidas:|\(calculado\)|\d+s \d+d/);
+    assert.match(textoLaudo(m, normalizarEstado(m, estadoInicial(m)), { nome: 'A' }), /Biometria fetal aferida\./);   // sem dados: frase-modelo
 });

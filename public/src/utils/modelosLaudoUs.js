@@ -4,6 +4,7 @@
 import { CALCULOS, CALCULOS_BRUTOS, temLesoes } from './laudoUs.js';
 import { CENTIS } from '../data/centisIntergrowth.js';
 import { CLASSIFICACOES } from './classificacaoUs.js';
+import { modalidadeDe, MODALIDADE_PADRAO, especialidadeDe } from '../data/modalidadesLaudo.js';
 
 export const LIM = { titulo: 120, orgaos: 30, opcoes: 20, nome: 80, normal: 400, rotulo: 80, achado: 400, impressao: 200, grupo: 30, medidas: 12, ajuda: 300 };
 export const FORMATO_JSON = 'laudo-us-modelo';
@@ -33,10 +34,10 @@ export function normalizarModeloPessoal(m = {}) {
             id: idUnico(op.id, usadosOp, 'op', j), rotulo: t(op.rotulo, LIM.rotulo), achado: t(op.achado, LIM.achado), impressao: t(op.impressao, LIM.impressao),
             ...(t(op.grupo, LIM.grupo) ? { grupo: t(op.grupo, LIM.grupo).toLowerCase().replace(/[^a-z0-9_]/g, '_') } : {}),
         }));
-        return { id: idUnico(o.id, usadosO, 'o', i), nome: t(o.nome, LIM.nome), normal: t(o.normal, LIM.normal), ...(temLesoes(o) ? { lesoes: true } : {}), ...(t(o.ajuda, LIM.ajuda) ? { ajuda: t(o.ajuda, LIM.ajuda) } : {}), ...(medidas.length ? { medidas } : {}), ...(calculos.length ? { calculos } : {}), opcoes };
+        return { id: idUnico(o.id, usadosO, 'o', i), nome: t(o.nome, LIM.nome), normal: t(o.normal, LIM.normal), ...(temLesoes(o) ? { lesoes: true } : {}), ...(o.lexico === 'birads' ? { lexico: 'birads' } : {}), ...(['datacao', 'biometria'].includes(o.fraseModelo) ? { fraseModelo: o.fraseModelo } : {}), ...(t(o.ajuda, LIM.ajuda) ? { ajuda: t(o.ajuda, LIM.ajuda) } : {}), ...(medidas.length ? { medidas } : {}), ...(calculos.length ? { calculos } : {}), opcoes };
     });
     return {
-        titulo: t(m.titulo, LIM.titulo), grupo: 'proprio', status: 'proprio',
+        titulo: t(m.titulo, LIM.titulo), grupo: 'proprio', status: 'proprio', modalidade: modalidadeDe(m), especialidade: especialidadeDe(m),
         baseId: ID.test(m.baseId || '') || /^[a-z0-9-]{1,60}$/.test(m.baseId || '') ? m.baseId : '',
         orgaos,
         ...(Array.isArray(m.classificacoes) ? { classificacoes: m.classificacoes.filter((c) => CLASSIFICACOES[c]) } : {}),
@@ -68,19 +69,19 @@ export function copiaPessoal(modelo) {
     return c;
 }
 
-export const modeloVazioPessoal = () => ({ titulo: '', grupo: 'proprio', status: 'proprio', baseId: '', orgaos: [{ id: 'o1', nome: '', normal: '', opcoes: [] }], referencias: [] });
+export const modeloVazioPessoal = (modalidade = MODALIDADE_PADRAO) => ({ titulo: '', grupo: 'proprio', status: 'proprio', modalidade: modalidadeDe({ modalidade }), especialidade: 'outra', baseId: '', orgaos: [{ id: 'o1', nome: '', normal: '', opcoes: [] }], referencias: [] });
 
 /** Arquivo de exportação (texto JSON). */
 export function exportarModelo(modelo) {
-    const { titulo, baseId, orgaos, referencias } = normalizarModeloPessoal(modelo);
-    return JSON.stringify({ formato: FORMATO_JSON, versao: 1, modelo: { titulo, baseId, orgaos, referencias } }, null, 2);
+    const { titulo, baseId, orgaos, referencias, modalidade, especialidade } = normalizarModeloPessoal(modelo);
+    return JSON.stringify({ formato: FORMATO_JSON, versao: 1, modelo: { titulo, modalidade, especialidade, baseId, orgaos, referencias } }, null, 2);
 }
 
 /** Lê um arquivo de modelo: { modelo, erros } (modelo só quando passa em tudo). */
 export function lerModeloJson(texto) {
     let j;
     try { j = JSON.parse(String(texto)); } catch { return { modelo: null, erros: ['O arquivo não é um JSON válido.'] }; }
-    if (!j || j.formato !== FORMATO_JSON || !j.modelo) return { modelo: null, erros: ['Este arquivo não é um modelo de laudo de ultrassonografia.'] };
+    if (!j || j.formato !== FORMATO_JSON || !j.modelo) return { modelo: null, erros: ['Este arquivo não é um modelo de laudo de exame.'] };
     const modelo = normalizarModeloPessoal(j.modelo);
     const erros = validarModeloPessoal(modelo);
     return { modelo: erros.length ? null : modelo, erros };

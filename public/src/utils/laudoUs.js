@@ -5,6 +5,8 @@ import { escapeHtml as esc } from './escapeHtml.js';
 import { CENTIS, CENTIS_NOMES } from '../data/centisIntergrowth.js';
 import { impressaoModeloLaudo } from './revisaoLaudosUs.js';
 import { normalizarClassificacoes, linhasClassificacoes } from './classificacaoUs.js';
+import { modalidadeDe } from '../data/modalidadesLaudo.js';
+import { temLexico, normalizarLexico, lexicoVazio, textoLexico } from './lexicoBirads.js';
 
 export const ESTADOS = [['normal', 'Normal'], ['alterado', 'Alterado'], ['nao', 'Não avaliado']];
 export const MAX = { indicacao: 300, livre: 800, comentarios: 1500, impressao: 2000, medida: 6, data: 10, lesoes: 10, lesaoLocal: 80, lesaoCarac: 200, textoFinal: 2000 };
@@ -13,7 +15,9 @@ export const MAX = { indicacao: 300, livre: 800, comentarios: 1500, impressao: 2
 const RE_LESAO = /nodulo|lesao|massa|cisto|cistica|solida|mioma|colecao|polipo|calculo|placa/i;
 export const temLesoes = (orgao) => orgao?.lesoes === true || (orgao?.opcoes || []).some((op) => RE_LESAO.test(op.id || ''));
 export const LESAO_VAZIA = () => ({ local: '', comp: '', larg: '', ap: '', carac: '' });
-const lesaoVazia = (l) => !l.local && !l.comp && !l.larg && !l.ap && !l.carac;
+const lesaoVazia = (l) => !l.local && !l.comp && !l.larg && !l.ap && !l.carac && lexicoVazio(l.lexico);
+/** Descritores do léxico (se houver) antes das características livres. */
+const caracLesao = (l) => [textoLexico(l.lexico), l.carac].filter(Boolean).join(', ');
 const ISO = /^\d{4}-\d{2}-\d{2}$/;
 
 /** Número digitado (aceita vírgula) → número finito ≥ 0, ou `null`. */
@@ -81,6 +85,7 @@ export function normalizarEstado(modelo, est = {}) {
         const lesoes = temLesoes(o)
             ? (Array.isArray(e.lesoes) ? e.lesoes : []).slice(0, MAX.lesoes).map((l) => ({
                 local: texto(l?.local, MAX.lesaoLocal), carac: texto(l?.carac, MAX.lesaoCarac),
+                ...(temLexico(o) && !lexicoVazio(l?.lexico) ? { lexico: normalizarLexico(l.lexico) } : {}),
                 ...Object.fromEntries(['comp', 'larg', 'ap'].map((k) => [k, String(l?.[k] ?? '').trim().slice(0, MAX.medida)])),
             }))
             : [];
@@ -185,9 +190,9 @@ export function medidasPreenchidas(orgao, e, ctx = {}) {
     const num = {};
     for (const m of orgao.medidas || []) {
         const bruto = e.medidas?.[m.id];
-        if (m.data) { if (diaUtc(bruto) !== null) lin.push({ rotulo: m.rotulo, valor: dataBRiso(bruto), unid: '' }); continue; }
+        if (m.data) { if (diaUtc(bruto) !== null) lin.push({ id: m.id, rotulo: m.rotulo, valor: dataBRiso(bruto), unid: '' }); continue; }
         const n = numero(bruto);
-        if (n !== null) { num[m.id] = n; if (!m.semTexto) lin.push({ rotulo: m.rotulo, valor: m.casas ? String(bruto).trim().replace('.', ',') : fmt(n), unid: m.unid }); }
+        if (n !== null) { num[m.id] = n; if (!m.semTexto) lin.push({ id: m.id, rotulo: m.rotulo, valor: m.casas ? String(bruto).trim().replace('.', ',') : fmt(n), unid: m.unid }); }
     }
     for (const c of orgao.calculos || []) {
         const bruto = CALCULOS_BRUTOS[c.tipo];
@@ -199,7 +204,7 @@ export function medidasPreenchidas(orgao, e, ctx = {}) {
             if (!vals.every((x) => Number.isFinite(x) && x > 0)) continue;
             r = f(vals, c);
         }
-        if (r) lin.push({ rotulo: c.rotulo, valor: r.valor, unid: r.unid, calculado: true });
+        if (r) lin.push({ id: c.id, rotulo: c.rotulo, valor: r.valor, unid: r.unid, calculado: true });
     }
     return lin;
 }
@@ -210,7 +215,7 @@ export function textoLesoes(lesoes = []) {
     (lesoes || []).forEach((l, i) => {
         if (!l || lesaoVazia(l)) return;
         const dims = ['comp', 'larg', 'ap'].map((k) => numero(l[k])).filter((n) => n !== null);
-        const partes = [l.local, dims.length ? `${dims.map(fmt).join(' x ')} mm` : '', l.carac].filter(Boolean);
+        const partes = [l.local, dims.length ? `${dims.map(fmt).join(' x ')} mm` : '', caracLesao(l)].filter(Boolean);
         itens.push(`${i + 1}) ${partes.join(', ')}`);
     });
     return itens.length ? `Lesões registradas: ${itens.join('; ')}.` : '';
@@ -225,6 +230,74 @@ export function semLesoesVazias(estado) {
 
 /** Tira das frases-modelo os lembretes ao médico, como "(descrever local e medida nos comentários)": no laudo final eles não fazem sentido. */
 export const limparFrase = (t) => String(t ?? '').replace(/\s*\((?:descrever|informar)[^)]*\)/gi, '').replace(/\s+([.,;])/g, '$1').replace(/\s{2,}/g, ' ').trim();
+
+/** "23s 5d" → "23 semanas e 5 dias" (dias zerados somem); outro texto passa como veio. */
+const igPorExtenso = (v) => {
+    const m = /^(\d+)s (\d+)d$/.exec(String(v));
+    if (!m) return String(v);
+    const sem = Number(m[1]); const d = Number(m[2]);
+    return `${sem} ${sem === 1 ? 'semana' : 'semanas'}${d ? ` e ${d} ${d === 1 ? 'dia' : 'dias'}` : ''}`;
+};
+
+/** Frase corrida da datação (órgão com `fraseModelo: 'datacao'`): DUM e/ou primeiro ultrassom, DPP e IG na data do exame. Só usa o que foi preenchido e calculado. */
+export function fraseDatacao(orgao, e, ctx = {}) {
+    const v = {};
+    for (const l of medidasPreenchidas(orgao, e, ctx)) v[l.id] = l.valor;
+    const fora = (x) => x && /^fora do intervalo/.test(x);
+    const igEntrada = () => {
+        const sem = numero(e.medidas?.us1_sem); const dias = numero(e.medidas?.us1_dias);
+        if (sem === null) return '';
+        return igPorExtenso(`${sem}s ${dias ?? 0}d`);
+    };
+    const frases = [];
+    if (v.dum) {
+        let f = `Pela data da última menstruação (${v.dum}), `;
+        const partes = [];
+        if (v.ig_dum && !fora(v.ig_dum)) partes.push(`a idade gestacional na data do exame é de ${igPorExtenso(v.ig_dum)}`);
+        if (v.dpp_dum) partes.push(`a data provável do parto é ${v.dpp_dum}`);
+        frases.push(partes.length ? `${f}${partes.join(' e ')}.` : `Data da última menstruação: ${v.dum}.`);
+    }
+    if (v.us1_data) {
+        const ig = igEntrada();
+        let f = `Primeiro ultrassom realizado em ${v.us1_data}${ig ? `, com idade gestacional de ${ig}` : ''}.`;
+        const partes = [];
+        if (v.dpp_us1 && !fora(v.dpp_us1)) partes.push(`a data provável do parto é ${v.dpp_us1}`);
+        if (v.ig_us1 && !fora(v.ig_us1)) partes.push(`a idade gestacional na data deste exame é de ${igPorExtenso(v.ig_us1)}`);
+        if (partes.length) f += ` Por ele, ${partes.join(' e ')}.`;
+        frases.push(f);
+    }
+    if (v.dpp_crl) frases.push(`Pelo comprimento cabeça-nádegas, a data provável do parto é ${v.dpp_crl}.`);
+    return frases.join(' ');
+}
+
+/** Lista em português: "a, b e c". */
+const listaE = (a) => (a.length < 2 ? a.join('') : `${a.slice(0, -1).join(', ')} e ${a[a.length - 1]}`);
+
+/** Frase corrida da biometria fetal (órgão com `fraseModelo: 'biometria'`): medidas, idade gestacional por parâmetro, peso estimado e posição nos centis. Só usa o que foi preenchido. */
+export function fraseBiometria(orgao, e, ctx = {}) {
+    const lin = medidasPreenchidas(orgao, e, ctx);
+    const med = lin.filter((l) => !l.calculado);
+    const calc = (id) => lin.find((l) => l.id === id);
+    const frases = [];
+    if (med.length) frases.push(`${listaE(med.map((l) => `${l.rotulo.toLowerCase()} de ${l.valor}${l.unid ? ' ' + l.unid : ''}`))}.`.replace(/^./, (c) => c.toUpperCase()));
+    const igs = ['ig_bpd', 'ig_hc', 'ig_ac', 'ig_fl'].map(calc).filter(Boolean)
+        .map((l) => `${l.rotulo.replace(/^Idade gestacional pel[oa] /i, '').toLowerCase()}, ${/^\d+s \d+d$/.test(l.valor) ? igPorExtenso(l.valor) : l.valor}`);
+    if (igs.length) frases.push(`Idade gestacional estimada por parâmetro: ${igs.join('; ')}.`);
+    const g4 = calc('ig_4p');
+    if (g4) frases.push(`Idade gestacional pela biometria (quatro parâmetros): ${/^\d+s \d+d$/.test(g4.valor) ? igPorExtenso(g4.valor) : g4.valor}.`);
+    const peso = calc('peso');
+    if (peso) frases.push(`Peso fetal estimado: ${peso.valor}${peso.unid ? ' ' + peso.unid : ''}.`);
+    const cen = lin.filter((l) => /^centil_/.test(l.id || '')).map((l) => {
+        const nome = l.rotulo.replace(/: posição nos centis$/, '').toLowerCase();
+        const m = /^(.*) \(INTERGROWTH-21st, IG (\d+s \d+d)\)$/.exec(l.valor);
+        return { nome, pos: m ? m[1] : l.valor, ig: m ? igPorExtenso(m[2]) : '' };
+    });
+    if (cen.length) {
+        const ig = cen.find((c) => c.ig)?.ig;
+        frases.push(`Posição nos centis${ig ? ` (INTERGROWTH-21st, idade gestacional de referência de ${ig})` : ''}: ${cen.map((c) => `${c.nome} ${c.pos}`).join('; ')}.`);
+    }
+    return frases.join(' ');
+}
 
 /** Partes de um órgão: frase (descrição), lesões (uma por item) e medidas (rótulo, valor, calculado). */
 export function partesOrgao(orgao, e, ctx = {}) {
@@ -241,8 +314,16 @@ export function partesOrgao(orgao, e, ctx = {}) {
         (e.lesoes || []).forEach((l, i) => {
             if (!l || lesaoVazia(l)) return;
             const dims = ['comp', 'larg', 'ap'].map((k) => numero(l[k])).filter((n) => n !== null);
-            lesoes.push({ n: i + 1, partes: [l.local, dims.length ? `${dims.map(fmt).join(' x ')} mm` : '', l.carac].filter(Boolean) });
+            lesoes.push({ n: i + 1, partes: [l.local, dims.length ? `${dims.map(fmt).join(' x ')} mm` : '', caracLesao(l)].filter(Boolean) });
         });
+    }
+    if (orgao.fraseModelo === 'datacao') {
+        const f = fraseDatacao(orgao, e, ctx);
+        if (f) return { naoAvaliado: false, frase: [e.estado === 'normal' ? '' : frases.join(' '), f].filter(Boolean).join(' '), lesoes, medidas: [] };
+    }
+    if (orgao.fraseModelo === 'biometria') {
+        const f = fraseBiometria(orgao, e, ctx);
+        if (f) return { naoAvaliado: false, frase: [e.estado === 'normal' ? '' : frases.join(' '), f].filter(Boolean).join(' '), lesoes, medidas: [] };
     }
     return { naoAvaliado: false, frase: frases.join(' '), lesoes, medidas: medidasPreenchidas(orgao, e, ctx) };
 }
@@ -359,6 +440,7 @@ export function registroLaudo({ modelo, estado, paciente = {}, local = null, ago
     const est = normalizarEstado(modelo, estado);
     return {
         modeloId: modelo.id,
+        modalidade: modalidadeDe(modelo),
         titulo: modelo.titulo,
         pacienteId: t(paciente.id),
         pacienteNome: t(paciente.name || paciente.nome),
