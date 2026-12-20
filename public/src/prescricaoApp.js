@@ -39,7 +39,8 @@ import { MODELOS_LAUDO_US, acharModeloLaudo } from './data/laudosUs.js';
 import { normalizarEstado, validarLaudo, sugerirImpressao, textoLaudo, htmlLaudo, registroLaudo, estadoInicial as estadoLaudoInicial } from './utils/laudoUs.js';
 import { normalizarModeloPessoal, validarModeloPessoal, copiaPessoal, modeloVazioPessoal, exportarModelo, lerModeloJson, nomeArquivoModelo } from './utils/modelosLaudoUs.js';
 import { htmlLinhasModelosLaudo, htmlEditorModeloLaudo } from './ui/ModelosLaudoUsView.js';
-import { htmlListaModelosLaudo, htmlFormularioLaudo, htmlCalculo } from './ui/LaudoUsView.js';
+import { htmlListaModelosLaudo, htmlFormularioLaudo, htmlCalculo, htmlComparacao } from './ui/LaudoUsView.js';
+import { compararLaudos, anterioresDoPaciente } from './utils/compararLaudoUs.js';
 import { htmlListaTipos, htmlFormulario, htmlLinhasModelos, htmlEditorModelo, htmlFormularioModelo, htmlModelosIniciais } from './ui/DocumentosView.js';
 import { MODELOS_INICIAIS } from './data/modelosDocumentoIniciais.js';
 import { normalizarModelo, validarModelo, valoresIniciais, normalizarValoresModelo, htmlModelo, textoModelo, registroModelo, duplicarModelo, idDeRotulo } from './utils/modelosDocumento.js';
@@ -337,11 +338,21 @@ function htmlHistoricoLaudos(lista, chave) {
 /** Modelo de um laudo aberto: o guardado nele (modelo pessoal) ou o pronto pelo id. */
 const modeloDe = (u) => (u ? u.modelo || acharModeloLaudo(u.modeloId) : null);
 
+/** Comparação do laudo aberto com os anteriores do mesmo paciente e do mesmo exame (só números; nada é gravado). */
+function htmlComparacaoDoLaudo(m, u) {
+    const nome = String(u.nome || '').trim();
+    if (!nome) return '<p class="ajuda" style="margin:6px 0 0">Informe o paciente para ver os exames anteriores.</p>';
+    const sem = (t) => String(t || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
+    const cad = app.pacientes.find(p => sem(p.name) === sem(nome));
+    const ant = anterioresDoPaciente(app.laudos, { modeloId: u.modeloId, pacienteId: cad?.id || '', nome });
+    return htmlComparacao(compararLaudos(m, u.estado, ant), { nAnteriores: ant.length });
+}
+
 /** Aba Laudos US: lista de exames e laudos emitidos, ou o formulário (ou editor de modelo) aberto. */
 function htmlAbaLaudosUs() {
     if (app.edLaudo) return htmlEditorModeloLaudo(app.edLaudo, app.edLaudo.erros || []);
     const m = modeloDe(app.us);
-    if (m) return htmlFormularioLaudo(m, app.us.estado, { paciente: app.us.nome, pronto: prontoParaReceita(), erros: app.us.erros || [] });
+    if (m) return htmlFormularioLaudo(m, app.us.estado, { paciente: app.us.nome, pronto: prontoParaReceita(), erros: app.us.erros || [], comparacao: htmlComparacaoDoLaudo(m, app.us) });
     return `<section class="card">
         <h2>Laudos de ultrassonografia</h2>
         <p class="ajuda">Ajuda a montar o laudo: cada estrutura já vem com a frase de "normal" e você muda só o que for diferente. As frases são <b>texto de partida a conferir</b>; a impressão diagnóstica é sua. Sai impresso com o cabeçalho do seu local de atendimento, para assinatura manuscrita.</p>
@@ -574,6 +585,11 @@ function ligarLaudosUs() {
             if (ops.length) x.opcoes = ops.filter(c => c.checked).map(c => c.dataset.usOpcao.slice(o.id.length + 1));
             const livre = document.querySelector(`[data-us-livre="${o.id}"]`); if (livre) x.livre = livre.value;
             document.querySelectorAll('[data-us-medida]').forEach(c => { const [oid, mid] = c.dataset.usMedida.split(':'); if (oid === o.id) x.medidas[mid] = c.value; });
+            if (x.estado === 'alterado' && document.querySelector(`[data-us-lesoes="${o.id}"]`)) {
+                const les = (x.lesoes || []).map(l => ({ ...l }));
+                document.querySelectorAll('[data-us-les]').forEach(c => { const [oid, i, k] = c.dataset.usLes.split(':'); if (oid === o.id && les[Number(i)]) les[Number(i)][k] = c.value; });
+                x.lesoes = les;
+            }
         }
         e.indicacao = el('us-indicacao').value; e.dataExame = el('us-data').value; e.comentarios = el('us-comentarios').value; e.impressao = el('us-impressao').value;
         u.nome = el('us-paciente').value;
@@ -589,7 +605,23 @@ function ligarLaudosUs() {
             const o = m.orgaos.find(x => x.id === oid);
             sp.innerHTML = htmlCalculo(o, est.orgaos[oid], o.calculos.find(x => x.id === cid), { dataExame: est.dataExame });
         });
+        const cmp = el('us-comparacao');
+        if (cmp) cmp.innerHTML = htmlComparacaoDoLaudo(m, { ...u, estado: est });
     };
+    document.querySelectorAll('[data-us-les]').forEach(c => c.addEventListener('input', atualizarCalculos));
+    el('us-paciente')?.addEventListener('input', atualizarCalculos);
+    el('us-paciente')?.addEventListener('change', atualizarCalculos);
+    document.querySelectorAll('[data-us-les-add]').forEach(b => b.addEventListener('click', () => {
+        ler();
+        const x = u.estado.orgaos[b.dataset.usLesAdd];
+        if (x) { x.lesoes = [...(x.lesoes || []), { local: '', comp: '', larg: '', ap: '', carac: '' }]; redesenhar(); }
+    }));
+    document.querySelectorAll('[data-us-les-del]').forEach(b => b.addEventListener('click', () => {
+        ler();
+        const [oid, i] = b.dataset.usLesDel.split(':');
+        const x = u.estado.orgaos[oid];
+        if (x) { x.lesoes = (x.lesoes || []).filter((_, j) => j !== Number(i)); redesenhar(); }
+    }));
     document.querySelectorAll('[data-us-medida]').forEach(c => { c.addEventListener('input', atualizarCalculos); c.addEventListener('change', atualizarCalculos); });
     el('us-data')?.addEventListener('input', atualizarCalculos);
     el('us-data')?.addEventListener('change', atualizarCalculos);

@@ -886,6 +886,23 @@ await pg.locator('#us-paciente').waitFor();
 assert.equal(await pg.inputValue('#us-paciente'), 'Maria Souza');
 assert.equal(await pg.isChecked('[data-us-opcao="lobo_direito:nodulo"]'), true);
 step('laudos US: tireoide com nódulo e volume calculado, impressão sugerida, imprime, grava e reimprime');
+// Laudos US: nódulo estruturado e comparação com o exame anterior da mesma paciente
+await pg.click('#btn-us-voltar');
+await pg.click('[data-us-novo="tireoide"]');
+await pg.fill('#us-paciente', 'Maria Souza');
+await pg.click('[data-us-estado="lobo_direito"][value="alterado"]');
+await pg.fill('[data-us-medida="lobo_direito:comp"]', '6');
+await pg.fill('[data-us-medida="lobo_direito:larg"]', '3');
+await pg.fill('[data-us-medida="lobo_direito:ap"]', '3');
+await pg.waitForFunction(() => /Volume estimado/.test(document.getElementById('us-comparacao')?.textContent || ''));
+const cmpUs = await pg.locator('#us-comparacao').textContent();
+assert.match(cmpUs, /9,6/); assert.match(cmpUs, /25,9/); assert.match(cmpUs, /\+16,3 mL/);
+await pg.click('[data-us-les-add="lobo_direito"]');
+await pg.fill('[data-us-les="lobo_direito:0:local"]', 'terço médio');
+await pg.fill('[data-us-les="lobo_direito:0:comp"]', '12');
+assert.equal(await pg.inputValue('[data-us-les="lobo_direito:0:local"]'), 'terço médio');
+assert.equal(await pg.inputValue('[data-us-medida="lobo_direito:comp"]'), '6');
+step('laudos US: nódulo estruturado (local e medidas) e comparação com o exame anterior da paciente');
 await pg.evaluate(() => { window.__ultimoHtml = ''; window.__aberturas = []; });
 // Laudos US: modelo pessoal (copiar para editar, validar, salvar, usar, imprimir, histórico guarda cópia, excluir)
 await pg.click('#btn-us-voltar');
