@@ -5,7 +5,13 @@ import { escapeHtml as esc } from './escapeHtml.js';
 import { CENTIS, CENTIS_NOMES } from '../data/centisIntergrowth.js';
 
 export const ESTADOS = [['normal', 'Normal'], ['alterado', 'Alterado'], ['nao', 'Não avaliado']];
-export const MAX = { indicacao: 300, livre: 800, comentarios: 1500, impressao: 2000, medida: 6, data: 10 };
+export const MAX = { indicacao: 300, livre: 800, comentarios: 1500, impressao: 2000, medida: 6, data: 10, lesoes: 10, lesaoLocal: 80, lesaoCarac: 200 };
+
+/** Estruturas que têm opção de nódulo, cisto, massa, coleção etc. ganham o registro estruturado de lesões (ou `lesoes: true` no modelo). */
+const RE_LESAO = /nodulo|lesao|massa|cisto|cistica|solida|mioma|colecao|polipo|calculo|placa/i;
+export const temLesoes = (orgao) => orgao?.lesoes === true || (orgao?.opcoes || []).some((op) => RE_LESAO.test(op.id || ''));
+export const LESAO_VAZIA = () => ({ local: '', comp: '', larg: '', ap: '', carac: '' });
+const lesaoVazia = (l) => !l.local && !l.comp && !l.larg && !l.ap && !l.carac;
 const ISO = /^\d{4}-\d{2}-\d{2}$/;
 
 /** Número digitado (aceita vírgula) → número finito ≥ 0, ou `null`. */
@@ -48,7 +54,7 @@ const texto = (x, max) => String(x ?? '').replace(/\s+\n/g, '\n').trim().slice(0
 
 export function estadoInicial(modelo) {
     const orgaos = {};
-    for (const o of modelo.orgaos) orgaos[o.id] = { estado: 'normal', opcoes: [], medidas: {}, livre: '' };
+    for (const o of modelo.orgaos) orgaos[o.id] = { estado: 'normal', opcoes: [], medidas: {}, livre: '', lesoes: [] };
     return { orgaos, indicacao: '', dataExame: '', comentarios: '', impressao: '' };
 }
 
@@ -70,7 +76,13 @@ export function normalizarEstado(modelo, est = {}) {
             const v = String(e.medidas?.[m.id] ?? '').trim().slice(0, m.data ? MAX.data : MAX.medida);
             if (v && (!m.data || diaUtc(v) !== null)) medidas[m.id] = v;
         }
-        base.orgaos[o.id] = { estado, opcoes, medidas, livre: texto(e.livre, MAX.livre) };
+        const lesoes = temLesoes(o)
+            ? (Array.isArray(e.lesoes) ? e.lesoes : []).slice(0, MAX.lesoes).map((l) => ({
+                local: texto(l?.local, MAX.lesaoLocal), carac: texto(l?.carac, MAX.lesaoCarac),
+                ...Object.fromEntries(['comp', 'larg', 'ap'].map((k) => [k, String(l?.[k] ?? '').trim().slice(0, MAX.medida)])),
+            }))
+            : [];
+        base.orgaos[o.id] = { estado, opcoes, medidas, livre: texto(e.livre, MAX.livre), lesoes };
     }
     base.indicacao = texto(est.indicacao, MAX.indicacao);
     base.dataExame = diaUtc(est.dataExame) !== null ? est.dataExame : '';
@@ -187,6 +199,25 @@ export function medidasPreenchidas(orgao, e, ctx = {}) {
     return lin;
 }
 
+/** "1) local, 12 x 8 x 6 mm, características" por lesão preenchida (a numeração é a da lista, que o médico usa para comparar com exames anteriores). */
+export function textoLesoes(lesoes = []) {
+    const itens = [];
+    (lesoes || []).forEach((l, i) => {
+        if (!l || lesaoVazia(l)) return;
+        const dims = ['comp', 'larg', 'ap'].map((k) => numero(l[k])).filter((n) => n !== null);
+        const partes = [l.local, dims.length ? `${dims.map(fmt).join(' x ')} mm` : '', l.carac].filter(Boolean);
+        itens.push(`${i + 1}) ${partes.join(', ')}`);
+    });
+    return itens.length ? `Lesões registradas: ${itens.join('; ')}.` : '';
+}
+
+/** Estado sem as linhas de lesão em branco (é o que vai para o histórico). */
+export function semLesoesVazias(estado) {
+    const c = JSON.parse(JSON.stringify(estado));
+    for (const e of Object.values(c.orgaos || {})) e.lesoes = (e.lesoes || []).filter((l) => !lesaoVazia(l));
+    return c;
+}
+
 /** Texto de um órgão conforme o estado. */
 export function textoOrgao(orgao, e, ctx = {}) {
     if (e.estado === 'nao') return 'Não avaliado.';
@@ -196,6 +227,8 @@ export function textoOrgao(orgao, e, ctx = {}) {
         for (const id of e.opcoes) { const op = (orgao.opcoes || []).find((x) => x.id === id); if (op) partes.push(op.achado); }
         if (e.livre) partes.push(e.livre.replace(/\s*\n\s*/g, ' '));
     }
+    const les = e.estado === 'alterado' ? textoLesoes(e.lesoes) : '';
+    if (les) partes.push(les);
     const med = medidasPreenchidas(orgao, e, ctx);
     if (med.length) partes.push(`Medidas: ${med.map((m) => `${m.rotulo.toLowerCase()} ${m.valor}${m.unid ? ' ' + m.unid : ''}${m.calculado ? ' (calculado)' : ''}`).join('; ')}.`);
     return partes.join(' ');
@@ -229,6 +262,7 @@ export function validarLaudo(modelo, estado) {
         const e = est.orgaos[o.id];
         if (e.estado === 'alterado' && !e.opcoes.length && !e.livre) erros.push(`${o.nome}: marcado como alterado; escolha uma opção ou descreva.`);
         for (const m of o.medidas || []) { const v = e.medidas[m.id]; if (v && !m.data && numero(v) === null) erros.push(`${o.nome}: "${m.rotulo}" precisa ser um número.`); }
+        if (e.estado === 'alterado') for (const l of e.lesoes || []) for (const k of ['comp', 'larg', 'ap']) if (l[k] && numero(l[k]) === null) erros.push(`${o.nome}: as medidas das lesões precisam ser números.`);
     }
     if (!est.impressao) erros.push('Escreva a impressão diagnóstica (o botão "Sugerir" ajuda).');
     return erros;
@@ -275,7 +309,7 @@ export function registroLaudo({ modelo, estado, paciente = {}, local = null, ago
         titulo: modelo.titulo,
         pacienteId: t(paciente.id),
         pacienteNome: t(paciente.name || paciente.nome),
-        estado: est,
+        estado: semLesoesVazias(est),
         texto: textoLaudo(modelo, est, { nome: t(paciente.name || paciente.nome) }),
         localNome: t(local?.nome),
         emitida_em_ms: agora,

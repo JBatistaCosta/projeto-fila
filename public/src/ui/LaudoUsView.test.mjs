@@ -50,3 +50,19 @@ test('etapa 6: formulário mostra campos de data, ajuda e o cálculo de DPP', as
     assert.match(h, /data-us-medida="biometria:ig_ref_sem" data-num="int"/);
     assert.doesNotMatch(h, /\( \)/);   // medida sem unidade não mostra parênteses vazios
 });
+
+test('formulário mostra o registro de lesões (só se alterado) e a tabela de comparação', async () => {
+    const { acharModeloLaudo } = await import('../data/laudosUs.js');
+    const { estadoInicial } = await import('../utils/laudoUs.js');
+    const { htmlComparacao } = await import('./LaudoUsView.js');
+    const m = acharModeloLaudo('tireoide'); const e = estadoInicial(m);
+    assert.doesNotMatch(htmlFormularioLaudo(m, e), /data-us-les-add/);
+    e.orgaos.lobo_direito.estado = 'alterado'; e.orgaos.lobo_direito.lesoes = [{ local: 'polo', comp: '5', larg: '', ap: '', carac: '' }];
+    const h = htmlFormularioLaudo(m, e);
+    assert.match(h, /data-us-les-add="lobo_direito"/); assert.match(h, /data-us-les="lobo_direito:0:local"[^>]*value="polo"/);
+    assert.match(h, /data-us-les-del="lobo_direito:0"/); assert.match(h, /id="us-comparacao"/);
+    const cmp = { colunas: ['Atual', '10/01/2026'], medidas: [{ orgao: 'Lobo direito', rotulo: 'Volume estimado', unid: 'mL', valores: ['5,7', '2,6'], variacao: '+3,1 mL (+119%)' }], lesoes: [] };
+    const t = htmlComparacao(cmp, { nAnteriores: 1 });
+    assert.match(t, /Volume estimado \(mL\)/); assert.match(t, /\+3,1 mL \(\+119%\)/); assert.match(t, /10\/01\/2026/);
+    assert.match(htmlComparacao(cmp, { nAnteriores: 0 }), /Não há exame anterior/);
+});

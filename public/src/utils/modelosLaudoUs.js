@@ -1,7 +1,7 @@
 // Modelos pessoais de laudo de ultrassonografia (aba "Laudos US" › "Meus modelos").
 // O médico copia um exame pronto e edita as frases (normal, achados, impressões), acrescenta ou tira órgãos e opções.
 // Medidas e cálculos do exame original são preservados (não editáveis aqui). Sem Firebase, para ter teste (modelosLaudoUs.test.mjs).
-import { CALCULOS, CALCULOS_BRUTOS } from './laudoUs.js';
+import { CALCULOS, CALCULOS_BRUTOS, temLesoes } from './laudoUs.js';
 import { CENTIS } from '../data/centisIntergrowth.js';
 
 export const LIM = { titulo: 120, orgaos: 30, opcoes: 20, nome: 80, normal: 400, rotulo: 80, achado: 400, impressao: 200, grupo: 30, medidas: 12, ajuda: 300 };
@@ -32,7 +32,7 @@ export function normalizarModeloPessoal(m = {}) {
             id: idUnico(op.id, usadosOp, 'op', j), rotulo: t(op.rotulo, LIM.rotulo), achado: t(op.achado, LIM.achado), impressao: t(op.impressao, LIM.impressao),
             ...(t(op.grupo, LIM.grupo) ? { grupo: t(op.grupo, LIM.grupo).toLowerCase().replace(/[^a-z0-9_]/g, '_') } : {}),
         }));
-        return { id: idUnico(o.id, usadosO, 'o', i), nome: t(o.nome, LIM.nome), normal: t(o.normal, LIM.normal), ...(t(o.ajuda, LIM.ajuda) ? { ajuda: t(o.ajuda, LIM.ajuda) } : {}), ...(medidas.length ? { medidas } : {}), ...(calculos.length ? { calculos } : {}), opcoes };
+        return { id: idUnico(o.id, usadosO, 'o', i), nome: t(o.nome, LIM.nome), normal: t(o.normal, LIM.normal), ...(temLesoes(o) ? { lesoes: true } : {}), ...(t(o.ajuda, LIM.ajuda) ? { ajuda: t(o.ajuda, LIM.ajuda) } : {}), ...(medidas.length ? { medidas } : {}), ...(calculos.length ? { calculos } : {}), opcoes };
     });
     return {
         titulo: t(m.titulo, LIM.titulo), grupo: 'proprio', status: 'proprio',
