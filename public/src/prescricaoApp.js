@@ -647,6 +647,7 @@ function ligarLaudosUs() {
             const sx = document.querySelector('[data-ecg-sexo]:checked'); if (sx) g.sexo = sx.value;
             const id = document.querySelector('[data-ecg-idade]'); if (id) g.idade = id.value;
             const dl = document.querySelector('[data-ecg-delta]:checked'); if (dl) g.delta = dl.value;
+            const mf = [...document.querySelectorAll('[data-ecg-morf]')]; if (mf.length) g.morf = mf.filter(c => c.checked).map(c => c.dataset.ecgMorf);
         }
         e.indicacao = el('us-indicacao').value; e.dataExame = el('us-data').value; e.comentarios = el('us-comentarios').value; e.impressao = el('us-impressao').value;
         u.nome = el('us-paciente').value;
@@ -693,7 +694,7 @@ function ligarLaudosUs() {
         if (x) { x.lesoes = (x.lesoes || []).filter((_, j) => j !== Number(i)); redesenhar(); }
     }));
     document.querySelectorAll('[data-ecg], [data-ecg-idade]').forEach(c => c.addEventListener('input', atualizarCalculos));
-    document.querySelectorAll('[data-ecg-vel], [data-ecg-ganho], [data-ecg-sexo], [data-ecg-delta]').forEach(c => c.addEventListener('change', atualizarCalculos));
+    document.querySelectorAll('[data-ecg-vel], [data-ecg-ganho], [data-ecg-sexo], [data-ecg-delta], [data-ecg-morf]').forEach(c => c.addEventListener('change', atualizarCalculos));
     document.querySelectorAll('[data-ecg-papel]').forEach(c => c.addEventListener('change', () => { ler(); u.estado.ecg = trocarUnidade(u.estado.ecg, c.value === '1'); u.estado = normalizarEstado(m, u.estado); desenhar(); }));
     el('btn-ecg-aplicar')?.addEventListener('click', () => {
         ler();

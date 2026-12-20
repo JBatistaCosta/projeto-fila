@@ -35,6 +35,7 @@ test('critérios de tempo e frequência (SBC 2022)', () => {
     assert.deepEqual(ids(analisarEcg(ecgMs({ pr: '150' }, { delta: 'presente' }))), ['preex']);
     assert.deepEqual(ids(analisarEcg(ecgMs({ p_dur: '120' }))), ['bia']);
     assert.deepEqual(ids(analisarEcg(ecgMs({ qrs_dur: '130' }))), ['qrs_largo']);
+    assert.deepEqual(ids(analisarEcg(ecgMs({ qrs_dur: '130' }, { morf: ['sem_q'] }))), ['qrs_largo']);   // só uma marca: não decide
     assert.equal(analisarEcg(ecgMs({ qrs_dur: '130' })).sugestoes[0].opcao, null);   // tipo do bloqueio depende da morfologia
     assert.deepEqual(ids(analisarEcg(ecgMs({ eixo_qrs: '-45' }))), ['eixo']);
     assert.deepEqual(ids(analisarEcg(ecgMs({ eixo_qrs: '95' }))), ['eixo']);
@@ -113,4 +114,15 @@ test('bloqueios divisionais (SBC 2022, 7.1.3): QRS estreito e medidas de D3 e V2
     assert.deepEqual(f({ r_v23: '1.5', qrs_dur: '100' }), ['bdam']);
     assert.deepEqual(f({ r_v23: '1.4', qrs_dur: '100' }), []);
     assert.ok(analisarEcg(ecgMs({ r_v23: '1.5' })).avisos.some((a) => /QRS/.test(a)));
+});
+
+test('bloqueios de ramo: QRS ≥ 120 ms mais a morfologia marcada (SBC 2022, 7.1.1 e 7.1.2)', () => {
+    const f = (v, extra) => analisarEcg(ecgMs(v, extra));
+    const bre = f({ qrs_dur: '140', intrin: '60' }, { morf: ['sem_q', 'r_entalhada'], sexo: 'M' });
+    assert.deepEqual(ids(bre), ['bre']); assert.equal(bre.sugestoes[0].opcao, 'bre'); assert.match(bre.sugestoes[0].motivo, /clássicos/);
+    assert.doesNotMatch(f({ qrs_dur: '125', intrin: '60' }, { morf: ['sem_q', 'r_entalhada'], sexo: 'M' }).sugestoes[0].motivo, /clássicos/);
+    assert.deepEqual(ids(f({ qrs_dur: '125' }, { morf: ['rsr_v1', 's_empastada'] })), ['brd']);
+    assert.deepEqual(ids(f({ qrs_dur: '110' }, { morf: ['rsr_v1', 's_empastada'] })), []);       // QRS < 120 ms: não é bloqueio completo
+    assert.ok(f({ qrs_dur: '130' }, { morf: ['sem_q', 'r_entalhada', 'rsr_v1', 's_empastada'] }).avisos.some((a) => /ao mesmo tempo/.test(a)));
+    assert.deepEqual(normalizarEcg({ morf: ['sem_q', 'xx'] }).morf, ['sem_q']);
 });

@@ -3,7 +3,15 @@
 // Cada critério cita a seção da diretriz. O resultado é SUGESTÃO "a conferir": o médico escolhe o que aplicar e escreve a impressão.
 // Sem conduta. Sem Firebase. Limites ainda não lidos na fonte (p. ex. bloqueio de ramo incompleto, Brugada) ficam de fora.
 
-export const PADRAO_ECG = { papel: true, vel: '25', ganho: '10', sexo: '', idade: '', delta: '', v: {} };
+export const PADRAO_ECG = { papel: true, vel: '25', ganho: '10', sexo: '', idade: '', delta: '', morf: [], v: {} };
+/** Morfologia do QRS marcada pelo médico no traçado (bloqueios de ramo, SBC 2022, seções 7.1.1 e 7.1.2). */
+export const MORFOLOGIAS_ECG = [
+    { id: 'sem_q', grupo: 'BRE', rotulo: 'Ausência de onda q em D1, aVL, V5 e V6' },
+    { id: 'r_entalhada', grupo: 'BRE', rotulo: 'Ondas R alargadas, com entalhes ou empastamento, em D1, aVL, V5 e V6' },
+    { id: 'r_lenta', grupo: 'BRE', rotulo: 'Onda r de crescimento lento de V1 a V3 (pode haver QS)' },
+    { id: 'rsr_v1', grupo: 'BRD', rotulo: 'rSR\' ou rsR\' em V1, com R\' espessada' },
+    { id: 's_empastada', grupo: 'BRD', rotulo: 'Onda S empastada em D1, aVL, V5 e V6' },
+];
 export const VELOCIDADES = ['25', '50'];       // mm/s
 export const GANHOS = ['5', '10', '20'];       // mm/mV
 
@@ -15,6 +23,7 @@ export const CAMPOS_ECG = [
     { id: 'pr', rotulo: 'Intervalo PR', t: 'tempo', grupo: 'Ritmo e condução' },
     { id: 'eixo_qrs', rotulo: 'Eixo do QRS', t: 'grau', grupo: 'QRS' },
     { id: 'qrs_dur', rotulo: 'Duração do QRS', t: 'tempo', grupo: 'QRS' },
+    { id: 'intrin', rotulo: 'Deflexão intrinsecoide em V5 ou V6', t: 'tempo', grupo: 'QRS' },
     { id: 'q_dur', rotulo: 'Maior duração de onda Q', t: 'tempo', grupo: 'QRS' },
     { id: 's_d3', rotulo: 'Onda S em D3', t: 'amp', grupo: 'QRS' },
     { id: 'r_d3', rotulo: 'Onda R em D3', t: 'amp', grupo: 'QRS' },
@@ -53,6 +62,7 @@ export function normalizarEcg(ecg = {}) {
     if (GANHOS.includes(String(ecg.ganho))) e.ganho = String(ecg.ganho);
     if (ecg.sexo === 'M' || ecg.sexo === 'F') e.sexo = ecg.sexo;
     if (ecg.delta === 'presente' || ecg.delta === 'ausente') e.delta = ecg.delta;
+    if (Array.isArray(ecg.morf)) e.morf = MORFOLOGIAS_ECG.map((x) => x.id).filter((id) => ecg.morf.includes(id));
     const idade = num(ecg.idade); if (idade !== null && idade <= 120) e.idade = String(Math.floor(idade));
     for (const c of CAMPOS_ECG) { const s = String(ecg.v?.[c.id] ?? '').trim().slice(0, 6); if ((c.t === 'grau' ? numG(s) : num(s)) !== null) e.v[c.id] = s; }
     return e;
@@ -133,7 +143,18 @@ export function analisarEcg(ecgBruto) {
     // Pré-excitação: PR curto (< 120 ms em adultos, < 90 ms em crianças) com onda delta.
     if (ecg.delta === 'presente') sug.push(S('preex', 'onda_p_pr', 'pre_excitacao', 'Pré-excitação ventricular', `Onda delta presente${p.pr !== undefined ? `, PR de ${virg(p.pr, 0)} ms (< 120 ms em adultos; < 90 ms em crianças)` : ''}.`, 'SBC 2022, seção 4.1.2'));
     else if (ecg.delta === '' && p.pr !== undefined && p.pr < 120) sug.push(S('preex_delta', 'onda_p_pr', null, 'PR curto: avalie a onda delta', `PR de ${virg(p.pr, 0)} ms (< 120 ms em adultos; < 90 ms em crianças). Marque se a onda delta está presente ou ausente para decidir sobre pré-excitação.`, 'SBC 2022, seção 4.1.2'));
-    if (p.qrs_dur !== undefined && p.qrs_dur >= 120) sug.push(S('qrs_largo', 'qrs', null, 'QRS alargado', `QRS de ${virg(p.qrs_dur, 0)} ms (≥ 120 ms): escolha o tipo de bloqueio de ramo pela morfologia (esquerdo, direito ou outro).`, 'SBC 2022, seções 7.1.1 e 7.1.2'));
+    if (p.qrs_dur !== undefined && p.qrs_dur >= 120) {
+        // Bloqueios de ramo: QRS ≥ 120 ms mais a morfologia marcada pelo médico (seções 7.1.1 e 7.1.2).
+        const mo = new Set(ecg.morf);
+        const bre = mo.has('sem_q') && mo.has('r_entalhada'); const brd = mo.has('rsr_v1') && mo.has('s_empastada');
+        if (bre) {
+            const classico = ecg.sexo && p.qrs_dur >= (ecg.sexo === 'F' ? 130 : 140) && p.intrin !== undefined && p.intrin >= 50;
+            sug.push(S('bre', 'qrs', 'bre', 'Bloqueio de ramo esquerdo', `QRS de ${virg(p.qrs_dur, 0)} ms (≥ 120 ms) sem onda q e com R alargada/entalhada${p.intrin !== undefined ? `; deflexão intrinsecoide de ${virg(p.intrin, 0)} ms (≥ 50 ms em V5-V6)` : ''}${classico ? '. Critérios clássicos atendidos (QRS ≥ 130 ms em mulheres, ≥ 140 ms em homens, e intrinsecoide ≥ 50 ms)' : ''}.`, 'SBC 2022, seção 7.1.1'));
+        }
+        if (brd) sug.push(S('brd', 'qrs', 'brd', 'Bloqueio de ramo direito', `QRS de ${virg(p.qrs_dur, 0)} ms (≥ 120 ms) com rSR' em V1 e S empastada em D1, aVL, V5 e V6.`, 'SBC 2022, seção 7.1.2'));
+        if (bre && brd) avisos.push('Foram marcadas morfologias de bloqueio de ramo esquerdo e direito ao mesmo tempo: confira o traçado.');
+        if (!bre && !brd) sug.push(S('qrs_largo', 'qrs', null, 'QRS alargado', `QRS de ${virg(p.qrs_dur, 0)} ms (≥ 120 ms). Marque a morfologia vista no traçado (sem q e R entalhada = esquerdo; rSR' em V1 e S empastada = direito) ou escolha o achado à mão.`, 'SBC 2022, seções 7.1.1 e 7.1.2'));
+    }
     if (p.eixo_qrs !== undefined && (p.eixo_qrs < -30 || p.eixo_qrs > 90)) sug.push(S('eixo', 'eixo', 'desvio_eixo', 'Desvio do eixo', `Eixo do QRS em ${virg(p.eixo_qrs, 0)}° (faixa normal de −30° a +90°).`, 'SBC 2022, seção 5.1.2'));
     if (p.qrs_per !== undefined && p.qrs_pre !== undefined && p.qrs_per < 0.5 && p.qrs_pre < 1.0) sug.push(S('baixa_v', 'qrs', 'baixa_voltagem', 'Baixa voltagem do QRS', `QRS de ${virg(p.qrs_per * 10)} mm nas periféricas (< 0,5 mV) e de ${virg(p.qrs_pre * 10)} mm nas precordiais (< 1,0 mV).`, 'SBC 2022, seção 11.1.14'));
     if (p.q_dur !== undefined && p.q_dur >= 40) sug.push(S('q', 'qrs', 'q_patologica', 'Onda Q patológica', `Onda Q de ${virg(p.q_dur, 0)} ms (≥ 40 ms). O critério pede 2 derivações contíguas: confirme no traçado.`, 'SBC 2022, seção 8.3'));
