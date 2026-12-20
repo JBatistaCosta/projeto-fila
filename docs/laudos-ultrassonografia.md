@@ -73,3 +73,7 @@ Cada laudo mostra, na tela, o bloco recolhível **Referências bibliográficas**
 - Khalil A, et al. ISUOG Practice Guidelines: performance of third-trimester obstetric ultrasound scan. Ultrasound Obstet Gynecol. 2024;63:131-147. https://doi.org/10.1002/uog.27538
 
 Sem referência própria ainda: mamas, partes moles, cervical, musculoesquelético, Doppler (carótidas e venoso) e pelve feminina (não achei página aberta confirmada; o João pode indicar as diretrizes que prefere, por exemplo as do CBR/Febrasgo/SBACV, e eu incluo).
+
+## Etapa 9: laudo impresso em texto corrido
+
+Decisão do João (2026-12-20): na versão final, nódulos e medidas em texto corrido, não em tabela. `partesOrgao` (em `utils/laudoUs.js`) separa frase, lesões e medidas; `htmlLaudo` imprime: identificação em tabela (paciente, idade, data, indicação), por órgão a frase com as medidas na própria frase, cada lesão em uma linha de lista, bloco sem quebra de página no meio, impressão numerada. `textoOrgao` e o texto copiado não mudaram. Ainda não feito: chave "texto corrido / com tabelas", CRM/RQE e rodapé com paginação (dependem do carimbo do cabeçalho do local, `CertificateView`).

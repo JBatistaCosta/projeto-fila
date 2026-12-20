@@ -218,19 +218,37 @@ export function semLesoesVazias(estado) {
     return c;
 }
 
+/** Partes de um órgão: frase (descrição), lesões (uma por item) e medidas (rótulo, valor, calculado). */
+export function partesOrgao(orgao, e, ctx = {}) {
+    if (e.estado === 'nao') return { naoAvaliado: true, frase: 'Não avaliado.', lesoes: [], medidas: [] };
+    const frases = [];
+    if (e.estado === 'normal') frases.push(orgao.normal);
+    else {
+        for (const id of e.opcoes) { const op = (orgao.opcoes || []).find((x) => x.id === id); if (op) frases.push(op.achado); }
+        if (e.livre) frases.push(e.livre.replace(/\s*\n\s*/g, ' '));
+    }
+    const lesoes = [];
+    if (e.estado === 'alterado') {
+        (e.lesoes || []).forEach((l, i) => {
+            if (!l || lesaoVazia(l)) return;
+            const dims = ['comp', 'larg', 'ap'].map((k) => numero(l[k])).filter((n) => n !== null);
+            lesoes.push({ n: i + 1, partes: [l.local, dims.length ? `${dims.map(fmt).join(' x ')} mm` : '', l.carac].filter(Boolean) });
+        });
+    }
+    return { naoAvaliado: false, frase: frases.join(' '), lesoes, medidas: medidasPreenchidas(orgao, e, ctx) };
+}
+
+const medidasEmTexto = (med) => med.map((m) => `${m.rotulo.toLowerCase()} ${m.valor}${m.unid ? ' ' + m.unid : ''}${m.calculado ? ' (calculado)' : ''}`).join('; ');
+
 /** Texto de um órgão conforme o estado. */
 export function textoOrgao(orgao, e, ctx = {}) {
-    if (e.estado === 'nao') return 'Não avaliado.';
+    const x = partesOrgao(orgao, e, ctx);
+    if (x.naoAvaliado) return x.frase;
     const partes = [];
-    if (e.estado === 'normal') partes.push(orgao.normal);
-    else {
-        for (const id of e.opcoes) { const op = (orgao.opcoes || []).find((x) => x.id === id); if (op) partes.push(op.achado); }
-        if (e.livre) partes.push(e.livre.replace(/\s*\n\s*/g, ' '));
-    }
-    const les = e.estado === 'alterado' ? textoLesoes(e.lesoes) : '';
-    if (les) partes.push(les);
-    const med = medidasPreenchidas(orgao, e, ctx);
-    if (med.length) partes.push(`Medidas: ${med.map((m) => `${m.rotulo.toLowerCase()} ${m.valor}${m.unid ? ' ' + m.unid : ''}${m.calculado ? ' (calculado)' : ''}`).join('; ')}.`);
+    if (x.frase) partes.push(x.frase);
+    const les = textoLesoes(e.lesoes);
+    if (x.lesoes.length && les) partes.push(les);
+    if (x.medidas.length) partes.push(`Medidas: ${medidasEmTexto(x.medidas)}.`);
     return partes.join(' ');
 }
 
@@ -285,19 +303,29 @@ export function textoLaudo(modelo, estado, paciente = {}) {
     return L.join('\n');
 }
 
-/** Corpo HTML do laudo para a janela de impressão (o cabeçalho e o carimbo vêm de quem imprime). */
+/** Corpo HTML do laudo para a janela de impressão (o cabeçalho e o carimbo vêm de quem imprime). Texto corrido: frase, lesões em lista, medidas na frase. */
 export function htmlLaudo(modelo, estado, paciente = {}) {
     const est = normalizarEstado(modelo, estado);
     const p = 'margin:0 0 5px;font-size:10.5pt;line-height:1.4';
     const h = 'margin:12px 0 5px;font-size:11pt;border-bottom:1px solid #000';
-    const achados = montarAchados(modelo, est).map((a) => `<p style="${p}"><b>${esc(a.orgao)}:</b> ${esc(a.texto)}</p>`).join('');
-    const info = [`<b>Paciente:</b> ${esc(paciente.nome || '__________________________')}${paciente.idade ? ` (${esc(paciente.idade)})` : ''}`];
-    if (est.dataExame) info.push(`<b>Data do exame:</b> ${esc(dataBR(est.dataExame))}`);
-    return `<p style="${p}">${info.join(' &nbsp;·&nbsp; ')}</p>`
-        + (est.indicacao ? `<p style="${p}"><b>Indicação clínica:</b> ${esc(est.indicacao)}</p>` : '')
+    const td = 'padding:3px 6px;border-bottom:1px solid #ccc;font-size:10pt;text-align:left';
+    const celulas = [`<td style="${td}"><b>Paciente:</b> ${esc(paciente.nome || '__________________________')}</td>`];
+    if (paciente.idade) celulas.push(`<td style="${td}"><b>Idade:</b> ${esc(paciente.idade)}</td>`);
+    if (est.dataExame) celulas.push(`<td style="${td}"><b>Data do exame:</b> ${esc(dataBR(est.dataExame))}</td>`);
+    const ident = `<table style="width:100%;border-collapse:collapse;margin-bottom:4px"><tr>${celulas.join('')}</tr>`
+        + (est.indicacao ? `<tr><td colspan="${celulas.length}" style="${td}"><b>Indicação clínica:</b> ${esc(est.indicacao)}</td></tr>` : '') + '</table>';
+    const achados = modelo.orgaos.map((o) => {
+        const x = partesOrgao(o, est.orgaos[o.id], { dataExame: est.dataExame });
+        let t = `<div style="page-break-inside:avoid;margin:0 0 6px"><p style="${p}"><b>${esc(o.nome)}:</b> ${esc(x.frase)}`;
+        if (x.medidas.length) t += ` Medidas: ${esc(medidasEmTexto(x.medidas))}.`;
+        t += '</p>';
+        if (x.lesoes.length) t += `<ul style="margin:0 0 5px 18px;padding:0;font-size:10.5pt;line-height:1.4">${x.lesoes.map((l) => `<li>${esc(l.n)}) ${esc(l.partes.join(', '))}</li>`).join('')}</ul>`;
+        return t + '</div>';
+    }).join('');
+    return ident
         + `<h3 style="${h}">ACHADOS</h3>${achados}`
         + (est.comentarios ? `<p style="${p}"><b>Comentários:</b> ${esc(est.comentarios).replace(/\n/g, '<br/>')}</p>` : '')
-        + `<h3 style="${h}">IMPRESSÃO DIAGNÓSTICA</h3>${linhasImpressao(est.impressao).map((l) => `<p style="${p}">• ${esc(l)}</p>`).join('')}`;
+        + `<h3 style="${h}">IMPRESSÃO DIAGNÓSTICA</h3>${linhasImpressao(est.impressao).map((l, i, arr) => `<p style="${p}">${arr.length > 1 ? `${i + 1}. ` : ''}${esc(l)}</p>`).join('')}`;
 }
 
 /** Linha do histórico (`user_profiles/{uid}/laudos_us`): guarda o estado, para reabrir e reimprimir. */
