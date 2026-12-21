@@ -84,6 +84,9 @@ export function normalizarEcg(ecg = {}) {
     if (Array.isArray(ecg.morf)) e.morf = MORFOLOGIAS_ECG.map((x) => x.id).filter((id) => ecg.morf.includes(id));
     const idade = num(ecg.idade); if (idade !== null && idade <= 120) e.idade = String(Math.floor(idade));
     const dias = num(ecg.idadeDias); if (dias !== null && dias < 365) e.idadeDias = String(Math.floor(dias));
+    // Entradas das ajudas (eixo do QRS e frequência cardíaca) ficam guardadas com o laudo
+    const aux = (o, chaves) => Object.fromEntries(chaves.map((k) => [k, String(o?.[k] ?? '').trim().slice(0, 6)]).filter(([, v]) => /^[+-]?\d+([.,]\d+)?$/.test(v)));
+    e.aux = { eixo: aux(ecg.aux?.eixo, ['di', 'avf']), fc: aux(ecg.aux?.fc, ['rrmm', 'rrms', 'n', 'tira']) };
     for (const c of CAMPOS_ECG) { const s = String(ecg.v?.[c.id] ?? '').trim().slice(0, 6); if ((c.t === 'grau' ? numG(s) : num(s)) !== null) e.v[c.id] = s; }
     return e;
 }
