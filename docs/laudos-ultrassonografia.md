@@ -237,3 +237,10 @@ Fonte: Arq Bras Cardiol 2021;117(1):181-264, doi 10.36660/abc.20210180 (texto or
 - **Calculadoras** (seção 47 do plano): `timi-scassst` e `crusade-sangramento`.
 - Fora por falta de valor legível no texto: GRACE (só extremos; nomograma é figura), HEART (sem tabela de pontos), Tabela 1.5 e Mehran/ACUITY (texto embaralhado), estratégia invasiva urgente (conduta).
 - A conferir pelo João: leituras acima no PDF. Referência nova `sbc_scassst2021`. Testes: `ecoSca.test.mjs`.
+
+### Etapa 35: ECG com melhor leitura na tela, figuras e ajuda para o eixo
+- **Layout** (`htmlPainelEcg`, estilos `.ecg-*` em `css/prescricao-base.css`): ajustes do papel (mm/ms, velocidade, ganho, sexo, idade, onda delta) numa faixa compacta; critérios atendidos logo abaixo, com contagem; medidas em grupos recolhíveis (abrem sozinhos se já tiverem valor; mostram "preenchidos/total"); grade de 2 colunas no celular; botão "Aplicar ao laudo" numa barra fixa no rodapé do painel. A altura da página no celular caiu de cerca de 7.200 para 5.200 px.
+- **Guia visual** (`utils/ecgFiguras.js`, `htmlGuiaEcg`): três desenhos PRÓPRIOS em SVG (papel milimetrado, batimento com PR/QRS/ST/QT, plano frontal com o setor −30° a +90°) e como medir, com a fonte (SBC 2022, seção 5.1.2). Esquemas, sem escala exata.
+- **Ajuda para o eixo de P e do QRS** (`utils/ecgEixo.js`): amplitude líquida em DI e aVF → ângulo = arco-tangente(aVF ÷ DI) (DI em 0°, aVF em +90°), quadrante e figura com setas; botão "Usar nos campos de eixo". Só o QRS é comparado com −30° a +90° (SBC 2022, seção 5.1.2); a onda P não é julgada (nenhum limite lido).
+- **Correção**: campos em graus (°) do laudo agora aceitam sinal negativo (`decneg`).
+- Testes: `ecgEixo.test.mjs`, `ecgFiguras.test.mjs` e o teste de navegador.

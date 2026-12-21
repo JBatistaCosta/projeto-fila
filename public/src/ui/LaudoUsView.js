@@ -5,6 +5,8 @@ import { ESTADOS, MAX, normalizarEstado, medidasPreenchidas, podeTabela, temLate
 import { REFERENCIAS_LAUDO_US } from '../data/laudosUs.js';
 import { LEXICO_BIRADS, temLexico, normalizarLexico } from '../utils/lexicoBirads.js';
 import { TIRADS, BIRADS_US, calcularTirads } from '../utils/classificacaoUs.js';
+import { eixoPorDerivacoes, eixoQrsNaFaixa } from '../utils/ecgEixo.js';
+import { figuraPapel, figuraBatimento, figuraHexaxial } from '../utils/ecgFiguras.js';
 import { CAMPOS_ECG, MORFOLOGIAS_ECG, GRUPOS_MORFOLOGIA, VELOCIDADES, GANHOS, unidadeCampo, analisarEcg } from '../utils/ecgCriterios.js';
 
 const ROTULO_GRUPO = { geral: 'Exames gerais', segmentar: 'Exames segmentares', obstetricia: 'Obstetrícia', radiografia: 'Radiografias osteoarticulares', eletrocardiograma: 'Eletrocardiograma' };
@@ -27,7 +29,7 @@ function htmlMedida(o, e, m) {
     const rotulo = `${esc(m.rotulo)}${m.unid ? ` (${esc(m.unid)})` : ''}`;
     const id = `data-us-medida="${esc(o.id)}:${esc(m.id)}"`;
     if (m.data) return `<label class="campo" style="min-width:140px">${rotulo}<input type="date" ${id} value="${esc(e.medidas[m.id] || '')}" style="max-width:150px"></label>`;
-    return `<label class="campo" style="min-width:110px">${rotulo}<input ${id} data-num="${m.int ? 'int' : 'dec'}" inputmode="${m.int ? 'numeric' : 'decimal'}" maxlength="${MAX.medida}" value="${esc(e.medidas[m.id] || '')}" style="max-width:100px"></label>`;
+    return `<label class="campo" style="min-width:110px">${rotulo}<input ${id} data-num="${m.int ? 'int' : m.unid === '°' ? 'decneg' : 'dec'}" inputmode="${m.int ? 'numeric' : 'decimal'}" maxlength="${MAX.medida}" value="${esc(e.medidas[m.id] || '')}" style="max-width:100px"></label>`;
 }
 
 /** Registro estruturado de nódulos/lesões de uma estrutura marcada como alterada (local, 3 medidas em mm e características). */
@@ -118,26 +120,61 @@ export function htmlAnaliseEcg(ecg) {
     return `${lin || '<p class="ajuda">Nenhum critério numérico atendido com os valores digitados.</p>'}${r.avisos.map((a) => `<p class="ajuda" style="margin:4px 0;color:#92400e">${esc(a)}</p>`).join('')}`;
 }
 
+/** Texto e figura do resultado da ajuda de eixo (reaproveitado ao digitar). */
+export function htmlResultadoEixo({ pdi, pavf, qdi, qavf }) {
+    const p = eixoPorDerivacoes(pdi, pavf); const q = eixoPorDerivacoes(qdi, qavf);
+    const lin = (nome, r, extra) => !r ? '' : r.indeterminado ? `<p style="margin:4px 0"><b>${nome}:</b> ${esc(r.texto)}</p>` : `<p style="margin:4px 0"><b>Eixo ${nome} ≈ ${esc(r.texto)}</b> <span class="ajuda">quadrante ${esc(r.quadrante)}${extra ? '; ' + esc(extra) : ''}</span></p>`;
+    const txt = lin('da onda P', p) + lin('do QRS', q, q && !q.indeterminado ? eixoQrsNaFaixa(q.graus) : '');
+    return `<div class="ecg-eixo-res">${txt || '<p class="ajuda" style="margin:4px 0">Digite a amplitude líquida (parte positiva menos a negativa, em mm) em DI e em aVF.</p>'}</div>${figuraHexaxial({ p: p?.graus, qrs: q?.graus })}`;
+}
+
+function htmlAjudaEixo() {
+    const c = (id, rot) => `<label class="campo">${rot}<input data-eixo="${id}" data-num="decneg" inputmode="decimal" maxlength="6" placeholder="mm"></label>`;
+    return `<details class="ecg-grupo"><summary>Ajuda para o eixo de P e do QRS</summary>
+        <p class="ajuda" style="margin:6px 0">Em cada derivação, some a parte <b>acima</b> da linha de base (positiva) e subtraia a parte <b>abaixo</b> (negativa): é a amplitude líquida. Ex.: R de 9 mm e S de 3 mm = +6; onda toda negativa de 4 mm = −4. Só a proporção importa, então mm ou mV dão o mesmo ângulo.</p>
+        <div class="ecg-grade">${c('pdi', 'Onda P em DI')}${c('pavf', 'Onda P em aVF')}${c('qdi', 'QRS em DI')}${c('qavf', 'QRS em aVF')}</div>
+        <div id="ecg-eixo-box">${htmlResultadoEixo({})}</div>
+        <div class="linhas"><button class="btn" id="btn-eixo-usar" type="button">Usar nos campos de eixo</button></div>
+        <p class="ajuda" style="margin:6px 0">Cálculo: ângulo = arco-tangente (aVF ÷ DI), com DI em 0° e aVF em +90°. É uma estimativa pelas duas derivações; confira no traçado (por exemplo, a derivação mais isoelétrica é perpendicular ao eixo). Só há julgamento para o QRS, com o limite normal citado pela SBC 2022 (seção 5.1.2); para a onda P nenhum limite foi lido na fonte, então nada é classificado.</p></details>`;
+}
+
 /** Painel "Medidas do traçado": valores em mm do papel ou em ms e mV; os critérios da diretriz geram sugestões que o médico aplica. */
 export function htmlPainelEcg(est) {
     const ecg = est.ecg; if (!ecg) return '';
     const grupos = [...new Set(CAMPOS_ECG.map((c) => c.grupo))];
-    const campo = (c) => `<label class="campo" style="min-width:150px">${esc(c.rotulo)} (${esc(unidadeCampo(ecg, c))})<input data-ecg="${c.id}" ${c.t === 'grau' ? '' : 'data-num="dec"'} inputmode="decimal" maxlength="6" value="${esc(ecg.v[c.id] || '')}" style="max-width:100px"></label>`;
-    const sel = (id, lista, atual, un) => `<label class="campo" style="min-width:90px">${id === 'vel' ? 'Velocidade' : 'Ganho'}<select data-ecg-${id}>${lista.map((x) => `<option value="${x}" ${x === atual ? 'selected' : ''}>${x} ${un}</option>`).join('')}</select></label>`;
-    return `<details class="hist" style="margin:12px 0" open><summary><b>Medidas do traçado e critérios da diretriz</b></summary>
-        <p class="ajuda" style="margin:6px 0">Informe os valores medidos em <b>mm</b> (1 mm = 1 quadradinho do papel) ou direto em <b>ms e mV</b>. O sistema converte pela velocidade e pelo ganho do papel (padrão 25 mm/s e 10 mm/mV: 1 mm = 40 ms e 0,1 mV) e confere os critérios numéricos da Diretriz SBC 2022. O resultado é <b>sugestão a conferir</b>: você escolhe o que aplicar e escreve a impressão.</p>
-        <div class="linhas" style="gap:14px;align-items:flex-end">
-            <div><span style="font-size:11px;font-weight:700;color:#475569">Informar em</span><div style="margin-top:3px"><label style="font-weight:400;margin-right:12px"><input type="radio" name="ecg-un" data-ecg-papel value="1" ${ecg.papel ? 'checked' : ''}> mm do papel</label><label style="font-weight:400"><input type="radio" name="ecg-un" data-ecg-papel value="0" ${ecg.papel ? '' : 'checked'}> ms e mV</label></div></div>
+    const campo = (c) => `<label class="campo">${esc(c.rotulo)} <small>${esc(unidadeCampo(ecg, c))}</small><input data-ecg="${c.id}" ${c.t === 'grau' ? '' : 'data-num="dec"'} inputmode="decimal" maxlength="6" value="${esc(ecg.v[c.id] || '')}"></label>`;
+    const sel = (id, lista, atual, un) => `<label class="campo">${id === 'vel' ? 'Velocidade' : 'Ganho'}<select data-ecg-${id}>${lista.map((x) => `<option value="${x}" ${x === atual ? 'selected' : ''}>${x} ${un}</option>`).join('')}</select></label>`;
+    const rotuloRadio = (t) => `<span class="ecg-rot">${t}</span>`;
+    const radios = (nome, attr, lista, atual) => `<div class="ecg-opc">${lista.map(([k, n]) => `<label><input type="radio" name="${nome}" ${attr} value="${k}" ${atual === k ? 'checked' : ''}> ${n}</label>`).join('')}</div>`;
+    const preench = (g) => CAMPOS_ECG.filter((c) => c.grupo === g && String(ecg.v[c.id] || '').trim() !== '').length;
+    const bloco = (g, i) => { const tot = CAMPOS_ECG.filter((c) => c.grupo === g).length; const n = preench(g); return `<details class="ecg-grupo" ${n || i === 0 ? "open" : ""}><summary>${esc(g)} <span class="ecg-cont" data-ecg-grupo="${esc(g)}">${n}/${tot}</span></summary><div class="ecg-grade">${CAMPOS_ECG.filter((c) => c.grupo === g).map(campo).join('')}</div></details>`; };
+    const nMorf = ecg.morf.length;
+    return `<details class="hist ecg-painel" style="margin:12px 0" open><summary><b>Medidas do traçado e critérios da diretriz</b></summary>
+        <p class="ajuda" style="margin:6px 0">Informe os valores medidos em <b>mm</b> (1 mm = 1 quadradinho do papel) ou direto em <b>ms e mV</b>. O sistema converte pela velocidade e pelo ganho do papel (padrão 25 mm/s e 10 mm/mV: 1 mm = 40 ms e 0,1 mV) e confere com os critérios da diretriz SBC 2022. O resultado é <b>sugestão a conferir</b>: você escolhe o que aplicar e escreve a impressão.</p>
+        <div class="ecg-cfg">
+            <div>${rotuloRadio('Informar em')}${radios('ecg-un', 'data-ecg-papel', [['1', 'mm do papel'], ['0', 'ms e mV']], ecg.papel ? '1' : '0')}</div>
             ${sel('vel', VELOCIDADES, ecg.vel, 'mm/s')}${sel('ganho', GANHOS, ecg.ganho, 'mm/mV')}
-            <div><span style="font-size:11px;font-weight:700;color:#475569">Sexo</span><div style="margin-top:3px"><label style="font-weight:400;margin-right:10px"><input type="radio" name="ecg-sexo" data-ecg-sexo value="M" ${ecg.sexo === 'M' ? 'checked' : ''}> M</label><label style="font-weight:400"><input type="radio" name="ecg-sexo" data-ecg-sexo value="F" ${ecg.sexo === 'F' ? 'checked' : ''}> F</label></div></div>
-            <div><span style="font-size:11px;font-weight:700;color:#475569">Onda delta</span><div style="margin-top:3px">${[['', 'não avaliada'], ['ausente', 'ausente'], ['presente', 'presente']].map(([k, n]) => `<label style="font-weight:400;margin-right:10px"><input type="radio" name="ecg-delta" data-ecg-delta value="${k}" ${ecg.delta === k ? 'checked' : ''}> ${n}</label>`).join('')}</div></div>
-            <label class="campo" style="min-width:80px">Idade (anos)<input data-ecg-idade data-num="int" inputmode="numeric" maxlength="3" value="${esc(ecg.idade)}" style="max-width:70px"></label><label class="campo" style="min-width:110px">Idade em dias (só se &lt; 1 ano)<input data-ecg-idadedias data-num="int" inputmode="numeric" maxlength="3" value="${esc(ecg.idadeDias)}" style="max-width:70px"></label></div>
-        ${grupos.map((g) => `<h4 style="margin:10px 0 2px;font-size:12px">${esc(g)}</h4><div class="linhas" style="gap:10px">${CAMPOS_ECG.filter((c) => c.grupo === g).map(campo).join('')}</div>`).join('')}
-        <h4 style="margin:10px 0 2px;font-size:12px">Morfologia e contexto vistos no traçado</h4>
-        ${GRUPOS_MORFOLOGIA.map(([g, nome]) => `<div style="margin:2px 0"><span class="ajuda">${esc(nome)}:</span> ${MORFOLOGIAS_ECG.filter((x) => x.grupo === g).map((x) => `<label style="font-weight:400;margin-right:12px;display:inline-block"><input type="checkbox" data-ecg-morf="${x.id}" ${ecg.morf.includes(x.id) ? 'checked' : ''}> ${esc(x.rotulo)}</label>`).join('')}</div>`).join('')}
-        <h4 style="margin:12px 0 2px;font-size:12px">Critérios atendidos</h4>
+            <div>${rotuloRadio('Sexo')}${radios('ecg-sexo', 'data-ecg-sexo', [['M', 'M'], ['F', 'F']], ecg.sexo)}</div>
+            <div>${rotuloRadio('Onda delta')}${radios('ecg-delta', 'data-ecg-delta', [['', 'não avaliada'], ['ausente', 'ausente'], ['presente', 'presente']], ecg.delta)}</div>
+            <label class="campo">Idade <small>anos</small><input data-ecg-idade data-num="int" inputmode="numeric" maxlength="3" value="${esc(ecg.idade)}"></label>
+            <label class="campo">Idade <small>dias (só se &lt; 1 ano)</small><input data-ecg-idadedias data-num="int" inputmode="numeric" maxlength="3" value="${esc(ecg.idadeDias)}"></label></div>
+        ${htmlAjudaEixo()}
+        <h4 class="ecg-tit">Critérios atendidos <span class="ecg-cont" id="ecg-contagem">${analisarEcg(ecg).sugestoes.length}</span></h4>
         <div id="ecg-analise">${htmlAnaliseEcg(ecg)}</div>
-        <div class="linhas" style="margin-top:8px"><button class="btn" id="btn-ecg-aplicar" title="Grava as medidas nas estruturas e marca como alteradas as opções escolhidas">Aplicar ao laudo</button></div></details>`;
+        <h4 class="ecg-tit">Medidas <span class="ajuda" style="font-weight:400">(abra o grupo e digite só o que mediu)</span></h4>
+        ${grupos.map(bloco).join('')}
+        <details class="ecg-grupo" ${nMorf ? 'open' : ''}><summary>Morfologia e contexto vistos no traçado <span class="ecg-cont" id="ecg-morf-cont">${nMorf}</span></summary>
+        ${GRUPOS_MORFOLOGIA.map(([g, nome]) => `<div class="ecg-morf"><span class="ajuda">${esc(nome)}</span><div>${MORFOLOGIAS_ECG.filter((x) => x.grupo === g).map((x) => `<label><input type="checkbox" data-ecg-morf="${x.id}" ${ecg.morf.includes(x.id) ? 'checked' : ''}> ${esc(x.rotulo)}</label>`).join('')}</div></div>`).join('')}</details>
+        <div class="ecg-barra"><span>Marque abaixo o que será aplicado; depois confira cada estrutura.</span><button class="btn" id="btn-ecg-aplicar" title="Grava as medidas nas estruturas e marca como alteradas as opções escolhidas">Aplicar ao laudo</button></div></details>`;
+}
+
+/** Guia visual do ECG: figuras próprias e explicações curtas de como medir (não vai para a impressão). */
+export function htmlGuiaEcg() {
+    return `<details class="hist ecg-guia" style="margin:12px 0"><summary><b>Guia visual: como medir no traçado</b></summary>
+        <div class="ecg-fig"><figure>${figuraPapel()}<figcaption><b>1. O papel.</b> Conte quadradinhos (mm) na horizontal para o tempo e na vertical para a voltagem. Para converter, o painel usa a velocidade e o ganho informados.</figcaption></figure>
+        <figure>${figuraBatimento()}<figcaption><b>2. O batimento.</b> <b>PR</b>: do início da onda P ao início do QRS. <b>QRS</b>: do início da primeira deflexão ao ponto J. <b>ST</b>: do ponto J ao início da onda T. <b>QT</b>: do início do QRS ao fim da onda T. Escolha a derivação em que o limite fica mais nítido.</figcaption></figure>
+        <figure>${figuraHexaxial()}<figcaption><b>3. Eixo no plano frontal.</b> Cada derivação aponta numa direção; o ângulo do QRS é o do eixo. A diretriz cita como limites normais do eixo do QRS −30° a +90° (setor verde).</figcaption></figure></div>
+        <p class="ajuda" style="margin:6px 0">Desenhos esquemáticos próprios, sem escala exata e sem valor diagnóstico. Fontes: Diretriz da SBC sobre a análise e emissão de laudos eletrocardiográficos (2022), seção 5.1.2 (eixo normal do QRS) e demais seções citadas nos critérios; convenção do papel padrão de ECG (25 mm/s; 10 mm/mV). Link na lista de referências abaixo.</p></details>`;
 }
 
 /** Escolha do lado estudado (só nos exames com estruturas por lado). O título do laudo acompanha. */
@@ -160,7 +197,7 @@ export function htmlFormularioLaudo(modelo, estado, { paciente = '', pronto = tr
             <label class="campo">Data do exame<input type="date" id="us-data" value="${esc(est.dataExame)}"></label>
             <label class="campo largo">Indicação clínica<input id="us-indicacao" maxlength="${MAX.indicacao}" value="${esc(est.indicacao)}"></label></div>
         ${htmlLateralidade(modelo, est)}
-        ${htmlPainelEcg(est)}
+        ${htmlPainelEcg(est)}${est.ecg ? htmlGuiaEcg() : ''}
         <h3 style="margin:14px 0 6px;font-size:13px">Achados</h3>
         <div class="locais">${modelo.orgaos.map((o) => htmlOrgao(o, est.orgaos[o.id], { dataExame: est.dataExame, tabela: est.tabela })).join('')}</div>
         <details class="hist" style="margin-top:12px" ${comparacao ? 'open' : ''}><summary><b>Comparar com exames anteriores do paciente</b></summary><div id="us-comparacao">${comparacao}</div></details>

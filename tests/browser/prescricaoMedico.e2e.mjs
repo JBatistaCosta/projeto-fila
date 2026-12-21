@@ -995,6 +995,15 @@ assert.equal(await pg.locator('[data-us-estado="onda_p_pr"][value="alterado"]').
 assert.equal(await pg.inputValue('[data-us-medida="onda_p_pr:pr"]'), '220');
 await pg.check('[data-ecg-papel][value="0"]');
 assert.equal(await pg.inputValue('[data-ecg="pr"]'), '220');
+await pg.locator('summary', { hasText: 'Ajuda para o eixo' }).click();
+await pg.fill('[data-eixo="pdi"]', '2'); await pg.fill('[data-eixo="pavf"]', '2');
+await pg.fill('[data-eixo="qdi"]', '4'); await pg.fill('[data-eixo="qavf"]', '-10');
+await pg.waitForFunction(() => /≈ \+45°/.test(document.querySelector('#ecg-eixo-box')?.textContent || '') && /fora de −30° a \+90°/.test(document.querySelector('#ecg-eixo-box')?.textContent || ''));
+await pg.click('#btn-eixo-usar');
+assert.equal(await pg.inputValue('[data-us-medida="eixo:eixo_p"]'), '45');
+assert.equal(await pg.inputValue('[data-us-medida="eixo:eixo_qrs"]'), '-68');
+assert.equal(await pg.inputValue('[data-ecg="eixo_qrs"]'), '-68');
+step('laudos ECG: ajuda calcula eixo de P e do QRS por DI e aVF e copia para os campos');
 step('laudos ECG: mm convertidos em ms, critérios da diretriz e aplicação ao laudo');
 await pg.click('#btn-us-voltar');
 await pg.click('[data-modlaudo="tc"]');
