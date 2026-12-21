@@ -3,7 +3,7 @@
 // Cada critério cita a seção da diretriz. O resultado é SUGESTÃO "a conferir": o médico escolhe o que aplicar e escreve a impressão.
 // Sem conduta. Sem Firebase. Limites ainda não lidos na fonte (p. ex. bloqueio de ramo incompleto, Brugada) ficam de fora.
 
-export const PADRAO_ECG = { papel: true, vel: '25', ganho: '10', sexo: '', idade: '', delta: '', morf: [], v: {} };
+export const PADRAO_ECG = { papel: true, vel: '25', ganho: '10', sexo: '', idade: '', idadeDias: '', delta: '', morf: [], v: {} };
 /** Morfologia do QRS marcada pelo médico no traçado (bloqueios de ramo, SBC 2022, seções 7.1.1 e 7.1.2). */
 export const MORFOLOGIAS_ECG = [
     { id: 'sem_q', grupo: 'BRE', rotulo: 'Ausência de onda q em D1, aVL, V5 e V6' },
@@ -83,6 +83,7 @@ export function normalizarEcg(ecg = {}) {
     if (ecg.delta === 'presente' || ecg.delta === 'ausente') e.delta = ecg.delta;
     if (Array.isArray(ecg.morf)) e.morf = MORFOLOGIAS_ECG.map((x) => x.id).filter((id) => ecg.morf.includes(id));
     const idade = num(ecg.idade); if (idade !== null && idade <= 120) e.idade = String(Math.floor(idade));
+    const dias = num(ecg.idadeDias); if (dias !== null && dias < 365) e.idadeDias = String(Math.floor(dias));
     for (const c of CAMPOS_ECG) { const s = String(ecg.v?.[c.id] ?? '').trim().slice(0, 6); if ((c.t === 'grau' ? numG(s) : num(s)) !== null) e.v[c.id] = s; }
     return e;
 }
@@ -127,6 +128,34 @@ export function trocarUnidade(ecg, papel) {
 /** QTc de Bazett (QT / raiz do intervalo RR). A diretriz avisa que Bazett erra abaixo de 60 e acima de 90 bpm. */
 export const qtcBazett = (qtMs, fc) => (qtMs > 0 && fc > 0 ? qtMs / Math.sqrt(60 / fc) : null);
 
+/**
+ * Tabela 13.2 da Diretriz SBC 2022 (faixas de normalidade por idade; dados de Davignon et al.).
+ * Cada faixa: limites de idade em dias [de, até) e pares [mín, máx] de FC (bpm), P (mV), PR em D2 (s), QRS (s) e eixo do QRS (°).
+ */
+export const FAIXAS_PEDIATRICAS = [
+    { rotulo: '0 a 1 dia', de: 0, ate: 1, fc: [94, 155], p: [0.01, 0.28], pr: [0.08, 0.20], qrs: [0.02, 0.10], eixo: [59, 189] },
+    { rotulo: '1 a 3 dias', de: 1, ate: 3, fc: [91, 158], p: [0.03, 0.28], pr: [0.08, 0.14], qrs: [0.02, 0.07], eixo: [64, 197] },
+    { rotulo: '3 a 7 dias', de: 3, ate: 7, fc: [90, 166], p: [0.07, 0.29], pr: [0.07, 0.15], qrs: [0.02, 0.07], eixo: [76, 191] },
+    { rotulo: '7 a 30 dias', de: 7, ate: 30, fc: [106, 182], p: [0.07, 0.30], pr: [0.07, 0.14], qrs: [0.02, 0.08], eixo: [70, 160] },
+    { rotulo: '1 a 3 meses', de: 30, ate: 91, fc: [120, 179], p: [0.07, 0.26], pr: [0.07, 0.13], qrs: [0.02, 0.08], eixo: [30, 115] },
+    { rotulo: '3 a 6 meses', de: 91, ate: 183, fc: [105, 185], p: [0.04, 0.27], pr: [0.07, 0.15], qrs: [0.02, 0.08], eixo: [7, 105] },
+    { rotulo: '6 a 12 meses', de: 183, ate: 365, fc: [108, 169], p: [0.06, 0.25], pr: [0.07, 0.16], qrs: [0.03, 0.08], eixo: [6, 98] },
+    { rotulo: '1 a 3 anos', de: 365, ate: 1096, fc: [89, 152], p: [0.07, 0.25], pr: [0.08, 0.15], qrs: [0.03, 0.08], eixo: [7, 102] },
+    { rotulo: '3 a 5 anos', de: 1096, ate: 1826, fc: [73, 137], p: [0.03, 0.25], pr: [0.08, 0.16], qrs: [0.03, 0.07], eixo: [6, 104] },
+    { rotulo: '5 a 8 anos', de: 1826, ate: 2922, fc: [65, 133], p: [0.04, 0.25], pr: [0.09, 0.16], qrs: [0.03, 0.08], eixo: [10, 139] },
+    { rotulo: '8 a 12 anos', de: 2922, ate: 4383, fc: [62, 160], p: [0.03, 0.25], pr: [0.09, 0.17], qrs: [0.04, 0.09], eixo: [6, 116] },
+    { rotulo: '12 a 16 anos', de: 4383, ate: 5844, fc: [60, 120], p: [0.03, 0.25], pr: [0.09, 0.18], qrs: [0.04, 0.09], eixo: [9, 128] },
+];
+
+/** Faixa pediátrica pela idade (dias, se informados e < 1 ano; senão anos). Fora de 0 a 16 anos: null. */
+export function faixaPediatrica(ecg) {
+    let dias = null;
+    if (ecg.idadeDias !== '' && ecg.idadeDias !== undefined) dias = Number(ecg.idadeDias);
+    else if (ecg.idade !== '' && ecg.idade !== undefined && Number(ecg.idade) >= 1) dias = Number(ecg.idade) * 365.25;
+    if (dias === null || !(dias >= 0)) return null;
+    return FAIXAS_PEDIATRICAS.find((x) => dias >= x.de && dias < x.ate) || null;
+}
+
 const S = (id, orgao, opcao, texto, motivo, fonte) => ({ id, orgao, opcao, texto, motivo, fonte });
 
 /**
@@ -156,10 +185,29 @@ export function analisarEcg(ecgBruto) {
         else if (p.f_freq > 340 && p.f_freq <= 430) sug.push(S('flut', 'ritmo', 'flutter_atrial', 'Flutter atrial (reverso)', `Ondas atriais a ${virg(p.f_freq, 0)} por minuto (faixa de 340 a 430, flutter reverso).`, 'SBC 2022, seção 3.2.4'));
         else if (p.f_freq >= 450 && p.f_freq <= 700) sug.push(S('fa', 'ritmo', 'fibrilacao_atrial', 'Fibrilação atrial', `Atividade atrial a ${virg(p.f_freq, 0)} por minuto (faixa de 450 a 700). Confirme a irregularidade dos intervalos R-R.`, 'SBC 2022, seção 3.2.4'));
     }
-    if (ecg.idade && Number(ecg.idade) < 16) avisos.push('Paciente com menos de 16 anos: os limites de FC, PR, QRS e eixo deste painel são de adultos. Use as faixas pediátricas por idade da diretriz (Tabela 13.2).');
+    const ped = faixaPediatrica(ecg);
+    const crianca16 = ecg.idade !== '' && Number(ecg.idade) < 16;
+    if (crianca16 && !ped) avisos.push('Paciente com menos de 1 ano: informe a idade em dias para usar as faixas pediátricas da diretriz (Tabela 13.2).');
+    else if (ped) {
+        avisos.push(`Faixa pediátrica usada: ${ped.rotulo} (Tabela 13.2 da SBC 2022, dados de Davignon). Os limites de adulto de FC, PR e eixo ficam desligados.`);
+        const fora = (id, rotulo, v, [mi, ma], un, fmt) => (v === undefined ? null : v < mi ? `${rotulo} ${fmt(v)} ${un}, abaixo da faixa de ${fmt(mi)} a ${fmt(ma)} ${un}` : v > ma ? `${rotulo} ${fmt(v)} ${un}, acima da faixa de ${fmt(mi)} a ${fmt(ma)} ${un}` : null);
+        const f0 = (n) => virg(n, 0); const f2 = (n) => virg(n, 2);
+        const lista = [
+            fora('fc', 'FC', p.fc, ped.fc, 'bpm', f0), fora('p', 'Onda P', p.p_amp !== undefined ? mm('p_amp') / 10 : undefined, ped.p, 'mV', f2),
+            fora('pr', 'PR', p.pr !== undefined ? p.pr / 1000 : undefined, ped.pr, 's', f2), fora('qrs', 'QRS', p.qrs_dur !== undefined ? p.qrs_dur / 1000 : undefined, ped.qrs, 's', f2),
+            fora('eixo', 'Eixo do QRS', p.eixo_qrs, ped.eixo, '°', f0),
+        ].filter(Boolean);
+        if (lista.length) sug.push(S('ped_fora', 'ritmo', null, 'Valores fora da faixa pediátrica', `${lista.join('; ')}. Faixa de ${ped.rotulo}.`, 'SBC 2022, Tabela 13.2'));
+        else if (['fc', 'p_amp', 'pr', 'qrs_dur', 'eixo_qrs'].some((id) => p[id] !== undefined)) avisos.push(`Os valores digitados estão dentro da faixa de ${ped.rotulo} (Tabela 13.2).`);
+    }
     if (fc !== undefined) {
-        if (fc < 50) sug.push(S('bradi', 'ritmo', 'bradicardia_sinusal', 'Bradicardia sinusal', `FC ${virg(fc, 0)} bpm (< 50 bpm). Confirme que o ritmo é sinusal.`, 'SBC 2022, seção 3.2.3.2'));
-        if (fc >= 100) sug.push(S('taqui', 'ritmo', 'taquicardia_sinusal', 'Taquicardia sinusal', `FC ${virg(fc, 0)} bpm (≥ 100 bpm). Confirme que o ritmo é sinusal.`, 'SBC 2022, seção 3.2.3.5'));
+        if (!ped && fc < 50) sug.push(S('bradi', 'ritmo', 'bradicardia_sinusal', 'Bradicardia sinusal', `FC ${virg(fc, 0)} bpm (< 50 bpm). Confirme que o ritmo é sinusal.`, 'SBC 2022, seção 3.2.3.2'));
+        if (!ped && fc >= 100) sug.push(S('taqui', 'ritmo', 'taquicardia_sinusal', 'Taquicardia sinusal', `FC ${virg(fc, 0)} bpm (≥ 100 bpm). Confirme que o ritmo é sinusal.`, 'SBC 2022, seção 3.2.3.5'));
+    }
+    if (p.f_freq !== undefined && p.f_freq >= 450 && p.f_freq <= 700 && fc !== undefined) {
+        // Resposta ventricular na FA (seção 3.2.4): FC = QRS em 6 s × 10; entre 50 e 60 e entre 80 e 90 a diretriz não nomeia faixa.
+        const cls = fc <= 50 ? 'baixa resposta ventricular' : fc > 110 ? 'resposta ventricular elevada' : fc >= 90 ? 'controle leniente (ou inadequado) da frequência, em repouso' : fc >= 60 && fc <= 80 ? 'controle adequado da frequência, em repouso' : null;
+        sug.push(S('fa_resp', 'ritmo', null, 'Resposta ventricular na fibrilação atrial', cls ? `FC de ${virg(fc, 0)} bpm: ritmo de FA com ${cls}. (Use a FC contada em 6 s de traçado, número de QRS × 10.)` : `FC de ${virg(fc, 0)} bpm: entre as faixas que a diretriz nomeia (≤ 50, 60 a 80, 90 a 110 e > 110 bpm).`, 'SBC 2022, seção 3.2.4'));
     }
     const aeDur = p.p_dur !== undefined && p.p_dur >= 120 && p.p_int !== undefined && p.p_int >= 40;
     const aeMorris = p.morris !== undefined && p.morris >= 1;
@@ -172,7 +220,7 @@ export function analisarEcg(ecgBruto) {
         if (sad.length) sug.push(S('sad', 'onda_p_pr', 'sobrecarga_ad', 'Sobrecarga atrial direita', sad.join('; ') + '.', 'SBC 2022, seção 6.1.2'));
     }
     if (p.pr !== undefined) {
-        if (p.pr > 200) sug.push(S('bav1', 'onda_p_pr', 'bav_1', 'Bloqueio atrioventricular de 1º grau', `PR de ${virg(p.pr, 0)} ms (> 200 ms em adultos, com FC entre 50 e 90 bpm).`, 'SBC 2022, seção 4.1.1.1'));
+        if (!ped && p.pr > 200) sug.push(S('bav1', 'onda_p_pr', 'bav_1', 'Bloqueio atrioventricular de 1º grau', `PR de ${virg(p.pr, 0)} ms (> 200 ms em adultos, com FC entre 50 e 90 bpm).`, 'SBC 2022, seção 4.1.1.1'));
     }
     // Pré-excitação: PR curto (< 120 ms em adultos, < 90 ms em crianças) com onda delta.
     if (ecg.delta === 'presente') sug.push(S('preex', 'onda_p_pr', 'pre_excitacao', 'Pré-excitação ventricular', `Onda delta presente${p.pr !== undefined ? `, PR de ${virg(p.pr, 0)} ms (< 120 ms em adultos; < 90 ms em crianças)` : ''}.`, 'SBC 2022, seção 4.1.2'));
@@ -188,7 +236,7 @@ export function analisarEcg(ecgBruto) {
         if (bre && brd) avisos.push('Foram marcadas morfologias de bloqueio de ramo esquerdo e direito ao mesmo tempo: confira o traçado.');
         if (!bre && !brd) sug.push(S('qrs_largo', 'qrs', null, 'QRS alargado', `QRS de ${virg(p.qrs_dur, 0)} ms (≥ 120 ms). Marque a morfologia vista no traçado (sem q e R entalhada = esquerdo; rSR' em V1 e S empastada = direito) ou escolha o achado à mão.`, 'SBC 2022, seções 7.1.1 e 7.1.2'));
     }
-    if (p.eixo_qrs !== undefined && (p.eixo_qrs < -30 || p.eixo_qrs > 90)) sug.push(S('eixo', 'eixo', 'desvio_eixo', 'Desvio do eixo', `Eixo do QRS em ${virg(p.eixo_qrs, 0)}° (faixa normal de −30° a +90°).`, 'SBC 2022, seção 5.1.2'));
+    if (!ped && p.eixo_qrs !== undefined && (p.eixo_qrs < -30 || p.eixo_qrs > 90)) sug.push(S('eixo', 'eixo', 'desvio_eixo', 'Desvio do eixo', `Eixo do QRS em ${virg(p.eixo_qrs, 0)}° (faixa normal de −30° a +90°).`, 'SBC 2022, seção 5.1.2'));
     if (p.qrs_per !== undefined && p.qrs_pre !== undefined && p.qrs_per < 0.5 && p.qrs_pre < 1.0) sug.push(S('baixa_v', 'qrs', 'baixa_voltagem', 'Baixa voltagem do QRS', `QRS de ${virg(p.qrs_per * 10)} mm nas periféricas (< 0,5 mV) e de ${virg(p.qrs_pre * 10)} mm nas precordiais (< 1,0 mV).`, 'SBC 2022, seção 11.1.14'));
     if (p.q_dur !== undefined && p.q_dur >= 40) sug.push(S('q', 'qrs', 'q_patologica', 'Onda Q patológica', `Onda Q de ${virg(p.q_dur, 0)} ms (≥ 40 ms). O critério pede 2 derivações contíguas: confirme no traçado.`, 'SBC 2022, seção 8.3'));
 

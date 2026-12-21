@@ -205,3 +205,9 @@ Releitura dirigida seção a seção (6.1, 7.1, 8, 9, 10, 11, 12, 13). Confirmad
 - **BDAM** (7.1.3.2): o critério pede R ≥ 15 mm em **V2 e V3** (antes o campo aceitava V2 ou V3; agora é a menor das duas) e **eixo sem desvio**.
 - **Aos 40 anos exatos** o limite de ST em V1-V3 para homens não está definido na diretriz ("acima" e "abaixo" de 40): o sistema usa 2,5 mm e avisa.
 - **Inconsistências da própria diretriz** (para o João conferir no PDF): QTc pediátrico 460 ms (9.1.1.5) ou 440 ms (13.3.5), sendo usado 440 ms; QT longo > 460 ms para todos (10.1.1.1) ou 450/470 ms por sexo (9.1.1.5), sendo > 460 ms o critério de QT longo e 450/470 só um aviso; BRD do atleta normal (12.1.1) ou limítrofe (12.1.3); eixo do BDAS descrito como "≥ −45°" (interpretado como −45° ou mais negativo).
+
+### Etapa 31: faixas pediátricas e resposta ventricular na FA (texto original da SBC 2022)
+Conferência dos critérios contra o XML oficial da Diretriz SBC 2022: nenhum valor precisou mudar. Duas lacunas fechadas:
+- **Tabela 13.2** (`FAIXAS_PEDIATRICAS`, `faixaPediatrica` em `utils/ecgCriterios.js`): 12 faixas de idade (0-1 dia até 12-16 anos) com limites de FC, onda P (mV), PR (s), QRS (s) e eixo (°), dados de Davignon. Campo novo "Idade em dias (só se < 1 ano)"; abaixo de 1 ano sem dias, o painel avisa. Com faixa pediátrica, os limites de adulto de FC, PR e eixo ficam desligados e o painel lista só o que sai da faixa (informação, sem achado automático). A diretriz usa percentis 2 e 98 na tabela; a tabela é de população canadense (a própria diretriz discute a aplicação ao Brasil). Tudo "a conferir".
+- **Resposta ventricular na FA** (seção 3.2.4): com ondas atriais entre 450 e 700/min e FC informada (QRS em 6 s × 10): ≤ 50 baixa; 60 a 80 controle adequado; 90 a 110 controle leniente; > 110 elevada. Entre 50 e 60 e entre 80 e 90 a diretriz não nomeia faixa, e o painel diz isso.
+Testes em `ecgCriterios.test.mjs`.
