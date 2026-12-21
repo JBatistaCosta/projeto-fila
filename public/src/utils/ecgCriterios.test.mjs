@@ -112,6 +112,8 @@ test('bloqueios divisionais (SBC 2022, 7.1.3): QRS estreito e medidas de D3 e V2
     assert.deepEqual(f({ eixo_qrs: '100', r_d3: '1.6', qrs_dur: '100' }), ['bdpi']);
     assert.deepEqual(f({ eixo_qrs: '100', r_d3: '1.5', qrs_dur: '100' }), []);       // precisa ser > 15 mm
     assert.deepEqual(f({ r_v23: '1.5', qrs_dur: '100' }), ['bdam']);
+    assert.deepEqual(f({ r_v23: '1.5', qrs_dur: '100', eixo_qrs: '-50' }), ['bdas'].filter(() => false));   // eixo desviado: não é BDAM
+    assert.deepEqual(f({ r_v23: '1.5', qrs_dur: '100', eixo_qrs: '30' }), ['bdam']);
     assert.deepEqual(f({ r_v23: '1.4', qrs_dur: '100' }), []);
     assert.ok(analisarEcg(ecgMs({ r_v23: '1.5' })).avisos.some((a) => /QRS/.test(a)));
 });
@@ -163,4 +165,10 @@ test('mais critérios numéricos da diretriz: AE por Morris/intervalo, flutter/F
     assert.ok(!ids2(f({ qt: '460', fc: '60' }, { sexo: 'F' })).includes('qtl_lim'));      // 470 é o limite das mulheres
     assert.ok(ids2(f({ qt: '450', fc: '60' }, { idade: '8' })).includes('qtl'));          // criança: > 440
     assert.ok(f({ fc: '60' }, { idade: '8' }).avisos.some((a) => /pediátricas/.test(a)));
+});
+
+test('SAD também pela porção positiva da P em V1; aviso aos 40 anos', () => {
+    const ids3 = (v, e) => analisarEcg(ecgMs(v, e)).sugestoes.map((x) => x.id);
+    assert.deepEqual(ids3({ p_v1: '0.16' }), ['sad']); assert.deepEqual(ids3({ p_v1: '0.15' }), []);
+    assert.ok(analisarEcg(ecgMs({ st_supra_v13: '0.1' }, { sexo: 'M', idade: '40' })).avisos.some((a) => /40 anos exatos/.test(a)));
 });

@@ -29,6 +29,7 @@ export const CAMPOS_ECG = [
     { id: 'p_int', rotulo: 'Intervalo entre os componentes da onda P em D2', t: 'tempo', grupo: 'Ritmo e condução' },
     { id: 'morris', rotulo: 'Índice de Morris (área da fase negativa da P em V1)', t: 'area', grupo: 'Ritmo e condução' },
     { id: 'p_amp', rotulo: 'Amplitude da onda P (a maior)', t: 'amp', grupo: 'Ritmo e condução' },
+    { id: 'p_v1', rotulo: 'Porção positiva inicial da onda P em V1', t: 'amp', grupo: 'Ritmo e condução' },
     { id: 'pr', rotulo: 'Intervalo PR', t: 'tempo', grupo: 'Ritmo e condução' },
     { id: 'eixo_qrs', rotulo: 'Eixo do QRS', t: 'grau', grupo: 'QRS' },
     { id: 'qrs_dur', rotulo: 'Duração do QRS', t: 'tempo', grupo: 'QRS' },
@@ -37,7 +38,7 @@ export const CAMPOS_ECG = [
     { id: 'q_dur', rotulo: 'Maior duração de onda Q', t: 'tempo', grupo: 'QRS' },
     { id: 's_d3', rotulo: 'Onda S em D3', t: 'amp', grupo: 'QRS' },
     { id: 'r_d3', rotulo: 'Onda R em D3', t: 'amp', grupo: 'QRS' },
-    { id: 'r_v23', rotulo: 'Maior onda R em V2 ou V3', t: 'amp', grupo: 'QRS' },
+    { id: 'r_v23', rotulo: 'Menor onda R entre V2 e V3 (o critério pede R ≥ 15 mm nas duas)', t: 'amp', grupo: 'QRS' },
     { id: 'qrs_per', rotulo: 'Maior QRS pico a pico (derivações periféricas)', t: 'amp', grupo: 'Voltagem' },
     { id: 'qrs_pre', rotulo: 'Maior QRS pico a pico (precordiais)', t: 'amp', grupo: 'Voltagem' },
     { id: 'r_avl', rotulo: 'Onda R em aVL', t: 'amp', grupo: 'Sobrecarga ventricular' },
@@ -164,7 +165,12 @@ export function analisarEcg(ecgBruto) {
     const aeMorris = p.morris !== undefined && p.morris >= 1;
     if (aeDur || aeMorris) sug.push(S('sae', 'onda_p_pr', 'sobrecarga_ae', 'Sobrecarga atrial esquerda', [aeDur ? `P de ${virg(p.p_dur, 0)} ms (≥ 120 ms) em D2 com intervalo de ${virg(p.p_int, 0)} ms (≥ 40 ms) entre os componentes` : '', aeMorris ? `índice de Morris de ${virg(p.morris, 2)} mm² (≥ 1 mm²)` : ''].filter(Boolean).join('; ') + '.', 'SBC 2022, seção 6.1.1'));
     else if (p.p_dur !== undefined && p.p_dur >= 120) sug.push(S('bia', 'onda_p_pr', 'bloqueio_interatrial', 'Bloqueio interatrial', `Onda P de ${virg(p.p_dur, 0)} ms (≥ 120 ms). Para sobrecarga atrial esquerda informe também o intervalo entre os componentes da P (≥ 40 ms) ou o índice de Morris (≥ 1 mm²).`, 'SBC 2022, seções 3.2.3.4 e 6.1.1'));
-    if (p.p_amp !== undefined && mm('p_amp') > 2.5) sug.push(S('sad', 'onda_p_pr', 'sobrecarga_ad', 'Sobrecarga atrial direita', `Onda P de ${virg(mm('p_amp'))} mm (> 2,5 mm, ou > 0,25 mV).`, 'SBC 2022, seção 6.1.2'));
+    {
+        const sad = [];
+        if (p.p_amp !== undefined && mm('p_amp') > 2.5) sad.push(`onda P de ${virg(mm('p_amp'))} mm (> 2,5 mm, ou > 0,25 mV)`);
+        if (p.p_v1 !== undefined && mm('p_v1') > 1.5) sad.push(`porção positiva inicial da P em V1 de ${virg(mm('p_v1'))} mm (> 1,5 mm, ou > 0,15 mV)`);
+        if (sad.length) sug.push(S('sad', 'onda_p_pr', 'sobrecarga_ad', 'Sobrecarga atrial direita', sad.join('; ') + '.', 'SBC 2022, seção 6.1.2'));
+    }
     if (p.pr !== undefined) {
         if (p.pr > 200) sug.push(S('bav1', 'onda_p_pr', 'bav_1', 'Bloqueio atrioventricular de 1º grau', `PR de ${virg(p.pr, 0)} ms (> 200 ms em adultos, com FC entre 50 e 90 bpm).`, 'SBC 2022, seção 4.1.1.1'));
     }
@@ -189,9 +195,9 @@ export function analisarEcg(ecgBruto) {
     // Bloqueios divisionais do ramo esquerdo (QRS < 120 ms).
     const qrsEstreito = p.qrs_dur === undefined || p.qrs_dur < 120;
     if (p.qrs_dur === undefined && (mm('s_d3') !== null || mm('r_v23') !== null)) avisos.push('Informe a duração do QRS: os bloqueios divisionais exigem QRS < 120 ms.');
-    if (qrsEstreito && p.eixo_qrs !== undefined && p.eixo_qrs <= -45 && mm('s_d3') !== null && mm('s_d3') >= 15) sug.push(S('bdas', 'qrs', 'bdas', 'Bloqueio divisional anterossuperior esquerdo', `Eixo em ${virg(p.eixo_qrs, 0)}° (≤ −45°) e S em D3 de ${virg(mm('s_d3'))} mm (≥ 15 mm).`, 'SBC 2022, seção 7.1.3.1'));
+    if (qrsEstreito && p.eixo_qrs !== undefined && p.eixo_qrs <= -45 && mm('s_d3') !== null && mm('s_d3') >= 15) sug.push(S('bdas', 'qrs', 'bdas', 'Bloqueio divisional anterossuperior esquerdo', `Eixo em ${virg(p.eixo_qrs, 0)}° (−45° ou mais negativo) e S em D3 de ${virg(mm('s_d3'))} mm (≥ 15 mm).`, 'SBC 2022, seção 7.1.3.1'));
     if (qrsEstreito && p.eixo_qrs !== undefined && p.eixo_qrs > 90 && mm('r_d3') !== null && mm('r_d3') > 15) sug.push(S('bdpi', 'qrs', 'bdpi', 'Bloqueio divisional posteroinferior esquerdo', `Eixo em ${virg(p.eixo_qrs, 0)}° (> +90°) e R em D3 de ${virg(mm('r_d3'))} mm (> 15 mm). Confira a deflexão intrinsecoide ≥ 50 ms em aVF, V5 e V6 e afaste sobrecarga ventricular direita.`, 'SBC 2022, seção 7.1.3.3'));
-    if (qrsEstreito && mm('r_v23') !== null && mm('r_v23') >= 15) sug.push(S('bdam', 'qrs', 'bdam', 'Bloqueio divisional ântero-medial esquerdo', `R de ${virg(mm('r_v23'))} mm em V2 ou V3 (≥ 15 mm). É um diagnóstico de exclusão: afaste outras causas de R alta em V2-V3.`, 'SBC 2022, seção 7.1.3.2'));
+    if (qrsEstreito && mm('r_v23') !== null && mm('r_v23') >= 15 && !(p.eixo_qrs !== undefined && (p.eixo_qrs < -30 || p.eixo_qrs > 90))) sug.push(S('bdam', 'qrs', 'bdam', 'Bloqueio divisional ântero-medial esquerdo', `R de ${virg(mm('r_v23'))} mm (≥ 15 mm) em V2 e V3, QRS estreito${p.eixo_qrs === undefined ? ' (informe o eixo: o critério pede eixo sem desvio)' : ' e eixo sem desvio'}. Válido na ausência de sobrecarga ventricular direita, hipertrofia septal ou infarto lateral.`, 'SBC 2022, seção 7.1.3.2'));
     // Sobrecarga ventricular esquerda: Sokolow-Lyon, Cornell e Peguero-Lo Presti.
     const ve = [];
     if (mm('s_v1') !== null && mm('r_v56') !== null && mm('s_v1') + mm('r_v56') > 35) ve.push(`Sokolow-Lyon: S em V1 + R em V5/V6 = ${virg(mm('s_v1') + mm('r_v56'))} mm (> 35 mm; não usar em atletas)`);
@@ -233,6 +239,7 @@ export function analisarEcg(ecgBruto) {
         if (!ecg.sexo || !ecg.idade) avisos.push('Informe sexo e idade para avaliar o supradesnivelamento de ST em V1-V3.');
         else {
             const lim = ecg.sexo === 'F' ? 1.5 : (Number(ecg.idade) > 40 ? 2.0 : 2.5);
+            if (Number(ecg.idade) === 40 && ecg.sexo === 'M') avisos.push('Aos 40 anos exatos a diretriz não define o limite de ST em V1-V3 (diz "acima" e "abaixo" de 40 anos): usei 2,5 mm; confira.');
             if (mm('st_supra_v13') >= lim) sug.push(S('sup13', 'repolarizacao', 'lesao_subepi', 'Supradesnivelamento de ST em V1-V3', `ST elevado em ${virg(mm('st_supra_v13'))} mm em V1-V3 (limite ${String(lim).replace('.', ',')} mm para ${ecg.sexo === 'F' ? 'mulheres' : (Number(ecg.idade) > 40 ? 'homens acima de 40 anos' : 'homens até 40 anos')}).`, 'SBC 2022, seção 8.2'));
         }
     }
