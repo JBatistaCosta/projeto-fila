@@ -244,3 +244,6 @@ Fonte: Arq Bras Cardiol 2021;117(1):181-264, doi 10.36660/abc.20210180 (texto or
 - **Ajuda para o eixo do QRS** (`utils/ecgEixo.js`): amplitude líquida do QRS em DI e aVF → ângulo = arco-tangente(aVF ÷ DI) (DI em 0°, aVF em +90°), quadrante e figura com setas; botão "Usar nos campos de eixo". O resultado é comparado com −30° a +90° (SBC 2022, seção 5.1.2). A pedido do João, só o QRS (sem eixo da onda P).
 - **Correção**: campos em graus (°) do laudo agora aceitam sinal negativo (`decneg`).
 - Testes: `ecgEixo.test.mjs`, `ecgFiguras.test.mjs` e o teste de navegador.
+
+### Etapa 36: minicalculadora de frequência cardíaca no ECG
+Dentro do painel do ECG (`htmlAjudaFc`, `utils/ecgFrequencia.js`): três métodos, só aritmética e sem limite clínico. (1) RR em mm do papel: FC = 60 × velocidade ÷ RR (25 mm/s: 1500 ÷ RR); (2) RR em ms: 60.000 ÷ RR; (3) contagem de complexos QRS numa tira (ritmo irregular): FC = n × 60 × velocidade ÷ comprimento (150 mm a 25 mm/s = 6 s, n × 10). Usa a velocidade escolhida no painel; cada resultado tem o botão "Usar na frequência cardíaca" (copia para o campo do painel e para a medida do laudo). Testes: `ecgFrequencia.test.mjs` e navegador.

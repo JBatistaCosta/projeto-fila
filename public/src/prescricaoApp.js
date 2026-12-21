@@ -42,7 +42,7 @@ import { aplicarSugestoes, trocarUnidade, normalizarEcg } from './utils/ecgCrite
 import { normalizarEstado, aplicarLateralidade, tituloLaudo, validarLaudo, sugerirImpressao, textoLaudo, htmlLaudo, identificacaoLaudo, textoOrgao, semLesoesVazias, registroLaudo, estadoInicial as estadoLaudoInicial } from './utils/laudoUs.js';
 import { normalizarModeloPessoal, validarModeloPessoal, copiaPessoal, modeloVazioPessoal, exportarModelo, lerModeloJson, nomeArquivoModelo } from './utils/modelosLaudoUs.js';
 import { htmlLinhasModelosLaudo, htmlEditorModeloLaudo } from './ui/ModelosLaudoUsView.js';
-import { htmlListaModelosLaudo, htmlFormularioLaudo, htmlCalculo, htmlComparacao, htmlAnaliseEcg, htmlResultadoEixo } from './ui/LaudoUsView.js';
+import { htmlListaModelosLaudo, htmlFormularioLaudo, htmlCalculo, htmlComparacao, htmlAnaliseEcg, htmlResultadoEixo, htmlResultadoFc } from './ui/LaudoUsView.js';
 import { compararLaudos, anterioresDoPaciente } from './utils/compararLaudoUs.js';
 import { htmlListaTipos, htmlFormulario, htmlLinhasModelos, htmlEditorModelo, htmlFormularioModelo, htmlModelosIniciais } from './ui/DocumentosView.js';
 import { MODELOS_INICIAIS } from './data/modelosDocumentoIniciais.js';
@@ -700,6 +700,15 @@ function ligarLaudosUs() {
     document.querySelectorAll('[data-ecg], [data-ecg-idade], [data-ecg-idadedias]').forEach(c => c.addEventListener('input', atualizarCalculos));
     document.querySelectorAll('[data-ecg-vel], [data-ecg-ganho], [data-ecg-sexo], [data-ecg-delta], [data-ecg-morf]').forEach(c => c.addEventListener('change', atualizarCalculos));
     document.querySelectorAll('[data-ecg-papel]').forEach(c => c.addEventListener('change', () => { ler(); u.estado.ecg = trocarUnidade(u.estado.ecg, c.value === '1'); u.estado = normalizarEstado(m, u.estado); desenhar(); }));
+    const lerFc = () => ({ rrMm: document.querySelector('[data-fc="rrmm"]')?.value ?? '', rrMs: document.querySelector('[data-fc="rrms"]')?.value ?? '', n: document.querySelector('[data-fc="n"]')?.value ?? '', tiraMm: document.querySelector('[data-fc="tira"]')?.value ?? '', vel: document.querySelector('[data-ecg-vel]')?.value || '25' });
+    const atualizarFc = () => { const b = el('ecg-fc-box'); if (b) b.innerHTML = htmlResultadoFc(lerFc()); };
+    document.querySelectorAll('[data-fc]').forEach(c => c.addEventListener('input', atualizarFc));
+    document.querySelector('[data-ecg-vel]')?.addEventListener('change', atualizarFc);
+    el('ecg-fc-box')?.addEventListener('click', (ev) => {
+        const b = ev.target.closest('[data-fc-usar]'); if (!b) return;
+        for (const sel of ['[data-ecg="fc"]', '[data-us-medida="ritmo:fc"]']) { const e = document.querySelector(sel); if (e) { e.value = b.dataset.fcUsar; e.dispatchEvent(new Event('input', { bubbles: true })); } }
+        Toast.success('Frequência cardíaca copiada para os campos.');
+    });
     const lerEixo = () => Object.fromEntries([['qdi', 'qdi'], ['qavf', 'qavf']].map(([k, id]) => [k, document.querySelector(`[data-eixo="${id}"]`)?.value ?? '']));
     document.querySelectorAll('[data-eixo]').forEach(c => c.addEventListener('input', () => { const b = el('ecg-eixo-box'); if (b) b.innerHTML = htmlResultadoEixo(lerEixo()); }));
     el('btn-eixo-usar')?.addEventListener('click', () => {

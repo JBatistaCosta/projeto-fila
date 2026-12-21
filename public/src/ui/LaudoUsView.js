@@ -5,6 +5,7 @@ import { ESTADOS, MAX, normalizarEstado, medidasPreenchidas, podeTabela, temLate
 import { REFERENCIAS_LAUDO_US } from '../data/laudosUs.js';
 import { LEXICO_BIRADS, temLexico, normalizarLexico } from '../utils/lexicoBirads.js';
 import { TIRADS, BIRADS_US, calcularTirads } from '../utils/classificacaoUs.js';
+import { resultadosFrequencia } from '../utils/ecgFrequencia.js';
 import { eixoPorDerivacoes, eixoQrsNaFaixa } from '../utils/ecgEixo.js';
 import { figuraPapel, figuraBatimento, figuraHexaxial } from '../utils/ecgFiguras.js';
 import { CAMPOS_ECG, MORFOLOGIAS_ECG, GRUPOS_MORFOLOGIA, VELOCIDADES, GANHOS, unidadeCampo, analisarEcg } from '../utils/ecgCriterios.js';
@@ -137,6 +138,22 @@ function htmlAjudaEixo() {
         <p class="ajuda" style="margin:6px 0">Cálculo: ângulo = arco-tangente (aVF ÷ DI), com DI em 0° e aVF em +90°. É uma estimativa pelas duas derivações; confira no traçado (por exemplo, a derivação mais isoelétrica é perpendicular ao eixo). O resultado é comparado com o limite normal citado pela SBC 2022 (seção 5.1.2): −30° a +90°.</p></details>`;
 }
 
+/** Resultado da minicalculadora de frequência cardíaca (reaproveitado ao digitar). */
+export function htmlResultadoFc(v) {
+    const r = resultadosFrequencia(v);
+    if (!r.length) return '<p class="ajuda" style="margin:4px 0">Preencha um dos métodos acima.</p>';
+    return r.map((x) => `<p style="margin:4px 0"><b>${esc(x.texto)}</b> <button class="btn" type="button" data-fc-usar="${x.bpm}" style="padding:4px 10px">Usar na frequência cardíaca</button></p>`).join('');
+}
+
+function htmlAjudaFc() {
+    const c = (id, rot, un, ph = '') => `<label class="campo">${rot} <small>${un}</small><input data-fc="${id}" data-num="dec" inputmode="decimal" maxlength="6" placeholder="${ph}"></label>`;
+    return `<details class="ecg-grupo"><summary>Minicalculadora de frequência cardíaca</summary>
+        <p class="ajuda" style="margin:6px 0">Use a <b>velocidade do papel</b> escolhida acima. Preencha só o método que quiser: <b>1)</b> distância entre duas ondas R seguidas (ritmo regular); <b>2)</b> o mesmo intervalo já em ms; <b>3)</b> contagem de complexos QRS numa tira (ritmo irregular; com 25 mm/s, 150 mm = 6 s, então basta multiplicar por 10).</p>
+        <div class="ecg-grade">${c('rrmm', 'Intervalo RR', 'mm do papel')}${c('rrms', 'Intervalo RR', 'ms')}${c('n', 'Complexos QRS contados', 'nº')}${c('tira', 'Comprimento da tira', 'mm', '150')}</div>
+        <div id="ecg-fc-box">${htmlResultadoFc({})}</div>
+        <p class="ajuda" style="margin:6px 0">Contas: FC = 60 × velocidade ÷ RR em mm (25 mm/s: 1500 ÷ RR); FC = 60.000 ÷ RR em ms; FC = complexos × 60 × velocidade ÷ comprimento da tira. É só aritmética, sem limites de normalidade.</p></details>`;
+}
+
 /** Painel "Medidas do traçado": valores em mm do papel ou em ms e mV; os critérios da diretriz geram sugestões que o médico aplica. */
 export function htmlPainelEcg(est) {
     const ecg = est.ecg; if (!ecg) return '';
@@ -157,6 +174,7 @@ export function htmlPainelEcg(est) {
             <div>${rotuloRadio('Onda delta')}${radios('ecg-delta', 'data-ecg-delta', [['', 'não avaliada'], ['ausente', 'ausente'], ['presente', 'presente']], ecg.delta)}</div>
             <label class="campo">Idade <small>anos</small><input data-ecg-idade data-num="int" inputmode="numeric" maxlength="3" value="${esc(ecg.idade)}"></label>
             <label class="campo">Idade <small>dias (só se &lt; 1 ano)</small><input data-ecg-idadedias data-num="int" inputmode="numeric" maxlength="3" value="${esc(ecg.idadeDias)}"></label></div>
+        ${htmlAjudaFc()}
         ${htmlAjudaEixo()}
         <h4 class="ecg-tit">Critérios atendidos <span class="ecg-cont" id="ecg-contagem">${analisarEcg(ecg).sugestoes.length}</span></h4>
         <div id="ecg-analise">${htmlAnaliseEcg(ecg)}</div>

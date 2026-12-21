@@ -1001,6 +1001,13 @@ await pg.waitForFunction(() => /≈ −68°/.test(document.querySelector('#ecg-e
 await pg.click('#btn-eixo-usar');
 assert.equal(await pg.inputValue('[data-us-medida="eixo:eixo_qrs"]'), '-68');
 assert.equal(await pg.inputValue('[data-ecg="eixo_qrs"]'), '-68');
+await pg.locator('summary', { hasText: 'Minicalculadora de frequência' }).click();
+await pg.fill('[data-fc="rrmm"]', '20');
+await pg.waitForFunction(() => /75 bpm/.test(document.querySelector('#ecg-fc-box')?.textContent || ''));
+await pg.click('[data-fc-usar="75"]');
+assert.equal(await pg.inputValue('[data-us-medida="ritmo:fc"]'), '75');
+assert.equal(await pg.inputValue('[data-ecg="fc"]'), '75');
+step('laudos ECG: minicalculadora de frequência cardíaca pelo RR e cópia para os campos');
 step('laudos ECG: ajuda calcula o eixo do QRS por DI e aVF e copia para os campos');
 step('laudos ECG: mm convertidos em ms, critérios da diretriz e aplicação ao laudo');
 await pg.click('#btn-us-voltar');
