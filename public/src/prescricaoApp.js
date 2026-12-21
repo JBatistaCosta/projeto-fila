@@ -38,6 +38,7 @@ import { acharTipo, valoresPadrao, normalizarValores, validarValores, htmlDocume
 import { MODELOS_LAUDO_US, acharModeloLaudo } from './data/laudosUs.js';
 import { MODALIDADES_LAUDO, ESPECIALIDADES_LAUDO, acharModalidade, modalidadeDe, especialidadeDe, nomeEspecialidade } from './data/modalidadesLaudo.js';
 import { eixoPorDerivacoes } from './utils/ecgEixo.js';
+import { resultadosFrequencia } from './utils/ecgFrequencia.js';
 import { aplicarSugestoes, trocarUnidade, normalizarEcg } from './utils/ecgCriterios.js';
 import { normalizarEstado, aplicarLateralidade, tituloLaudo, validarLaudo, sugerirImpressao, textoLaudo, htmlLaudo, identificacaoLaudo, textoOrgao, semLesoesVazias, registroLaudo, estadoInicial as estadoLaudoInicial } from './utils/laudoUs.js';
 import { normalizarModeloPessoal, validarModeloPessoal, copiaPessoal, modeloVazioPessoal, exportarModelo, lerModeloJson, nomeArquivoModelo } from './utils/modelosLaudoUs.js';
@@ -648,6 +649,8 @@ function ligarLaudosUs() {
             const sx = document.querySelector('[data-ecg-sexo]:checked'); if (sx) g.sexo = sx.value;
             const id = document.querySelector('[data-ecg-idade]'); if (id) g.idade = id.value; const idd = document.querySelector('[data-ecg-idadedias]'); if (idd) g.idadeDias = idd.value;
             const dl = document.querySelector('[data-ecg-delta]:checked'); if (dl) g.delta = dl.value;
+            const pega = (sel) => document.querySelector(sel)?.value ?? '';
+            g.aux = { eixo: { di: pega('[data-eixo="qdi"]'), avf: pega('[data-eixo="qavf"]') }, fc: { rrmm: pega('[data-fc="rrmm"]'), rrms: pega('[data-fc="rrms"]'), n: pega('[data-fc="n"]'), tira: pega('[data-fc="tira"]') } };
             const mf = [...document.querySelectorAll('[data-ecg-morf]')]; if (mf.length) g.morf = mf.filter(c => c.checked).map(c => c.dataset.ecgMorf);
         }
         e.indicacao = el('us-indicacao').value; e.dataExame = el('us-data').value; e.comentarios = el('us-comentarios').value; e.impressao = el('us-impressao').value;
@@ -701,22 +704,24 @@ function ligarLaudosUs() {
     document.querySelectorAll('[data-ecg-vel], [data-ecg-ganho], [data-ecg-sexo], [data-ecg-delta], [data-ecg-morf]').forEach(c => c.addEventListener('change', atualizarCalculos));
     document.querySelectorAll('[data-ecg-papel]').forEach(c => c.addEventListener('change', () => { ler(); u.estado.ecg = trocarUnidade(u.estado.ecg, c.value === '1'); u.estado = normalizarEstado(m, u.estado); desenhar(); }));
     const lerFc = () => ({ rrMm: document.querySelector('[data-fc="rrmm"]')?.value ?? '', rrMs: document.querySelector('[data-fc="rrms"]')?.value ?? '', n: document.querySelector('[data-fc="n"]')?.value ?? '', tiraMm: document.querySelector('[data-fc="tira"]')?.value ?? '', vel: document.querySelector('[data-ecg-vel]')?.value || '25' });
-    const atualizarFc = () => { const b = el('ecg-fc-box'); if (b) b.innerHTML = htmlResultadoFc(lerFc()); };
+    const aplicarCampo = (sels, valor) => { for (const sel of sels) { const e = document.querySelector(sel); if (e && e.value !== String(valor)) { e.value = String(valor); e.dispatchEvent(new Event('input', { bubbles: true })); } } };
+    const atualizarFc = (ev) => {
+        const b = el('ecg-fc-box'); if (!b) return;
+        const v = lerFc(); b.innerHTML = htmlResultadoFc(v);
+        // o método digitado por último vai sozinho para a frequência cardíaca
+        const id = { rrmm: 'rrmm', rrms: 'rrms', n: 'cont', tira: 'cont' }[ev?.target?.dataset?.fc];
+        const r = resultadosFrequencia(v); const x = r.find((y) => y.id === id) || (ev?.type === 'input' ? null : r[0]);
+        if (x) aplicarCampo(['[data-ecg="fc"]', '[data-us-medida="ritmo:fc"]'], x.bpm);
+    };
     document.querySelectorAll('[data-fc]').forEach(c => c.addEventListener('input', atualizarFc));
     document.querySelector('[data-ecg-vel]')?.addEventListener('change', atualizarFc);
-    el('ecg-fc-box')?.addEventListener('click', (ev) => {
-        const b = ev.target.closest('[data-fc-usar]'); if (!b) return;
-        for (const sel of ['[data-ecg="fc"]', '[data-us-medida="ritmo:fc"]']) { const e = document.querySelector(sel); if (e) { e.value = b.dataset.fcUsar; e.dispatchEvent(new Event('input', { bubbles: true })); } }
-        Toast.success('Frequência cardíaca copiada para os campos.');
-    });
+    el('ecg-fc-box')?.addEventListener('click', (ev) => { const b = ev.target.closest('[data-fc-usar]'); if (b) aplicarCampo(['[data-ecg="fc"]', '[data-us-medida="ritmo:fc"]'], b.dataset.fcUsar); });
     const lerEixo = () => Object.fromEntries([['qdi', 'qdi'], ['qavf', 'qavf']].map(([k, id]) => [k, document.querySelector(`[data-eixo="${id}"]`)?.value ?? '']));
-    document.querySelectorAll('[data-eixo]').forEach(c => c.addEventListener('input', () => { const b = el('ecg-eixo-box'); if (b) b.innerHTML = htmlResultadoEixo(lerEixo()); }));
-    el('btn-eixo-usar')?.addEventListener('click', () => {
-        const v = lerEixo(); const q = eixoPorDerivacoes(v.qdi, v.qavf);
-        const por = (sel, r) => { const e = document.querySelector(sel); if (e && r && !r.indeterminado) { e.value = String(r.graus); e.dispatchEvent(new Event('input', { bubbles: true })); } };
-        por('[data-us-medida="eixo:eixo_qrs"]', q); por('[data-ecg="eixo_qrs"]', q);
-        Toast.success('Eixo do QRS copiado para os campos. Confira no traçado.');
-    });
+    document.querySelectorAll('[data-eixo]').forEach(c => c.addEventListener('input', () => {
+        const v = lerEixo(); const bx = el('ecg-eixo-box'); if (bx) bx.innerHTML = htmlResultadoEixo(v);
+        const q = eixoPorDerivacoes(v.qdi, v.qavf);
+        if (q && !q.indeterminado) aplicarCampo(['[data-ecg="eixo_qrs"]', '[data-us-medida="eixo:eixo_qrs"]'], q.graus);   // vale para os critérios e para o laudo
+    }));
     el('btn-ecg-aplicar')?.addEventListener('click', () => {
         ler();
         const ids = [...document.querySelectorAll('[data-ecg-sug]:checked')].map(c => c.dataset.ecgSug);

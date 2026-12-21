@@ -24,3 +24,11 @@ test('resultados e tela', () => {
     assert.match(htmlResultadoFc({ rrMm: '20', vel: '25' }), /data-fc-usar="75"/);
     assert.match(htmlResultadoFc({}), /Preencha/);
 });
+
+import { normalizarEcg, trocarUnidade } from './ecgCriterios.js';
+test('entradas das ajudas persistem no estado do ECG e sobrevivem à troca de unidade', () => {
+    const e = normalizarEcg({ aux: { eixo: { di: '4', avf: '-10' }, fc: { rrmm: '20', rrms: 'abc', n: '', tira: '150' } } });
+    assert.deepEqual(e.aux, { eixo: { di: '4', avf: '-10' }, fc: { rrmm: '20', tira: '150' } });
+    assert.deepEqual(trocarUnidade(e, false).aux, e.aux);
+    assert.deepEqual(normalizarEcg({}).aux, { eixo: {}, fc: {} });
+});

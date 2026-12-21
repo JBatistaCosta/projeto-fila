@@ -128,13 +128,14 @@ export function htmlResultadoEixo({ qdi, qavf }) {
     return `<div class="ecg-eixo-res">${txt || '<p class="ajuda" style="margin:4px 0">Digite a amplitude líquida do QRS (parte positiva menos a negativa, em mm) em DI e em aVF.</p>'}</div>${figuraHexaxial({ qrs: q?.graus })}`;
 }
 
-function htmlAjudaEixo() {
-    const c = (id, rot) => `<label class="campo">${rot}<input data-eixo="${id}" data-num="decneg" inputmode="decimal" maxlength="6" placeholder="mm"></label>`;
-    return `<details class="ecg-grupo"><summary>Ajuda para o eixo do QRS</summary>
+function htmlAjudaEixo(ecg) {
+    const a = ecg.aux?.eixo || {};
+    const c = (id, rot) => `<label class="campo">${rot}<input data-eixo="${id}" data-num="decneg" inputmode="decimal" maxlength="6" placeholder="mm" value="${esc(a[id === 'qdi' ? 'di' : 'avf'] || '')}"></label>`;
+    return `<details class="ecg-grupo" ${Object.keys(a).length ? 'open' : ''}><summary>Ajuda para o eixo do QRS</summary>
         <p class="ajuda" style="margin:6px 0">Em cada derivação, some a parte <b>acima</b> da linha de base (positiva) e subtraia a parte <b>abaixo</b> (negativa): é a amplitude líquida do QRS. Ex.: R de 9 mm e S de 3 mm = +6; QRS todo negativo de 4 mm = −4. Só a proporção importa, então mm ou mV dão o mesmo ângulo.</p>
         <div class="ecg-grade">${c('qdi', 'QRS em DI')}${c('qavf', 'QRS em aVF')}</div>
-        <div id="ecg-eixo-box">${htmlResultadoEixo({})}</div>
-        <div class="linhas"><button class="btn" id="btn-eixo-usar" type="button">Usar nos campos de eixo</button></div>
+        <div id="ecg-eixo-box">${htmlResultadoEixo({ qdi: a.di, qavf: a.avf })}</div>
+        <p class="ajuda" style="margin:4px 0">O eixo calculado vai sozinho para o campo "Eixo do QRS" (e para as medidas do laudo), entra nos critérios da diretriz e fica guardado com o laudo.</p>
         <p class="ajuda" style="margin:6px 0">Cálculo: ângulo = arco-tangente (aVF ÷ DI), com DI em 0° e aVF em +90°. É uma estimativa pelas duas derivações; confira no traçado (por exemplo, a derivação mais isoelétrica é perpendicular ao eixo). O resultado é comparado com o limite normal citado pela SBC 2022 (seção 5.1.2): −30° a +90°.</p></details>`;
 }
 
@@ -145,12 +146,13 @@ export function htmlResultadoFc(v) {
     return r.map((x) => `<p style="margin:4px 0"><b>${esc(x.texto)}</b> <button class="btn" type="button" data-fc-usar="${x.bpm}" style="padding:4px 10px">Usar na frequência cardíaca</button></p>`).join('');
 }
 
-function htmlAjudaFc() {
-    const c = (id, rot, un, ph = '') => `<label class="campo">${rot} <small>${un}</small><input data-fc="${id}" data-num="dec" inputmode="decimal" maxlength="6" placeholder="${ph}"></label>`;
-    return `<details class="ecg-grupo"><summary>Minicalculadora de frequência cardíaca</summary>
-        <p class="ajuda" style="margin:6px 0">Use a <b>velocidade do papel</b> escolhida acima. Preencha só o método que quiser: <b>1)</b> distância entre duas ondas R seguidas (ritmo regular); <b>2)</b> o mesmo intervalo já em ms; <b>3)</b> contagem de complexos QRS numa tira (ritmo irregular; com 25 mm/s, 150 mm = 6 s, então basta multiplicar por 10).</p>
+function htmlAjudaFc(ecg) {
+    const a = ecg.aux?.fc || {};
+    const c = (id, rot, un, ph = '') => `<label class="campo">${rot} <small>${un}</small><input data-fc="${id}" data-num="dec" inputmode="decimal" maxlength="6" placeholder="${ph}" value="${esc(a[id] || '')}"></label>`;
+    return `<details class="ecg-grupo" ${Object.keys(a).length ? 'open' : ''}><summary>Minicalculadora de frequência cardíaca</summary>
+        <p class="ajuda" style="margin:6px 0">Use a <b>velocidade do papel</b> escolhida acima. O resultado do último método digitado vai sozinho para o campo de frequência cardíaca e fica guardado com o laudo. Preencha só o método que quiser: <b>1)</b> distância entre duas ondas R seguidas (ritmo regular); <b>2)</b> o mesmo intervalo já em ms; <b>3)</b> contagem de complexos QRS numa tira (ritmo irregular; com 25 mm/s, 150 mm = 6 s, então basta multiplicar por 10).</p>
         <div class="ecg-grade">${c('rrmm', 'Intervalo RR', 'mm do papel')}${c('rrms', 'Intervalo RR', 'ms')}${c('n', 'Complexos QRS contados', 'nº')}${c('tira', 'Comprimento da tira', 'mm', '150')}</div>
-        <div id="ecg-fc-box">${htmlResultadoFc({})}</div>
+        <div id="ecg-fc-box">${htmlResultadoFc({ rrMm: a.rrmm, rrMs: a.rrms, n: a.n, tiraMm: a.tira, vel: ecg.vel })}</div>
         <p class="ajuda" style="margin:6px 0">Contas: FC = 60 × velocidade ÷ RR em mm (25 mm/s: 1500 ÷ RR); FC = 60.000 ÷ RR em ms; FC = complexos × 60 × velocidade ÷ comprimento da tira. É só aritmética, sem limites de normalidade.</p></details>`;
 }
 
@@ -174,8 +176,8 @@ export function htmlPainelEcg(est) {
             <div>${rotuloRadio('Onda delta')}${radios('ecg-delta', 'data-ecg-delta', [['', 'não avaliada'], ['ausente', 'ausente'], ['presente', 'presente']], ecg.delta)}</div>
             <label class="campo">Idade <small>anos</small><input data-ecg-idade data-num="int" inputmode="numeric" maxlength="3" value="${esc(ecg.idade)}"></label>
             <label class="campo">Idade <small>dias (só se &lt; 1 ano)</small><input data-ecg-idadedias data-num="int" inputmode="numeric" maxlength="3" value="${esc(ecg.idadeDias)}"></label></div>
-        ${htmlAjudaFc()}
-        ${htmlAjudaEixo()}
+        ${htmlAjudaFc(ecg)}
+        ${htmlAjudaEixo(ecg)}
         <h4 class="ecg-tit">Critérios atendidos <span class="ecg-cont" id="ecg-contagem">${analisarEcg(ecg).sugestoes.length}</span></h4>
         <div id="ecg-analise">${htmlAnaliseEcg(ecg)}</div>
         <h4 class="ecg-tit">Medidas <span class="ajuda" style="font-weight:400">(abra o grupo e digite só o que mediu)</span></h4>

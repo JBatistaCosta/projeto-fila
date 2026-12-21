@@ -998,16 +998,21 @@ assert.equal(await pg.inputValue('[data-ecg="pr"]'), '220');
 await pg.locator('summary', { hasText: 'Ajuda para o eixo do QRS' }).click();
 await pg.fill('[data-eixo="qdi"]', '4'); await pg.fill('[data-eixo="qavf"]', '-10');
 await pg.waitForFunction(() => /≈ −68°/.test(document.querySelector('#ecg-eixo-box')?.textContent || '') && /fora de −30° a \+90°/.test(document.querySelector('#ecg-eixo-box')?.textContent || ''));
-await pg.click('#btn-eixo-usar');
 assert.equal(await pg.inputValue('[data-us-medida="eixo:eixo_qrs"]'), '-68');
 assert.equal(await pg.inputValue('[data-ecg="eixo_qrs"]'), '-68');
 await pg.locator('summary', { hasText: 'Minicalculadora de frequência' }).click();
 await pg.fill('[data-fc="rrmm"]', '20');
 await pg.waitForFunction(() => /75 bpm/.test(document.querySelector('#ecg-fc-box')?.textContent || ''));
-await pg.click('[data-fc-usar="75"]');
 assert.equal(await pg.inputValue('[data-us-medida="ritmo:fc"]'), '75');
 assert.equal(await pg.inputValue('[data-ecg="fc"]'), '75');
 step('laudos ECG: minicalculadora de frequência cardíaca pelo RR e cópia para os campos');
+// as entradas das ajudas ficam guardadas: redesenhar o laudo (troca de unidade) não apaga nada
+await pg.check('[data-ecg-papel][value="1"]');
+assert.equal(await pg.inputValue('[data-eixo="qdi"]'), '4'); assert.equal(await pg.inputValue('[data-eixo="qavf"]'), '-10'); assert.equal(await pg.inputValue('[data-fc="rrmm"]'), '20');
+assert.equal(await pg.inputValue('[data-ecg="eixo_qrs"]'), '-68'); assert.equal(await pg.inputValue('[data-us-medida="eixo:eixo_qrs"]'), '-68');
+// o eixo obtido já entra nos critérios (BDAS: eixo do QRS além de −45° não é o caso aqui; só confere que o campo alimenta a análise)
+await pg.fill('[data-eixo="qdi"]', '10'); await pg.fill('[data-eixo="qavf"]', '-12');
+await pg.waitForFunction(() => document.querySelector('[data-ecg="eixo_qrs"]')?.value === '-50');
 step('laudos ECG: ajuda calcula o eixo do QRS por DI e aVF e copia para os campos');
 step('laudos ECG: mm convertidos em ms, critérios da diretriz e aplicação ao laudo');
 await pg.click('#btn-us-voltar');

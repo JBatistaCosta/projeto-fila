@@ -247,3 +247,8 @@ Fonte: Arq Bras Cardiol 2021;117(1):181-264, doi 10.36660/abc.20210180 (texto or
 
 ### Etapa 36: minicalculadora de frequência cardíaca no ECG
 Dentro do painel do ECG (`htmlAjudaFc`, `utils/ecgFrequencia.js`): três métodos, só aritmética e sem limite clínico. (1) RR em mm do papel: FC = 60 × velocidade ÷ RR (25 mm/s: 1500 ÷ RR); (2) RR em ms: 60.000 ÷ RR; (3) contagem de complexos QRS numa tira (ritmo irregular): FC = n × 60 × velocidade ÷ comprimento (150 mm a 25 mm/s = 6 s, n × 10). Usa a velocidade escolhida no painel; cada resultado tem o botão "Usar na frequência cardíaca" (copia para o campo do painel e para a medida do laudo). Testes: `ecgFrequencia.test.mjs` e navegador.
+
+### Etapa 37: valores obtidos no traçado persistem e seguem adiante
+- As entradas das ajudas (DI/aVF do eixo do QRS; RR, contagem e tira da frequência) ficam em `estado.ecg.aux` (`normalizarEcg`), vão para o histórico e voltam ao reabrir ou ao redesenhar o laudo.
+- O eixo do QRS calculado vai **sozinho** para o campo "Eixo do QRS" do painel (que alimenta os critérios da diretriz) e para a medida do laudo; a frequência segue o último método digitado. O botão "Usar nos campos de eixo" foi retirado (continua o botão por resultado da frequência).
+- Campos já preenchidos à mão são sobrescritos quando a ajuda é editada de novo; se a ajuda ficar vazia ou indeterminada, nada é apagado.
