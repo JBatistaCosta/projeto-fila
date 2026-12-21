@@ -1,6 +1,6 @@
 # Endereços das calculadoras (página pública)
 
-GERADO por `scripts/gerar-links-calculadoras.mjs` (não editar à mão). 88 calculadoras. Cada uma abre direto no **link curto /c/código** (regra `/c/**` do firebase.json; o formato antigo calculadoras.html#código também continua valendo); a página é aberta ao público (sem login, sem Firebase), mas não tem busca de paciente. O código (`id`) nunca muda; se uma calculadora for renomeada, o link continua valendo.
+GERADO por `scripts/gerar-links-calculadoras.mjs` (não editar à mão). 90 calculadoras. Cada uma abre direto no **link curto /c/código** (regra `/c/**` do firebase.json; o formato antigo calculadoras.html#código também continua valendo); a página é aberta ao público (sem login, sem Firebase), mas não tem busca de paciente. O código (`id`) nunca muda; se uma calculadora for renomeada, o link continua valendo.
 
 | Calculadora | Especialidade | Código | Link |
 |---|---|---|---|
@@ -30,11 +30,13 @@ GERADO por `scripts/gerar-links-calculadoras.mjs` (não editar à mão). 88 calc
 | Doses de emergência: parada cardiorrespiratória | Urgência, Pediatria, Clínica médica | `emerg-parada` | /c/emerg-parada |
 | Escala de coma de Glasgow | Urgência, Neurologia | `glasgow` | /c/glasgow |
 | Esclerose sistêmica: critérios ACR/EULAR 2013 | Reumatologia, Clínica médica | `ssc-2013` | /c/ssc-2013 |
+| Escore CRUSADE (risco de sangramento na SCASSST) | Cardiologia, Clínica médica, emergencia | `crusade-sangramento` | /c/crusade-sangramento |
 | Escore de Alvarado | Urgência, Cirurgia | `alvarado` | /c/alvarado |
 | Escore de Beighton (hipermobilidade articular) | Ortopedia, Reumatologia | `beighton` | /c/beighton |
 | Escore de Downes (desconforto respiratório do recém-nascido) | Pediatria, Urgência | `downes` | /c/downes |
 | Escore de Mirels: risco de fratura patológica | Ortopedia, Clínica médica | `mirels-1989` | /c/mirels-1989 |
 | Escore de Risco Global, Framingham 2008 (ER2020 da SBC) | Cardiologia, Clínica médica, Endocrinologia | `framingham-2008` | /c/framingham-2008 |
+| Escore de risco TIMI (angina instável / IAM sem supra de ST) | Cardiologia, Clínica médica, Urgência | `timi-scassst` | /c/timi-scassst |
 | Escore de Wells (embolia pulmonar) | Urgência, Clínica médica | `wells-tep` | /c/wells-tep |
 | Escore de Wells (trombose venosa profunda) | Urgência, Clínica médica | `wells-tvp` | /c/wells-tvp |
 | Escore de Westley (crupe) | Pediatria, Urgência | `westley-crupe` | /c/westley-crupe |

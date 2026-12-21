@@ -393,3 +393,10 @@ Fora por falta de fonte aberta confirmada: Pittsburgh knee rule, Canadian C-spin
 
 - `crescimento-oms` v5: novo campo "Dias além das semanas" (0 a 6) na idade gestacional ao nascer. A correção da prematuridade usa dias exatos (280 − IG em dias; pré-termo = menos de 259 dias, ou seja 36+6 ainda corrige e 37+0 não); a linha "Idade corrigida" mostra a IG de nascimento. Teste: `crescimentoIgDias.test.mjs`.
 - Formulários: campo pode ter `secao` (título que agrupa os campos, ocupa a linha toda); unidade passa a aparecer dentro do campo numérico (à direita) e a faixa permitida vira dica (placeholder). `crescimento-oms` foi reorganizado em Paciente, Medidas de hoje, Perímetro do braço e pregas e Medida anterior.
+
+## 47. Escores da Diretriz de SCA sem supra de ST (SBC 2021), 21/12/2026
+
+Total 90 calculadoras, ambas "a conferir", fonte: Arq Bras Cardiol 2021;117(1):181-264, doi 10.36660/abc.20210180 (texto original lido).
+- `timi-scassst`: 7 itens de 1 ponto (idade ≥ 65, ≥ 3 fatores de risco, DAC conhecida, AAS nos últimos 7 dias, angina grave nas últimas 24 h, marcadores de necrose elevados, desvio de ST ≥ 0,5 mm). Faixas 0-2, 3-4 e 5-7 como na diretriz (seção 5.3.1); sem conduta.
+- `crusade-sangramento`: soma da Tabela 1.6 (hematócrito, clearance de creatinina, FC, sexo, IC, doença vascular, diabetes, PAS), máximo 96. A diretriz não traz cortes de categoria no texto lido: mostra só a soma. Lacunas entre faixas da tabela foram fechadas pelo limite inferior da faixa seguinte: conferir no PDF.
+- Fora: GRACE (nomograma em figura), HEART (sem tabela de pontos no texto).

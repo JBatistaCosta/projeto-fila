@@ -228,3 +228,12 @@ Primeiro modelo pronto da aba Eco: `eco-transtoracico` (`data/laudosEco.js`), co
 - **Strain**: só a nota de que o valor de normalidade do SLG do VE é de aproximadamente 20% e varia com sexo, idade e fabricante; sem corte de classificação. Diâmetros, massa, volumes, FEVE e E/e' ficam SEM valor de referência (sem fonte lida; o médico interpreta).
 - Testes: `ecoValvas.test.mjs`. Referências novas na tela do modelo. A revisão do João em Super Admin é necessária.
 
+
+### Etapa 34: o que a Diretriz de Angina Instável e IAM sem supra (SBC 2021) acrescenta
+Fonte: Arq Bras Cardiol 2021;117(1):181-264, doi 10.36660/abc.20210180 (texto original lido). Só entrou o que ainda não existia e tem valor lido no texto.
+- **Eco, VE**: medidas "Soma dos escores de motilidade segmentar" e "Número de segmentos avaliados (16 ou 17)" e cálculo **WMSI** = soma ÷ segmentos (`indiceMotilidade` em `utils/ecoValvas.js`). Leitura da diretriz: normal = 1; entre 1 e 1,6 = alteração contrátil de grau discreto; acima de 1,6 = maior acometimento e pior prognóstico. A atribuição de escore a cada segmento é do médico.
+- **Eco, strain**: cálculo "SLG na suspeita de isquemia" (`slgIsquemia`): só compara com os cortes citados (< 16,5% como marcador adjunto precoce de isquemia; < 18% = alteração do padrão antes da troponina em serviços que usam). Sem conduta.
+- **ECG**: nota no passo 5 (derivações V3R-V4R e V7-V9 se sintomático com ECG de 12 derivações não diagnóstico; repetir o ECG entre 15 e 30 min). Sem critério numérico novo.
+- **Calculadoras** (seção 47 do plano): `timi-scassst` e `crusade-sangramento`.
+- Fora por falta de valor legível no texto: GRACE (só extremos; nomograma é figura), HEART (sem tabela de pontos), Tabela 1.5 e Mehran/ACUITY (texto embaralhado), estratégia invasiva urgente (conduta).
+- A conferir pelo João: leituras acima no PDF. Referência nova `sbc_scassst2021`. Testes: `ecoSca.test.mjs`.
