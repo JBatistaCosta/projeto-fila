@@ -198,3 +198,10 @@ Pedido do João: deixar o diagnóstico o mais numérico possível. Novos critér
 - **Atletas** (12.1): QRS ≥ 160 ms, PR ≥ 400 ms ou FC < 30 bpm = achado anormal; aviso sobre Sokolow-Lyon.
 - **QTc:** limite superior da normalidade por sexo (450 ms em homens, 470 ms em mulheres, 9.1.1.5) e limite pediátrico de 440 ms (13.3.5.1) quando a idade é < 16 anos; abaixo de 16 anos o painel avisa que os demais limites são de adulto (Tabela 13.2 não foi reproduzida).
 - Ficam sem critério numérico porque a diretriz não traz valores: pericardite, embolia pulmonar, distúrbios do potássio e do cálcio, repolarização precoce, Wellens, de Winter, algoritmos de taquicardia de QRS largo (Brugada e Vereckei), escore de Schwartz e localização do infarto (descrita só por grupos de derivações). Texto lido por resumo automático: conferir no PDF.
+
+### Etapa 30: segunda leitura dos critérios do ECG (SBC 2022)
+Releitura dirigida seção a seção (6.1, 7.1, 8, 9, 10, 11, 12, 13). Confirmados sem mudança: Romhilt-Estes, Sokolow-Lyon, Cornell, Peguero-Lo Presti, QRS e eixo normais, Sgarbossa (5, 3 e 2 pontos), Brugada, QT curto, baixa voltagem, ST subepicárdico e subendocárdico, Q ≥ 40 ms, atletas (grupo 2). Ajustes feitos:
+- **Sobrecarga atrial direita:** além da P > 2,5 mm, a porção positiva inicial da P em V1 > 1,5 mm (6.1.2).
+- **BDAM** (7.1.3.2): o critério pede R ≥ 15 mm em **V2 e V3** (antes o campo aceitava V2 ou V3; agora é a menor das duas) e **eixo sem desvio**.
+- **Aos 40 anos exatos** o limite de ST em V1-V3 para homens não está definido na diretriz ("acima" e "abaixo" de 40): o sistema usa 2,5 mm e avisa.
+- **Inconsistências da própria diretriz** (para o João conferir no PDF): QTc pediátrico 460 ms (9.1.1.5) ou 440 ms (13.3.5), sendo usado 440 ms; QT longo > 460 ms para todos (10.1.1.1) ou 450/470 ms por sexo (9.1.1.5), sendo > 460 ms o critério de QT longo e 450/470 só um aviso; BRD do atleta normal (12.1.1) ou limítrofe (12.1.3); eixo do BDAS descrito como "≥ −45°" (interpretado como −45° ou mais negativo).
