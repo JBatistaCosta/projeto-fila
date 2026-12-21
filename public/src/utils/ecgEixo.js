@@ -1,6 +1,6 @@
-// Ajuda para achar o eixo de P ou do QRS no plano frontal a partir da amplitude líquida em DI e aVF.
+// Ajuda para achar o eixo do QRS no plano frontal a partir da amplitude líquida em DI e aVF.
 // Geometria do sistema hexaxial: DI aponta para 0° e aVF para +90°, então eixo = atan2(aVF, DI). Só a unidade relativa importa (mm ou mV).
-// Único limite numérico citado: eixo normal do QRS de -30° a +90° (Diretriz SBC 2022, seção 5.1.2); para a onda P não há limite lido, então não é feito julgamento.
+// Único limite numérico citado: eixo normal do QRS de -30° a +90° (Diretriz SBC 2022, seção 5.1.2).
 
 const num = (v) => { const s = String(v ?? '').trim().replace(',', '.'); return /^[+-]?\d+(\.\d+)?$/.test(s) ? Number(s) : null; };
 
@@ -15,7 +15,7 @@ export function eixoPorDerivacoes(di, avf) {
     return { graus: g, quadrante, texto: `${g > 0 ? '+' : ''}${g}°`.replace('-', '−') };
 }
 
-/** Julgamento só para o QRS e só com o limite citado pela diretriz (-30° a +90°). */
+/** Julgamento com o limite citado pela diretriz (-30° a +90°). */
 export function eixoQrsNaFaixa(graus) {
     if (!Number.isFinite(graus)) return null;
     return graus >= -30 && graus <= 90 ? 'dentro de −30° a +90° (limites normais citados na SBC 2022, seção 5.1.2)' : 'fora de −30° a +90° (limites normais citados na SBC 2022, seção 5.1.2)';

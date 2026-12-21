@@ -700,13 +700,13 @@ function ligarLaudosUs() {
     document.querySelectorAll('[data-ecg], [data-ecg-idade], [data-ecg-idadedias]').forEach(c => c.addEventListener('input', atualizarCalculos));
     document.querySelectorAll('[data-ecg-vel], [data-ecg-ganho], [data-ecg-sexo], [data-ecg-delta], [data-ecg-morf]').forEach(c => c.addEventListener('change', atualizarCalculos));
     document.querySelectorAll('[data-ecg-papel]').forEach(c => c.addEventListener('change', () => { ler(); u.estado.ecg = trocarUnidade(u.estado.ecg, c.value === '1'); u.estado = normalizarEstado(m, u.estado); desenhar(); }));
-    const lerEixo = () => Object.fromEntries([['pdi', 'pdi'], ['pavf', 'pavf'], ['qdi', 'qdi'], ['qavf', 'qavf']].map(([k, id]) => [k, document.querySelector(`[data-eixo="${id}"]`)?.value ?? '']));
+    const lerEixo = () => Object.fromEntries([['qdi', 'qdi'], ['qavf', 'qavf']].map(([k, id]) => [k, document.querySelector(`[data-eixo="${id}"]`)?.value ?? '']));
     document.querySelectorAll('[data-eixo]').forEach(c => c.addEventListener('input', () => { const b = el('ecg-eixo-box'); if (b) b.innerHTML = htmlResultadoEixo(lerEixo()); }));
     el('btn-eixo-usar')?.addEventListener('click', () => {
-        const v = lerEixo(); const p = eixoPorDerivacoes(v.pdi, v.pavf); const q = eixoPorDerivacoes(v.qdi, v.qavf);
+        const v = lerEixo(); const q = eixoPorDerivacoes(v.qdi, v.qavf);
         const por = (sel, r) => { const e = document.querySelector(sel); if (e && r && !r.indeterminado) { e.value = String(r.graus); e.dispatchEvent(new Event('input', { bubbles: true })); } };
-        por('[data-us-medida="eixo:eixo_p"]', p); por('[data-us-medida="eixo:eixo_qrs"]', q); por('[data-ecg="eixo_qrs"]', q);
-        Toast.success('Eixos copiados para os campos. Confira no traçado.');
+        por('[data-us-medida="eixo:eixo_qrs"]', q); por('[data-ecg="eixo_qrs"]', q);
+        Toast.success('Eixo do QRS copiado para os campos. Confira no traçado.');
     });
     el('btn-ecg-aplicar')?.addEventListener('click', () => {
         ler();

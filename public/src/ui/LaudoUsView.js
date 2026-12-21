@@ -120,22 +120,21 @@ export function htmlAnaliseEcg(ecg) {
     return `${lin || '<p class="ajuda">Nenhum critério numérico atendido com os valores digitados.</p>'}${r.avisos.map((a) => `<p class="ajuda" style="margin:4px 0;color:#92400e">${esc(a)}</p>`).join('')}`;
 }
 
-/** Texto e figura do resultado da ajuda de eixo (reaproveitado ao digitar). */
-export function htmlResultadoEixo({ pdi, pavf, qdi, qavf }) {
-    const p = eixoPorDerivacoes(pdi, pavf); const q = eixoPorDerivacoes(qdi, qavf);
-    const lin = (nome, r, extra) => !r ? '' : r.indeterminado ? `<p style="margin:4px 0"><b>${nome}:</b> ${esc(r.texto)}</p>` : `<p style="margin:4px 0"><b>Eixo ${nome} ≈ ${esc(r.texto)}</b> <span class="ajuda">quadrante ${esc(r.quadrante)}${extra ? '; ' + esc(extra) : ''}</span></p>`;
-    const txt = lin('da onda P', p) + lin('do QRS', q, q && !q.indeterminado ? eixoQrsNaFaixa(q.graus) : '');
-    return `<div class="ecg-eixo-res">${txt || '<p class="ajuda" style="margin:4px 0">Digite a amplitude líquida (parte positiva menos a negativa, em mm) em DI e em aVF.</p>'}</div>${figuraHexaxial({ p: p?.graus, qrs: q?.graus })}`;
+/** Texto e figura do resultado da ajuda de eixo do QRS (reaproveitado ao digitar). */
+export function htmlResultadoEixo({ qdi, qavf }) {
+    const q = eixoPorDerivacoes(qdi, qavf);
+    const txt = !q ? '' : q.indeterminado ? `<p style="margin:4px 0"><b>QRS:</b> ${esc(q.texto)}</p>` : `<p style="margin:4px 0"><b>Eixo do QRS ≈ ${esc(q.texto)}</b> <span class="ajuda">quadrante ${esc(q.quadrante)}; ${esc(eixoQrsNaFaixa(q.graus))}</span></p>`;
+    return `<div class="ecg-eixo-res">${txt || '<p class="ajuda" style="margin:4px 0">Digite a amplitude líquida do QRS (parte positiva menos a negativa, em mm) em DI e em aVF.</p>'}</div>${figuraHexaxial({ qrs: q?.graus })}`;
 }
 
 function htmlAjudaEixo() {
     const c = (id, rot) => `<label class="campo">${rot}<input data-eixo="${id}" data-num="decneg" inputmode="decimal" maxlength="6" placeholder="mm"></label>`;
-    return `<details class="ecg-grupo"><summary>Ajuda para o eixo de P e do QRS</summary>
-        <p class="ajuda" style="margin:6px 0">Em cada derivação, some a parte <b>acima</b> da linha de base (positiva) e subtraia a parte <b>abaixo</b> (negativa): é a amplitude líquida. Ex.: R de 9 mm e S de 3 mm = +6; onda toda negativa de 4 mm = −4. Só a proporção importa, então mm ou mV dão o mesmo ângulo.</p>
-        <div class="ecg-grade">${c('pdi', 'Onda P em DI')}${c('pavf', 'Onda P em aVF')}${c('qdi', 'QRS em DI')}${c('qavf', 'QRS em aVF')}</div>
+    return `<details class="ecg-grupo"><summary>Ajuda para o eixo do QRS</summary>
+        <p class="ajuda" style="margin:6px 0">Em cada derivação, some a parte <b>acima</b> da linha de base (positiva) e subtraia a parte <b>abaixo</b> (negativa): é a amplitude líquida do QRS. Ex.: R de 9 mm e S de 3 mm = +6; QRS todo negativo de 4 mm = −4. Só a proporção importa, então mm ou mV dão o mesmo ângulo.</p>
+        <div class="ecg-grade">${c('qdi', 'QRS em DI')}${c('qavf', 'QRS em aVF')}</div>
         <div id="ecg-eixo-box">${htmlResultadoEixo({})}</div>
         <div class="linhas"><button class="btn" id="btn-eixo-usar" type="button">Usar nos campos de eixo</button></div>
-        <p class="ajuda" style="margin:6px 0">Cálculo: ângulo = arco-tangente (aVF ÷ DI), com DI em 0° e aVF em +90°. É uma estimativa pelas duas derivações; confira no traçado (por exemplo, a derivação mais isoelétrica é perpendicular ao eixo). Só há julgamento para o QRS, com o limite normal citado pela SBC 2022 (seção 5.1.2); para a onda P nenhum limite foi lido na fonte, então nada é classificado.</p></details>`;
+        <p class="ajuda" style="margin:6px 0">Cálculo: ângulo = arco-tangente (aVF ÷ DI), com DI em 0° e aVF em +90°. É uma estimativa pelas duas derivações; confira no traçado (por exemplo, a derivação mais isoelétrica é perpendicular ao eixo). O resultado é comparado com o limite normal citado pela SBC 2022 (seção 5.1.2): −30° a +90°.</p></details>`;
 }
 
 /** Painel "Medidas do traçado": valores em mm do papel ou em ms e mV; os critérios da diretriz geram sugestões que o médico aplica. */

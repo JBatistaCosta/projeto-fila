@@ -42,7 +42,7 @@ export function figuraHexaxial(setas = {}) {
         <circle cx="${cx}" cy="${cy}" r="${r}" fill="#f8fafc" stroke="#cbd5e1"/>
         <path d="M${cx},${cy} L${x1},${y1} A${r},${r} 0 0 1 ${x2},${y2} Z" fill="${COR.faixa}" fill-opacity="0.7" stroke="#16a34a"/>
         ${rot}${graus}
-        ${[['qrs', 'QRS', '#1d4ed8'], ['p', 'P', '#c2410c']].map(([k, nome, cor]) => { const g = setas[k]; if (!Number.isFinite(g)) return ''; const [ax, ay] = pt(g, 0.95); const [tx, ty] = pt(g, 1.08); return `<line x1="${cx}" y1="${cy}" x2="${ax}" y2="${ay}" stroke="${cor}" stroke-width="3" stroke-linecap="round"/><circle cx="${ax}" cy="${ay}" r="4" fill="${cor}"/><text x="${tx}" y="${(Number(ty) + 3).toFixed(1)}" font-size="10" font-weight="700" text-anchor="middle" fill="${cor}">${nome}</text>`; }).join('')}
+        ${[['qrs', 'QRS', '#1d4ed8']].map(([k, nome, cor]) => { const g = setas[k]; if (!Number.isFinite(g)) return ''; const [ax, ay] = pt(g, 0.95); const [tx, ty] = pt(g, 1.08); return `<line x1="${cx}" y1="${cy}" x2="${ax}" y2="${ay}" stroke="${cor}" stroke-width="3" stroke-linecap="round"/><circle cx="${ax}" cy="${ay}" r="4" fill="${cor}"/><text x="${tx}" y="${(Number(ty) + 3).toFixed(1)}" font-size="10" font-weight="700" text-anchor="middle" fill="${cor}">${nome}</text>`; }).join('')}
         <text x="${cx + 6}" y="${cy + 20}" font-size="9" fill="#166534">eixo normal</text>
         <text x="${cx + 6}" y="${cy + 31}" font-size="9" fill="#166534">−30° a +90°</text></svg>`;
 }
