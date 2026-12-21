@@ -1,6 +1,7 @@
 // Laudo de ultrassonografia (aba "Laudos US" do módulo do médico): motor sem Firebase, para ter teste (laudoUs.test.mjs).
 // O médico marca cada órgão como Normal / Alterado / Não avaliado; o texto sai das frases do modelo ("a conferir").
 // Nada é interpretado sozinho: a impressão diagnóstica é escrita pelo médico (o botão só SUGERE as frases das opções marcadas).
+import { criteriosEstenoseAortica, criteriosInsuficienciaMitral, criteriosInsuficienciaAortica, FONTE_VALVAS } from './ecoValvas.js';
 import { faixasEstenoseAci, faixasEstenoseVertebral, FONTE_CAROTIDAS, FONTE_VERTEBRAL } from './dopplerCarotideo.js';
 import { escapeHtml as esc } from './escapeHtml.js';
 import { CENTIS, CENTIS_NOMES } from '../data/centisIntergrowth.js';
@@ -167,6 +168,10 @@ export function linhaCentis(param, igDias) {
 }
 
 export const CALCULOS_BRUTOS = {
+    /** Ecocardiograma: faixas de gravidade da diretriz de valvopatias (SBC 2026), cada parâmetro sozinho; a gravidade final é do médico. */
+    estenose_aortica: (de) => { const t = criteriosEstenoseAortica(de); return t ? { valor: `${t} (${FONTE_VALVAS}; cada parâmetro isolado, a gravidade final é do médico)`, unid: '' } : null; },
+    insuf_mitral: (de) => { const t = criteriosInsuficienciaMitral(de); return t ? { valor: `${t} (${FONTE_VALVAS}, insuficiência mitral primária; cada parâmetro isolado, a gravidade final é do médico)`, unid: '' } : null; },
+    insuf_aortica: (de) => { const t = criteriosInsuficienciaAortica(de); return t ? { valor: `${t} (${FONTE_VALVAS}; cada parâmetro isolado, a gravidade final é do médico)`, unid: '' } : null; },
     /** Faixas de estenose da ACI por critério de velocidade (DIC/CBR/SBACV 2023, Tabela 2): só consulta à tabela, cada critério sozinho. */
     estenose_aci: (de) => { const t = faixasEstenoseAci(de); return t ? { valor: `${t} (critérios isolados da ${FONTE_CAROTIDAS}; a graduação final é do médico)`, unid: '' } : null; },
     /** Cortes da Tabela 6 para estenose proximal da vertebral (Hua et al., na diretriz DIC/CBR/SBACV 2023). */

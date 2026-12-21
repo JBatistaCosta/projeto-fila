@@ -103,7 +103,7 @@ export function htmlClassificacoes(modelo, est) {
 export function htmlReferencias(modelo) {
     const refs = (modelo.referencias || []).map((id) => REFERENCIAS_LAUDO_US.find((r) => r.id === id)).filter(Boolean);
     const itens = refs.length
-        ? `<ul style="margin:6px 0 0;padding-left:18px">${refs.map((r) => `<li style="margin:4px 0">${esc(r.citacao)} <a href="${esc(r.url)}" target="_blank" rel="noopener noreferrer">link</a> <span class="ajuda">(${esc(r.uso)})</span></li>`).join('')}</ul>`
+        ? `<ul style="margin:6px 0 0;padding-left:18px">${refs.map((r) => `<li style="margin:4px 0">${esc(r.citacao)} ${r.url ? `<a href="${esc(r.url)}" target="_blank" rel="noopener noreferrer">link</a> ` : ''}<span class="ajuda">(${esc(r.uso)})</span></li>`).join('')}</ul>`
         : '';
     return `<details class="hist" style="margin-top:12px"><summary><b>Referências bibliográficas</b></summary>${itens}
         <p class="ajuda" style="margin-top:6px">As frases de normalidade, achados e impressões são texto de partida a conferir e não têm fonte própria. As referências acima sustentam as fórmulas e a estrutura do exame. Fórmulas de volume e idade gestacional são só cálculo: a interpretação é do médico.</p></details>`;
