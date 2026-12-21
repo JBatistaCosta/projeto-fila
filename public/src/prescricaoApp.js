@@ -37,11 +37,12 @@ import { paginar } from './utils/paginacao.js';
 import { acharTipo, valoresPadrao, normalizarValores, validarValores, htmlDocumento, textoDocumento, registroDocumento } from './utils/documentosPersonalizados.js';
 import { MODELOS_LAUDO_US, acharModeloLaudo } from './data/laudosUs.js';
 import { MODALIDADES_LAUDO, ESPECIALIDADES_LAUDO, acharModalidade, modalidadeDe, especialidadeDe, nomeEspecialidade } from './data/modalidadesLaudo.js';
+import { eixoPorDerivacoes } from './utils/ecgEixo.js';
 import { aplicarSugestoes, trocarUnidade, normalizarEcg } from './utils/ecgCriterios.js';
 import { normalizarEstado, aplicarLateralidade, tituloLaudo, validarLaudo, sugerirImpressao, textoLaudo, htmlLaudo, identificacaoLaudo, textoOrgao, semLesoesVazias, registroLaudo, estadoInicial as estadoLaudoInicial } from './utils/laudoUs.js';
 import { normalizarModeloPessoal, validarModeloPessoal, copiaPessoal, modeloVazioPessoal, exportarModelo, lerModeloJson, nomeArquivoModelo } from './utils/modelosLaudoUs.js';
 import { htmlLinhasModelosLaudo, htmlEditorModeloLaudo } from './ui/ModelosLaudoUsView.js';
-import { htmlListaModelosLaudo, htmlFormularioLaudo, htmlCalculo, htmlComparacao, htmlAnaliseEcg } from './ui/LaudoUsView.js';
+import { htmlListaModelosLaudo, htmlFormularioLaudo, htmlCalculo, htmlComparacao, htmlAnaliseEcg, htmlResultadoEixo } from './ui/LaudoUsView.js';
 import { compararLaudos, anterioresDoPaciente } from './utils/compararLaudoUs.js';
 import { htmlListaTipos, htmlFormulario, htmlLinhasModelos, htmlEditorModelo, htmlFormularioModelo, htmlModelosIniciais } from './ui/DocumentosView.js';
 import { MODELOS_INICIAIS } from './data/modelosDocumentoIniciais.js';
@@ -670,7 +671,10 @@ function ligarLaudosUs() {
             const o = m.orgaos.find(x => x.id === t.dataset.usTexto);
             if (o) t.value = textoOrgao(o, est.orgaos[o.id], { dataExame: est.dataExame, soProsa: true });
         });
-        const an = el('ecg-analise'); if (an && est.ecg) { const marcados = new Set([...document.querySelectorAll('[data-ecg-sug]:not(:checked)')].map(c => c.dataset.ecgSug)); an.innerHTML = htmlAnaliseEcg(est.ecg); an.querySelectorAll('[data-ecg-sug]').forEach(c => { if (marcados.has(c.dataset.ecgSug)) c.checked = false; }); }
+        const an = el('ecg-analise'); if (an && est.ecg) { const marcados = new Set([...document.querySelectorAll('[data-ecg-sug]:not(:checked)')].map(c => c.dataset.ecgSug)); an.innerHTML = htmlAnaliseEcg(est.ecg); an.querySelectorAll('[data-ecg-sug]').forEach(c => { if (marcados.has(c.dataset.ecgSug)) c.checked = false; });
+            const ct = el('ecg-contagem'); if (ct) ct.textContent = String(an.querySelectorAll('[data-ecg-sug]').length);
+            document.querySelectorAll('[data-ecg-grupo]').forEach(sp => { const [n, t] = [...document.querySelectorAll('[data-ecg]')].reduce((acc, c) => { if (c.closest('details')?.contains(sp)) { acc[1]++; if (c.value.trim()) acc[0]++; } return acc; }, [0, 0]); sp.textContent = `${n}/${t}`; });
+            const mc = el('ecg-morf-cont'); if (mc) mc.textContent = String(document.querySelectorAll('[data-ecg-morf]:checked').length); }
         const cmp = el('us-comparacao');
         if (cmp) cmp.innerHTML = htmlComparacaoDoLaudo(m, { ...u, estado: est });
     };
@@ -696,6 +700,14 @@ function ligarLaudosUs() {
     document.querySelectorAll('[data-ecg], [data-ecg-idade], [data-ecg-idadedias]').forEach(c => c.addEventListener('input', atualizarCalculos));
     document.querySelectorAll('[data-ecg-vel], [data-ecg-ganho], [data-ecg-sexo], [data-ecg-delta], [data-ecg-morf]').forEach(c => c.addEventListener('change', atualizarCalculos));
     document.querySelectorAll('[data-ecg-papel]').forEach(c => c.addEventListener('change', () => { ler(); u.estado.ecg = trocarUnidade(u.estado.ecg, c.value === '1'); u.estado = normalizarEstado(m, u.estado); desenhar(); }));
+    const lerEixo = () => Object.fromEntries([['qdi', 'qdi'], ['qavf', 'qavf']].map(([k, id]) => [k, document.querySelector(`[data-eixo="${id}"]`)?.value ?? '']));
+    document.querySelectorAll('[data-eixo]').forEach(c => c.addEventListener('input', () => { const b = el('ecg-eixo-box'); if (b) b.innerHTML = htmlResultadoEixo(lerEixo()); }));
+    el('btn-eixo-usar')?.addEventListener('click', () => {
+        const v = lerEixo(); const q = eixoPorDerivacoes(v.qdi, v.qavf);
+        const por = (sel, r) => { const e = document.querySelector(sel); if (e && r && !r.indeterminado) { e.value = String(r.graus); e.dispatchEvent(new Event('input', { bubbles: true })); } };
+        por('[data-us-medida="eixo:eixo_qrs"]', q); por('[data-ecg="eixo_qrs"]', q);
+        Toast.success('Eixo do QRS copiado para os campos. Confira no traçado.');
+    });
     el('btn-ecg-aplicar')?.addEventListener('click', () => {
         ler();
         const ids = [...document.querySelectorAll('[data-ecg-sug]:checked')].map(c => c.dataset.ecgSug);
