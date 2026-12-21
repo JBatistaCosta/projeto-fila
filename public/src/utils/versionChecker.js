@@ -63,6 +63,12 @@ function mostrarAviso() {
     ok.style.cssText = 'padding:8px 14px;border:0;background:#2563eb;color:#fff;border-radius:8px;cursor:pointer;font-size:14px;font-weight:600';
     depois.addEventListener('click', () => { _adiadoAte = Date.now() + ADIAR_MS; caixa.remove(); });
     ok.addEventListener('click', () => { try { onBeforeReload?.(); } catch (e) { console.warn('[versão] onBeforeReload:', e); } location.reload(); });
+    if (typeof _opcoes.aoVerNovidades === 'function') {   // link para a área de novidades (não recarrega nada)
+        const ver = document.createElement('button'); ver.type = 'button'; ver.textContent = 'Ver o que mudou'; ver.id = 'btn-ver-novidades';
+        ver.style.cssText = 'margin-right:auto;border:0;background:none;color:#2563eb;cursor:pointer;font-size:13px;text-decoration:underline';
+        ver.addEventListener('click', () => { try { _opcoes.aoVerNovidades(); } catch (e) { console.warn('[versão] novidades:', e); } });
+        linha.append(ver);
+    }
     linha.append(depois, ok);
     caixa.append(tit, det, linha);
 }
@@ -81,8 +87,8 @@ async function verificar() {
  * Liga o gerenciamento de versão na página.
  * `onBeforeReload`: chamado logo antes de recarregar (ex.: guardar contexto). `temAlteracoes`: devolve true se há dado não salvo (muda a dica do aviso).
  */
-export async function initVersionChecker({ onBeforeReload, temAlteracoes } = {}) {
-    _opcoes = { onBeforeReload, temAlteracoes };
+export async function initVersionChecker({ onBeforeReload, temAlteracoes, aoVerNovidades } = {}) {
+    _opcoes = { onBeforeReload, temAlteracoes, aoVerNovidades };
     _atual = await lerVersao();
     if (!_atual) return;   // sem version.json (ex.: servidor local): não avisa nada
     setInterval(() => { if (!document.hidden) verificar(); }, POLL_MS);

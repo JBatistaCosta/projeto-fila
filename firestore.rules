@@ -406,6 +406,14 @@ service cloud.firestore {
       allow write: if isSuperAdmin();
     }
 
+    // --- 10e1e3. NOVIDADES DO SISTEMA (janela "Novidades": resumo e mudanças de cada atualização; texto simples, sem dado de paciente) ---
+    // Usuário logado lê só as publicadas; Super Admin lê e grava tudo. Nunca se apaga: despublicar = publicado:false.
+    match /novidades/{id} {
+      allow read: if isAuthenticated() && (resource.data.publicado == true || isSuperAdmin());
+      allow create, update: if isSuperAdmin();
+      allow delete: if false;
+    }
+
     // --- 10e1f. POSOLOGIAS DAS BULAS (posologias gerais sugeridas a partir de bula_texts; um documento por bula; "a conferir" até o revisor aprovar) ---
     match /posologias_bula/{id} {
       allow read: if isAuthenticated();
