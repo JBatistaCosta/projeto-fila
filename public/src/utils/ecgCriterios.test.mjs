@@ -7,7 +7,7 @@ import { estadoInicial, normalizarEstado, textoLaudo } from './laudoUs.js';
 const ecgMs = (v, extra = {}) => normalizarEcg({ papel: false, ...extra, v });
 const ids = (r) => r.sugestoes.map((s) => s.id);
 
-test('conversão: 1 quadradinho = 40 ms e 0,1 mV no padrão; 50 mm/s e 20 mm/mV mudam', () => {
+test('conversão: 1 mm = 40 ms e 0,1 mV no padrão; 50 mm/s e 20 mm/mV mudam', () => {
     assert.equal(mmParaMs(5, 25), 200); assert.equal(mmParaMs(5, 50), 100);
     assert.equal(mmParaMv(10, 10), 1); assert.equal(mmParaMv(10, 20), 0.5);
     const p = valoresPadrao(normalizarEcg({ papel: true, v: { pr: '5', qrs_dur: '3', r_avl: '12', fc: '70' } }));
@@ -43,7 +43,7 @@ test('critérios de tempo e frequência (SBC 2022)', () => {
     assert.deepEqual(ids(analisarEcg(ecgMs({ q_dur: '40' }))), ['q']);
 });
 
-test('quadradinhos dão o mesmo resultado que ms/mV', () => {
+test('mm do papel dão o mesmo resultado que ms/mV', () => {
     const papel = analisarEcg(normalizarEcg({ papel: true, v: { pr: '5.5', fc: '70' } }));
     assert.deepEqual(ids(papel), ['bav1']);    // 5,5 x 40 = 220 ms
 });
