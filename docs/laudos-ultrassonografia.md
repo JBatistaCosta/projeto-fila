@@ -241,7 +241,7 @@ Fonte: Arq Bras Cardiol 2021;117(1):181-264, doi 10.36660/abc.20210180 (texto or
 ### Etapa 35: ECG com melhor leitura na tela, figuras e ajuda para o eixo
 - **Layout** (`htmlPainelEcg`, estilos `.ecg-*` em `css/prescricao-base.css`): ajustes do papel (mm/ms, velocidade, ganho, sexo, idade, onda delta) numa faixa compacta; critérios atendidos logo abaixo, com contagem; medidas em grupos recolhíveis (abrem sozinhos se já tiverem valor; mostram "preenchidos/total"); grade de 2 colunas no celular; botão "Aplicar ao laudo" numa barra fixa no rodapé do painel. A altura da página no celular caiu de cerca de 7.200 para 5.200 px.
 - **Guia visual** (`utils/ecgFiguras.js`, `htmlGuiaEcg`): três desenhos PRÓPRIOS em SVG (papel milimetrado, batimento com PR/QRS/ST/QT, plano frontal com o setor −30° a +90°) e como medir, com a fonte (SBC 2022, seção 5.1.2). Esquemas, sem escala exata.
-- **Ajuda para o eixo do QRS** (`utils/ecgEixo.js`): amplitude líquida do QRS em DI e aVF → ângulo = arco-tangente(aVF ÷ DI) (DI em 0°, aVF em +90°), quadrante e figura com setas; botão "Usar nos campos de eixo". O resultado é comparado com −30° a +90° (SBC 2022, seção 5.1.2). A pedido do João, só o QRS (sem eixo da onda P).
+- **Ajuda para o eixo do QRS** (`utils/ecgEixo.js`): amplitude líquida do QRS em DI e aVF → ângulo = arco-tangente(2·aVF ÷ (√3·DI)) (DI em 0°, aVF em +90°; ver etapa 38), quadrante e figura com setas; botão "Usar nos campos de eixo". O resultado é comparado com −30° a +90° (SBC 2022, seção 5.1.2). A pedido do João, só o QRS (sem eixo da onda P).
 - **Correção**: campos em graus (°) do laudo agora aceitam sinal negativo (`decneg`).
 - Testes: `ecgEixo.test.mjs`, `ecgFiguras.test.mjs` e o teste de navegador.
 
@@ -252,3 +252,8 @@ Dentro do painel do ECG (`htmlAjudaFc`, `utils/ecgFrequencia.js`): três método
 - As entradas das ajudas (DI/aVF do eixo do QRS; RR, contagem e tira da frequência) ficam em `estado.ecg.aux` (`normalizarEcg`), vão para o histórico e voltam ao reabrir ou ao redesenhar o laudo.
 - O eixo do QRS calculado vai **sozinho** para o campo "Eixo do QRS" do painel (que alimenta os critérios da diretriz) e para a medida do laudo; a frequência segue o último método digitado. O botão "Usar nos campos de eixo" foi retirado (continua o botão por resultado da frequência).
 - Campos já preenchidos à mão são sobrescritos quando a ajuda é editada de novo; se a ajuda ficar vazia ou indeterminada, nada é apagado.
+
+
+## Etapa 38: forma exata do cálculo do eixo do QRS
+
+A pedido do João ("verifique a forma correta de cálculo"). A versão anterior usava `atan2(aVF, DI)`, que supõe a mesma escala nas duas derivações. Na física do ECG as derivações aumentadas têm amplitude √3/2 (≈0,866) da projeção equivalente: com DI = A·cosθ, DII = A·cos(θ−60°), DIII = A·cos(θ−120°), tem-se aVF = (DII+DIII)/2 = (√3/2)·A·senθ. Forma exata: **θ = atan2(2·aVF/√3, DI)** (`utils/ecgEixo.js`). Exemplo: DI +5 e aVF +5 mm → ≈ +49° (antes +45°); o erro da aproximação chegava a ~4°. Fontes: [ecgpedia, QRS axis](https://en.ecgpedia.org/wiki/QRS_axis) (mesma fórmula e mesmo exemplo) e [2minutemedicine](https://www.2minutemedicine.com/ecg/left-axis-deviation/) (método DI+aVF exato; atalho de mesma escala difere até ~4°). A derivação do fator √3 é geométrica (própria). Teste de propriedade em `ecgEixo.test.mjs` (de 15 em 15°). Os quadrantes e eixos exatos (0°, ±90°, 180°) não mudam.
