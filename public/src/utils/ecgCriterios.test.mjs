@@ -164,11 +164,35 @@ test('mais critérios numéricos da diretriz: AE por Morris/intervalo, flutter/F
     assert.ok(ids2(f({ qt: '460', fc: '60' }, { sexo: 'M' })).includes('qtl_lim'));       // 460: acima de 450, não é > 460
     assert.ok(!ids2(f({ qt: '460', fc: '60' }, { sexo: 'F' })).includes('qtl_lim'));      // 470 é o limite das mulheres
     assert.ok(ids2(f({ qt: '450', fc: '60' }, { idade: '8' })).includes('qtl'));          // criança: > 440
-    assert.ok(f({ fc: '60' }, { idade: '8' }).avisos.some((a) => /pediátricas/.test(a)));
+    assert.ok(f({ fc: '60' }, { idade: '8' }).avisos.some((a) => /pediátrica/.test(a)));
 });
 
 test('SAD também pela porção positiva da P em V1; aviso aos 40 anos', () => {
     const ids3 = (v, e) => analisarEcg(ecgMs(v, e)).sugestoes.map((x) => x.id);
     assert.deepEqual(ids3({ p_v1: '0.16' }), ['sad']); assert.deepEqual(ids3({ p_v1: '0.15' }), []);
     assert.ok(analisarEcg(ecgMs({ st_supra_v13: '0.1' }, { sexo: 'M', idade: '40' })).avisos.some((a) => /40 anos exatos/.test(a)));
+});
+
+import { faixaPediatrica, FAIXAS_PEDIATRICAS } from './ecgCriterios.js';
+test('faixas pediátricas (Tabela 13.2): idade em dias e em anos', () => {
+    assert.equal(FAIXAS_PEDIATRICAS.length, 12);
+    assert.equal(faixaPediatrica(normalizarEcg({ idade: '0', idadeDias: '2' })).rotulo, '1 a 3 dias');
+    assert.equal(faixaPediatrica(normalizarEcg({ idade: '0', idadeDias: '100' })).rotulo, '3 a 6 meses');
+    assert.equal(faixaPediatrica(normalizarEcg({ idade: '4' })).rotulo, '3 a 5 anos');
+    assert.equal(faixaPediatrica(normalizarEcg({ idade: '30' })), null);
+    assert.equal(faixaPediatrica(normalizarEcg({ idade: '0' })), null);
+});
+test('criança: FC e PR comparados à faixa pediátrica, sem limites de adulto', () => {
+    const r = analisarEcg({ papel: false, idade: '4', v: { fc: '120', pr: '210', eixo_qrs: '150' } });
+    assert.ok(!r.sugestoes.some((x) => ['taqui', 'bradi', 'bav1', 'eixo'].includes(x.id)));
+    const f = r.sugestoes.find((x) => x.id === 'ped_fora');
+    assert.ok(f && /PR 0,21 s/.test(f.texto + f.motivo) && /Eixo do QRS 150/.test(f.motivo) && !/FC/.test(f.motivo));
+    const ok = analisarEcg({ papel: false, idade: '4', v: { fc: '100', pr: '120' } });
+    assert.ok(!ok.sugestoes.some((x) => x.id === 'ped_fora'));
+    assert.ok(analisarEcg({ papel: false, idade: '0', v: { fc: '100' } }).avisos.some((a) => /em dias/.test(a)));
+});
+test('FA: resposta ventricular pela FC (seção 3.2.4)', () => {
+    const r = (fc) => analisarEcg({ papel: false, v: { f_freq: '500', fc } }).sugestoes.find((x) => x.id === 'fa_resp').motivo;
+    assert.match(r('45'), /baixa resposta/); assert.match(r('70'), /adequado/); assert.match(r('100'), /leniente/); assert.match(r('130'), /elevada/); assert.match(r('85'), /entre as faixas/);
+    assert.ok(!analisarEcg({ papel: false, v: { fc: '70' } }).sugestoes.some((x) => x.id === 'fa_resp'));
 });
