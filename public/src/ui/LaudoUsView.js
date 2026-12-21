@@ -136,7 +136,7 @@ function htmlAjudaEixo(ecg) {
         <div class="ecg-grade">${c('qdi', 'QRS em DI')}${c('qavf', 'QRS em aVF')}</div>
         <div id="ecg-eixo-box">${htmlResultadoEixo({ qdi: a.di, qavf: a.avf })}</div>
         <p class="ajuda" style="margin:4px 0">O eixo calculado vai sozinho para o campo "Eixo do QRS" (e para as medidas do laudo), entra nos critérios da diretriz e fica guardado com o laudo.</p>
-        <p class="ajuda" style="margin:6px 0">Cálculo: ângulo = arco-tangente (aVF ÷ DI), com DI em 0° e aVF em +90°. É uma estimativa pelas duas derivações; confira no traçado (por exemplo, a derivação mais isoelétrica é perpendicular ao eixo). O resultado é comparado com o limite normal citado pela SBC 2022 (seção 5.1.2): −30° a +90°.</p></details>`;
+        <p class="ajuda" style="margin:6px 0">Cálculo: ângulo = arco-tangente (2·aVF ÷ (√3·DI)), com DI em 0° e aVF em +90°; o fator 2/√3 corrige a menor amplitude das derivações aumentadas (sem ele o erro chega a cerca de 4°). É uma estimativa pelas duas derivações; confira no traçado (por exemplo, a derivação mais isoelétrica é perpendicular ao eixo). O resultado é comparado com o limite normal citado pela SBC 2022 (seção 5.1.2): −30° a +90°.</p></details>`;
 }
 
 /** Resultado da minicalculadora de frequência cardíaca (reaproveitado ao digitar). */
