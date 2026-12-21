@@ -1,6 +1,7 @@
 // Laudo de ultrassonografia (aba "Laudos US" do módulo do médico): motor sem Firebase, para ter teste (laudoUs.test.mjs).
 // O médico marca cada órgão como Normal / Alterado / Não avaliado; o texto sai das frases do modelo ("a conferir").
 // Nada é interpretado sozinho: a impressão diagnóstica é escrita pelo médico (o botão só SUGERE as frases das opções marcadas).
+import { faixasEstenoseAci, faixasEstenoseVertebral, FONTE_CAROTIDAS, FONTE_VERTEBRAL } from './dopplerCarotideo.js';
 import { escapeHtml as esc } from './escapeHtml.js';
 import { CENTIS, CENTIS_NOMES } from '../data/centisIntergrowth.js';
 import { impressaoModeloLaudo } from './revisaoLaudosUs.js';
@@ -166,6 +167,10 @@ export function linhaCentis(param, igDias) {
 }
 
 export const CALCULOS_BRUTOS = {
+    /** Faixas de estenose da ACI por critério de velocidade (DIC/CBR/SBACV 2023, Tabela 2): só consulta à tabela, cada critério sozinho. */
+    estenose_aci: (de) => { const t = faixasEstenoseAci(de); return t ? { valor: `${t} (critérios isolados da ${FONTE_CAROTIDAS}; a graduação final é do médico)`, unid: '' } : null; },
+    /** Cortes da Tabela 6 para estenose proximal da vertebral (Hua et al., na diretriz DIC/CBR/SBACV 2023). */
+    estenose_vertebral: (de) => { const t = faixasEstenoseVertebral(de); return t ? { valor: `${t} (${FONTE_VERTEBRAL}; a graduação final é do médico)`, unid: '' } : null; },
     /** DPP pela DUM (Naegele: DUM + 280 dias). */
     dpp_dum: ([dum]) => { const d = diaUtc(dum); return d === null ? null : { valor: textoDia(d + DIAS_GESTACAO), unid: '' }; },
     /** IG pela DUM na data do exame. */
