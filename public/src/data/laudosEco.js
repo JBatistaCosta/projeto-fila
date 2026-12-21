@@ -15,7 +15,8 @@ export const MODELOS_ECO = [{
         {
             id: 've', nome: 'Ventrículo esquerdo', normal: 'Ventrículo esquerdo com dimensões, espessuras parietais e função sistólica global sem alterações descritas.',
             ajuda: 'Digite as medidas do aparelho; a interpretação (normal ou alterada) é do médico. Nenhum valor de referência é aplicado aqui.',
-            medidas: [m('ddve', 'Diâmetro diastólico do VE', 'mm'), m('dsve', 'Diâmetro sistólico do VE', 'mm'), m('septo', 'Espessura do septo', 'mm'), m('parede', 'Espessura da parede posterior', 'mm'), m('feve', 'Fração de ejeção (Simpson)', '%')],
+            medidas: [m('ddve', 'Diâmetro diastólico do VE', 'mm'), m('dsve', 'Diâmetro sistólico do VE', 'mm'), m('septo', 'Espessura do septo', 'mm'), m('parede', 'Espessura da parede posterior', 'mm'), m('feve', 'Fração de ejeção (Simpson)', '%'), m('wmsi_soma', 'Soma dos escores de motilidade segmentar', ''), m('wmsi_n', 'Número de segmentos avaliados (16 ou 17)', '')],
+            calculos: [{ id: 'wmsi', rotulo: 'Índice de motilidade segmentar (WMSI)', tipo: 'wmsi', de: ['wmsi_soma', 'wmsi_n'] }],
             opcoes: [
                 opc('disf_sistolica', 'Disfunção sistólica global', 'Disfunção sistólica global do ventrículo esquerdo (descrever grau e fração de ejeção nos comentários).', 'Disfunção sistólica do ventrículo esquerdo (ver descrição).'),
                 opc('alt_segmentar', 'Alteração da contratilidade segmentar', 'Alteração da contratilidade segmentar do ventrículo esquerdo (descrever os segmentos acometidos nos comentários).', 'Alteração da contratilidade segmentar (ver descrição).'),
@@ -74,7 +75,7 @@ export const MODELOS_ECO = [{
                 opc('derrame', 'Derrame pericárdico', 'Derrame pericárdico (descrever localização, espessura e eventuais sinais de repercussão hemodinâmica nos comentários).', 'Derrame pericárdico (ver descrição).'),
                 opc('espessamento', 'Espessamento pericárdico', 'Espessamento pericárdico (descrever nos comentários).', 'Espessamento pericárdico (ver descrição).'),
             ]),
-        valva('strain', 'Strain miocárdico (opcional)', 'Strain não realizado.', [m('slg', 'Strain longitudinal global do VE (valor absoluto)', '%')], [],
+        valva('strain', 'Strain miocárdico (opcional)', 'Strain não realizado.', [m('slg', 'Strain longitudinal global do VE (valor absoluto)', '%')], [{ id: 'slg_isq', rotulo: 'SLG na suspeita de isquemia', tipo: 'slg_isquemia', de: ['slg'] }],
             [opc('slg_red', 'Strain longitudinal global reduzido', 'Strain longitudinal global do ventrículo esquerdo reduzido (descrever o padrão no mapa polar nos comentários).', 'Strain longitudinal global reduzido (ver descrição).')],
             'O posicionamento DIC/SBC 2023 cita o valor de normalidade do strain longitudinal global do VE como aproximadamente 20% (varia com sexo, idade e fabricante); a interpretação é do médico.'),
     ],

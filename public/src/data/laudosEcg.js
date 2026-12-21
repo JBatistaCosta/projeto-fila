@@ -84,7 +84,7 @@ export const MODELOS_ECG = [{
         {
             id: 'repolarizacao', nome: 'Repolarização ventricular', normal: 'Segmento ST, onda T e intervalo QT sem alterações descritas.',
             medidas: [m('qt', 'Intervalo QT', 'ms'), m('qtc', 'Intervalo QT corrigido', 'ms')],
-            ajuda: 'Passo 5 de 6 (segmento ST, onda T, QT). Descreva as derivações nos comentários.',
+            ajuda: 'Passo 5 de 6 (segmento ST, onda T, QT). Descreva as derivações nos comentários. Na suspeita de síndrome coronariana sem supra, a Diretriz SBC 2021 cita derivações adicionais (V3R-V4R e V7-V9) se o ECG de 12 derivações não for diagnóstico e repetir o ECG entre 15 e 30 min, principalmente se o paciente seguir sintomático; a decisão é do médico.',
             opcoes: [
                 opc('isquemia_subendo', 'Alteração de T compatível com isquemia subendocárdica', 'Alteração da onda T compatível com isquemia subendocárdica (descrever derivações nos comentários).', 'Alteração de repolarização, isquemia subendocárdica (ver descrição).'),
                 opc('isquemia_subepi', 'Alteração de T compatível com isquemia subepicárdica', 'Alteração da onda T compatível com isquemia subepicárdica (descrever derivações nos comentários).', 'Alteração de repolarização, isquemia subepicárdica (ver descrição).'),

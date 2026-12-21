@@ -69,3 +69,26 @@ function listaFaixas(faixas) {
     }
     return itens.length ? itens.join('; ') : null;
 }
+
+export const FONTE_SCA = 'SBC, Diretriz de Angina Instável e IAM sem supra de ST 2021';
+const numTxt = (t) => { const n = Number(String(t ?? '').trim().replace(',', '.')); return Number.isFinite(n) ? n : null; };
+const fmtN = (n, c = 2) => n.toFixed(c).replace('.', ',');
+
+/** Índice de motilidade segmentar (WMSI) = soma dos escores / nº de segmentos vistos; leitura da diretriz SCASSST 2021 (normal = 1). */
+export function indiceMotilidade([soma, n]) {
+    const s = numTxt(soma); const k = numTxt(n);
+    if (s === null || k === null || k <= 0 || s < k) return null;
+    const w = s / k;
+    const leitura = w <= 1 ? 'valor de normalidade (1)' : w <= 1.6 ? 'entre 1 e 1,6: alteração contrátil de grau discreto' : 'acima de 1,6: maior acometimento e pior prognóstico';
+    return `${fmtN(w)} (${leitura})`;
+}
+
+/** Strain longitudinal global na suspeita de isquemia: apenas compara com os cortes citados pela diretriz. */
+export function slgIsquemia([slg]) {
+    const v = numTxt(slg);
+    if (v === null || v === 0) return null;
+    const a = Math.abs(v);
+    if (a < 16.5) return 'abaixo de 16,5% (valor citado como marcador adjunto precoce de isquemia)';
+    if (a < 18) return 'abaixo de 18% e não abaixo de 16,5% (a diretriz cita alteração do padrão de strain < 18% antes da troponina)';
+    return 'não abaixo de 18% (cortes citados na diretriz para suspeita de isquemia)';
+}
