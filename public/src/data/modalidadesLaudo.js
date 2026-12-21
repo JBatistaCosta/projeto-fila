@@ -42,7 +42,7 @@ const ESPECIALIDADE_PADRAO = {
     mamas: 'mastologia', tireoide: 'cabeca_pescoco', cervical: 'cabeca_pescoco',
     'doppler-venoso-mi': 'vascular', 'doppler-carotidas': 'vascular', 'doppler-arterial-mi': 'vascular',
     'us-ombro': 'ortopedia', 'us-cotovelo': 'ortopedia', 'us-punho-mao': 'ortopedia', 'us-quadril': 'ortopedia', 'us-joelho': 'ortopedia', 'us-tornozelo-pe': 'ortopedia', atm: 'cabeca_pescoco',
-    penis: 'urologia', fast: 'radiologia', 'elastografia-hepatica': 'radiologia', diu: 'gineco_obst', translabial: 'gineco_obst', 'doppler-renal': 'vascular', 'ecg-repouso': 'cardiologia', 'doppler-porta': 'vascular',
+    penis: 'urologia', fast: 'radiologia', 'elastografia-hepatica': 'radiologia', diu: 'gineco_obst', translabial: 'gineco_obst', 'doppler-renal': 'vascular', 'ecg-repouso': 'cardiologia', 'eco-transtoracico': 'cardiologia', 'doppler-porta': 'vascular',
     transfontanela: 'pediatria', 'quadril-lactente': 'pediatria', musculoesqueletico: 'ortopedia',
 };
 export const especialidadeValida = (id) => ESPECIALIDADES_LAUDO.some((e) => e.id === id);
