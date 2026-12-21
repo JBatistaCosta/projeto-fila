@@ -476,7 +476,7 @@ test('ECG de repouso (SBC 2022): modelo válido, categoria ECG, cardiologia, só
     assert.ok(m);
     assert.deepEqual(validarModelo(m), []);
     assert.equal(modalidadeDe(m), 'ecg'); assert.equal(especialidadeDe(m), 'cardiologia');
-    assert.deepEqual(m.referencias, ['sbc_ecg2022']);
+    assert.deepEqual(m.referencias, ['sbc_ecg2022', 'sbc_scassst2021']);
     assert.ok(REFERENCIAS_LAUDO_US.some((r) => r.id === 'sbc_ecg2022' && /^https:\/\//.test(r.url)));
     assert.doesNotMatch(JSON.stringify(m.orgaos), /recomend|conduta|tratamento|Sokolow|Cornell|pontos/i);   // sem conduta nem critérios com corte
     const est = estadoInicial(m);

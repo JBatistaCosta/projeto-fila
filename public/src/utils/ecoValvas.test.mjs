@@ -25,7 +25,7 @@ test('modelo de ecocardiograma: válido, na categoria Eco, calcula e cita a font
     const m = acharModeloLaudo('eco-transtoracico');
     assert.deepEqual(validarModelo(m), []);
     assert.equal(m.modalidade, 'eco');
-    assert.deepEqual(m.referencias, ['sbc_valvopatias2026', 'dic_strain2023']);
+    assert.deepEqual(m.referencias, ['sbc_valvopatias2026', 'dic_strain2023', 'sbc_scassst2021']);
     const o = m.orgaos.find((x) => x.id === 'aortica');
     const lin = medidasPreenchidas(o, { medidas: { ao_vmax: '4,2', ao_grad: '45', ao_ava: '0,9' } });
     assert.ok(lin.some((l) => l.id === 'crit_eao' && /importante/.test(l.valor) && /gravidade final é do médico/.test(l.valor)));
